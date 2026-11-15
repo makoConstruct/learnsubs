@@ -861,21 +861,23 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual((self.asked, self.input_fetches, self.spent, self.events), (1, [], [], []))
 
     def test_the_environment_switch_names_the_forced_model(self):
+        FRAMES = serve.ENGINES["align-subtitles"]  # how supplied subtitles' lines are framed, after the model
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
-            self.assertEqual(serve.source_engine(LANG, False), {"align": "mms"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"mms {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
-            self.assertEqual(serve.source_engine(LANG, False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "mms"
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "mms"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"mms {FRAMES}"})
 
     def test_only_llm_written_aids_name_the_readings_model(self):
+        FRAMES = serve.ENGINES["align-subtitles"]
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
-            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": "mms"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"mms {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
             self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):

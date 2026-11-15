@@ -18,7 +18,7 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from . import readings, trace
+from . import frames, readings, trace
 from .ctc import models, streams
 from .ctc.engine import PAD_S, CtcAligner
 from .ctc.pieces import SR
@@ -120,6 +120,8 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     out = [{"start": round(s, 3), "end": round(e, 3), "offset": off, "text": c.text,
             "words": [asdict(w) for w in words]}
            for c, (s, e), off, (_, words) in zip(cues, spans, offsets, cues_words)]
+    # Each line from its first found word to its last, not at its cue: finish gave the words not found a time in between.
+    frames.by_words(cues, out, lambda w: w["score"] is not None)
     result["cues"] = out
     (d / "src_aligned.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1))

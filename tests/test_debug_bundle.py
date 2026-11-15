@@ -196,6 +196,11 @@ class BothSourcesTest(Temp):
         line = t["subtitles.src.lines"]["items"][0]
         self.assertEqual(line["from"], ["subtitles.src.raw/0"])
         self.assertEqual((line["t0"], t["subtitles.src.raw"]["items"][0]["t0"]), (1400, 1000))  # moved 0.4 s
+        # Shown where its words are (frames.by_words); own is its cue, as its file has it on the audio's timeline.
+        raw, words = t["subtitles.src.raw"]["items"][0], [w for w in t["subtitles.src.words"]["items"] if w["attrs"]["line"] == 0]
+        self.assertEqual((line["attrs"]["own"], line["attrs"]["shift_ms"], line["attrs"]["framed"]),
+                         ([raw["t0"], raw["t1"]], 400, "words"))
+        self.assertEqual((line["t0"], line["t1"]), (words[0]["t0"], words[-1]["t1"]))
         self.assertEqual(t["subtitles.src.raw"]["items"][0]["attrs"]["timeline"], "file")
         self.assertEqual(t["subtitles.src.words"]["items"][0]["attrs"]["score"], 0.9)
         self.assertEqual(t["audio.level"]["kind"], "level")

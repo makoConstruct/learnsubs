@@ -137,12 +137,9 @@ def asr_section(d, lang, spend=lambda usd: None):
     if not stats["timed_words"]:
         raise ValueError("The transcription has no usable word timestamps matching its text; cannot time this learnsub.")
     aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words], spend)
-    out = []
-    for cue, words in cues_words:
-        starts = [w.start for w in words if w.start is not None]
-        ends = [w.end for w in words if w.end is not None]
-        out.append({"start": min([cue.start / 1000, *starts]), "end": max([cue.end / 1000, *ends]),
-                    "offset": 0, "text": cue.text, "words": [asdict(w) for w in words]})
+    # Each line at its own times, which the source layer keeps (layers.source_layer)
+    out = [{"start": cue.start / 1000, "end": cue.end / 1000, "offset": 0, "text": cue.text,
+            "words": [asdict(w) for w in words]} for cue, words in cues_words]
     result = {"lang": lang.code, "audio": transcript.get("audio", "src_full.wav"), "readings": aids,
               "timing": {"method": "asr", "model": transcript.get("model"),
                          "transcript_sha256": hashlib.sha256(raw).hexdigest(), **stats}, "cues": out}

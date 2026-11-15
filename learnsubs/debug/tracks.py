@@ -289,8 +289,11 @@ class Variant:
             c["data"]["offsets"] = bare(offsets)
 
     def source(self, c: dict) -> None:
-        """The source layer's lines, where it shows them (their own times and alignment's shift), each from the line
-        it was read as, and why each starts where it does."""
+        """The source layer's lines, where it shows them (the layer's times and alignment's shift), each from the line
+        it was read as, and why each starts where it does. attrs.own is the line's cue: its time in its file (on the
+        audio's timeline, before its shift), which its words framed it away from (frames.by_words' note; attrs.framed
+        says how: "words", or "cue" and why it kept its cue). Without that note (a hybrid's lines, a run from before
+        lines were framed) own is the layer's time for the line."""
         if not self.src_layer:
             return
         texts, shifts = self.src_layer["texts"], self.src_layer.get("shifts") or []
@@ -299,10 +302,15 @@ class Variant:
         lines, points = [], []
         cuts = self.records(kind="transcribe.boundary")
         joins = self.cut_lines() if self.job.transcribed else None
-        for i, ((a, b, _), text, k) in enumerate(zip(self.src_layer["cues"], texts, froms)):
+        framed = ((self.records(kind="source.frames") or [{}])[-1]).get("lines") or []
+        if len(framed) != len(texts):
+            framed = [None] * len(texts)
+        for i, ((a, b, _), text, k, was) in enumerate(zip(self.src_layer["cues"], texts, froms, framed)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
             lines.append(item(i, a + shift, b + shift, text,
-                              {"own": [a, b], "shift_ms": shift, **({"unlinked": True} if raw and k is None else {})},
+                              {"own": was["own"] if was else [a, b], "shift_ms": shift,
+                               **({"framed": was["by"]} if was else {}),
+                               **({"unlinked": True} if raw and k is None else {})},
                               [f"{self.v}.src.raw/{k}"] if k is not None else []))
             if self.job.transcribed:
                 near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)

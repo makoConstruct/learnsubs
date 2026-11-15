@@ -39,6 +39,7 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 ENGINES = {
     "transcribe": "speech-filter-2 lines-2",  # after the language's transcriber
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
+    "align-subtitles": "frames-1",  # after the aligner's model key: each line from its first found word to its last
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",
@@ -71,8 +72,8 @@ secret = modal.Secret.from_name("learnsubs")
 
 
 def align_engine(lang) -> str:
-    """The aligner of subtitles the viewer supplied: the routed model spec's key."""
-    return models.for_language(lang.code).key
+    """What timed subtitles the viewer supplied: the routed model spec's key, and how their lines were framed."""
+    return f"{models.for_language(lang.code).key} {ENGINES['align-subtitles']}"
 
 
 def source_engine(lang, transcribed: bool) -> dict:
