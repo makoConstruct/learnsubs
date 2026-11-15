@@ -22,7 +22,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import tracks
+from . import pages, tracks
 from .tracks import load_json
 
 SCHEMA = 1
@@ -285,7 +285,7 @@ class Job:
                     return reached("failed", phase, ended=self.time(at), error=error, code=code)
                 order = TRANSLATION_STAGES.index
                 return not_here if order(id) > order(stage) else reached("done", phase)
-            if id == "pages":  # made by pages.py (not yet): never reached
+            if id == "pages":  # made by build once the layer is (pages.stage), which says how it went
                 return unreached
             if id == "layer" and t in self.published:
                 return reached("done", phase, ended=self.time(self.published[t]))
@@ -401,12 +401,16 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
     relations = {}
     ended = state != "running"
     for v in variants:
-        job, contents, relations[v] = jobs.get(v), {}, []
+        job, contents, relations[v], paged = jobs.get(v), {}, [], {}
         if job:
             made = tracks.Variant(job)
             contents, relations[v] = made.stages(), made.relations()
+            paged = {t: pages.stage(made, contents, t, run_dir / "pages-cache" / f"job.{n}.{v}.{t}.json")
+                     for t in TRANSLATIONS if job.stage("layer", t)["state"] == "done"}
         for id, _, t in [s for s in stage_ids([v]) if s[1] == v]:
             e = job.stage(id, t) if job else entry(id, v, t, state="skipped" if ended else "pending")
+            if id == "pages" and t in paged:
+                e["state"], e["error"] = paged[t]
             add(e, contents.get((id, t)))
     for id in ("compare", "hybrid"):  # made by later tasks: never reached
         add(entry(id, state="pending" if state == "running" else "skipped"), None)

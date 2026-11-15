@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from learnsubs.debug import bundle, inputs, run, tracks
+from learnsubs.debug import bundle, inputs, pages, run, tracks
 
 from debug_stubs import EN, HAS_FFMPEG, FakeAligner, make_film, make_run, quiet, srt, stubbed_providers
 
@@ -124,7 +124,8 @@ class BothSourcesTest(Temp):
         not_here = stage(self.bundle, "transcribe", "subtitles")
         self.assertEqual((not_here["state"], not_here["error"], not_here["log"], not_here["file"]),
                          ("skipped", None, [], None))
-        self.assertEqual(stage(self.bundle, "pages", "subtitles", "gloss")["state"], "skipped")  # not made yet
+        paged = stage(self.bundle, "pages", "subtitles", "gloss")  # made by build, with node (test_debug_pages)
+        self.assertEqual(paged["state"], "done" if pages.available() else "skipped")
         self.assertGreater(stage(self.bundle, "transcribe", "transcript")["usd"], 0)
         coverage = next(c for c in stage(self.bundle, "text", "subtitles", "subtitles")["checks"]
                         if c["name"] == "coverage")
