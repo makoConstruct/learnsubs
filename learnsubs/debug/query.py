@@ -377,6 +377,92 @@ def _other(r: Reading, v: str) -> list[dict]:
     return out
 
 
+# What one job decides that another didn't.
+
+SAME_PLACE_MS = 1000  # how far apart two decisions on different texts may start and still be one, on a text that changed
+
+
+def squeezed(text) -> str:
+    return "".join((text or "").split())
+
+
+def diff(now: list[dict], before: list[dict]) -> dict:
+    """The decisions of one job (`now`) against another's (`before`), both as decisions() gives them:
+
+    {"made": those only `now` has, "unmade": those only `before` has, "changed": [{"was", "now"}], the same decision
+    on a text that changed, "same": how many are in both, "counts": [{"rule", "variant", "translation", "made",
+    "unmade", "changed", "same"}], a row for each rule of each source (and translation) either job has, in the
+    rules' order}.
+
+    A decision is known by what was decided on what, never by when: its rule, source, translation and reason, the
+    text it concerns and what follows it (`next`), spaces aside. So one whose line moved, or whose values changed,
+    is the same; one whose reason changed (a line held for another reason, a check that fails now) is unmade and
+    made. Where both jobs decide on one text more than once (うっ taken out five times), those nearest in time are
+    the same ones, and what is left over is made or unmade.
+
+    A text can change between two jobs without the decision changing: the reader takes a label out of a line it
+    didn't before, and every later rule's decision on that line has another text. What is left over is therefore
+    paired once more, by place: a decision made and one unmade, of one rule, source, translation and reason, that
+    overlap in time or start within SAME_PLACE_MS of each other, are one decision on a text that changed
+    ("changed": both are given, so nothing is hidden by it), nearest first."""
+    def by(key, found):
+        groups = {}
+        for d in found:
+            groups.setdefault(key(d), []).append(d)
+        return groups
+
+    def nearest(old: list, new: list, near=lambda a, b: True) -> list[tuple]:
+        """Pairs (one of old, one of new), nearest in time first (in order, for those with no time); each once."""
+        apart = lambda a, b: abs(a["t0"] - b["t0"]) if None not in (a["t0"], b["t0"]) else 0
+        pairs, taken_old, taken_new = [], set(), set()
+        for _, i, j in sorted((apart(a, b), i, j) for i, a in enumerate(old) for j, b in enumerate(new) if near(a, b)):
+            if i not in taken_old and j not in taken_new:
+                pairs.append((old[i], new[j]))
+                taken_old.add(i)
+                taken_new.add(j)
+        return pairs
+
+    what = lambda d: (d["rule"], d["variant"], d["translation"], d["reason"])
+    exact = lambda d: (*what(d), squeezed(d["text"]), squeezed(d.get("next")))
+    same, matched = 0, set()
+    old_by = by(exact, before)
+    for key, new in by(exact, now).items():
+        for a, b in nearest(old_by.get(key, []), new):
+            matched |= {id(a), id(b)}
+            same += 1
+    unmade, made = ([d for d in found if id(d) not in matched] for found in (before, now))
+
+    def near(a, b):
+        if None in (a["t0"], b["t0"]):
+            return False
+        return overlap(a["t0"], a["t1"], b["t0"], b["t1"]) > 0 or abs(a["t0"] - b["t0"]) <= SAME_PLACE_MS
+
+    changed, old_by = [], by(what, unmade)
+    for key, new in by(what, made).items():
+        for a, b in nearest(old_by.get(key, []), new, near):
+            matched |= {id(a), id(b)}
+            changed.append({"was": a, "now": b})
+    unmade, made = ([d for d in found if id(d) not in matched] for found in (unmade, made))
+    place = {id(d): k for k, d in enumerate(now)}
+    changed.sort(key=lambda c: place[id(c["now"])])
+
+    rows = {}
+    scope = lambda d: (d["rule"], d["variant"], d["translation"])
+    for d in [*now, *before]:  # in the rules' order, as decisions() lists them
+        rows.setdefault(scope(d), {"rule": d["rule"], "variant": d["variant"], "translation": d["translation"],
+                                   "made": 0, "unmade": 0, "changed": 0, "same": 0})
+    for group, found in (("made", made), ("unmade", unmade), ("changed", [c["now"] for c in changed])):
+        for d in found:
+            rows[scope(d)][group] += 1
+    left = {id(d) for d in made} | {id(c["now"]) for c in changed}
+    for d in now:
+        if id(d) not in left:
+            rows[scope(d)]["same"] += 1
+    order = list(RULES)
+    counts = sorted(rows.values(), key=lambda c: order.index(c["rule"]) if c["rule"] in order else len(order))
+    return {"made": made, "unmade": unmade, "changed": changed, "same": same, "counts": counts}
+
+
 # Disagreements.
 
 def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict] | None:
@@ -584,28 +670,20 @@ def value_text(key: str, x) -> str:
     return json.dumps(rounded(x), ensure_ascii=False)
 
 
-def main_decisions(argv) -> int:
-    p = arguments("decisions", "Every decision the stages traced, grouped by rule.")
-    p.add_argument("--rule", help="only this rule's decisions (a name that matches none lists the rules there are)")
-    p.add_argument("--variant", help="only this source's: subtitles, transcript or hybrid")
-    args = p.parse_args(argv)
-    if (r := opened(args)) is None:
-        return 1
-    found = decisions(r, args.variant)
-    there = [rule for rule in RULES if any(d["rule"] == rule for d in found)]
-    there += sorted({d["rule"] for d in found} - set(RULES))
-    if args.rule is not None and args.rule not in there:
-        print(f"{heading(r)} has no decision of a rule {args.rule!r}. The rules it has:", file=sys.stderr)
-        for rule in there:
-            print(f"  {rule:<16} {sum(d['rule'] == rule for d in found):>5}  {RULES.get(rule, '')}", file=sys.stderr)
-        return 1
-    if args.rule is not None:
-        found = [d for d in found if d["rule"] == args.rule]
-    if args.json:
-        print(json.dumps({"run": r.name, "job": r.n, "decisions": found}, ensure_ascii=False, indent=1))
-        return 0
-    print(f"{heading(r)}: {len(found)} decisions of {len({d['rule'] for d in found})} rules")
-    groups = {}
+def scope_text(variant, translation) -> str:
+    return "/".join(x for x in (variant, translation) if x) or "run"
+
+
+def rules_of(found: list[dict]) -> list[str]:
+    """The rules these decisions are of, in RULES' order, those it doesn't name after them."""
+    return [rule for rule in RULES if any(d["rule"] == rule for d in found)] + \
+        sorted({d["rule"] for d in found} - set(RULES))
+
+
+def listed(found: list[dict], quiet=True) -> list[str]:
+    """Decisions as `decisions` lists them: grouped by rule, source and translation, each group under its count and
+    what the rule is. quiet: a rule of QUIET is only counted."""
+    out, groups = [], {}
     for d in found:
         groups.setdefault((d["rule"], d["variant"], d["translation"]), []).append(d)
     for (rule, v, t), ds in groups.items():
@@ -614,12 +692,137 @@ def main_decisions(argv) -> int:
             if d["reason"] is not None:
                 by[d["reason"]] = by.get(d["reason"], 0) + 1
         reasons = f" ({', '.join(f'{k} {n}' for k, n in by.items())})" if by else ""
-        print(f"\n== {rule}, {'/'.join(x for x in (v, t) if x) or 'run'}: {len(ds)}{reasons}\n   {RULES.get(rule, '')}")
-        if rule in QUIET and args.rule is None:
-            print(f"   (--rule={rule} lists them)")
+        out += ["", f"== {rule}, {scope_text(v, t)}: {len(ds)}{reasons}", f"   {RULES.get(rule, '')}"]
+        if rule in QUIET and quiet:
+            out.append(f"   (--rule={rule} lists them)")
             continue
-        for d in ds:
-            print("\n".join(decision_lines(d)))
+        out += [line for d in ds for line in decision_lines(d)]
+    return out
+
+
+def earlier(r: Reading, versus: str) -> Reading:
+    """The job a job is compared with: "prev", the last before it that has a bundle, or a job's number. Raises
+    reading.NoRun."""
+    if versus == "prev":
+        before = [k for k in reading.jobs(r.run_dir) if k < r.n]
+        if not before:
+            raise reading.NoRun(f"{heading(r)} has no job before it to compare with")
+        return Reading(r.run_dir, before[-1])
+    return Reading(r.run_dir, int(versus))
+
+
+def against(r: Reading, before: Reading, variant=None, rule=None) -> dict:
+    """What job `r` decides that job `before` of the same run didn't, and what it no longer does (diff), of one
+    source's and one rule's decisions when given: diff's value, with "run", "job" and "against" (the two jobs'
+    numbers) and "differs": why the two aren't compared, when they were made from different inputs (score.same_inputs;
+    then nothing else is filled in)."""
+    from . import score  # which reads its rules from this module
+    out = {"run": r.name, "job": r.n, "against": before.n, "differs": score.same_inputs(score.inputs(r), score.inputs(before)),
+           "made": [], "unmade": [], "changed": [], "same": 0, "counts": []}
+    if not out["differs"]:
+        both = [[d for d in decisions(x, variant) if rule in (None, d["rule"])] for x in (r, before)]
+        out.update(diff(*both))
+    return out
+
+
+def against_lines(delta: dict, rule=None) -> list[str]:
+    """A diff for a reader: the counts first (in all, then a row for each rule that changed and a line of those that
+    didn't), then under each rule the decisions made, those unmade and those that are the same on a text that
+    changed."""
+    title = f"{delta['run']} job {delta['job']} against job {delta['against']}"
+    if delta["differs"]:
+        return [f"{title}: made from different inputs, not compared", *(f"  {why}" for why in delta["differs"])]
+    out = [f"{title}: {len(delta['made'])} decisions made, {len(delta['unmade'])} unmade, {len(delta['changed'])} the "
+           f"same on a text that changed, {delta['same']} the same" + (f" (rule {rule})" if rule else "")]
+    moved = [c for c in delta["counts"] if c["made"] or c["unmade"] or c["changed"]]
+    if moved:
+        out += ["", f"{'rule':<17} {'of':<22} {'made':>5}  {'unmade':>6}  {'text changed':>12}  {'same':>5}"]
+        out += [f"{c['rule']:<17} {scope_text(c['variant'], c['translation']):<22} {c['made']:>5}  {c['unmade']:>6}  "
+                f"{c['changed']:>12}  {c['same']:>5}" for c in moved]
+    still = {}
+    for c in delta["counts"]:
+        if c not in moved:
+            still[c["rule"]] = still.get(c["rule"], 0) + c["same"]
+    if still:
+        out += wrapped("the same in both: ", [f"{k} {n}" for k, n in still.items()])
+    groups = {}
+    for name, found in (("made", delta["made"]), ("unmade", delta["unmade"]), ("changed", delta["changed"])):
+        for d in found:
+            key = d["now"] if name == "changed" else d
+            groups.setdefault((key["rule"], key["variant"], key["translation"]), {}).setdefault(name, []).append(d)
+    for c in moved:  # in the rules' order
+        rule_, v, t = c["rule"], c["variant"], c["translation"]
+        found = groups.get((rule_, v, t), {})
+        counted = ([f"{c['made']} made, {c['unmade']} unmade"] if c["made"] or c["unmade"] else []) + \
+            ([f"{c['changed']} the same on a text that changed"] if c["changed"] else [])
+        out += ["", f"== {rule_}, {scope_text(v, t)}: {', '.join(counted)}", f"   {RULES.get(rule_, '')}"]
+        for name in ("made", "unmade"):
+            if found.get(name):
+                out += [f" {name}:"] + [line for d in found[name] for line in decision_lines(d)]
+        if found.get("changed"):
+            out.append(" the same, on a text that changed:")
+            for pair in found["changed"]:
+                now, was = pair["now"], decision_lines(pair["was"])
+                out += [was[0], f"      now: {now['text']}" + (f"  ->  {now['next']}" if now.get("next") else ""),
+                        *was[1:]]
+    return out
+
+
+def wrapped(label: str, parts: list[str], width: int = 118, sep: str = ", ") -> list[str]:
+    """`parts` joined after `label`, on as many lines as it takes at `width`, each continued under the first."""
+    lines, line = [], label
+    for k, p in enumerate(parts):
+        piece = p + (sep if k < len(parts) - 1 else "")
+        if len(line) + len(piece) > width and line.strip() and line != label:
+            lines.append(line.rstrip())
+            line = " " * len(label)
+        line += piece
+    return lines + [line.rstrip()]
+
+
+def main_decisions(argv) -> int:
+    p = arguments("decisions", "Every decision the stages traced, grouped by rule; with --against, those the job makes "
+                  "that an earlier job of the run didn't (made) and those it no longer makes (unmade).")
+    p.add_argument("--rule", help="only this rule's decisions (a name that matches none lists the rules there are)")
+    p.add_argument("--variant", help="only this source's: subtitles, transcript or hybrid")
+    p.add_argument("--against", metavar="prev|N",
+                   help="list what changed against another job of the run: the one before it (prev), or job N")
+    args = p.parse_args(argv)
+    if args.against is not None and args.against != "prev" and not args.against.isdigit():
+        p.error("--against is prev or a job's number")
+    if (r := opened(args)) is None:
+        return 1
+    found = decisions(r, args.variant)
+    before, title = None, heading(r)
+    if args.against is not None:
+        try:
+            before = earlier(r, args.against)
+        except reading.NoRun as e:
+            print(e, file=sys.stderr)
+            return 1
+        found, title = found + decisions(before, args.variant), f"neither {heading(r)} nor job {before.n}"
+    there = rules_of(found)
+    if args.rule is not None and args.rule not in there:
+        print(f"{title} has {'a' if before else 'no'} decision of a rule {args.rule!r}. The rules "
+              f"{'they have' if before else 'it has'}:", file=sys.stderr)
+        for rule in there:
+            print(f"  {rule:<16} {sum(d['rule'] == rule for d in found):>5}  {RULES.get(rule, '')}", file=sys.stderr)
+        return 1
+    if before is not None:
+        delta = against(r, before, args.variant, args.rule)
+        if delta["differs"]:
+            print(f"{heading(r)} and job {before.n} were made from different inputs, and are not compared:",
+                  *(f"  {why}" for why in delta["differs"]), sep="\n", file=sys.stderr)
+            return 1
+        print(json.dumps(delta, ensure_ascii=False, indent=1) if args.json else "\n".join(against_lines(delta, args.rule)))
+        return 0
+    if args.rule is not None:
+        found = [d for d in found if d["rule"] == args.rule]
+    if args.json:
+        print(json.dumps({"run": r.name, "job": r.n, "decisions": found}, ensure_ascii=False, indent=1))
+        return 0
+    print(f"{heading(r)}: {len(found)} decisions of {len({d['rule'] for d in found})} rules")
+    print("\n".join(listed(found, quiet=args.rule is None)))
     return 0
 
 

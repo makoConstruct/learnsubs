@@ -18,6 +18,7 @@ import sys
 import unicodedata
 
 from . import bundle, query, reading
+from .query import wrapped
 from .reading import Reading, clock
 
 SHORT_LINE_S = 0.5  # a source line shorter than this is counted (a viewer can't read it)
@@ -496,18 +497,6 @@ def rule_text(found: dict) -> list[str]:
             by = f" ({', '.join(f'{k} {x}' for k, x in n['by'].items())})" if len(n.get("by") or {}) > 1 else ""
             out.append(f"{rule} {n['n']}{by}")
     return out
-
-
-def wrapped(label: str, parts: list[str], width: int = 118, sep: str = ", ") -> list[str]:
-    """`parts` joined after `label`, on as many lines as it takes at `width`, each continued under the first."""
-    lines, line = [], label
-    for k, p in enumerate(parts):
-        piece = p + (sep if k < len(parts) - 1 else "")
-        if len(line) + len(piece) > width and line.strip() and line != label:
-            lines.append(line.rstrip())
-            line = " " * len(label)
-        line += piece
-    return lines + [line.rstrip()]
 
 
 def moved_text(row: dict, tolerance: bool) -> str:

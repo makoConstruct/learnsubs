@@ -254,6 +254,145 @@ class DecisionsTest(Temp):
         self.assertLessEqual({"label", "guard", "song", "join", "declined", "merge"}, rules)
 
 
+def changed(run_dir: Path, n: int = 2) -> FakeJob:
+    """rich's job after a change to the pipeline, not yet written. Against rich's own: two more lines of sounds are
+    taken out (ふう, and a second うっ at 40 s), a cut that ran on is no longer declined, the guard holds its line for
+    another reason, the heard line at 3.6 s starts 50 ms later, and the supplied line はい is shown as はい！."""
+    job = rich(run_dir, n)
+    dropped = job.put("read", "subtitles")["tracks"][0]["items"]
+    dropped += [item(3, 3600, 3900, "ふう", {"side": "src", "why": "sounds", "timeline": "file"}),
+                item(4, 40000, 40400, "うっ", {"side": "src", "why": "sounds", "timeline": "file"})]
+    heard = job.put("transcribe", "transcript")["data"]
+    heard["declined"] = heard["declined"][:1]
+    lines = job.put("source", "subtitles")["tracks"][0]["items"]
+    lines[1]["attrs"]["held"] = "next-line"
+    lines[2]["text"] = "はい！"
+    for unit in job.put("pair", "subtitles", "subtitles")["tracks"][2]["items"][1:3]:
+        unit["attrs"]["src_text"] = unit["attrs"]["src_text"].replace("はい", "はい！")
+    line = job.put("source", "transcript")["tracks"][0]["items"][1]
+    line["t0"], line["attrs"]["own"] = 3650, [3650, 5000]
+    next(n for n in job.traces["transcript"] if n.get("why") == "pause")["t"] = 3650
+    return job
+
+
+class AgainstTest(Temp):
+    """decisions RUN --against: what a job decides that the job before didn't, and what it no longer does."""
+
+    def setUp(self):
+        super().setUp()
+        rich(self.run).write()
+        changed(self.run).write()
+        self.delta = query.diff(query.decisions(self.read(2)), query.decisions(self.read(1)))
+
+    def said(self, group) -> list[tuple]:
+        return [(d["rule"], d["reason"], d["t0"], d["text"]) for d in self.delta[group]]
+
+    def test_a_decision_only_the_newer_job_makes_is_made_and_one_only_the_older_made_is_unmade(self):
+        self.assertEqual(self.said("made"), [
+            ("sound-line", None, 3600, "ふう"), ("sound-line", None, 40000, "うっ"),
+            ("guard", "next-line", 3500, "どこへ行きますか")])
+        self.assertEqual(self.said("unmade"), [
+            ("declined", "runs on", 8000, "歩き"), ("guard", "before-cue", 3500, "どこへ行きますか")])
+        # each is the whole decision, with its English and the values it was made on
+        self.assertEqual(self.delta["made"][0]["english"], ["Where are you going?"])
+        self.assertEqual(self.delta["unmade"][1]["values"]["first_found"], [3100, 4600])
+
+    def test_a_decision_made_again_is_the_same_however_its_time_moved(self):
+        self.assertEqual(self.delta["same"], 16)
+        moved = [d for group in ("made", "unmade") for d in self.delta[group] if d["rule"] == "pause"]
+        self.assertEqual(moved, [])  # the pause's line starts 50 ms later: the same decision, on the same two texts
+
+    def test_of_a_text_decided_on_more_often_the_one_far_from_any_before_is_the_one_made(self):
+        # うっ was taken out once, at 5.2 s, and now twice: the one at 40 s is new, not the one that was there
+        self.assertEqual([d["t0"] for d in self.delta["made"] if d["text"] == "うっ"], [40000])
+
+    def test_a_decision_at_the_same_place_on_a_text_that_changed_is_neither_made_nor_unmade(self):
+        self.assertEqual([(c["was"]["rule"], c["was"]["text"], c["now"]["text"]) for c in self.delta["changed"]], [
+            ("frame", "はい", "はい！"), ("merge-gap", "どこへ行きますか | はい", "どこへ行きますか | はい！")])
+
+    def test_the_counts_are_by_rule(self):
+        rows = {(c["rule"], c["variant"], c["translation"]): (c["made"], c["unmade"], c["changed"], c["same"])
+                for c in self.delta["counts"]}
+        self.assertEqual(rows["sound-line", "subtitles", None], (2, 0, 0, 2))
+        self.assertEqual(rows["guard", "subtitles", None], (1, 1, 0, 0))
+        self.assertEqual(rows["declined", "transcript", None], (0, 1, 0, 1))
+        self.assertEqual(rows["frame", "subtitles", None], (0, 0, 1, 0))
+        self.assertEqual(rows["pause", "transcript", None], (0, 0, 0, 1))
+        self.assertEqual(sum(made + unmade + text + same for made, unmade, text, same in rows.values()), 3 + 2 + 2 + 16)
+
+    def test_the_same_job_against_itself_makes_and_unmakes_nothing(self):
+        found = query.decisions(self.read(1))
+        delta = query.diff(found, found)
+        self.assertEqual((delta["made"], delta["unmade"], delta["changed"], delta["same"]), ([], [], [], len(found)))
+
+    def test_the_command_says_the_counts_first_and_then_each_decision(self):
+        code, out, err = self.main("decisions", "--against=prev")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[:8], [
+            "film job 2 against job 1: 3 decisions made, 2 unmade, 2 the same on a text that changed, 16 the same",
+            "",
+            "rule              of                      made  unmade  text changed   same",
+            "sound-line        subtitles                  2       0             0      2",
+            "declined          transcript                 0       1             0      1",
+            "guard             subtitles                  1       1             0      0",
+            "frame             subtitles                  0       0             1      0",
+            "merge-gap         subtitles/subtitles        0       0             1      0"])
+        self.assertEqual(lines[8:11], [
+            "the same in both: repeat 1, label 1, song-window 1, song 2, join 1, translation-cut 1, pause 1, punctuation 1,",
+            "                  said 1, merge 1, merge-refused 1, check 1", ""])
+        self.assertIn("\n== guard, subtitles: 1 made, 1 unmade\n"
+                      "   a supplied line whose words were looked for again, held to its cue or off a neighbour "
+                      "(ctc/engine.py)\n"
+                      " made:\n"
+                      "  0:03.5-0:05.0       [next-line] どこへ行きますか\n"
+                      "      en: Where are you going?\n"
+                      "      on: first_found 0:03.10-0:04.60; own 0:03.60-0:05.20; shift_ms -100\n"
+                      " unmade:\n"
+                      "  0:03.5-0:05.0       [before-cue] どこへ行きますか\n"
+                      "      en: Where are you going?\n"
+                      "      on: first_found 0:03.10-0:04.60; own 0:03.60-0:05.20; shift_ms -100\n", out)
+        self.assertIn("\n== frame, subtitles: 1 the same on a text that changed\n"
+                      "   a line that kept its cue's time, not its words' (frames.by_words)\n"
+                      " the same, on a text that changed:\n"
+                      "  0:06.0-0:06.3       [cue: twin] はい\n"
+                      "      now: はい！\n"
+                      "      en: gloss 2\n", out)
+        self.assertIn("\n== declined, transcript: 0 made, 1 unmade\n", out)
+        self.assertNotIn("== pause", out)  # nothing of it changed
+        self.assertEqual([line for line in lines[:12] if len(line) > 120], [])
+
+    def test_one_rule_s_changes_or_another_job_can_be_asked_for(self):
+        code, out, _ = self.main("decisions", "--against=1", "--rule=sound-line")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[0], "film job 2 against job 1: 2 decisions made, 0 unmade, 0 the same on a text "
+                                              "that changed, 2 the same (rule sound-line)")
+        self.assertIn(" made:\n  0:03.6-0:03.9 (file) ふう\n      en: Where are you going?\n  0:40.0-0:40.4 (file) うっ\n", out)
+        self.assertNotIn("guard", out)
+        code, out, _ = self.main("decisions", "--against=prev", "--variant=transcript", "--json")
+        got = json.loads(out)
+        self.assertEqual((got["run"], got["job"], got["against"], got["same"], got["differs"]), ("film", 2, 1, 8, []))
+        self.assertEqual(([d["rule"] for d in got["made"]], [d["rule"] for d in got["unmade"]], got["changed"]),
+                         ([], ["declined"], []))
+        self.assertEqual(got["counts"][0], {"rule": "song-window", "variant": "transcript", "translation": None,
+                                            "made": 0, "unmade": 0, "changed": 0, "same": 1})
+        code, out, err = self.main("decisions", "--against=prev", "--rule=sound-line", "--job=1")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("film job 1 has no job before it to compare with", err)
+        code, _, err = self.main("decisions", "--against=prev", "--rule=songs")
+        self.assertEqual(code, 1)
+        self.assertIn("neither film job 2 nor job 1 has a decision of a rule 'songs'. The rules they have:", err)
+
+    def test_jobs_made_from_different_inputs_are_not_compared(self):
+        changed(self.run, 3).write()
+        job = rich(self.run, 4, film="/films/b.mkv")
+        job.write()
+        code, out, err = self.main("decisions", "--against=prev")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("film job 4 and job 3 were made from different inputs, and are not compared:\n"
+                      "  the film file: '/films/a.mkv', then '/films/b.mkv'", err)
+
+
 class DisagreementsTest(Temp):
     def setUp(self):
         super().setUp()
