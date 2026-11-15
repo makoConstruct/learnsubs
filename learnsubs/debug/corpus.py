@@ -4,8 +4,10 @@ docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md):
     python -m learnsubs.debug corpus list                                      the films, and the coverage map
     python -m learnsubs.debug corpus run [NAMES...] [--offline] [--budget=USD]  each film made from both sources
     python -m learnsubs.debug corpus score [NAMES...]                           every film's scorecard, a row a film
+    python -m learnsubs.debug corpus decisions [NAMES...] [--rule=NAME] [--against=prev]
+                                                                                what the rules decided, film by film
 
-each with --runs=DIR and (list, score) --json.
+each with --runs=DIR and (list, score, decisions) --json.
 
 The list is corpus.json in the films' directory ($LEARNSUBS_MEDIA, else ~/test_media), outside git: {"films": [...]},
 one entry a film: "name" (its run's), "film" (the file, from that directory), "lang" (the spoken language), "state"
@@ -22,7 +24,11 @@ before it have spent the budget (--budget; a paid round's is $3 unless it says a
 says which it didn't run; it ends with `score`'s table. `score`
 prints a row a film: its invariants, its headline numbers and what moved the wrong way against the job before, and
 exits as `score RUN` does, with the worst of the films (1: an invariant failed, or a film has no run to score; else 2:
-a number moved the wrong way past its tolerance; else 0).
+a number moved the wrong way past its tolerance; else 0). `decisions` is `decisions RUN` over every film, the held-out
+films first (a rule is tuned on the tuned films and must hold on those): with --rule, that rule's decisions on each
+film, a section a film under a count line each; without, every rule's count by film, rules as rows and films as
+columns. With --against=prev (or a job's number) it is what each film's newest job made and unmade against that job
+(query.against) in place of what it decided.
 
 Standard library only (a run loads the pipeline, as the single-run command does)."""
 import argparse
@@ -31,7 +37,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import reading, score
+from . import query, reading, score
 
 STATES = ("held-out", "tuned")
 ROUND_BUDGET_USD = 3.0  # what a round's paid runs may spend unless the owner sets another (the design's "Budget")
@@ -214,6 +220,134 @@ def scores_text(found: dict) -> str:
     return "\n".join(out)
 
 
+# decisions.
+
+def held_out_first(films: list[dict]) -> list[dict]:
+    """The films with the held-out ones first, each state in the list's order."""
+    return sorted(films, key=lambda f: STATES.index(f["state"]))
+
+
+def decided(films: list[dict], runs: Path, rule=None, variant=None, versus=None) -> list[dict]:
+    """For each film, held-out first, what its newest job decided: {"name", "state", "job", "error" (why there is
+    nothing: "no run"; against another job, "no job before it" or "made from different inputs"), "decisions" (None with
+    an error)}, of one rule and one source when given. With `versus` ("prev" or a job's number), what it made and
+    unmade against that job in place of "decisions": query.against's value, under the same keys."""
+    out = []
+    for f in held_out_first(films):
+        row = {"name": f["name"], "state": f["state"], "job": None, "error": None, "decisions": None}
+        out.append(row)
+        try:
+            r = reading.Reading(reading.find(f["name"], runs))
+        except reading.NoRun:
+            row["error"] = "no run"
+            continue
+        row["job"] = r.n
+        if versus is None:
+            row["decisions"] = [d for d in query.decisions(r, variant) if rule in (None, d["rule"])]
+            continue
+        try:
+            delta = query.against(r, query.earlier(r, versus), variant, rule)
+        except reading.NoRun:
+            row["error"] = "no job before it" if versus == "prev" else f"no job {versus}"
+            continue
+        row.update({k: x for k, x in delta.items() if k not in ("run", "job")})
+        if delta["differs"]:
+            row["error"] = "made from different inputs"
+    return out
+
+
+def film_title(row: dict) -> str:
+    """A film as its count line and its section name it: its state, its job, and the job it is compared with."""
+    job = "" if row["job"] is None else f", job {row['job']}" + (f" against job {row['against']}" if row.get("against") else "")
+    return f"{row['name']} ({row['state']}){job}"
+
+
+def film_count(row: dict) -> str:
+    """What a film's count line says after its title: how many decisions, or how many made and unmade."""
+    if row["error"]:
+        return row["error"]
+    if row["decisions"] is not None:
+        return f"{len(row['decisions'])} decision{'s' * (len(row['decisions']) != 1)}"
+    return (f"{len(row['made'])} made, {len(row['unmade'])} unmade, {len(row['changed'])} the same on a text that "
+            f"changed, {row['same']} the same")
+
+
+def rule_text(rows: list[dict], rule: str) -> str:
+    """One rule on every film: a count line a film, then a section a film that has anything to list, as `decisions
+    RUN --rule` (or with --against) lists it."""
+    out = [f"{rule}: {query.RULES.get(rule, '')}"]
+    out += [f"  {film_title(row)}: {film_count(row)}" for row in rows]
+    for row in rows:
+        if row["error"]:
+            continue
+        if row["decisions"] is not None:
+            body = query.listed(row["decisions"], quiet=False)
+        else:
+            body = query.against_lines({**row, "run": row["name"], "differs": []}, rule)
+            first = next((k for k, line in enumerate(body) if line.startswith("== ")), len(body))
+            body = body[first - 1:]  # the lists, without the counts the line above them says
+        if any(line.startswith("== ") for line in body):
+            out += ["", f"=== {film_title(row)}: {film_count(row)}", *body]
+    return "\n".join(out)
+
+
+def counts(rows: list[dict]) -> list[dict]:
+    """Every rule's count by film: [{"rule", "variant", "translation", "films": {name: its count; against another
+    job, {"made", "unmade", "changed"}; None for a film with nothing to count}}], in the rules' order."""
+    table = {}
+    for row in rows:
+        if row["error"]:
+            continue
+        if row["decisions"] is not None:
+            for d in row["decisions"]:
+                cell = table.setdefault((d["rule"], d["variant"], d["translation"]), {})
+                cell[row["name"]] = cell.get(row["name"], 0) + 1
+        else:
+            for c in row["counts"]:
+                table.setdefault((c["rule"], c["variant"], c["translation"]), {})[row["name"]] = {
+                    k: c[k] for k in ("made", "unmade", "changed")}
+    order = list(query.RULES)
+    empty = lambda row: None if row["error"] else 0 if row["decisions"] is not None else {"made": 0, "unmade": 0,
+                                                                                         "changed": 0}
+    found = [{"rule": rule, "variant": v, "translation": t,
+              "films": {row["name"]: cell.get(row["name"], empty(row)) for row in rows}}
+             for (rule, v, t), cell in table.items()]
+    return sorted(found, key=lambda c: (order.index(c["rule"]) if c["rule"] in order else len(order),
+                                        c["variant"] or "", c["translation"] or ""))
+
+
+PER_TABLE = 10  # the films a count table has room for across 120 columns
+
+
+def cell_text(value) -> str:
+    """A count table's cell: a count; against another job, +made-unmade~changed, "." when none; "-" for no film."""
+    if value is None:
+        return "-"
+    if isinstance(value, dict):
+        return "".join(f"{sign}{value[k]}" for sign, k in (("+", "made"), ("-", "unmade"), ("~", "changed"))
+                       if value[k]) or "."
+    return str(value)
+
+
+def counts_text(rows: list[dict], table: list[dict], versus) -> str:
+    """Every rule's count by film: the films numbered, held-out first, then a row a rule and a column a film (in
+    tables of PER_TABLE films). Against another job, a rule that changed on no film is left out."""
+    if versus is None:
+        out = ["decisions by rule (rows) and film (columns), the held-out films first"]
+    else:
+        other = "the job before" if versus == "prev" else f"job {versus}"
+        out = [f"decisions made (+), unmade (-) and the same on a text that changed (~) against {other}, by rule (rows)",
+               "and film (columns), the held-out films first; a rule that changed on no film is left out"]
+        table = [c for c in table if any(isinstance(x, dict) and any(x.values()) for x in c["films"].values())]
+    out += [f"{k + 1:>3}  {film_title(row)}" + (f": {row['error']}" if row["error"] else "") for k, row in enumerate(rows)]
+    for start in range(0, len(rows), PER_TABLE):
+        shown = list(enumerate(rows))[start:start + PER_TABLE]
+        out += ["", f"{'rule':<17} {'of':<22}" + "".join(f"{k + 1:>8}" for k, _ in shown)]
+        out += [f"{c['rule']:<17} {query.scope_text(c['variant'], c['translation']):<22}"
+                + "".join(f"{cell_text(c['films'][row['name']]):>8}" for _, row in shown) for c in table]
+    return "\n".join(out)
+
+
 # run.
 
 def make(entry: dict, media: Path, runs: Path, offline: bool, out) -> tuple[int, float]:
@@ -253,15 +387,21 @@ def run(films: list[dict], media: Path, runs: Path, *, offline=False, budget=Non
 def main(argv) -> int:
     p = argparse.ArgumentParser(prog="python -m learnsubs.debug corpus", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=("list", "run", "score"))
-    p.add_argument("names", nargs="*", help="run, score: only these films (default: all of the list)")
+    p.add_argument("command", choices=("list", "run", "score", "decisions"))
+    p.add_argument("names", nargs="*", help="run, score, decisions: only these films (default: all of the list)")
     p.add_argument("--runs", metavar="DIR", help="where runs are kept (default: work/debug)")
-    p.add_argument("--json", action="store_true", help="list, score: print JSON")
+    p.add_argument("--json", action="store_true", help="list, score, decisions: print JSON")
+    p.add_argument("--rule", help="decisions: this rule's decisions on each film (default: every rule's count by film)")
+    p.add_argument("--variant", help="decisions: only this source's: subtitles, transcript or hybrid")
+    p.add_argument("--against", metavar="prev|N",
+                   help="decisions: what each film's newest job made and unmade against the job before it, or its job N")
     p.add_argument("--offline", action="store_true", help="run: pay for nothing (the single-run command's --offline)")
     p.add_argument("--budget", type=float, metavar="USD",
                    help="run: start no film once the films before it have spent this much (default: "
                         f"{ROUND_BUDGET_USD:g} for a paid run)")
     args = p.parse_args(argv)
+    if args.against is not None and args.against != "prev" and not args.against.isdigit():
+        p.error("--against is prev or a job's number")
     media, runs = media_dir(), reading.runs_root(args.runs)
     try:
         films = named(load(media), args.names if args.command != "list" else [])
@@ -283,6 +423,29 @@ def main(argv) -> int:
             print(f"did not end done with a sound bundle: {', '.join(failed)}", file=out)
         print(scores_text(found), file=out, flush=True)
         return 1 if any(ran["made"].values()) or ran["not_run"] else found["status"]
+    if args.command == "decisions":
+        return decisions_command(films, runs, args)
     found = scores(films, runs)
     print(json.dumps(found, ensure_ascii=False, indent=1) if args.json else scores_text(found))
     return found["status"]
+
+
+def decisions_command(films: list[dict], runs: Path, args) -> int:
+    rows = decided(films, runs, args.rule, args.variant, args.against)
+    if args.rule is not None:
+        everything = [d for row in decided(films, runs, None, args.variant) for d in row["decisions"] or []]
+        there = query.rules_of(everything + [d for row in rows for d in row.get("unmade") or []])
+        if args.rule not in there:
+            print(f"no film has a decision of a rule {args.rule!r}. The rules they have:", file=sys.stderr)
+            for rule in there:
+                print(f"  {rule:<16} {sum(d['rule'] == rule for d in everything):>5}  {query.RULES.get(rule, '')}",
+                      file=sys.stderr)
+            return 1
+        print(json.dumps({"rule": args.rule, "films": rows}, ensure_ascii=False, indent=1) if args.json
+              else rule_text(rows, args.rule))
+        return 0
+    table = counts(rows)
+    slim = [{k: x for k, x in row.items() if k in ("name", "state", "job", "against", "error")} for row in rows]
+    print(json.dumps({"films": slim, "counts": table}, ensure_ascii=False, indent=1) if args.json
+          else counts_text(rows, table, args.against))
+    return 0

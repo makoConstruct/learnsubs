@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from learnsubs.debug import __main__ as cli
 from learnsubs.debug import corpus
+from learnsubs.debug.tracks import item
 
 from debug_fake import SUBTITLES, film
 
@@ -237,6 +238,105 @@ class RunTest(Temp):
             code, out, _ = self.main("run")
         self.assertEqual((code, self.made), (1, ["amazon-e01", "amazon-e02"]))
         self.assertIn("did not end done with a sound bundle: amazon-e01\n", out)
+
+
+class DecisionsTest(Temp):
+    """corpus decisions: one rule's decisions on every film, or every rule's counts by film; the held-out films
+    first. amazon-e02 (held-out) has two jobs, the first before any rule was traced; amazon-e01 (tuned) has one, with
+    one more line of sounds taken out; plain (held-out) has no run."""
+
+    def setUp(self):
+        super().setUp()
+        film(self.runs / "amazon-e02", rules=False).write()
+        film(self.runs / "amazon-e02", 2).write()
+        job = film(self.runs / "amazon-e01")
+        job.put("read", "subtitles")["tracks"][0]["items"].append(
+            item(3, 3600, 3900, "ふう", {"side": "src", "why": "sounds", "timeline": "file"}))
+        job.write()
+
+    def test_without_a_rule_every_rule_s_count_is_a_row_and_every_film_a_column(self):
+        code, out, err = self.main("decisions")
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[:5], [
+            "decisions by rule (rows) and film (columns), the held-out films first",
+            "  1  amazon-e02 (held-out), job 2",
+            "  2  plain (held-out): no run",
+            "  3  amazon-e01 (tuned), job 1",
+            ""])
+        self.assertEqual(lines[5:9], [
+            "rule              of                           1       2       3",
+            "repeat            subtitles                    1       -       1",
+            "sound-line        subtitles                    2       -       3",
+            "song-window       transcript                   1       -       1"])
+        self.assertIn("declined          transcript                   2       -       2", lines)
+        self.assertIn("merge-gap         subtitles/subtitles          1       -       1", lines)
+        self.assertEqual([line for line in lines if len(line) > 120], [])
+
+    def test_one_rule_s_decisions_are_listed_a_section_a_film_under_a_count_line_each(self):
+        code, out, _ = self.main("decisions", "--rule=sound-line")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[:5], [
+            "sound-line: a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
+            "  amazon-e02 (held-out), job 2: 2 decisions",
+            "  plain (held-out): no run",
+            "  amazon-e01 (tuned), job 1: 3 decisions",
+            ""])
+        self.assertIn("\n=== amazon-e02 (held-out), job 2: 2 decisions\n\n== sound-line, subtitles: 2\n", out)
+        self.assertIn("\n=== amazon-e01 (tuned), job 1: 3 decisions\n\n== sound-line, subtitles: 3\n", out)
+        self.assertIn("  0:03.6-0:03.9 (file) ふう\n      en: Where are you going?\n", out)
+        self.assertLess(out.index("=== amazon-e02"), out.index("=== amazon-e01"))
+        self.assertNotIn("=== plain", out)
+        code, out, _ = self.main("decisions", "amazon-e01", "--rule=merge-gap")  # listed, when it is the rule asked for
+        self.assertIn("[gap] どこへ行きますか | はい", out)
+        self.assertNotIn("amazon-e02", out)
+
+    def test_against_the_job_before_each_film_says_what_the_rule_made_and_unmade(self):
+        code, out, _ = self.main("decisions", "--rule=sound-line", "--against=prev")
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines()[:5], [
+            "sound-line: a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
+            "  amazon-e02 (held-out), job 2 against job 1: 2 made, 0 unmade, 0 the same on a text that changed, 0 the same",
+            "  plain (held-out): no run",
+            "  amazon-e01 (tuned), job 1: no job before it",
+            ""])
+        self.assertIn("\n=== amazon-e02 (held-out), job 2 against job 1: 2 made, 0 unmade, 0 the same on a text that "
+                      "changed, 0 the same\n\n== sound-line, subtitles: 2 made, 0 unmade\n", out)
+        self.assertIn(" made:\n  0:00.5-0:00.9 (file) （笑い声）\n  0:05.2-0:05.6 (file) うっ\n", out)
+        self.assertNotIn("=== amazon-e01", out)
+
+    def test_against_the_job_before_without_a_rule_each_cell_is_what_was_made_and_unmade(self):
+        code, out, _ = self.main("decisions", "--against=prev")
+        lines = out.splitlines()
+        self.assertEqual(lines[:5], [
+            "decisions made (+), unmade (-) and the same on a text that changed (~) against the job before, by rule (rows)",
+            "and film (columns), the held-out films first; a rule that changed on no film is left out",
+            "  1  amazon-e02 (held-out), job 2 against job 1",
+            "  2  plain (held-out): no run",
+            "  3  amazon-e01 (tuned), job 1: no job before it"])
+        self.assertIn("sound-line        subtitles                   +2       -       -", lines)
+        self.assertIn("declined          transcript                  +2       -       -", lines)
+        self.assertEqual(code, 0)
+
+    def test_a_rule_no_film_has_lists_the_rules_there_are(self):
+        code, out, err = self.main("decisions", "--rule=songs")
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err.splitlines()[0], "no film has a decision of a rule 'songs'. The rules they have:")
+        self.assertIn("  sound-line", err)
+
+    def test_json_has_each_film_s_decisions_or_the_counts(self):
+        code, out, _ = self.main("decisions", "--rule=sound-line", "--json")
+        got = json.loads(out)
+        self.assertEqual([(f["name"], f["state"], f["job"], f["error"], len(f["decisions"] or [])) for f in got["films"]], [
+            ("amazon-e02", "held-out", 2, None, 2), ("plain", "held-out", None, "no run", 0), ("amazon-e01", "tuned", 1, None, 3)])
+        code, out, _ = self.main("decisions", "--rule=sound-line", "--against=prev", "--json")
+        first = json.loads(out)["films"][0]
+        self.assertEqual((first["against"], len(first["made"]), first["unmade"]), (1, 2, []))
+        code, out, _ = self.main("decisions", "--json")
+        got = json.loads(out)
+        row = next(c for c in got["counts"] if c["rule"] == "sound-line")
+        self.assertEqual(row, {"rule": "sound-line", "variant": "subtitles", "translation": None,
+                               "films": {"amazon-e02": 2, "plain": None, "amazon-e01": 3}})
 
 
 class AskedTest(Temp):
