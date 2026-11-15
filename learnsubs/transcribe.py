@@ -26,7 +26,7 @@ import pysubs2
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .text import clean_tr, load_cues, spoken_tr
-from .credentials import bearer, endpoint
+from .credentials import provider
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
 # set for a job (job.job_caches), not otherwise.
@@ -198,11 +198,12 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
         if kept.exists():
             answer = json.loads(kept.read_bytes())
             return {**answer, "usage": {**(answer.get("usage") or {}), "cost": 0}}
+    base, token = provider()
     for attempt in range(ATTEMPTS):
         if attempt:
             time.sleep(2 ** attempt)
         try:
-            r = client.post(endpoint("audio/transcriptions"), headers={"Authorization": f"Bearer {bearer()}"},
+            r = client.post(f"{base}/audio/transcriptions", headers={"Authorization": f"Bearer {token}"},
                             files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
                             data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
                                   "timestamp_granularities[]": ["word", "segment"],
@@ -213,11 +214,13 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
             continue
         if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
             r.raise_for_status()
-            if kept is not None:
+            answer = r.json()
+            # Only an answer with its segments is kept, as it came: anything else would be kept across runs for good.
+            if kept is not None and isinstance(answer, dict) and isinstance(answer.get("segments"), list):
                 kept.parent.mkdir(parents=True, exist_ok=True)
                 (part := kept.with_suffix(".part")).write_bytes(r.content)
                 part.replace(kept)  # whole or not at all: a run stopped while writing leaves no half an answer
-            return r.json()
+            return answer
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=()):

@@ -22,20 +22,24 @@ def api_key() -> str:
     return key.strip()
 
 
-def relay() -> tuple[str, str] | None:
-    """(URL, token) of the relay provider calls go through (the local debugger's), when both are set."""
+def provider() -> tuple[str, str]:
+    """(base URL, with no trailing slash; bearer token) for provider calls, read together so that a client never pairs
+    one's URL with the other's token: OpenRouter's and the key, or, when LEARNSUBS_RELAY_URL and LEARNSUBS_RELAY_TOKEN
+    are both set, the relay's (the local debugger's) and its token."""
     url, token = os.environ.get("LEARNSUBS_RELAY_URL"), os.environ.get("LEARNSUBS_RELAY_TOKEN")
-    return (url.rstrip("/"), token) if url and token else None
+    if url and token:
+        return f"{url.rstrip('/')}/relay", token
+    return "https://openrouter.ai/api/v1", api_key()
 
 
 def endpoint(path: str) -> str:
-    """The provider's URL for `path` ("chat/completions"): OpenRouter's, or the relay's."""
-    return f"{via[0]}/relay/{path}" if (via := relay()) else f"https://openrouter.ai/api/v1/{path}"
+    """The provider's URL for `path` ("chat/completions")."""
+    return f"{provider()[0]}/{path}"
 
 
 def bearer() -> str:
-    """The bearer token for endpoint(): the OpenRouter key, or the relay's token."""
-    return via[1] if (via := relay()) else api_key()
+    """The bearer token for endpoint()."""
+    return provider()[1]
 
 
 def main() -> int:

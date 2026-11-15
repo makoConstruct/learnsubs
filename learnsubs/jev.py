@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from .credentials import bearer, endpoint
+from .credentials import provider
 
 MODEL = "jev-latest"
 CACHE = Path("work/cache/jev")
@@ -22,7 +22,8 @@ class Jev:
     def __init__(self, concurrency=8, spend=lambda usd: None):
         """spend: called with each request's cost as it is paid."""
         self.sem = asyncio.Semaphore(concurrency)
-        self.client = httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {bearer()}"})
+        base, token = provider()
+        self.client = httpx.AsyncClient(timeout=120, base_url=base, headers={"Authorization": f"Bearer {token}"})
         self.spend = spend
         self.cost = 0.0       # newly spent
         self.cost_all = 0.0   # incl. cached answers, for comparing methods
@@ -64,7 +65,7 @@ class Jev:
         async with self.sem:
             for attempt in range(8):
                 try:
-                    r = await self.client.post(endpoint("systemone"), json=body)
+                    r = await self.client.post("systemone", json=body)  # at its base_url
                 except httpx.TransportError as e:
                     error = type(e).__name__
                     await asyncio.sleep(2 ** attempt)

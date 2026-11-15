@@ -1,9 +1,8 @@
 """What the job lets a local run change, offline: its paid answers kept across runs (job_caches with `paid`, and
 transcribe.CACHE), files read and written at file:// URLs in place of signed ones, and (test_pipeline) its aligner."""
+import asyncio
 import contextlib
-import hashlib
 import io
-import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,8 +23,8 @@ class TranscriptionCacheTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.posts = []
-        posts = self.posts
+        self.posts, self.body = [], ANSWER
+        test = self
 
         class Client:
             def __init__(self, **kwargs):
@@ -38,15 +37,15 @@ class TranscriptionCacheTest(unittest.TestCase):
                 return False
 
             def post(self, url, **kwargs):
-                posts.append(kwargs["data"])
-                return httpx.Response(200, content=ANSWER, request=httpx.Request("POST", url))
+                test.posts.append((url, kwargs["headers"]["Authorization"], kwargs["data"]))
+                return httpx.Response(200, content=test.body, request=httpx.Request("POST", url))
 
         def command(args, **kwargs):  # ffprobe's duration, or the clip ffmpeg cuts
             return SimpleNamespace(stdout="1" if args[0] == "ffprobe" else b"clip")
 
         for patcher in (patch.object(transcribe.httpx, "Client", Client), patch.object(transcribe.subprocess, "run", command),
                         patch.object(transcribe, "sound_chunks", return_value=([(0, 1)], [{"start": 0, "end": 1}])),
-                        patch.object(transcribe, "bearer", return_value="offline")):
+                        patch.object(transcribe, "provider", return_value=("https://provider.invalid", "offline"))):
             self.enterContext(patcher)
 
     def transcribe(self, prompt=None):
@@ -61,12 +60,25 @@ class TranscriptionCacheTest(unittest.TestCase):
         with patch.object(transcribe, "CACHE", self.root / "paid"):
             self.assertEqual(self.transcribe(), [0.01])
             self.assertEqual(self.transcribe(), [0])
-            self.assertEqual(len(self.posts), 1)
-            key = hashlib.sha256(json.dumps(["m", "fr", ""]).encode() + b"clip").hexdigest()
-            self.assertEqual((self.root / "paid" / f"{key}.json").read_bytes(), ANSWER)
+            self.assertEqual(self.posts, [("https://provider.invalid/audio/transcriptions", "Bearer offline",
+                                           {"model": "m", "language": "fr", "response_format": "verbose_json",
+                                            "timestamp_granularities[]": ["word", "segment"]})])
+            [kept] = (self.root / "paid").glob("*.json")
+            self.assertEqual(kept.read_bytes(), ANSWER)
             self.assertEqual(self.transcribe(prompt="Bonjour"), [0.01])  # another prompt is another question
             self.assertEqual(len(self.posts), 2)
-            self.assertEqual(self.posts[1]["prompt"], "Bonjour")
+            self.assertEqual(self.posts[1][2]["prompt"], "Bonjour")
+
+    def test_an_answer_without_segments_is_never_kept(self):
+        with patch.object(transcribe, "CACHE", self.root / "paid"):
+            self.body = b"<html>busy</html>"
+            with self.assertRaises(ValueError):
+                self.transcribe()
+            self.body = b'{"text": "", "usage": {"cost": 0.01}}'
+            self.assertEqual(self.transcribe(), [0.01])
+            self.assertEqual(self.transcribe(), [0.01])  # asked again
+        self.assertEqual(len(self.posts), 3)
+        self.assertEqual(list(self.root.glob("paid/*")), [])
 
     def test_without_a_cache_each_clip_is_asked_for(self):
         self.assertIsNone(transcribe.CACHE)
@@ -92,11 +104,34 @@ class JobCachesTest(unittest.TestCase):
         self.assertIsNone(transcribe.CACHE)
 
 
+class ProviderTest(unittest.TestCase):
+    def test_a_client_asks_at_the_url_its_token_came_with(self):
+        asked = []
+
+        def answer(request):
+            asked.append((str(request.url), request.headers["authorization"]))
+            return httpx.Response(200, json={"answers": {"q": {"score": 3}}, "usage": {"cost": 0.001}})
+
+        client = httpx.AsyncClient
+        with tempfile.TemporaryDirectory() as temp, patch.object(jev, "CACHE", Path(temp)), \
+                patch.object(jev, "provider", return_value=("http://127.0.0.1:8787/relay", "relay-token")), \
+                patch.object(jev.httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(answer), **kw)):
+            async def ask():
+                j = jev.Jev()
+                try:
+                    return await j.ask({"text": "x"}, {"q": {"type": "score", "criteria": ["a", "b"]}})
+                finally:
+                    await j.close()
+            asyncio.run(ask())
+        self.assertEqual(asked, [("http://127.0.0.1:8787/relay/systemone", "Bearer relay-token")])
+
+
 class LocalFilesTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.d = Path(tmp.name)
+        self.enterContext(patch.object(job, "LOCAL_FILES", True))  # as the local runner sets it
 
     def test_a_file_url_is_copied_up_to_its_limit(self):
         (self.d / "in put").write_bytes(b"x" * 2000)
@@ -106,6 +141,21 @@ class LocalFilesTest(unittest.TestCase):
             self.assertEqual((self.d / "a").read_bytes(), b"x" * 2000)
             with self.assertRaisesRegex(ValueError, "larger than"):
                 job.fetch(url, self.d / "b", 1999)
+
+    def test_a_file_url_is_refused_outside_a_local_run_or_on_another_host(self):
+        (self.d / "a").write_bytes(b"x")
+        urls = lambda roles: {r: {"url": (self.d / "out").as_uri(), "key": f"stored/{r}"} for r in roles}
+        with patch.object(job, "LOCAL_FILES", False):
+            self.assertFalse(job.LOCAL_FILES)
+            with self.assertRaisesRegex(ValueError, "local run"):
+                job.fetch((self.d / "a").as_uri(), self.d / "b")
+            with self.assertRaisesRegex(ValueError, "local run"):
+                job.upload_layers(SimpleNamespace(upload_urls=urls), "12" * 32, {"source": {"a": 1}})
+        with self.assertRaisesRegex(ValueError, "this machine"):
+            job.fetch(f"file://files.test{self.d / 'a'}", self.d / "b")
+        self.assertFalse((self.d / "b").exists() or (self.d / "out").exists())
+        job.fetch(f"file://localhost{self.d / 'a'}", self.d / "b")
+        self.assertEqual((self.d / "b").read_bytes(), b"x")
 
     def test_a_layer_is_written_to_a_file_url(self):
         target = self.d / "objects" / "job" / "source"

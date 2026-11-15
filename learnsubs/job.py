@@ -59,6 +59,8 @@ FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 600_000
 # (web/src/lib/subs/own-subtitles.ts says the same to the viewer, first, of those). Signs-only and partial tracks and
 # tracks for another cut fall below it.
 MIN_SOURCE_OVERLAP = 0.5
+# Whether a job's URLs may be file:// URLs (local_file): set only by the local debugger's runner.
+LOCAL_FILES = False
 
 
 @contextlib.contextmanager
@@ -80,10 +82,17 @@ def job_caches(d: Path, paid: Path | None = None):
 
 
 def local_file(url: str) -> Path | None:
-    """The file a file:// URL names (the local debugger's inputs and layers), or None for any other URL."""
+    """The file a file:// URL names (the local debugger's inputs and layers), or None for any other URL. ValueError
+    for one on another host, or outside a local run (LOCAL_FILES): a job's URLs are signed https URLs."""
     from urllib.parse import unquote, urlsplit
     parts = urlsplit(url)
-    return Path(unquote(parts.path)) if parts.scheme == "file" else None
+    if parts.scheme != "file":
+        return None
+    if not LOCAL_FILES:
+        raise ValueError("file:// URLs are only read and written in a local run")
+    if parts.netloc not in ("", "localhost"):
+        raise ValueError("a file:// URL must name a file on this machine")
+    return Path(unquote(parts.path))
 
 
 def fetch(url: str, path: Path, limit: int | None = None):
@@ -100,11 +109,12 @@ def fetch(url: str, path: Path, limit: int | None = None):
 
     if (source := local_file(url)) is not None:
         with source.open("rb") as f:
-            return save(iter(lambda: f.read(1 << 20), b""))
-    import httpx
-    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
-        r.raise_for_status()
-        save(r.iter_bytes(1 << 20))
+            save(iter(lambda: f.read(1 << 20), b""))
+    else:
+        import httpx
+        with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
+            r.raise_for_status()
+            save(r.iter_bytes(1 << 20))
 
 
 def dialogue_chars(srt: Path) -> int:

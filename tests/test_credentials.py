@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from learnsubs.credentials import api_key, bearer, endpoint, main
+from learnsubs.credentials import api_key, bearer, endpoint, main, provider
 
 
 class CredentialsTest(unittest.TestCase):
@@ -76,7 +76,11 @@ class CredentialsTest(unittest.TestCase):
             with self.subTest(only=half), patch.dict(os.environ, {**key, half: relay[half]}, clear=True):
                 self.assertEqual(endpoint("systemone"), "https://openrouter.ai/api/v1/systemone")
                 self.assertEqual(bearer(), "fake-local-key")
-        with patch.dict(os.environ, relay, clear=True), patch.object(Path, "read_text", side_effect=AssertionError("no key")):
+        with patch.dict(os.environ, key, clear=True):
+            self.assertEqual(provider(), ("https://openrouter.ai/api/v1", "fake-local-key"))
+        with patch.dict(os.environ, {**relay, "LEARNSUBS_RELAY_URL": "http://127.0.0.1:8787/"}, clear=True), \
+                patch.object(Path, "read_text", side_effect=AssertionError("no key")):
+            self.assertEqual(provider(), ("http://127.0.0.1:8787/relay", "fake-relay-token"))
             self.assertEqual(endpoint("systemone"), "http://127.0.0.1:8787/relay/systemone")
             self.assertEqual(endpoint("audio/transcriptions"), "http://127.0.0.1:8787/relay/audio/transcriptions")
             self.assertEqual(bearer(), "fake-relay-token")

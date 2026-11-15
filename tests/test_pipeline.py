@@ -85,7 +85,7 @@ class GlossFileTest(unittest.TestCase):
             async def batch(*args):
                 return ["Good day"]
 
-            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "bearer", return_value="offline"), \
+            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
                     patch.object(gloss, "gloss_batch", batch):
                 asyncio.run(gloss.gloss_srt(d, LANG))
             self.assertEqual((d / "tr.srt").read_text(), SRT.format("Hello"))

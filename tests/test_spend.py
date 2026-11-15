@@ -46,7 +46,7 @@ class TranscribeSpendTest(unittest.TestCase):
                 return answer
 
         with patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout=b"wav")), \
-                patch.object(transcribe, "bearer", return_value="offline"), patch("time.sleep"):
+                patch.object(transcribe, "provider", return_value=("https://provider.invalid", "offline")), patch("time.sleep"):
             client = Client(httpx.ReadTimeout("slow"), response(503), response(429), response(200, segments=[]))
             self.assertEqual(transcribe.transcribe_clip(client, Path("a.wav"), 0, 1, LANG), {"segments": []})
             self.assertEqual(client.calls, 4)
@@ -112,7 +112,7 @@ class JevTest(unittest.TestCase):
                 "usage": {"cost": 0.001 if noul else 0.002}})
 
         self.enterContext(patch.object(jev, "CACHE", self.temp / "cache"))
-        self.enterContext(patch.object(jev, "bearer", return_value="offline"))
+        self.enterContext(patch.object(jev, "provider", return_value=("https://provider.invalid", "offline")))
         self.enterContext(patch.object(jev.httpx, "AsyncClient", side_effect=lambda **kw: client_type(
             transport=httpx.MockTransport(handler), **kw)))
 
