@@ -625,6 +625,21 @@ class PauseTest(unittest.TestCase):
         """"Help." comes up in the 4.36 s of silence: one cut, the translation's."""
         self.assertEqual(self.cut(KONNA, cuts=[985.0]), (["こんな！", "助け！", "にゃー！"], ["segment", "translation", "pause"]))
 
+    def test_a_line_of_the_translation_that_starts_near_a_pause_is_a_cut_of_its_own(self):
+        """"That's way too many words." … "Nyatto," | "mm." … "The more I put on, the better.": the cut between the
+        two lines of the translation falls after the comma, two letters from the second pause, and stays there."""
+        heard = ({"text": "文字多すぎるにゃ。にゃっと、うん。たくさんあればよく聞くにゃ。", "start": 680.4, "end": 692.549},
+                 [["文", 680.596, 680.675], ["字", 680.755, 680.835], ["多", 680.955, 681.035], ["す", 681.155, 681.236],
+                  ["ぎ", 681.236, 681.315], ["る", 681.315, 681.395], ["に", 681.476, 681.514], ["ゃ", 681.515, 681.596],
+                  ["。", 681.755, 681.835], ["に", 684.356, 684.395], ["ゃ", 684.395, 684.476], ["っ", 684.635, 684.716],
+                  ["と", 685.075, 685.155], ["、", 685.555, 685.635], ["う", 685.995, 686.075], ["ん", 686.115, 686.195],
+                  ["。", 686.315, 686.395], ["た", 688.476, 688.555], ["く", 688.596, 688.674], ["さ", 688.716, 688.794],
+                  ["ん", 688.795, 688.875], ["あ", 688.955, 689.035], ["れ", 689.115, 689.195], ["ば", 689.195, 689.274],
+                  ["よ", 689.435, 689.515], ["く", 689.555, 689.635], ["聞", 689.716, 689.794], ["く", 689.835, 689.915],
+                  ["に", 690.075, 690.114], ["ゃ", 690.115, 690.195], ["。", 690.435, 690.515]])
+        self.assertEqual(self.cut(heard, cuts=[685.246]), (["文字多すぎるにゃ。", "にゃっと、", "うん。", "たくさんあればよく聞くにゃ。"],
+                                                          ["segment", "pause", "translation", "pause"]))
+
     def test_a_piece_cut_off_at_a_pause_is_not_joined_back(self):
         res = {"segments": [FUU[0]], "words": words(FUU[1]), "sound": [{"start": 480.0, "end": 500.0}],
                "subtitle_support": []}

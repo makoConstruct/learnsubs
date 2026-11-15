@@ -472,15 +472,16 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             return round(total * (t - a) / (b - a))
         return min((m[0] for m in marks if (m[1] + m[2]) / 2 >= t), default=total)
 
-    # Where a cut may move, best first: a pause, punctuation, the segment's ends (no cut: word times drift, so a cut
-    # a letter or two in is usually wrong), a word boundary.
-    snaps = [sorted(pauses), [k for k in range(1, total) if ends(text[:pos[k]])], [0, total],
+    # Where a cut may move, best first: punctuation, the segment's ends (no cut: word times drift, so a cut a letter
+    # or two in is usually wrong), a word boundary. One that falls in a pause is where it is: the pause's own cut.
+    snaps = [[k for k in range(1, total) if ends(text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
     wanted = []  # (letters before it, its place in `cuts` as given, its time) of each cut where it moved to
     for j, t in enumerate(cuts):
         k = letters_before(t)
-        k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP] for tier in snaps)
-                  if c), k)
+        if k not in pauses:
+            k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP]
+                                                                 for tier in snaps) if c), k)
         if (wanted[-1][0] if wanted else 0) < k < total:
             wanted.append((k, places[j], t))
     made = dict.fromkeys(pauses)  # letters before each cut made: the translation's cut it is (place, time), None a pause's
