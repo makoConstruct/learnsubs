@@ -63,11 +63,12 @@ FRAGMENT_S, JOIN_GAP_S = 1.5, 0.1
 # before what follows.
 OPENER_GAP_S = 1.0
 # A segment is cut where its speech stops (sentence_cues): for PAUSE_S after a sentence's mark, for LONG_PAUSE_S between
-# any two words. Against the Japanese subtitles of four episodes (do they start a line there?): after a sentence's
-# mark, 13 of the 14 pauses of 1.0 s or more that they have a line either side of, and 3 of the 9 of 0.8 to 1.0 s
-# ("I wouldn't get off that easy. | I appreciate the thought, though." is one line of theirs, 0.92 s); after a
-# comma, 3 of 3 of 1.5 s or more and 0 of 3 of 1.0 to 1.5 s ("Ehh? | You started a job?", 1.16 s); none of 1.5 s or
-# more at no mark at all, and 1 of 3 shorter ("a hundred… | cats?", 1.44 s, one line).
+# any two words. Against the Japanese subtitle files of four episodes (does a cue of the file start there?): after a
+# sentence's mark, at 14 of the 16 pauses of 1.0 s or more (one is inside a cue, one has no cue near), at 4 of the 9
+# of 0.8 to 1.0 s ("I wouldn't get off that easy. | I appreciate the thought, though." is one cue, 0.92 s) and 4 of
+# the 22 of 0.6 to 0.8 s; after a comma, at all 4 of 1.5 s or more, none of the 3 of 1.0 to 1.5 s ("Ehh? | You started
+# a job?", 1.16 s) and 5 of the 19 of 0.8 to 1.0 s; at no mark none is as long as 1.5 s, and it is at 1 of the 3 of
+# 1.0 to 1.5 s ("a hundred… | cats?", 1.44 s, is one cue).
 PAUSE_S, LONG_PAUSE_S = 1.0, 1.5
 # A line of the translation doesn't cut a phrase in two (sentence_cues): a cut that lands at no mark isn't made when
 # the next word follows within this. Translations order a sentence their own way, so their lines turn mid-phrase in
