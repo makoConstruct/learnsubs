@@ -35,8 +35,9 @@ export function sizedTheme(th: Theme, { spoken, translation, above }: SubtitleSi
 	};
 }
 
-/** Page limits at these sizes. They assume 100% text: left alone, larger text would split into pages of a word or two. */
-export function sizedLimits({ spoken, translation }: SubtitleSizes): PageLimits {
+/** Page limits at these sizes: `base`, which assumes 100% text, scaled. Left alone, larger text would split into pages of a
+ * word or two. */
+export function sizedLimits({ spoken, translation }: SubtitleSizes, base: PageLimits = DEFAULT_LIMITS): PageLimits {
 	const scale = Math.max(spoken, translation) / 100;
-	return { ...DEFAULT_LIMITS, maxHeight: DEFAULT_LIMITS.maxHeight * scale, maxLines: Math.ceil(DEFAULT_LIMITS.maxLines * scale) };
+	return { ...base, maxHeight: base.maxHeight * scale, maxLines: Math.ceil(base.maxLines * scale) };
 }

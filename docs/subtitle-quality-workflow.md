@@ -193,8 +193,10 @@ still needs listening judgments and separately reviewed timing references.
 `web/src/lib/render/pagination.ts` is shared by playback, page navigation/repeat
 and browser-generated ASS downloads. Its soft targets are seven seconds,
 180 pixels on the 720-high reference canvas, and six rendered lines including
-reading aids. It prefers source cue boundaries, punctuation and speech gaps,
-then falls back to safe word boundaries.
+reading aids. It prefers source cue boundaries, punctuation (the sentence and
+clause marks of `punctuation` in `learnsubs/langs/languages.json`, which the
+pipeline cuts long transcript lines after) and speech gaps, then falls back to
+safe word boundaries.
 
 Pages change visibility only. Original words, timestamps, influence matrices
 and highlight curves remain intact. A translation linked to words on several

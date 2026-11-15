@@ -61,7 +61,8 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
     in `language`."""
     if kind not in KINDS:
         raise ValueError(f"Unknown translation kind: {kind}")
-    cues = {"src": load_cues(d / "src.srt", lang.clean), "tr": load_cues(d / "tr.srt", clean_tr)}
+    cues = {"src": load_cues(d / "src.srt", lang.clean),
+            "tr": load_cues(d / "tr.srt", clean_tr, every_line=kind == "gloss")}  # as pair_section read it
     texts = {side: [canon(c.raw) for c in cs] for side, cs in cues.items()}
     cursor: dict = {}  # (side, cue) -> position of the previous word's end
     misses = []

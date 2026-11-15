@@ -15,7 +15,7 @@ import httpx
 
 from .gloss import EXTRA, MODEL, Tally, post
 from .langs import spaced
-from .credentials import api_key
+from .credentials import provider
 
 CACHE = Path("work/cache/readings")
 BATCH = 25  # cues per request
@@ -109,7 +109,8 @@ async def _annotate(lang, cues_words, spend):
     CACHE.mkdir(parents=True, exist_ok=True)
     tally = Tally(spend)
     sem = asyncio.Semaphore(16)
-    async with httpx.AsyncClient(timeout=300, headers={"Authorization": f"Bearer {api_key()}"}) as client:
+    base, token = provider()  # gloss.post asks at base
+    async with httpx.AsyncClient(timeout=300, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
         parts = await asyncio.gather(*(_batch(client, sem, lang, cues_words[k:k + BATCH], tally)
                                        for k in range(0, len(cues_words), BATCH)))
     return [a for p in parts for a in p], tally.cost

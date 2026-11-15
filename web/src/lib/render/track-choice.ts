@@ -1,5 +1,4 @@
-import { isOriginalLanguage, languageFromName, languageName, normalizeLanguage } from '../languages';
-import { t } from '../i18n/index.svelte';
+import { isOriginalLanguage, languageFromName, normalizeLanguage } from '../languages';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
@@ -41,13 +40,15 @@ export function defaultSpoken<L extends string>(audio: readonly string[], spoken
 
 /** The fullest track in `language` (the viewer's own, for translations), or null. */
 export function defaultSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => {
-		const name = words(t.name);
-		const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
-		const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
-		return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (/\b(sdh|cc|hearing impaired)\b/.test(name) ? 1 : 0)
-			+ (language === 'zh' && trackScript(t) === 'Hans' ? 0.5 : 0); // of equals, simplified (as defaultSpokenSubtitles)
-	});
+	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => subtitleScore(t, language));
+}
+/** How full a track in `language` is: what defaultSubtitles takes the highest of. */
+function subtitleScore(t: TrackChoice, language: string): number {
+	const name = words(t.name);
+	const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
+	const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
+	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (/\b(sdh|cc|hearing impaired)\b/.test(name) ? 1 : 0)
+		+ (language === 'zh' && trackScript(t) === 'Hans' ? 0.5 : 0); // of equals, simplified (as defaultSpokenSubtitles)
 }
 
 /** Partial translations are never a source transcript, regardless of the language tag. */
@@ -88,13 +89,7 @@ function withoutScript(name: string): string {
 /** Conservative spoken-language defaults: plain language labels only, and no guessing between candidates, except that
  * of a simplified and a traditional Chinese track, the simplified one (the script the pipeline and the site write). */
 export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	// '', 'jpn', 'Japanese' or '日本語', but not 'Japanese (Signs)' or 'Japanese 2'; for Chinese, a script before or after
-	// the name is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
-	const plain = (t: TrackChoice) => {
-		const name = language === 'zh' ? withoutScript(words(t.name ?? '')) : words(t.name ?? '');
-		return !name || !name.includes(' ') && languageFromName(name) === language;
-	};
-	const candidates = tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && plain(t));
+	const candidates = spokenCandidates(tracks, language);
 	if (candidates.length === 2 && language === 'zh') {
 		const scripts = candidates.map(trackScript);
 		if (scripts.includes('Hans') && scripts.includes('Hant')) return candidates[scripts.indexOf('Hans')].number;
@@ -102,6 +97,84 @@ export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language:
 	return candidates.length === 1 ? candidates[0].number : null;
 }
 
-export function trackLabel(track: TrackChoice): string {
-	return t('watch.track.label', { language: languageName(trackLanguage(track)), name: track.name || t('watch.track.number', { n: track.number }), forced: track.isForced ? 'yes' : 'no' });
+// '', 'jpn', 'Japanese' or '日本語', but not 'Japanese (Signs)' or 'Japanese 2'; for Chinese, a script before or after
+// the name is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
+function plainLabel(t: TrackChoice, language: string): boolean {
+	const name = language === 'zh' ? withoutScript(words(t.name ?? '')) : words(t.name ?? '');
+	return !name || !name.includes(' ') && languageFromName(name) === language;
+}
+/** The tracks defaultSpokenSubtitles chooses between. */
+function spokenCandidates(tracks: readonly TrackChoice[], language: string): TrackChoice[] {
+	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && plainLabel(t, language));
+}
+
+export type AudioChoice = { number: number; language: string; name?: string };
+/** A track a decision looked at: its score where the rule scores tracks, and why, in English for the debugger only. */
+export type Considered = { number: number; score: number | null; note: string };
+export type Decision<T> = { value: T; rule: string; considered: Considered[] };
+export type TrackDecisions<L extends string> = {
+	lang: Decision<L | null>; audioTrack: Decision<number | null>;
+	trSubs: Decision<number | null>; srcSubs: Decision<number | null>; dub: boolean;
+};
+type ChoiceInput<L extends string> = {
+	audio: readonly AudioChoice[]; text: readonly TrackChoice[];
+	spoken: readonly L[]; native: string; learning: string | null;
+	/** A series' languages. */
+	preferred?: readonly L[];
+	/** The work's original languages. */
+	originals?: readonly string[];
+	/** The viewer's choice: given (even as null), it stands, as rule "given". */
+	lang?: L | null;
+};
+const UNTAGGED = ['', 'und', 'mul', 'zxx', 'mis'];
+
+/** The Get page's defaults, in the order it takes them: the spoken language (defaultSpoken; untagged audio leaves it to
+ * the one being learned), the audio track (the first in that language, else the first), then chooseSubtitles. Each
+ * decision says which rule made it and what it looked at. */
+export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDecisions<L> {
+	const { audio, spoken, native } = input, preferred = input.preferred ?? [];
+	const learning = spoken.find((l) => l === input.learning);
+	const lang: Decision<L | null> = input.lang !== undefined ? { value: input.lang, rule: 'given', considered: [] } : spokenLanguage();
+	function spokenLanguage(): Decision<L | null> {
+		const considered = audio.map((a) => {
+			const code = normalizeLanguage(a.language);
+			return { number: a.number, score: null, note: UNTAGGED.includes(code) ? 'untagged' : spoken.includes(code as L) ? `in ${code}` : `in ${code}, not a spoken language` };
+		});
+		const tagged = defaultSpoken(audio.map((a) => a.language), spoken, [...preferred, ...(learning ? [learning] : [])], native);
+		if (tagged) {
+			const rule = preferred.includes(tagged) ? 'series' : tagged === learning ? 'learning' : tagged !== native ? 'first-foreign' : 'native';
+			return { value: tagged, rule, considered };
+		}
+		const untagged = !audio.some((a) => !UNTAGGED.includes(normalizeLanguage(a.language)));
+		return untagged && learning ? { value: learning, rule: 'untagged-learning', considered } : { value: null, rule: 'none', considered };
+	}
+	const spokenIn = lang.value;
+	const inLanguage = audio.find((a) => !!spokenIn && normalizeLanguage(a.language) === spokenIn);
+	const audioTrack: Decision<number | null> = {
+		value: (inLanguage ?? audio[0])?.number ?? null,
+		rule: inLanguage ? 'in-language' : audio.length ? 'first' : 'none',
+		considered: audio.map((a) => ({ number: a.number, score: null, note: `in ${normalizeLanguage(a.language) || 'und'}` })),
+	};
+	return { lang, audioTrack, ...chooseSubtitles({ ...input, lang: spokenIn }) };
+}
+
+/** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
+ * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses, unless the
+ * language is likely a dub (likelyDub), which is transcribed. */
+export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
+	const { text, native, lang } = input;
+	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: `in ${trackLanguage(t)}` }
+		: !t.supported ? { number: t.number, score: null, note: 'unsupported' }
+		: { number: t.number, score: subtitleScore(t, native), note: `in ${native}` });
+	const tr = lang === native ? null : defaultSubtitles(text, native);
+	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
+
+	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map((a) => a.language));
+	const candidates = lang ? spokenCandidates(text, lang) : [];
+	const srcConsidered = !lang ? [] : text.map((t) => ({ number: t.number, score: null,
+		note: candidates.includes(t) ? 'plain' : !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
+			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `label not plain: ${t.name}` }));
+	const src = lang && !dub ? defaultSpokenSubtitles(text, lang) : null;
+	const rule = !lang ? 'none' : dub ? 'dub' : src !== null ? (candidates.length === 2 ? 'simplified' : 'only-plain') : candidates.length > 1 ? 'ambiguous' : 'none';
+	return { trSubs, srcSubs: { value: src, rule, considered: srcConsidered }, dub };
 }

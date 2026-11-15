@@ -38,9 +38,13 @@ A learnsub teaches a language by connecting each word heard to the words that tr
 
 ## The decisions, in order
 
+On `/get`, decisions 1 to 3 are taken by `chooseTracks` in `web/src/lib/render/track-choice.ts`, in that order, and by
+`chooseSubtitles` (decision 3 alone) once the language is chosen. Each decision names the rule that made it and the tracks
+it looked at, so a debugging tool can apply the same rules as the site.
+
 ### 1. Spoken language (`/get`)
 
-`defaultSpoken` in `web/src/lib/render/track-choice.ts`, from the audio tracks' language tags. First that applies:
+`defaultSpoken`, through `chooseTracks`, from the audio tracks' language tags. First that applies:
 
 1. A language the series already has, then the one the viewer is learning, if a track is in it.
 2. The first tagged language other than the viewer's own. A dual-audio release's dub in their language isn't what they came
@@ -54,14 +58,14 @@ A gloss into the language being spoken gets a confirmation first (`SameLanguage.
 
 ### 2. Audio track
 
-The first track in the chosen language, or the first track. A known file opens on a track it's known for. Commentary and
+`chooseTracks`: the first track in the chosen language, or the first track. A known file opens on a track it's known for. Commentary and
 description tracks are never compared with a family or used for automatic joining (`isSecondaryTrack`). In the player,
 `defaultAudio` scores them down as well.
 
 ### 3. Spoken text: subtitles or transcribing
 
-This is the decision that matters most. The form's selector defaults as follows (`pickSpokenSubtitles` in
-`web/src/routes/get/+page.svelte`, `likelyDub` and `defaultSpokenSubtitles` in `track-choice.ts`):
+This is the decision that matters most. The form's selector defaults as follows (`chooseSubtitles` in `track-choice.ts`,
+from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src/routes/get/+page.svelte` applies it):
 
 | Situation | Default |
 |---|---|
@@ -91,7 +95,10 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 `learnsubs/ingest.py`):
 
 - **Songs are dropped from both sides** (`song_styles`), and where they're sung isn't transcribed.
-- **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset. Furigana styles become readings.
+- **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset.
+- **Furigana is dropped, not read:** `ingest.as_srt` takes out furigana styles (`ruby_styles`), and Japanese cleaning
+  takes out furigana written inline (`strip_ruby` in `learnsubs/langs/ja.py`). A learnsub's readings come from the
+  language's tokenizer and `readings.annotate`, never from the subtitle file.
 - **The line count and styles are shown under the selector**, and the cost is estimated on the dialogue that will be kept.
 
 ### 5. Timing

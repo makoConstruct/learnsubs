@@ -31,7 +31,8 @@
 	import { glossLanguages } from '#lib/learnsub/gloss-languages.ts';
 	import { glossParam } from '#lib/library/library.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
-	import { defaultAudio, isSecondaryTrack, trackLabel } from '#lib/render/track-choice.ts';
+	import { defaultAudio, isSecondaryTrack } from '#lib/render/track-choice.ts';
+	import { trackLabel } from '#lib/render/track-label.ts';
 	import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
 	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';

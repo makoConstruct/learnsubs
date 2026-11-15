@@ -85,7 +85,7 @@ class GlossFileTest(unittest.TestCase):
             async def batch(*args):
                 return ["Good day"]
 
-            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "api_key", return_value="offline"), \
+            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
                     patch.object(gloss, "gloss_batch", batch):
                 asyncio.run(gloss.gloss_srt(d, LANG))
             self.assertEqual((d / "tr.srt").read_text(), SRT.format("Hello"))
@@ -397,6 +397,13 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertIn(("readings", 0.004, False), self.spent)
         self.assertIn(("align", 0.59, False), self.spent)
 
+    def test_a_given_aligner_is_used_in_place_of_the_remote_one(self):
+        given = SimpleNamespace(gpu_seconds=7200, usd_per_s=0.5 / 3600)  # the job's remote one has 3600 s
+        make_source = job.make_source
+        with patch.object(job, "make_source", lambda *args: make_source(*args, aligner=given)):
+            self.produce(english=True, gpu_seconds=3600)
+        self.assertEqual([usd for kind, usd, _ in self.spent if kind == "align"], [1.0])
+
     def test_source_subtitles_much_longer_than_claimed_fail_before_any_paid_work(self):
         with self.assertRaisesRegex(ValueError, "the source subtitles have 307 characters of dialogue"):
             self.produce(english=True, srcChars=10, padding=300)
@@ -586,6 +593,16 @@ class PipelineTranslationsTest(unittest.TestCase):
         made = json.loads(json.dumps(resolved(uploaded)))
         self.assertEqual(made, json.loads(UNITS_BEFORE.read_text()))
         self.assertEqual([len(units) for units in made.values()], [2, 2])  # by their own times, three each
+
+    def test_a_gloss_is_paired_and_stored_a_line_for_each_source_line(self):
+        """Two source lines glossed alike, spoken over each other, keep a gloss line each, and a line glossed without a
+        letter is kept, shown and never asked about."""
+        timed = lambda *cues: "".join(f"{i}\n00:00:0{a},000 --> 00:00:0{b},000\n{t}\n\n" for i, (a, b, t) in enumerate(cues, 1))
+        uploaded, _ = self.produce(english=False, source=timed((1, 3, "Oui"), (2, 4, "Si"), (6, 7, "Ah")),
+                                   gloss_srt=timed((1, 3, "Yes."), (2, 4, "Yes."), (6, 7, "—!")))
+        layer = uploaded["gloss"]
+        self.assertEqual(layer["texts"], ["Yes.", "Yes.", "—!"])
+        self.assertEqual([[ref[0] for ref in u["tr"]] for u in layer["units"]], [[0, 1], [2]])
 
     def test_translations_are_reported_subtitles_first(self):
         uploaded, _ = self.produce(english=True)

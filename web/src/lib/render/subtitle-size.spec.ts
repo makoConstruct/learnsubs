@@ -46,6 +46,10 @@ describe('subtitle sizes', () => {
 		expect(sizedLimits({ spoken: 75, translation: 200, above: 100, plain: 100 })).toMatchObject({ maxHeight: DEFAULT_LIMITS.maxHeight * 2, maxLines: DEFAULT_LIMITS.maxLines * 2, maxSeconds: DEFAULT_LIMITS.maxSeconds });
 		expect(Number.isInteger(sizedLimits({ spoken: 125, translation: 100, above: 100, plain: 100 }).maxLines)).toBe(true);
 	});
+	it('scales limits it is given in place of the defaults', () => {
+		const base = { ...DEFAULT_LIMITS, maxSeconds: 30, maxHeight: 100, maxLines: 3 };
+		expect(sizedLimits({ spoken: 200, translation: 100, above: 100, plain: 100 }, base)).toEqual({ ...base, maxHeight: 200, maxLines: 6 });
+	});
 	it('breaks the romanized line by the spoken size, which draws it, not the translation size', () => {
 		expect(planned(200, 75).belowLines.length).toBeGreaterThan(planned(100, 75).belowLines.length);
 		expect(planned(100, 200).belowLines.length).toBe(planned(100, 100).belowLines.length);

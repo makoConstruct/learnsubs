@@ -15,6 +15,10 @@ started) is answered 409, and its late rerun stops there.
 formatVersion 5 is the only one made: the layers, each named by an event of its own with what made it (ENGINES),
 `source` and then a `translation` for each (`skipped` for one that failed), before `done`.
 
+The debugger's relay (relay.py) is a web endpoint of its own in this app, `relay` (web's URL with -relay for -web): its
+/relay/... routes forward a local run's provider and CTC calls with the key in the secret, against a grant's token from
+Convex.
+
 Deploy:  by CI, or ./deploy pipeline, with the CTC app (ctc/remote.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
@@ -33,11 +37,11 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 # these as a job reports (source_engine, translation_engine): `modal deploy` loads this file without the packages
 # gloss.py imports.
 ENGINES = {
-    "transcribe": "speech-filter-2",  # after the language's transcriber
+    "transcribe": "speech-filter-2 lines-2",  # after the language's transcriber
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
-    "pair": "overlap-1",
+    "pair": "overlap-2",
     "influence": "jev-latest ctx_srconly_aligned",
 }
 
@@ -104,4 +108,26 @@ def web():
         run_job.spawn(job)
         return {"accepted": job["job_id"]}
 
+    return api
+
+
+# The relay, apart from web so its traffic never holds up the site's job submissions. It holds a provider call for up to
+# relay.PROVIDER_TIMEOUT_S with its spend reports around it: past Modal's default 300 s. Calls run at once (relay.py
+# says how many a debugging run makes). Memory for 32 at relay.CAPS: a CTC request at its 64 MB holds about 230 MB at
+# its peak (the body, its JSON's strings, the decoded FLAC and Modal's copy of them for the call), a transcription about
+# 200 MB (the body, the clip read back from its parsed form, and the body rebuilt from that), a text request a few:
+# 32 x 230 MB and the process's own half a GB. At most 2 containers bound what a token can have in flight (64 calls):
+# one's 32 inputs hold a debugging run's calls at once, and the second takes the rest if all its stages overlapped.
+@app.function(image=image, secrets=[secret], timeout=600, memory=8192, max_containers=2)
+@modal.concurrent(max_inputs=32)
+@modal.asgi_app()
+def relay():
+    from fastapi import FastAPI
+
+    from . import relay as routes
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # nothing but the routes
+    pipeline_secret = os.environ["PIPELINE_SECRET"]
+    api.include_router(routes.router(pipeline_secret, os.environ["OPENROUTER_API_KEY"], post=routes.http_post,
+                                     report=routes.convex_report(pipeline_secret), spawn=routes.spawn_ctc,
+                                     poll=routes.poll_ctc, site=os.environ.get("CONVEX_SITE_URL")))
     return api

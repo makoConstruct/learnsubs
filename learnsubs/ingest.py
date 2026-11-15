@@ -5,6 +5,7 @@ import math
 import re
 from pathlib import Path
 
+from . import trace
 from .report import Refused
 
 # ASS styles that can be processed, which the sign detection goes over in turn (job.py's limits).
@@ -96,12 +97,18 @@ def coarse_sync(d: Path, sides: dict) -> None:
             sides[side] = moved_windows(moved["map"], sides[side])
 
 
+def dialogue_lines(srt: Path) -> list[tuple[int, int]]:
+    """An SRT file's dialogue lines, (start, end) ms: what a sync is made from, and needs ENOUGH_LINES of."""
+    from . import sync
+    return sync._dialogue(sync._load(srt))
+
+
 def sync_translation(tr_srt: Path, src_srt: Path) -> None:
     """A translation (tr_srt) made for another release can be far off its source (src_srt, on the audio's timeline):
     it is put on the source's by their line starts (its timing can follow the speech too loosely to be found on the
     audio), when each has ENOUGH_LINES dialogue lines."""
     from . import sync
-    src, tr = (sync._dialogue(sync._load(path)) for path in (src_srt, tr_srt))
+    src, tr = map(dialogue_lines, (src_srt, tr_srt))
     if min(len(src), len(tr)) < ENOUGH_LINES:
         return
     frames = math.ceil((max(end for _, end in src + tr) + 5000) / (sync.FRAME_S * 1000))  # the later last line, and 5 s
@@ -121,19 +128,26 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         raise ValueError(f"these subtitles have {styles} styles, more than the {MAX_STYLES} that can be processed")
     count = lambda: sum(not e.is_comment for e in subs)
     total, tally = count(), []  # what was taken out or joined, with counts: the log's summary and the error's
+    traced, dropped = trace.active(), []  # the lines taken out, for the trace
     ruby = ruby_styles(subs)
     if had := {e.style for e in subs if not e.is_comment and e.style in ruby}:
         n = count()
+        if traced:
+            dropped += [_dropped(e, "furigana") for e in subs if not e.is_comment and e.style in ruby]
         subs.events = [e for e in subs if e.style not in ruby]
         tally.append(f"{n - count()} furigana ({', '.join(sorted(had))})")
     starts = [] if other is None else sorted(
         e.start for e in pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8")) if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
-    songs = song_windows(subs, song_styles(subs))  # before the signs, songs among them, are taken out
+    songs = song_windows(subs, sung := song_styles(subs))  # before the signs, songs among them, are taken out
     if signs:
         n = count()
+        if traced:
+            dropped += [_dropped(e, "song" if e.style in sung else "sign")
+                        for e in subs if not e.is_comment and e.style in signs]
         subs.events = [e for e in subs if e.style not in signs]
         tally.append(f"{n - count()} signs or karaoke ({', '.join(sorted(signs))})")
+    pieces = 0
     if typeset:
         n, pieces = count(), sum(not e.is_comment and e.style in typeset for e in subs)
         join_fragments(subs, typeset, line_height(subs))
@@ -141,6 +155,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
+    trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
+               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
@@ -150,6 +166,11 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         normalize_sdh(subs)
     subs.save(str(out), format_="srt")
     return songs
+
+
+def _dropped(e, why: str) -> dict:
+    """A line as_srt takes out, as the trace has it: on the file's own timeline (ms), its text without tags."""
+    return {"t0": e.start, "t1": e.end, "text": e.plaintext, "why": why}
 
 
 def ruby_styles(subs) -> set[str]:

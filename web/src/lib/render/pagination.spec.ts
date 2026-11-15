@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME, type Unit } from './learnsub';
 import { plan, visible } from './plan';
-import { displayPlan, paginate, type PageLimits } from './pagination';
+import { displayPlan, paginate, PUNCTUATION, type PageLimits } from './pagination';
+import registry from '../../../../learnsubs/langs/languages.json' with { type: 'json' };
 import { learnsubAss } from './build';
 import { rebuild } from './timings';
 import { toAss } from './ass';
@@ -142,6 +143,24 @@ describe('display pagination', () => {
 		const pages = paginate([unit], theme, { ...limits, maxSeconds: 5 });
 		expect(pages[0].sourceWords).toEqual([0]);
 		expect(pages[0].ending).toBe('Source cue boundary');
+	});
+
+	it('prefers a boundary at a fullwidth comma', () => {
+		const unit = dialogue();
+		['我，', '来了', '你', '走吧'].forEach((surface, i) => Object.assign(unit.src_words[i], { surface, core: surface, end: i * 2 + 2 }));
+		const pages = paginate([unit], theme, { ...limits, maxSeconds: 5 });
+		expect(pages[0].sourceWords).toEqual([0]);
+		expect(pages[0].ending).toBe('Punctuation');
+	});
+
+	it('ends a page after the marks the pipeline cuts a long transcript line after (languages.json punctuation)', () => {
+		const marks = registry.punctuation.sentence + registry.punctuation.clause;
+		for (const ch of marks) expect([ch, PUNCTUATION.test(`a${ch}`)]).toEqual([ch, true]);
+		for (let c = 0; c < 0x10000; c++) {
+			const ch = String.fromCharCode(c);
+			if (/\p{P}/u.test(ch)) expect([ch, PUNCTUATION.test(`a${ch}`)]).toEqual([ch, marks.includes(ch)]);
+		}
+		expect(PUNCTUATION.test('来了，」')).toBe(true);
 	});
 
 	it('preserves inline readings, transliteration and RTL direction on each page', () => {

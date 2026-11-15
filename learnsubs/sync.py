@@ -14,6 +14,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import trace
+
 FRAME_S = 0.1
 MIN_SHIFT_S = 2.5  # less is left to the aligner's per-cue search
 # A clear peak, for cues against the audio's activity: synced and 35 s late tracks measured 5.1-16.0 (one drifting
@@ -327,6 +329,11 @@ def time_map(ref: np.ndarray, spans_ms, onsets: bool = False) -> TimeMap | None:
         shift = decide(lag, z, z0, min_z)
     whole = TimeMap([Segment(-math.inf, math.inf, rate, round(shift * 1000))], z=z, z0=z0)
     global_fit = whole if (shift or rate != 1.0) and _moves(whole, spans_ms) else None
+    # The global fit, whether or not anything moves: the lag found, the shift taken, and what they were held to.
+    trace.note("sync.fit", reference="source" if onsets else "audio", rate=rate, lag_s=lag, z=z, z0=z0, shift_s=shift,
+               best_ratio=RATIOS[best], best_ratio_z=fits[best][1], identity_z=fits[0][1],
+               thresholds={"min_z": min_z, "min_gain": MIN_GAIN, "min_shift_s": MIN_SHIFT_S, "ratio_z": ratio_z,
+                           "ratio_gain": ratio_gain})
     if not len(spans_ms):
         return global_fit
     order = np.argsort([start for start, _ in spans_ms], kind="stable")  # subtitle order
@@ -379,6 +386,17 @@ def srt_mask(srt: Path, n: int, onsets: bool = False) -> np.ndarray:
     return (onset_mask if onsets else cue_mask)(_dialogue(_load(srt)), n)
 
 
+def _note_map(srt: Path, onsets: bool, m: TimeMap | None) -> None:
+    """The trace's sync.map: the segments in subtitle time (ms; null for an open end), each with the map's z (time_map
+    has one for the whole map). Without a move, no segments and no z0: the sync.fit time_map noted just before has
+    the scores it was not moved by."""
+    ms = lambda t: round(t) if math.isfinite(t) else None
+    trace.note("sync.map", side=srt.stem, reference="source" if onsets else "audio", moved=m is not None,
+               segments=[{"t0": ms(s.sub_from_ms), "t1": ms(s.sub_to_ms), "lag_s": round(s.lag_ms / 1000, 3),
+                          "rate": s.rate, "z": m.z} for s in m.segments] if m else [],
+               z0=m.z0 if m else None)
+
+
 def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | None:
     """Rewrites srt onto the reference's timeline by its time_map when it is clearly off it: the audio's activity, or
     (onsets) the onset mask of the source a translation goes with, compared with the translation's own onsets and held
@@ -386,7 +404,9 @@ def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | N
     (s), "rate", "segments": [(from s, to s, rate, lag s)], "z", "z0", "dropped": cues removed, "map"} when it was
     moved; otherwise the file is untouched."""
     subs = _load(srt)
-    if (m := time_map(reference, _dialogue(subs), onsets)) is None:
+    m = time_map(reference, _dialogue(subs), onsets)
+    _note_map(srt, onsets, m)
+    if m is None:
         return None
     dialogue, kept, shifts = itertools.count(), [], []  # time_map's cue indices: the dialogue cues in order
     for e in subs:

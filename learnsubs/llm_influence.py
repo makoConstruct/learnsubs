@@ -12,9 +12,8 @@ from pathlib import Path
 import httpx
 
 from .extract import WORK, load_config, section_lang
-from .transcribe import api_key
+from .credentials import provider
 
-URL = "https://openrouter.ai/api/v1/chat/completions"
 # model -> extra request params (disable thinking where the model has it, to keep it cheap)
 MODELS = {"deepseek/deepseek-v4-flash": {"reasoning": {"enabled": False}},
           "qwen/qwen3-235b-a22b-2507": {}}
@@ -55,7 +54,7 @@ async def llm_matrix(client, sem, model, unit, lang, tally):
             res = json.loads(path.read_text())
         else:
             async with sem:
-                r = await client.post(URL, json=body)
+                r = await client.post("chat/completions", json=body)  # at its base_url
             if r.status_code == 429 or r.status_code >= 500:
                 await asyncio.sleep(2 ** attempt)
                 continue
@@ -83,7 +82,8 @@ async def run_section(d: Path, lang):
     CACHE.mkdir(parents=True, exist_ok=True)
     units = [u for u in json.loads((d / "units_merged.json").read_text()) if u["src_words"] and u["tr_words"]]
     sem = asyncio.Semaphore(8)
-    async with httpx.AsyncClient(timeout=180, headers={"Authorization": f"Bearer {api_key()}"}) as client:
+    base, token = provider()
+    async with httpx.AsyncClient(timeout=180, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
         for model in MODELS:
             tally = {"cost": 0.0, "calls": 0, "failed": 0}
             mats = await asyncio.gather(*(llm_matrix(client, sem, model, u, lang, tally) for u in units))

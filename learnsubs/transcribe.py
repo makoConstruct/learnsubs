@@ -10,6 +10,7 @@ Used to (a) flag cues whose subtitle text diverges from what is actually said,
 when the source has no subtitles in it.
 """
 import difflib
+import hashlib
 import io
 import json
 import re
@@ -22,11 +23,15 @@ import httpx
 import numpy as np
 import pysubs2
 
+from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
+from .langs import CLAUSE_MARKS, SENTENCE_MARKS
 from .text import clean_tr, load_cues, spoken_tr
-from .credentials import api_key
+from .credentials import provider
 
-URL = "https://openrouter.ai/api/v1/audio/transcriptions"
+# Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
+# set for a job (job.job_caches), not otherwise.
+CACHE: Path | None = None
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
 MAX_CHUNK_S = 25.0
 ATTEMPTS = 4  # per chunk, 2, 4 and 8 s apart, on transport errors, 408, 429 and 5xx
@@ -141,6 +146,26 @@ def supported(start, end, sound, subtitles, songs=()):
     return has_sound(start, end, sound) and not sung or has_sound(start, end, subtitles, tolerance=0)
 
 
+def _ms(t: float) -> int:
+    return round(t * 1000)
+
+
+def _note_dropped(start: float, end: float, text: str, why: str) -> None:
+    """The trace's transcribe.dropped: a transcript segment or line (s) left out of the source, and why."""
+    trace.note("transcribe.dropped", t0=_ms(start), t1=_ms(end), text=text, why=why)
+
+
+def _note_sound(sound, chunks, subtitles, songs) -> None:
+    """The trace's transcribe.sound, in ms: the non-silent regions, the chunks sent to the transcriber (null when the
+    transcript was taken from transcript.json, sending none), the dialogue cues that may support a segment, the songs
+    left out."""
+    if trace.active():
+        spans = lambda pairs: [[_ms(a), _ms(b)] for a, b in pairs]
+        trace.note("transcribe.sound", sound=spans((s["start"], s["end"]) for s in sound),
+                   chunks=None if chunks is None else spans(chunks),
+                   subtitle_support=spans((s["start"], s["end"]) for s in subtitles), songs=spans(songs))
+
+
 def filter_silence(res, sound, subtitles=(), songs=()):
     """Reject ASR segments supported by neither audio nor provided dialogue timing, or sung (sound_chunks)."""
     original_segments = res.get("raw_segments", res["segments"])
@@ -151,21 +176,35 @@ def filter_silence(res, sound, subtitles=(), songs=()):
     words = [w for w in original_words
              if any(s["start"] <= (w["start"] + w["end"]) / 2 <= s["end"] for s in kept)]
     print(f"  Silence check: rejected {len(removed)} unsupported transcript segments", flush=True)
+    for segment in removed if trace.active() else ():  # silent, or sung without a dialogue cue
+        _note_dropped(segment["start"], segment["end"], segment["text"],
+                      "silence" if not has_sound(segment["start"], segment["end"], sound) else "unsupported")
     return {**res, "segments": kept, "words": words, "sound": sound,
             "subtitle_support": list(subtitles), "raw_segments": original_segments, "raw_words": original_words,
             "filtered_segments": removed, "speech_filter_version": SPEECH_FILTER_VERSION}
 
 
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
+    """The transcriber's answer for wav's a to b s, as it came. With CACHE set, one it gave before for the same clip,
+    model, language and prompt, with its usage.cost 0: it was paid for when it was asked."""
     # WAV, not MP3: MAI doesn't skip an MP3 encoder's start delay, so its times came back 80 ms late
     clip = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
                            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", "-"],
                           check=True, capture_output=True).stdout
+    kept = None
+    if CACHE is not None:
+        asked = hashlib.sha256(json.dumps([lang.transcriber, lang.code, prompt or ""]).encode())
+        asked.update(clip)
+        kept = CACHE / f"{asked.hexdigest()}.json"
+        if kept.exists():
+            answer = json.loads(kept.read_bytes())
+            return {**answer, "usage": {**(answer.get("usage") or {}), "cost": 0}}
+    base, token = provider()
     for attempt in range(ATTEMPTS):
         if attempt:
             time.sleep(2 ** attempt)
         try:
-            r = client.post(URL, headers={"Authorization": f"Bearer {api_key()}"},
+            r = client.post(f"{base}/audio/transcriptions", headers={"Authorization": f"Bearer {token}"},
                             files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
                             data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
                                   "timestamp_granularities[]": ["word", "segment"],
@@ -176,7 +215,13 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
             continue
         if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
             r.raise_for_status()
-            return r.json()
+            answer = r.json()
+            # Only an answer with its segments is kept, as it came: anything else would be kept across runs for good.
+            if kept is not None and isinstance(answer, dict) and isinstance(answer.get("segments"), list):
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                (part := kept.with_suffix(".part")).write_bytes(r.content)
+                part.replace(kept)  # whole or not at all: a run stopped while writing leaves no half an answer
+            return answer
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=()):
@@ -189,6 +234,8 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     subtitles = cue_support(cues)
     cached = json.loads(out.read_text()) if out.exists() else None
     if cached is not None and cached.get("speech_filter_version") == SPEECH_FILTER_VERSION:
+        if trace.active():
+            _note_sound(cached["sound"], None, subtitles, songs)
         if cached.get("subtitle_support") == subtitles:
             return cached
         res = filter_silence(cached, cached["sound"], subtitles, songs)
@@ -200,6 +247,7 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     chunks, sound = sound_chunks(wav, total, cues=cues, songs=songs)
     if cached is not None:
         # Validate older cached results without making another paid transcription request.
+        _note_sound(sound, None, subtitles, songs)
         res = filter_silence(cached, sound, subtitles, songs)
         out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
         return res
@@ -207,6 +255,7 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
         boundaries = chunks_from_cues(cues, total)
         chunks = [(max(a, c), min(b, e)) for a, b in chunks for c, e in boundaries
                   if supported(max(a, c), min(b, e), sound, subtitles, songs)]
+    _note_sound(sound, chunks, subtitles, songs)
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
@@ -230,8 +279,10 @@ def _letters(s):
     return len(re.sub(r"\W|_", "", s))
 
 
-SENTENCE_END = r"(?<=[.?!…。？！])(?![.?!…。？！,;:\d])\s*"  # not inside "...", "etc., " or "3.5"
-CLAUSE_END = r"(?<=[,;:、])\s*"
+_S, _C = re.escape(SENTENCE_MARKS), re.escape(CLAUSE_MARKS)
+SENTENCE_END = rf"(?<=[{_S}])(?![{_S}{_C}\d])\s*"  # not inside "...", "etc., " or "3.5"
+CLAUSE_END = rf"(?<=[{_C}])\s*"
+PUNCTUATED = rf"[{_S}{_C}]\s*$"  # text that ends at either
 
 
 def cue_cuts(cues) -> list[float]:
@@ -249,21 +300,24 @@ def word_starts(text, tokenize) -> list[int]:
     return starts if n == _letters(text) else []
 
 
-def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
+def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=False):
     """A transcript segment as cues: first cut at `cuts` (the translation cue boundaries, so each such cue gets its own src
     cue and neighbouring lines, often different speakers, stay apart), then each piece longer than max_s as
     whole sentences, each <= max_s where possible, a sentence longer than that cut at commas.
 
-    Split times come from the word timestamps, matched by letter count since word tokens needn't
-    follow the text's spaces (" C", "'est"); proportional to letters when the words don't cover the segment.
+    Split times come from the segment's own words' timestamps (those centred in [start, end), or [start, end] for the
+    transcript's `last` segment: a neighbouring segment's word would shift every letter by one word; one centred on a
+    boundary two segments share is the later one's), matched by letter count since word tokens needn't follow the
+    text's spaces (" C", "'est"); proportional to letters when the words don't cover the segment.
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
     cuts = [t for t in cuts if a < t < b]
     total = _letters(text)
     if b - a <= max_s and not cuts or not total:
+        trace.note("transcribe.boundary", t=_ms(a), why="segment")
         return [(a, b, text)]
-    ws = [w for w in words if a - 0.3 <= w["start"] < b + 0.3]
+    ws = [w for w in words if a <= (mid := (w["start"] + w["end"]) / 2) < b or last and mid == b]
     marks, n = [], 0  # (letters before this word, word start, word end)
     for w in ws:
         marks.append((n, w["start"], w["end"]))
@@ -277,19 +331,22 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
         return m[2] if end else m[1]
 
     def pieces(text, k, pattern):
-        out = []
-        for p in re.split(pattern, text):
+        """[start, end, text, letters before it, what followed it in the text] of each piece between the pattern's
+        matches."""
+        out, split = [], re.split(f"({pattern})", text)
+        for p, after in zip(split[::2], split[1::2] + [""]):
             if p.strip():
                 n = _letters(p)
-                out.append([at(k, False), at(max(k, k + n - 1), True), p, k])
+                out.append([at(k, False), at(max(k, k + n - 1), True), p, k, after])
                 k += n
         return out
 
-    def greedy(ps):
+    def greedy(ps):  # pieces joined again with what was between them: nothing in Chinese, a space in English
         out = []
         for p in ps:
             if out and p[1] - out[-1][0] <= max_s:
-                out[-1][1:3] = [p[1], out[-1][2] + " " + p[2]]
+                out[-1][1:3] = [p[1], out[-1][2] + out[-1][4] + p[2]]
+                out[-1][4] = p[4]
             else:
                 out.append(list(p))
         return out
@@ -303,7 +360,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     # Where a cut may move, best first: punctuation, the segment's ends (no cut: word times drift, so a cut a letter
     # or two in is usually wrong), a word boundary.
     starts = set(word_starts(text, tokenize)) if tokenize else set()
-    snaps = [[k for k in range(1, total) if re.search(r"[.?!…。？！,;:、]\s*$", text[:pos[k]])], [0, total],
+    snaps = [[k for k in range(1, total) if re.search(PUNCTUATED, text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
     ks = []
     for t in cuts:
@@ -316,14 +373,20 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
-    cues = []
-    for part in parts:
+    cues, whys = [], []  # whys: why each cue starts where it does (the trace's transcribe.boundary)
+    for i, part in enumerate(parts):
+        n = len(cues)
         if part[1] - part[0] <= max_s:
             cues.append(part)
-            continue
-        for c in greedy(pieces(part[2], part[3], SENTENCE_END)):
-            cues += greedy(pieces(c[2], c[3], CLAUSE_END)) if c[1] - c[0] > max_s else [c]
-    return [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, _ in cues]
+        else:
+            for c in greedy(pieces(part[2], part[3], SENTENCE_END)):
+                cues += greedy(pieces(c[2], c[3], CLAUSE_END)) if c[1] - c[0] > max_s else [c]
+        if len(cues) > n:
+            whys += ["translation" if i else "segment"] + ["punctuation"] * (len(cues) - n - 1)
+    out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
+    for (start, _, _), why in zip(out, whys) if trace.active() else ():
+        trace.note("transcribe.boundary", t=_ms(start), why=why)
+    return out
 
 
 def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=()):
@@ -339,11 +402,16 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
     res = transcribe_section(d, lang, tr_cues, prompt, spend, songs=songs)
     cuts = cue_cuts([c for c in tr_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
-    for seg in res["segments"]:
-        if not seg["text"].strip() or lang.hallucinations.search(seg["text"]):
+    for seg in res["segments"]:  # in time order
+        if not seg["text"].strip():
             continue
-        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize):
+        if lang.hallucinations.search(seg["text"]):
+            _note_dropped(seg["start"], seg["end"], seg["text"], "hallucination")
+            continue
+        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize,
+                                        last=seg is res["segments"][-1]):
             if not supported(a, b, res["sound"], res["subtitle_support"], songs):
+                _note_dropped(a, b, text, "unsupported")
                 continue
             subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))
     subs.save(str(d / "src.srt"))

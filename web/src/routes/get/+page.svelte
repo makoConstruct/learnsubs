@@ -22,7 +22,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { defaultSpoken, defaultSpokenSubtitles, defaultSubtitles, isPartialSubtitle, isSecondaryTrack, likelyDub, trackLanguage } from '#lib/render/track-choice.ts';
+	import { chooseSubtitles, chooseTracks, isPartialSubtitle, isSecondaryTrack, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -242,37 +242,32 @@
 			if (picked.file === f) probing = false;
 		}
 	}
-	/** What the audio tracks say is spoken (track-choice.ts defaultSpoken: a series' languages first, then the language
-	 * the viewer is learning, then the tracks' own order, their own language last); else, when they don't say, the
-	 * language the viewer is learning; else nothing, and the viewer chooses. */
+	/** What the file's tracks and the work say, for chooseTracks (track-choice.ts), which takes the defaults below. */
+	const originals = $derived((makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? []).filter(t => t.native).map(t => t.language));
+	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals });
+	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then the
+	 * tracks' own order, their own language last); else, when they don't say, the language the viewer is learning; else
+	 * nothing, and the viewer chooses. */
 	function spokenDefault(preferred: SpokenLanguage[] = []): SpokenLanguage | null {
-		const first = [...preferred, ...(isSpoken(learningLanguage.code) ? [learningLanguage.code] : [])];
-		const tagged = defaultSpoken(audio.map(a => a.language), SPOKEN, first, nativeLanguage.code);
-		if (tagged) return tagged;
-		const untagged = !audio.some(a => !['', 'und', 'mul', 'zxx', 'mis'].includes(normalizeLanguage(a.language)));
-		return untagged && isSpoken(learningLanguage.code) ? learningLanguage.code : null;
+		return chooseTracks({ ...choiceInput(), preferred }).lang.value;
 	}
 	function pickDefaults() {
-		audioTrack = (lang && audio.find((a) => isLang(a.language, lang!)) || audio[0])?.number ?? 0;
+		audioTrack = chooseTracks({ ...choiceInput(), lang }).audioTrack.value ?? 0;
 		pickSubtitles();
 	}
 	function pickSubtitles() {
-		const tracks = textTracks.map(t => ({ ...t, supported: true }));
 		// Translation subtitles are never in the spoken language: when that's the viewer's own, none is chosen for them.
-		const tr = lang === nativeLanguage.code ? null : defaultSubtitles(tracks, nativeLanguage.code);
+		const tr = chooseSubtitles({ ...choiceInput(), lang }).trSubs.value;
 		pickSpokenSubtitles();
 		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
 		trLanguagePick = null;
 	}
 	/** A dub's subtitles in its language are most likely a translation of the original, so it's transcribed unless the viewer chooses otherwise. */
-	const dub = $derived.by(() => {
-		const titles = makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? [];
-		return !!lang && likelyDub(lang, titles.filter(t => t.native).map(t => t.language), audio.map(a => a.language));
-	});
+	const dub = $derived(chooseSubtitles({ ...choiceInput(), lang }).dub);
 	let spokenChosen = $state(false);
 	function pickSpokenSubtitles() {
 		spokenChosen = false;
-		const src = lang && !dub ? defaultSpokenSubtitles(textTracks.map(t => ({ ...t, supported: true })), lang) : null;
+		const src = chooseSubtitles({ ...choiceInput(), lang }).srcSubs.value;
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
 	}
 	// Choosing the work can settle whether this is a dub, after the file's defaults were picked.

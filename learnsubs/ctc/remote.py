@@ -19,6 +19,7 @@ from learnsubs.ctc.models import REGISTRY, ModelSpec
 STARTED = time.time()
 
 APP_NAME = "learnsubs-ctc"
+TIMEOUT_S = 900  # a call's most, on its GPU (the debugger's relayed aligner waits this long for one, and a margin)
 # uv.lock's versions; certifi is pinned so the image is rebuilt when its CA bundle changes, pysubs2 because the engine
 # the container loads models with imports learnsubs.text
 PACKAGES = ("torch==2.14.1", "transformers==5.18.0", "soundfile==0.14.0", "numpy==2.5.3", "certifi==2026.10.19",
@@ -87,7 +88,7 @@ def _cls(spec: ModelSpec):
     # whose qualname says they were defined inside a function.
     Ctc.__name__ = Ctc.__qualname__ = class_name(spec)
     Ctc.__module__ = __name__
-    return app.cls(image=image, gpu=spec.gpu, scaledown_window=spec.scaledown_s, timeout=900,
+    return app.cls(image=image, gpu=spec.gpu, scaledown_window=spec.scaledown_s, timeout=TIMEOUT_S,
                    max_containers=spec.max_containers)(Ctc)
 
 

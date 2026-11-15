@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { EmbeddedSubtitle } from '../subs/embedded';
-	import { trackLabel } from './track-choice';
+	import { trackLabel } from './track-label';
 	import { t } from '../i18n/index.svelte';
 	let { tracks, selected, visible, offset = $bindable(), onselect, onopen, onreport }: {
 		tracks: readonly EmbeddedSubtitle[]; selected: number | null; visible: boolean;

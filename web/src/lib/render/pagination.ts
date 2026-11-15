@@ -2,6 +2,7 @@
  * complete semantic group. A page changes visibility, never the stored subtitle or its matching. */
 import type { Theme, Unit } from './learnsub';
 import { layout, planUnit, type Block } from './plan';
+import registry from '../../../../learnsubs/langs/languages.json' with { type: 'json' };
 
 export interface PageLimits {
 	maxSeconds: number;
@@ -22,6 +23,10 @@ export interface DisplayPage {
 	warnings: string[];
 }
 const indices = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** A word that ends a sentence or a clause, in any script, before closing quotes: the marks the pipeline cuts a long
+ * transcript line after (languages.json `punctuation`, learnsubs/transcribe.py). */
+export const PUNCTUATION = new RegExp(`[${(registry.punctuation.sentence + registry.punctuation.clause)
+	.replace(/[\\\]^-]/g, '\\$&')}][\\s”’」』]*$`, 'u');
 export const lineCount = (b: Block) => b.trLines.length + b.srcLines.length + b.belowLines.length;
 export function validateLimits(limits: PageLimits) {
 	for (const key of ['maxSeconds', 'maxHeight', 'maxLines'] as const) {
@@ -66,7 +71,7 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 				const time = src[j].start!;
 				if (time >= end && time > edges.at(-1)!.time && time < base.t1) {
 					const cueBreak = sourceCueIds[j] !== undefined && sourceCueIds[j - 1] !== undefined && sourceCueIds[j] !== sourceCueIds[j - 1];
-					const punctuation = /[.!?。！？,;、][\s”’」』]*$/u.test(src[j - 1].surface);
+					const punctuation = PUNCTUATION.test(src[j - 1].surface);
 					edges.push({ index: j, time, reason: cueBreak ? 'Source cue boundary' : punctuation ? 'Punctuation' : time - end >= 0.3 ? 'Speech gap' : 'Word boundary' });
 				}
 				end = Math.max(end, src[j].end!);

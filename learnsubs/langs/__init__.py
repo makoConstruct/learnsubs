@@ -34,6 +34,9 @@ SPOKEN: list[str] = _JSON["spoken"]  # in the order the site lists them
 if sorted(SPOKEN) != sorted(code for code, e in REGISTRY.items() if "spoken" in e):
     raise ValueError("languages.json: `spoken` must list each language that has a `spoken` record, once")
 WIDE: list[tuple[int, int]] = [tuple(r) for r in _JSON["wide"]]  # code points drawn two columns wide (width.py)
+# The marks that end a sentence and a clause, in every script (transcribe.sentence_cues; the site's pagination.ts)
+SENTENCE_MARKS: str = _JSON["punctuation"]["sentence"]
+CLAUSE_MARKS: str = _JSON["punctuation"]["clause"]
 CJK_FONT = r"Noto Sans CJK (JP|SC|TC|KR)"
 # Each script a language is written in: its name in prompts and the Unicode scripts its letters are in.
 SCRIPTS: dict[str, dict] = _JSON["scripts"]

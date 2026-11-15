@@ -48,8 +48,11 @@ Each source names the movie, its spoken language (`"lang"`) and where things are
 or null), or `src_subs` / `tr_subs` (external subtitle files; the translation in any language). Without native
 subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
 or Scribe v2 for Persian. Production selects non-silent audio and supplied
-dialogue windows, rejects unsupported silent segments and splits long cues using
-word timing and translation boundaries. This is separate from the full-audio,
+dialogue windows and rejects unsupported silent segments. A transcript segment is
+cut into lines at the translation's line boundaries, placed by the segment's own
+word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
+clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
+long piece with no punctuation is not cut further. This is separate from the full-audio,
 ASR-first development path described above.
 
 ## Stages (`learnsubs/<stage>.py`, each runnable as `python -m learnsubs.<stage> [SECTION...]`)
@@ -60,12 +63,41 @@ ASR-first development path described above.
 | separate | isolate the dialogue with Kim's MelBand RoFormer (best vocal SDR in audio-separator). Slow on CPU, about 10x realtime. Off by default (`--separate`): word timings on the raw mix were as good on our test clips | `vocals.wav` |
 | align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the language's model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
-| pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about | `units.json` |
+| pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about. A gloss keeps a line for each source line | `units.json` |
 | influence | Jev merges neighbouring units whose translations cross, then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
 | render | sharpen the influences (row/column competition, floor), ease them, and animate colour, opacity and weight per word. Lines that overlap in time are stacked, never drawn over each other. Also writes `<section>.timings.json`: timings and influences with each word given as character spans of its subtitle cue, and no subtitle text (`learnsubs/timings.py`). The site doesn't open it: the archive holds sealed layers (`learnsubs/layers.py`), which jobs write | `out/<section>.{ass,mkv,timings.json}` |
 
 Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `python -m learnsubs.evaluate`
 (compares against the frozen, hand-annotated set in `eval/B_kaworu/`).
+
+## Debugger (`learnsubs/debug/`)
+
+Runs a job's own code on a local film with the working tree's code and keeps every stage's output as a bundle
+(`work/debug/<run>/bundle/`, described by `learnsubs/debug/schema.json`); see
+`docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md`.
+
+```
+uv run --env-file .env python -m learnsubs.debug FILM --confirm          # the tracks chosen as the Get page would, and why
+uv run --env-file .env python -m learnsubs.debug FILM --from=60 --to=120 --source=transcript
+uv run --env-file .env python -m learnsubs.debug FILM --run=NAME         # again, paying only for requests that changed
+uv run python -m learnsubs.debug FILM --relay --cap=2 --from=60 --to=120 # paid with the deployed site's key, at most $2
+uv run --env-file .env python -m learnsubs.debug serve [--port=3298]     # for the /debug page, on 127.0.0.1
+```
+
+The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
+`--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and `--originals=ja,en`
+(the languages the work was made in: without them a film with audio in two languages may be a dub, and no
+spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (about half the audio's length). A run
+prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints its stages as they
+change, its bundle, whether it is sound and what it spent.
+
+`--relay` needs no provider key here: the run's paid calls go through the relay on the pipeline's Modal app
+(`learnsubs/relay.py`) with the deployed site's key, under a grant minted with the deploy key in the main checkout's
+`env` (`web/scripts/debug-grant.ts`): `--cap=USD` (default 5, at most 50) for `--minutes=N` (default 60, at most 240).
+Supplied subtitles are then aligned on the CTC app through the relay too, unless `--local-align`. Its spend is the
+relay's estimate of each call, what it reports to the site, and the bundle marks it `estimated`. The relayed spend is
+the site's: it counts toward the hourly cap and the alerts, shows on /console with no job, and stops at the site's
+locks. When the relay refuses the grant (spent, locked, expired, or the site locked) the run ends with that error.
 
 ## Theme
 

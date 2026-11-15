@@ -31,6 +31,95 @@ class CueSplitTest(unittest.TestCase):
                          [self.text])
 
 
+class OwnWordsTest(unittest.TestCase):
+    """A segment's cuts are placed by its own words (midpoint inside it), not a neighbouring segment's."""
+    names = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima".split()
+    words = [{"word": w, "start": 10.0 + i * 0.5, "end": 10.5 + i * 0.5} for i, w in enumerate(names)]
+    seg = {"text": " ".join(names), "start": 10.0, "end": 16.0}
+
+    def test_a_neighbouring_segments_word_in_the_margin_does_not_move_a_cut(self):
+        okay = {"word": "okay", "start": 9.8, "end": 10.0}  # the previous segment's last word
+        expected = [(10.0, 13.0, "alpha bravo charlie delta echo foxtrot"), (13.0, 16.0, "golf hotel india juliet kilo lima")]
+        self.assertEqual(transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]), expected)
+        self.assertEqual(transcribe.sentence_cues(self.seg, [okay, *self.words], cuts=[13.0]), expected)
+
+    # one two three four, 0-2 s, cut at 0.6 s: "one two" | "three four" by its own words' times, "one" | "two three
+    # four" by letters, as when another segment's word is taken in and the words no longer cover its text
+    shared = [{"word": "one", "start": 0.0, "end": 0.3}, {"word": "two", "start": 0.3, "end": 0.6},
+              {"word": "three", "start": 0.6, "end": 0.9}, {"word": "four", "start": 0.9, "end": 1.6}]
+    first = {"text": "one two three four", "start": 0.0, "end": 2.0}
+
+    def test_a_word_centred_on_a_boundary_two_segments_share_is_the_later_segments(self):
+        charlie = {"word": "charlie", "start": 1.8, "end": 2.2}  # the next segment's (2-4 s) first word, centred at 2.0
+        later = {"text": "charlie delta", "start": 2.0, "end": 4.0}
+        delta = {"word": "delta", "start": 2.2, "end": 4.0}
+        words = [*self.shared, charlie, delta]
+        self.assertEqual([t for _, _, t in transcribe.sentence_cues(self.first, words, cuts=[0.6])],
+                         ["one two", "three four"])
+        self.assertEqual([t for _, _, t in transcribe.sentence_cues(later, words, cuts=[3.0])], ["charlie", "delta"])
+
+    def test_the_transcripts_last_segment_keeps_a_word_centred_on_its_end(self):
+        words = [*self.shared[:3], {"word": "four", "start": 1.6, "end": 2.4}]
+        cues = lambda last: [t for _, _, t in transcribe.sentence_cues(self.first, words, cuts=[0.6], last=last)]
+        self.assertEqual(cues(True), ["one two", "three four"])
+        self.assertEqual(cues(False), ["one", "two three four"])  # not its word: another segment's
+
+    def test_a_following_segments_word_in_the_margin_does_not_move_a_cut(self):
+        next_word = {"word": "right", "start": 16.1, "end": 16.4}
+        self.assertEqual(transcribe.sentence_cues(self.seg, [*self.words, next_word], cuts=[13.0]),
+                         transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]))
+
+
+class PunctuationTest(unittest.TestCase):
+    """Long lines are cut at the sentence and clause marks of every script the transcriber writes."""
+
+    @staticmethod
+    def cues(text, t1=12.0, cuts=()):
+        tokens = text.split() if " " in text else list(text)
+        step = t1 / len(tokens)
+        words = [{"word": w, "start": k * step, "end": (k + 1) * step} for k, w in enumerate(tokens)]
+        return transcribe.sentence_cues({"text": text, "start": 0.0, "end": t1}, words, cuts=cuts)
+
+    def assertCutAt(self, cues, marks):
+        self.assertGreater(len(cues), 1)
+        self.assertTrue(all(b - a <= transcribe.MAX_CUE_S for a, b, _ in cues), cues)
+        self.assertTrue(all(t[-1] in marks for _, _, t in cues[:-1]), cues)
+
+    def test_hindi_sentences_end_at_the_danda(self):
+        self.assertCutAt(self.cues("मैं कल बाज़ार गया था। वहाँ बहुत भीड़ थी। मैंने कुछ सब्ज़ियाँ खरीदीं और घर वापस आ गया।"), "।")
+
+    def test_urdu_sentences_end_at_its_full_stop(self):
+        self.assertCutAt(self.cues("میں کل بازار گیا تھا۔ وہاں بہت بھیڑ تھی۔ میں نے کچھ سبزیاں خریدیں اور گھر واپس آ گیا۔"), "۔")
+
+    def test_arabic_questions_and_commas_end_its_lines(self):
+        cues = self.cues("هل ذهبت إلى السوق أمس؟ نعم، ذهبت مع أخي، واشترينا بعض الخضار ثم عدنا إلى البيت.")
+        self.assertCutAt(cues, "؟،")
+        self.assertEqual(cues[0][2], "هل ذهبت إلى السوق أمس؟")
+
+    def test_a_chinese_sentence_past_max_cue_s_is_cut_at_its_fullwidth_commas(self):
+        text = "嗯，快开始吧，两点前一定要写完，不然过去会因你而改变的。"
+        cues = self.cues(text, 10.0)
+        self.assertCutAt(cues, "，")
+        self.assertEqual("".join(t for _, _, t in cues), text)
+
+    def test_pieces_joined_again_keep_what_was_between_them(self):
+        """Sentences split out of a long segment and joined again into lines up to MAX_CUE_S: with nothing between
+        them in Chinese and Japanese, and a space in English."""
+        for text, lines in (("第一你只有十二个小时。第二要完全听从我的指挥。第三不能做出任何改变。",
+                             ["第一你只有十二个小时。第二要完全听从我的指挥。", "第三不能做出任何改变。"]),
+                            ("この前は遅かったね。今日は早く来たよ。明日も来るの？",
+                             ["この前は遅かったね。今日は早く来たよ。", "明日も来るの？"]),
+                            ("One two three four. Five six seven eight. Nine ten eleven twelve.",
+                             ["One two three four. Five six seven eight.", "Nine ten eleven twelve."])):
+            with self.subTest(text=text):
+                self.assertEqual([t for _, _, t in self.cues(text, 9.0)], lines)
+
+    def test_a_translation_cut_moves_to_a_fullwidth_comma_nearby(self):
+        text = "我从小跟爸妈在这店里长大，他们回来之前我哪都不会去"
+        cues = self.cues(text, 5.0, cuts=[5.0 * 14 / len(text)])  # two letters past the comma
+        self.assertEqual([t for _, _, t in cues], ["我从小跟爸妈在这店里长大，", "他们回来之前我哪都不会去"])
+
+
 class SpeechTranscriptionTest(unittest.TestCase):
     def test_everything_louder_than_silence_is_sent_and_short_pauses_are_bridged(self):
         x = np.zeros(60 * 16000, np.float32)

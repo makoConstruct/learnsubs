@@ -11,11 +11,12 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .extract import WORK, load_config, section_lang
-from . import langs
+from . import langs, trace
 from .text import clean_tr, load_cues, tokenize_tr
 
 MIN_OVERLAP = 0.25  # fraction of the shorter cue
 MASK_TOLERANCE = 0.3  # s; a translation and a src cue this close in time may translate each other
+LONG_UNIT_S = 15  # the trace's unit.longest_s check, informational: a unit has no length limit
 
 
 def _overlap(a, b):
@@ -33,8 +34,9 @@ def allowed_mask(tr_words, src_words, tr_cues, src_cues):
     return [[int(near(ew["cue"], sw["cue"])) for sw in src_words] for ew in tr_words]
 
 
-def build_units(src_cues, tr_cues, lang, tr=None):
-    """tr: the translation's langs.TrLang (None: English)."""
+def build_units(src_cues, tr_cues, lang, tr=None, trace_dir=None):
+    """tr: the translation's langs.TrLang (None: English). trace_dir: the directory's name its trace notes give (dir),
+    to tell translations paired at once apart."""
     tr = tr or langs.translation("en")
     nodes = [("src", i, c["start"], c["end"]) for i, c in enumerate(src_cues)] + \
             [("tr", i, c["start"], c["end"]) for i, c in enumerate(tr_cues)]
@@ -57,10 +59,11 @@ def build_units(src_cues, tr_cues, lang, tr=None):
     groups: dict[int, list] = {}
     for k in range(len(nodes)):
         groups.setdefault(find(k), []).append(nodes[k])
-    units = []
+    units, members = [], []  # members: each unit's lines (the trace's pair.units)
     for g in groups.values():
         src = sorted(i for kind, i, *_ in g if kind == "src")
         tr_ids = sorted(i for kind, i, *_ in g if kind == "tr")
+        members.append((src, tr_ids))
         words = []
         for i in src:
             cue_words = [dict(w, cue=i) for w in src_cues[i]["words"]]
@@ -76,9 +79,13 @@ def build_units(src_cues, tr_cues, lang, tr=None):
             "tr_words": tr_words,
             "allowed": allowed_mask(tr_words, words, tr_cues, src_cues),
         })
+    lines = {id(u): m for u, m in zip(units, members)}
     units.sort(key=lambda u: u["start"])
     for k, u in enumerate(units):
         u["id"] = k
+    if trace.active():
+        trace.note("pair.units", dir=trace_dir, units=[
+            {"id": u["id"], "src_cues": lines[id(u)][0], "tr_cues": lines[id(u)][1]} for u in units])
     return units
 
 
@@ -113,23 +120,31 @@ def choose_placement(aligned_cues: list[dict], tr_cues: list[dict]) -> tuple[boo
     return z_moved >= z_as_is, z_moved, z_as_is
 
 
-def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose=False):
+def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose=False, gloss=False):
     """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English), moved with
     the source's shifts (place) or, with `choose`, as choose_placement decides (supplied subtitles; a gloss, written on
-    the source's own lines, always moves with them)."""
+    the source's own lines, always moves with them). gloss: tr.srt is a gloss, read a line for each source line
+    (load_cues' every_line)."""
     tr = tr or langs.translation("en")
     if not (d / "tr.srt").exists():
         sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"tr_subs\" in sections.json "
                  "at an .srt file.")
     aligned = json.loads((d / aligned_name).read_text())
-    tr_cues = [{"start": c.start / 1000, "end": c.end / 1000, "text": c.text} for c in load_cues(d / "tr.srt", clean_tr)]
+    tr_cues = [{"start": c.start / 1000, "end": c.end / 1000, "text": c.text}
+               for c in load_cues(d / "tr.srt", clean_tr, every_line=gloss)]
     moved = True
     if choose and any(c["offset"] for c in aligned["cues"]):
         moved, z_moved, z_as_is = choose_placement(aligned["cues"], tr_cues)
+        trace.note("pair.placement", dir=d.name, moved=moved, z_moved=z_moved, z_kept=z_as_is)
         print(f"placement: moved with the source (z {z_moved:.1f}, as is {z_as_is:.1f})" if moved else
               f"placement: left as it is (z {z_as_is:.1f}, moved {z_moved:.1f})")
+    elif choose:  # no line has a shift: the two placements are the same, and neither is scored
+        trace.note("pair.placement", dir=d.name, moved=True, z_moved=None, z_kept=None)
     en = place(aligned["cues"], tr_cues, moved)
-    units = build_units(aligned["cues"], en, lang, tr)
+    units = build_units(aligned["cues"], en, lang, tr, trace_dir=d.name)
+    longest = max((u["end"] - u["start"] for u in units), default=0)
+    trace.note("check", name="unit.longest_s", dir=d.name, value=longest, op="<=", threshold=LONG_UNIT_S,
+               **{"pass": longest <= LONG_UNIT_S})
     (d / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
     both = sum(bool(u["src_words"]) and bool(u["tr_words"]) for u in units)
     print(f"  {len(units)} units ({both} bilingual) from {len(aligned['cues'])} {lang.code} / {len(en)} {tr.code} cues")

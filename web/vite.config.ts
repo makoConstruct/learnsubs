@@ -13,6 +13,7 @@ function adminConsole(): Plugin {
 		// which vitest (any process loading this config) rewrites from .env.local while the console runs.
 		config: () => ({ define: { __ADMIN_CONVEX_URL__: JSON.stringify(process.env.PUBLIC_CONVEX_URL ?? '') } }),
 		configureServer(server) {
+			if (process.env.LEARNSUBS_DEBUGGER) return; // `npm run debug`: the debugger reads its own server, not Convex
 			const missing = ['PUBLIC_CONVEX_URL', 'CONVEX_DEPLOY_KEY'].filter(k => !process.env[k]);
 			if (missing.length) throw new Error(`Admin console: set ${missing.join(' and ')} (the \`console\` npm script sources ../env).`);
 			let client: import('./scripts/admin').AdminClient | undefined;

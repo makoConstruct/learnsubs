@@ -33,6 +33,7 @@ import tempfile
 import traceback
 from pathlib import Path
 
+from . import trace
 from .ingest import ENOUGH_LINES, as_srt, coarse_sync, subtitle_overlap, sync_translation
 from .report import LogLines, Refused, Reporter, error_text, retrying
 
@@ -58,36 +59,62 @@ FREE_MAX_CHARS, FREE_MAX_CUES, FREE_MAX_QUESTIONS = 200_000, 50_000, 600_000
 # (web/src/lib/subs/own-subtitles.ts says the same to the viewer, first, of those). Signs-only and partial tracks and
 # tracks for another cut fall below it.
 MIN_SOURCE_OVERLAP = 0.5
+# Whether a job's URLs may be file:// URLs (local_file): set only by the local debugger's runner.
+LOCAL_FILES = False
 
 
 @contextlib.contextmanager
-def job_caches(d: Path):
-    """The LLM answer caches (work/cache/... when run locally) in the job's directory, deleted with it: on a warm
-    container they would otherwise keep every job's answers."""
-    from . import gloss, jev, readings
-    saved = [(m, m.CACHE) for m in (gloss, jev, readings)]
+def job_caches(d: Path, paid: Path | None = None):
+    """The paid answer caches, the LLMs' (work/cache/... otherwise) and the transcriber's (otherwise none), in the job's
+    directory, deleted with it: on a warm container they would otherwise keep every job's answers. Under `paid` instead
+    when given (the local debugger's, kept across its runs)."""
+    from . import gloss, jev, readings, transcribe
+    root = d / "cache" if paid is None else paid
+    saved = {name: (m, m.CACHE) for name, m in
+             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe))}
     try:
-        for m, cache in saved:
-            m.CACHE = d / "cache" / cache.name
+        for name, (m, _) in saved.items():
+            m.CACHE = root / name
         yield
     finally:
-        for m, cache in saved:
+        for m, cache in saved.values():
             m.CACHE = cache
 
 
+def local_file(url: str) -> Path | None:
+    """The file a file:// URL names (the local debugger's inputs and layers), or None for any other URL. ValueError
+    for one on another host, or outside a local run (LOCAL_FILES): a job's URLs are signed https URLs."""
+    from urllib.parse import unquote, urlsplit
+    parts = urlsplit(url)
+    if parts.scheme != "file":
+        return None
+    if not LOCAL_FILES:
+        raise ValueError("file:// URLs are only read and written in a local run")
+    if parts.netloc not in ("", "localhost"):
+        raise ValueError("a file:// URL must name a file on this machine")
+    return Path(unquote(parts.path))
+
+
 def fetch(url: str, path: Path, limit: int | None = None):
-    """The file at url, or ValueError once it passes `limit` bytes: uploads are signed for their size, but this runs
-    whatever is there."""
-    import httpx
-    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
-        r.raise_for_status()
+    """The file at url (or a file:// URL's), or ValueError once it passes `limit` bytes: uploads are signed for their
+    size, but this runs whatever is there."""
+    def save(chunks):
         got = 0
         with path.open("wb") as f:
-            for chunk in r.iter_bytes(1 << 20):
+            for chunk in chunks:
                 got += len(chunk)
                 if limit is not None and got > limit:
                     raise ValueError(f"{path.stem} is larger than the {limit >> 20} MB that can be processed")
                 f.write(chunk)
+
+    if (source := local_file(url)) is not None:
+        with source.open("rb") as f:
+            save(iter(lambda: f.read(1 << 20), b""))
+    else:
+        import httpx
+        with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
+            r.raise_for_status()
+            save(r.iter_bytes(1 << 20))
 
 
 def dialogue_chars(srt: Path) -> int:
@@ -104,10 +131,14 @@ def check_chars(name: str, srt: Path, claimed, free=False) -> None:
     import pysubs2
     lines = [e.plaintext.strip() for e in pysubs2.load(str(srt))]
     n = sum(map(len, lines))
+    claim = None if claimed is None else claimed * 1.1 + 200  # what the estimate was made for, with some slack
+    side = "src" if name == "source" else "tr"
+    for limit in [MAX_CHARS] + ([] if claim is None else [claim]):
+        trace.note("check", name="chars", side=side, value=n, op="<=", threshold=limit, **{"pass": n <= limit})
     if n > MAX_CHARS:
         raise Refused("subsTooLong", f"the {name} subtitles have {n} characters of dialogue, more than the {MAX_CHARS} "
                       "that can be processed")
-    if claimed is not None and n > claimed * 1.1 + 200:
+    if claim is not None and n > claim:
         raise ValueError(f"the {name} subtitles have {n} characters of dialogue, more than the {claimed} the job was "
                          "started for")
     if free and len(lines) > FREE_MAX_CUES:
@@ -124,7 +155,10 @@ def check_coverage(srt: Path, source: dict) -> None:
     """Raises for supplied subtitles (tr.srt, on the source's timeline) that cover too little of the source's dialogue."""
     import pysubs2
     cues = [(e.start, e.end) for e in pysubs2.load(str(srt)) if e.plaintext.strip()]
-    if (share := subtitle_overlap(cues, [(start, end) for start, end, _ in source["cues"]])) < MIN_SOURCE_OVERLAP:
+    share = subtitle_overlap(cues, [(start, end) for start, end, _ in source["cues"]])
+    trace.note("check", name="coverage", value=share, op=">=", threshold=MIN_SOURCE_OVERLAP,
+               **{"pass": share >= MIN_SOURCE_OVERLAP})
+    if share < MIN_SOURCE_OVERLAP:
         raise Refused("subsCoverage", f"these subtitles cover {share:.0%} of the source's dialogue, less than "
                       f"{MIN_SOURCE_OVERLAP:.0%}")
 
@@ -137,7 +171,14 @@ def check_alignment(result: dict) -> None:
     if not scores or "within_0.3s" not in stats:
         return
     fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
-    if stats.get("cues_used", 0) >= ENOUGH_LINES and fit < 0.25 and confidence < 0.30:
+    min_fit, min_confidence = 0.25, 0.30
+    applies = stats.get("cues_used", 0) >= ENOUGH_LINES
+    # Each beside its own threshold; they apply with ENOUGH_LINES lines or more used, and fail the job when both fail.
+    for check, value, threshold in (("alignment.fit", fit, min_fit),
+                                    ("alignment.confidence", confidence, min_confidence)):
+        trace.note("check", name=check, value=value, op=">=", threshold=threshold, applies=applies,
+                   **{"pass": value >= threshold})
+    if applies and fit < min_fit and confidence < min_confidence:
         raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")
@@ -159,15 +200,20 @@ def check_format(job: dict):
 
 
 def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
-    """Seals each of {role: layer} and uploads it, retrying as callbacks do. Returns their stored keys, by role. Each asks
-    for its URL as it starts: retries over three uploads could outlast one asked for at the start (15 minutes)."""
+    """Seals each of {role: layer} and uploads it, retrying as callbacks do (or writes it, at a file:// URL). Returns
+    their stored keys, by role. Each asks for its URL as it starts: retries over three uploads could outlast one asked
+    for at the start (15 minutes)."""
     import httpx
     from .sealed import seal
     keys = {}
     for role, layer in layers.items():
         target, body = rep.upload_urls([role])[role], seal(layer, key)
-        retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
-                                   timeout=120))
+        if (file := local_file(target["url"])) is not None:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body)
+        else:
+            retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                                       timeout=120))
         keys[role] = target["key"]
     return keys
 
@@ -215,18 +261,20 @@ def rebuilt(source: dict, lang, d: Path) -> Path:
     return root
 
 
-def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
+def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
     alone, in a `source` event, before any translation is made, and only once the timed source has been rebuilt from
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
-    when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations."""
+    when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
+    subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote)."""
     from .layers import source_layer
     from .serve import source_engine
     from .transcribe import transcript_srt
 
     claimed, inputs = job.get("minutes"), job["inputs"]
     stage = ["fetch"]
+    trace.note("stage", id="fetch", state="active")
     with contextlib.redirect_stdout(LogLines(rep, stage)):
         if job["kind"] == "source":
             open_base(job, lang, d)
@@ -273,7 +321,11 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
         minutes = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                         str(d / "src_full.wav")], capture_output=True, text=True).stdout) / 60
         print(f"{minutes:.1f} min of audio, {lang.name}")
-        if claimed is not None and minutes > claimed * 1.1 + 2:  # what was paid for, with some slack
+        paid_for = None if claimed is None else claimed * 1.1 + 2  # what was paid for, with some slack
+        if paid_for is not None:
+            trace.note("check", name="minutes", value=minutes, op="<=", threshold=paid_for,
+                       **{"pass": minutes <= paid_for})
+        if paid_for is not None and minutes > paid_for:
             raise Refused("audioLonger", f"the audio is {minutes:.1f} min long, more than the {claimed:g} min the job "
                           "was started for")
         # Subtitles made for another release can be far off this audio: the source's are put on it before anything reads
@@ -281,6 +333,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
         # is put on the source's timeline in step 2.)
         songs = []  # where the lyrics taken out of the evidence are sung (ms): not transcribed (transcribe.sound_chunks)
         if src.exists():
+            trace.keep(d / "src.srt", "src.before-sync")
             coarse_sync(d, {"src": []})
         elif tr_songs is not None:
             try:
@@ -290,6 +343,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
                 without(e)
 
         stage[0] = "transcribe"
+        trace.note("stage", id="transcribe", state="active")
         transcribed = not src.exists()
         # What the job generates, before the paid work: a new job always makes a gloss.
         rep.send({"type": "generated", "sides": (["src"] if transcribed else []) + ["gloss"]}, now=True)
@@ -299,9 +353,11 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
             rep.stage("transcribe", "done", done=round(minutes), total=round(minutes))
         else:
             rep.stage("transcribe", "done", done=0, total=0)  # the viewer's subtitles have the text
+        trace.note("stage", id="transcribe", state="done")
 
         stage[0] = "align"
         rep.stage("align")
+        trace.note("stage", id="align", state="active")
         def readings_spend(usd):  # reading aids by an LLM (readings.py)
             rep.spend("readings", usd)
 
@@ -310,7 +366,8 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
             asr_section(d, lang, spend=readings_spend)
         else:
             from .align import align_section, make_aligner
-            aligner = make_aligner(lang, remote=True)
+            if aligner is None:
+                aligner = make_aligner(lang, remote=True)
             try:
                 align_section(aligner, d, lang, spend=readings_spend)
             finally:
@@ -323,6 +380,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
         # would be a published source that can never have a translation, so the job fails here instead.
         rebuilt(source, lang, d)
         rep.stage("align", "done", done=len(source["words"]), total=len(source["words"]))
+        trace.note("stage", id="align", state="done")
 
         keys = upload_layers(rep, job["key"], {"source": source})
         rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
@@ -362,6 +420,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     language = {"subtitles": tr_language, "gloss": target}
     name = lambda kind: f"{kind} ({language[kind]})"
     free, stage = job.get("free"), ["fetch"]
+    trace.note("stage", id="fetch", state="active")
     going, errors = list(wanted), []  # the translations still on their way, and what stopped the others
 
     def each(step) -> bool:
@@ -400,6 +459,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                     fetch(job["inputs"]["tr_subs"], d / "tr.subs", MAX_SUBS_BYTES)
                 as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt")
                 check_chars("translation", root / "tr.srt", job.get("trChars"), free=free)
+                trace.keep(root / "tr.srt", "tr.before-sync")
                 sync_translation(root / "tr.srt", root / "src.srt")
                 check_coverage(root / "tr.srt", source)
             else:
@@ -407,15 +467,18 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                     rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
                 stage[0] = "gloss"
                 rep.stage("gloss")
+                trace.note("stage", id="gloss", state="active")
                 asyncio.run(gloss_srt(root, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
                                       target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
                 rep.stage("gloss", "done")
+                trace.note("stage", id="gloss", state="done")
 
         if not each(text):  # none left, of a job that had published one before: no further stage runs
             return
 
         stage[0] = "pair"
         rep.stage("pair")
+        trace.note("stage", id="pair", state="active")
         dirs = {}
 
         def pair(kind):
@@ -427,15 +490,18 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 (td / file).hardlink_to(root / file)
             (td / "tr.srt").hardlink_to(root / ("tr.srt" if kind == "subtitles" else "gloss.srt"))
             print(f"pairing {name(kind)}")
-            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles")
+            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles",
+                         gloss=kind == "gloss")
 
         if not each(pair):
             return
         paired = len(source["cues"]) * len(going)
         rep.stage("pair", "done", done=paired, total=paired)
+        trace.note("stage", id="pair", state="done")
 
         stage[0] = "influence"
         rep.stage("influence")
+        trace.note("stage", id="influence", state="active")
         # Word pairs scored and of how many, by translation. Their sums are reported once every translation has said
         # its total (or failed), so the total stays put, and at most once a percent: a film has thousands of units.
         progress, shown = {}, [-1]
@@ -480,6 +546,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 
         each(write)
         rep.stage("influence", "done", done=questions, total=questions)
+        trace.note("stage", id="influence", state="done")
 
         def publish(kind):
             layer = layers[kind]

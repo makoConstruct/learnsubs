@@ -437,7 +437,7 @@ test('the timeline shows the time under the pointer and a picture of the film th
 	await expect(shown).toHaveText('0:06');
 	await expect(preview.locator('canvas')).toBeVisible();
 	const early = await drawn(page);
-	expect(early).toMatch(/^176x99:/); // 640x360, 176 wide on a screen of one device pixel a pixel
+	expect(early).toMatch(/^352x198:/); // 640x360, 352 wide on a screen of one device pixel a pixel
 	await at(0.75);
 	await expect(shown).toHaveText('0:18');
 	await expect.poll(() => drawn(page)).not.toBe(early); // another keyframe's picture
@@ -462,6 +462,31 @@ test('the timeline shows the time under the pointer and a picture of the film th
 	await expect.poll(() => drawn(page)).toBe(early);
 	expect(await decodes(page)).toBe(decoded);
 	expect(await seeks()).toBe(1);
+});
+
+// On a phone the picture is drawn over the film, at its size, and the time alone stays at the finger.
+test('on a phone the timeline\'s picture is drawn over the film, and the film seeks only when a drag is let go', async ({ page, browserName }) => {
+	test.skip(browserName !== 'chromium', 'touches are sent through the Chrome DevTools Protocol');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page);
+	await page.evaluate(() => { const w = window as unknown as { seeks: number }; w.seeks = 0; document.addEventListener('seeking', () => w.seeks++, true); });
+	const box = (await page.locator('media-time-slider').boundingBox())!, y = box.y + box.height / 2;
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: string, share?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: share === undefined ? [] : [{ x: box.x + box.width * share, y }] });
+	const preview = page.locator('.scrub-preview'), over = page.locator('.scrub-picture');
+	await expect(over).toBeHidden();
+	await touch('touchStart', 0.1);
+	for (const share of [0.2, 0.3, 0.4, 0.5]) await touch('touchMove', share);
+	await expect(preview.locator('media-slider-value')).toHaveText('0:12');
+	await expect(over).toBeVisible();
+	await expect(preview.locator('canvas')).toBeHidden();
+	const [film, picture] = await Promise.all([page.locator('video').boundingBox(), over.boundingBox()]);
+	expect(picture).toEqual(film);
+	expect([await page.evaluate(() => (window as unknown as { seeks: number }).seeks), await current(page)]).toEqual([0, 0]);
+	await touch('touchEnd');
+	await expect.poll(() => current(page)).toBeCloseTo(12, 0);
+	await expect(over).toBeHidden(); // the film again, once the finger is off
+	await expect(preview).toBeHidden();
 });
 
 // A fragmented MP4 has no table of its keyframes (film-index.ts): finding one would mean reading the film through.

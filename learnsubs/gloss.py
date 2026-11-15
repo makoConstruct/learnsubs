@@ -17,9 +17,8 @@ import pysubs2
 
 from . import langs
 from .text import load_cues
-from .credentials import api_key
+from .credentials import provider
 
-URL = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "deepseek/deepseek-v4-flash"
 EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
 CACHE = Path("work/cache/gloss")
@@ -59,7 +58,7 @@ async def post(client, sem, body, what: str) -> dict:
             await asyncio.sleep(2 ** attempt)
         try:
             async with sem:
-                r = await client.post(URL, json=body)
+                r = await client.post("chat/completions", json=body)  # at its base_url
         except httpx.TransportError as e:
             error = type(e).__name__
             continue
@@ -127,7 +126,8 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
         progress(done, len(cues))
         return out
 
-    async with httpx.AsyncClient(timeout=180, headers={"Authorization": f"Bearer {api_key()}"}) as client:
+    base, token = provider()
+    async with httpx.AsyncClient(timeout=180, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
         parts = await asyncio.gather(*(one(k) for k in range(0, len(cues), BATCH)))
     subs = pysubs2.SSAFile()
     for c, text in zip(cues, (s for p in parts for s in p)):

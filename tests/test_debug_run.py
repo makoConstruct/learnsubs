@@ -1,0 +1,238 @@
+"""The debugger's runner (learnsubs/debug/run.py): the job's own steps on a run's inputs, a job directory for each
+source variant of each run, kept with its events, trace and layers, and the paid answers carried to the next run."""
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from learnsubs import job
+from learnsubs.debug import inputs, run
+from learnsubs.report import Refused
+
+from debug_stubs import HAS_FFMPEG, FakeAligner, make_film, make_run, quiet, stubbed_providers
+
+HAS_TORCH = importlib.util.find_spec("torch") is not None
+OPTIONS = {"lang": "ja", "target": "en", "trLanguage": "en"}
+
+
+def events(d: Path) -> list[dict]:
+    return [json.loads(line) for line in (d / "events.jsonl").read_text().splitlines()]
+
+
+def files(d: Path) -> dict:
+    """Every file under d, by its path there, with its size and when it was written."""
+    return {str(p.relative_to(d)): (p.stat().st_size, p.stat().st_mtime_ns) for p in sorted(d.rglob("*")) if p.is_file()}
+
+
+class Temp(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+
+
+class FileReporterTest(Temp):
+    def test_events_are_appended_with_their_time_and_layers_written_at_file_urls(self):
+        rep = run.FileReporter(self.root)
+        rep.stage("align", "done", done=3, total=3)
+        rep.spend("gloss", 0.002, generated=True)
+        rep.spend("gloss", 0)
+        rep.log("align", "ok")
+        self.assertEqual(rep.published(), {"source": None, "translations": []})
+        with patch.object(job, "LOCAL_FILES", True):
+            keys = job.upload_layers(rep, run.KEY, {"source": {"format": "learnsub-source"}})
+        self.assertEqual(keys, {"source": "source"})
+        self.assertTrue((self.root / "layers" / "source.lse").exists())
+        self.assertEqual([{k: v for k, v in e.items() if k != "at"} for e in events(self.root)], [
+            {"type": "stage", "id": "align", "state": "done", "done": 3, "total": 3},
+            {"type": "spend", "kind": "gloss", "usd": 0.002, "generated": True},
+            {"type": "log", "stage": "align", "text": "ok", "kind": ""}])
+        self.assertTrue(all(type(e["at"]) is int and e["at"] >= 0 for e in events(self.root)))
+
+
+class RunWithoutFilmTest(Temp):
+    """What the runner does around the job, with the job's steps replaced."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.root / "film"
+        (self.run_dir / "inputs").mkdir(parents=True)
+        for name in ("audio.opus", "audio.wav", "src.subs"):
+            (self.run_dir / "inputs" / name).write_bytes(b"")
+
+    def test_a_failed_job_ends_its_events_as_report_job_reports_it_and_the_next_variant_runs(self):
+        made = []
+
+        def make_source(spec, rep, d, lang, *, aligner=None):
+            made.append((d.name, job.LOCAL_FILES, aligner))
+            raise Refused("subsMismatch", "these subtitles don't match the audio") if d.name == "subtitles" \
+                else ValueError("no audio at file:///somewhere")
+
+        aligner = FakeAligner()
+        with patch.object(job, "make_source", make_source), quiet():
+            out = run.run(self.run_dir, {**OPTIONS, "source": "both"}, aligner=aligner)
+        self.assertEqual(out, self.run_dir.resolve() / "job.1")
+        self.assertEqual(made, [("subtitles", True, aligner), ("transcript", True, aligner)])
+        self.assertFalse(job.LOCAL_FILES)
+        self.assertEqual({k: v for k, v in events(out / "subtitles")[-1].items() if k != "at"},
+                         {"type": "failed", "error": "Refused: these subtitles don't match the audio",
+                          "code": "subsMismatch"})
+        self.assertEqual({k: v for k, v in events(out / "transcript")[-1].items() if k != "at"},
+                         {"type": "failed", "error": "ValueError: no audio at <url>"})
+
+    def test_what_fails_after_a_job_has_ended_is_a_warning_in_its_log_and_the_next_variant_runs(self):
+        def unseal_layers(d):
+            raise OSError(f"no room for {d.name}")
+
+        with patch.object(job, "make_source", side_effect=ValueError("stop")), \
+                patch.object(run, "unseal_layers", unseal_layers), quiet():
+            out = run.run(self.run_dir, {**OPTIONS, "source": "both"}, aligner=FakeAligner())
+        for variant in ("subtitles", "transcript"):
+            self.assertEqual([{k: v for k, v in e.items() if k != "at"} for e in events(out / variant)], [
+                {"type": "failed", "error": "ValueError: stop"},
+                {"type": "log", "stage": "influence", "kind": "warn",
+                 "text": f"the layers could not be unsealed: OSError: no room for {variant}"}])
+
+    def test_what_fails_after_a_job_that_did_not_end_is_its_failure(self):
+        with patch.object(job, "make_source", side_effect=KeyboardInterrupt), \
+                patch.object(run, "unseal_layers", side_effect=OSError("no room")), quiet(), \
+                self.assertRaises(KeyboardInterrupt):
+            run.run(self.run_dir, {**OPTIONS, "source": "subtitles"}, aligner=FakeAligner())
+        self.assertEqual([{k: v for k, v in e.items() if k != "at"} for e in events(self.run_dir / "job.1" / "subtitles")],
+                         [{"type": "failed", "error": "OSError: no room"}])
+        self.assertFalse(job.LOCAL_FILES)
+
+    def test_each_variant_s_job_is_written_beside_it_with_its_inputs_as_file_urls(self):
+        (self.run_dir / "inputs" / "tr.subs").write_bytes(b"")
+        with patch.object(job, "make_source", side_effect=ValueError("stop")), quiet():
+            out = run.run(self.run_dir, {**OPTIONS, "source": "both"}, aligner=FakeAligner())
+        inputs_dir = self.run_dir.resolve() / "inputs"
+        for variant in ("subtitles", "transcript"):
+            spec = json.loads((out / variant / "job.json").read_text())
+            sides = {"audio": "audio.opus", "tr_subs": "tr.subs"} | ({"src_subs": "src.subs"} if variant == "subtitles"
+                                                                    else {})
+            self.assertEqual(spec, {"kind": "entry", "formatVersion": job.FORMAT_VERSION, "key": "00" * 32,
+                                    "job_id": f"film/job.1/{variant}", **OPTIONS,
+                                    "inputs": {k: (inputs_dir / v).as_uri() for k, v in sides.items()}})
+        started = {v: json.loads((out / v / "started.json").read_text()) for v in ("subtitles", "transcript")}
+        self.assertLessEqual(started["subtitles"]["epoch_ms"], started["transcript"]["epoch_ms"])
+        self.assertRegex(started["subtitles"]["at"], r"^\d{4}-\d\d-\d\dT")
+
+    def test_a_run_given_its_number_makes_that_job_and_never_one_already_there(self):
+        with patch.object(job, "make_source", side_effect=ValueError("stop")), quiet():
+            self.assertEqual(run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5),
+                             self.run_dir.resolve() / "job.5")
+            self.assertEqual(run.next_job(self.run_dir), 6)
+            with self.assertRaises(FileExistsError):
+                run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5)
+
+    def test_a_run_whose_inputs_are_missing_raises_before_anything_runs(self):
+        (self.run_dir / "inputs" / "src.subs").unlink()
+        with patch.object(job, "make_source") as make_source:
+            for source in ("subtitles", "both"):
+                with self.subTest(source=source), self.assertRaisesRegex(ValueError, "src.subs"):
+                    run.run(self.run_dir, {**OPTIONS, "source": source}, aligner=FakeAligner())
+            with self.assertRaises(NotImplementedError):
+                run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, hybrid="transcript")
+        make_source.assert_not_called()
+        self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), ["inputs"])
+
+
+@unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+class RunTest(Temp):
+    """Runs of the job's own code on a short film, with the providers answered offline."""
+
+    def run_dir(self, **film) -> Path:
+        run_dir = self.root / "run"
+        film_path = make_film(self.root / "film.mkv", **film)
+        have = [side for side in ("src_subs", "tr_subs") if film.get(side, True)]
+        inputs.extract(film_path, run_dir / "inputs", audio_track=0, clip=None,
+                       **{side: have.index(side) if side in have else None for side in ("src_subs", "tr_subs")})
+        return run_dir
+
+    def runs(self, run_dir, source, failing=()):
+        with stubbed_providers(failing) as calls, quiet():
+            out = run.run(run_dir, {**OPTIONS, "source": source}, aligner=FakeAligner())
+        return out, calls
+
+    def test_a_transcript_run_leaves_its_events_trace_and_layers(self):
+        out, calls = self.runs(self.run_dir(), "transcript")
+        d = out / "transcript"
+        self.assertEqual(sorted(p.name for p in out.iterdir()), ["transcript"])
+        self.assertEqual(events(d)[-1]["type"], "done")
+        self.assertIn("transcribe", {e["id"] for e in events(d) if e["type"] == "stage"})
+        trace = [json.loads(line) for line in (d / "trace.jsonl").read_text().splitlines()]
+        self.assertIn({"kind": "stage", "id": "transcribe", "state": "active"},
+                      [{k: v for k, v in note.items() if k != "at"} for note in trace])
+        self.assertEqual(json.loads((d / "layers" / "source.json").read_text())["format"], "learnsub-source")
+        self.assertEqual(json.loads((d / "layers" / "gloss.json").read_text())["kind"], "gloss")
+        self.assertEqual(json.loads((d / "layers" / "subtitles.json").read_text())["kind"], "subtitles")
+        self.assertNotIn("src_subs", json.loads((d / "job.json").read_text())["inputs"])
+        self.assertGreater(calls.transcribe, 0)
+
+    def test_a_second_run_is_a_new_job_and_asks_no_provider_again(self):
+        run_dir = self.run_dir()
+        first, calls = self.runs(run_dir, "transcript")
+        self.assertGreater(calls.total(), 0)
+        before = files(first)
+        second, calls = self.runs(run_dir, "transcript")
+        self.assertEqual(second, run_dir.resolve() / "job.2")
+        self.assertEqual(files(first), before)
+        self.assertEqual(calls.total(), 0)  # every answer came from paid/
+        self.assertEqual(events(second / "transcript")[-1]["type"], "done")
+        self.assertEqual([e for e in events(second / "transcript") if e["type"] == "spend" and e["usd"]], [])
+
+    def test_a_job_that_fails_ends_with_failed_and_the_run_returns(self):
+        run_dir = self.run_dir(tr_subs=False)  # the gloss is its only translation
+        out, calls = self.runs(run_dir, "transcript", failing={"gloss"})
+        d = out / "transcript"
+        self.assertEqual(out, run_dir.resolve() / "job.1")
+        self.assertEqual({k: v for k, v in events(d)[-1].items() if k != "at"},
+                         {"type": "failed", "error": "RuntimeError: gloss: the stub refuses"})
+        self.assertEqual(sorted(p.name for p in (d / "layers").iterdir()), ["source.json", "source.lse"])
+        self.assertGreater(calls.gloss, 0)
+
+    @unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
+    def test_both_sources_run_each_in_its_own_directory_and_a_second_run_aligns_nothing_again(self):
+        run_dir = make_run(self.root, "both")
+        first = run_dir / "job.1"
+        self.assertEqual(sorted(p.name for p in first.iterdir()), ["subtitles", "transcript"])
+        for variant in ("subtitles", "transcript"):
+            self.assertEqual(events(first / variant)[-1]["type"], "done", variant)
+            self.assertEqual([e["kind"] for e in events(first / variant) if e["type"] == "source"], [variant])
+            self.assertTrue((first / variant / "layers" / "source.json").exists())
+        audio = run.audio_id(run_dir / "inputs" / "audio.wav")
+        self.assertEqual([str(p.relative_to(run_dir / "paid")) for p in (run_dir / "paid").rglob("emissions_*.pt")],
+                         [f"emissions/{audio}/emissions_src_mono16k_fake.pt"])
+        self.assertEqual(list((first / "transcript").glob("emissions_*")), [])
+        aligner = FakeAligner()
+        with stubbed_providers() as calls, quiet():
+            second = run.run(run_dir, {**OPTIONS, "source": "both"}, aligner=aligner)
+        self.assertEqual((second.name, calls.total(), aligner.emitted), ("job.2", 0, 0))
+        self.assertEqual(events(second / "subtitles")[-1]["type"], "done")
+
+    @unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
+    def test_emissions_are_carried_only_to_a_run_of_the_audio_they_were_computed_from(self):
+        run_dir = make_run(self.root, "subtitles")
+
+        def emitted():
+            aligner = FakeAligner()
+            with stubbed_providers(), quiet():
+                out = run.run(run_dir, {**OPTIONS, "source": "subtitles"}, aligner=aligner)
+            self.assertEqual(events(out / "subtitles")[-1]["type"], "done")
+            return aligner.emitted
+
+        self.assertEqual(emitted(), 0)
+        # Another track or clip extracted into the same run, with the same subtitles.
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=660:duration=20", "-ac", "1",
+                        "-ar", "16000", str(run_dir / "inputs" / "audio.wav")], check=True)
+        self.assertEqual(emitted(), 1)
+        self.assertEqual(emitted(), 0)
+        self.assertEqual(len(list((run_dir / "paid" / "emissions").iterdir())), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

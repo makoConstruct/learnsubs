@@ -110,6 +110,29 @@ class PairSectionTest(unittest.TestCase):
         self.assertNotIn("placement", said)
 
 
+class GlossLinesTest(unittest.TestCase):
+    """A gloss is written a line for each source line, and is paired so: two lines glossed alike stay two, and a line
+    glossed without a letter is shown and never asked about. Supplied subtitles are read as before."""
+
+    def paired(self, gloss):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        src = [(1.0, 3.0, "うん"), (2.0, 4.0, "はい"), (6.0, 7.0, "……っ！")]
+        (d / "src_aligned.json").write_text(json.dumps({"cues": [
+            {"start": a, "end": b, "offset": 0.0, "text": t, "words": [{"surface": t, "core": t, "start": a, "end": b}]}
+            for a, b, t in src]}))
+        (d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nYes.\n\n2\n00:00:02,000 --> 00:00:04,000\nYes.\n\n"
+                                  "3\n00:00:06,000 --> 00:00:07,000\n—!\n\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            units = pair_section(d, langs.get("ja"), tr=EN, gloss=gloss)
+        return [[(w["surface"], w["core"], w["cue"]) for w in u["tr_words"]] for u in units]
+
+    def test_a_gloss_keeps_a_line_for_each_source_line(self):
+        self.assertEqual(self.paired(gloss=True), [[("Yes.", "Yes", 0), ("Yes.", "Yes", 1)], [("—!", "", 2)]])
+
+    def test_supplied_subtitles_merge_lines_alike_and_leave_out_letterless_ones(self):
+        self.assertEqual(self.paired(gloss=False), [[("Yes.", "Yes", 0)], []])
+
+
 class SyncTranslationTest(unittest.TestCase):
     """A translation's line starts against its source's: too few lines on either side have no meaningful peak."""
 
