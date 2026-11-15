@@ -84,6 +84,9 @@ class InputsTest(unittest.TestCase):
         chosen = choose(japanese, native="en", learning="ja")
         self.assertEqual((chosen["srcSubs"]["value"], chosen["srcSubs"]["rule"]), (0, "only-plain"))
         self.assertEqual((chosen["trSubs"]["value"], chosen["trSubs"]["rule"]), (1, "fullest"))
+        # Known to be a Japanese work, its Japanese audio is no dub.
+        chosen = choose(probe(self.film), native="en", learning="ja", originals=["ja"])
+        self.assertEqual((chosen["srcSubs"]["value"], chosen["srcSubs"]["rule"]), (0, "only-plain"))
         given = choose(probe(self.film), native="en", learning="ja", lang="en")
         self.assertEqual((given["lang"]["value"], given["lang"]["rule"], given["audioTrack"]["value"]), ("en", "given", 1))
 

@@ -47,12 +47,17 @@ def probe(film: Path) -> dict:
     return tracks
 
 
-def choose(tracks: dict, *, native: str, learning: str | None, lang: str | None = None) -> dict:
+def choose(tracks: dict, *, native: str, learning: str | None, lang: str | None = None,
+           originals: list[str] | None = None) -> dict:
     """The site's defaults for these tracks (chooseTracks' TrackDecisions): the spoken language, the audio track and
-    both subtitles, each with the rule that decided it and what it looked at. `lang`, if given, is taken as chosen."""
+    both subtitles, each with the rule that decided it and what it looked at. `lang`, if given, is taken as chosen.
+    `originals`: the languages the work was made in, when they are known, as the Get page knows them from the work
+    (without them, a film with audio in two languages may be a dub, and its spoken-language subtitles aren't chosen)."""
     request = {"audio": tracks["audio"], "text": tracks["text"], "native": native, "learning": learning}
     if lang is not None:
         request["lang"] = lang
+    if originals is not None:
+        request["originals"] = originals
     run = subprocess.run(["node", "--import", "tsx", "scripts/choose-tracks.ts"], cwd=WEB, input=json.dumps(request),
                          capture_output=True, text=True)
     if run.returncode:
@@ -68,15 +73,7 @@ def extract(film: Path, out: Path, *, audio_track: int, src_subs: int | Path | N
     on the subtitles' timeline; `audio_start_ms` is where the track itself starts after the film's start.
     Returns the paths (None for subtitles not given), the audio's length in ms and `audio_start_ms`."""
     tracks = probe(film)
-    if not 0 <= audio_track < len(tracks["audio"]):
-        raise ValueError(f"no audio track {audio_track}: the film has {len(tracks['audio'])}")
-    for given in (src_subs, tr_subs):
-        if isinstance(given, int):
-            if not 0 <= given < len(tracks["text"]):
-                raise ValueError(f"no subtitle track {given}: the film has {len(tracks['text'])}")
-            if not tracks["text"][given]["supported"]:
-                raise ValueError(f"subtitle track {given} is {tracks['text'][given]['codec'] or 'of no known codec'}, "
-                                 f"not text the job can read")
+    check(tracks, audio_track=audio_track, src_subs=src_subs, tr_subs=tr_subs)
     out.mkdir(parents=True, exist_ok=True)
     cut = ["-ss", str(clip[0]), "-t", str(clip[1] - clip[0])] if clip else []
     opus, wav = out / "audio.opus", out / "audio.wav"
@@ -102,6 +99,22 @@ def extract(film: Path, out: Path, *, audio_track: int, src_subs: int | Path | N
         subs[side] = path
     return {"audio": opus, "src_subs": subs["src"], "tr_subs": subs["tr"], "duration_ms": duration_ms,
             "audio_start_ms": tracks["audio"][audio_track]["start_ms"]}
+
+
+def check(tracks: dict, *, audio_track: int, src_subs: int | Path | None, tr_subs: int | Path | None) -> None:
+    """Raises ValueError naming what extract couldn't take from a film with these tracks (probe's): an audio or subtitle
+    track it hasn't, a subtitle track that isn't text the job reads, a subtitle file that isn't there."""
+    if not 0 <= audio_track < len(tracks["audio"]):
+        raise ValueError(f"no audio track {audio_track}: the film has {len(tracks['audio'])}")
+    for given in (src_subs, tr_subs):
+        if isinstance(given, int):
+            if not 0 <= given < len(tracks["text"]):
+                raise ValueError(f"no subtitle track {given}: the film has {len(tracks['text'])}")
+            if not tracks["text"][given]["supported"]:
+                raise ValueError(f"subtitle track {given} is {tracks['text'][given]['codec'] or 'of no known codec'}, "
+                                 f"not text the job can read")
+        elif given is not None and not Path(given).is_file():
+            raise ValueError(f"no subtitle file {given}")
 
 
 def cut_subs(path: Path, start: float, end: float):

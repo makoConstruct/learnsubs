@@ -81,7 +81,7 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     paid = run_dir / "paid"
     paid.mkdir(exist_ok=True)
     emissions = paid / "emissions" / audio_id(inputs / "audio.wav")
-    n = 1 + max((int(p.name[4:]) for p in run_dir.glob("job.*") if p.name[4:].isdigit()), default=0)
+    n = next_job(run_dir)
     out = run_dir / f"job.{n}"
     out.mkdir()
     allowed, job.LOCAL_FILES = job.LOCAL_FILES, True
@@ -95,6 +95,11 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     finally:
         job.LOCAL_FILES = allowed
     return out
+
+
+def next_job(run_dir: Path) -> int:
+    """The n of the run's next job directory, job.<n>: one more than the last's."""
+    return 1 + max((int(p.name[4:]) for p in Path(run_dir).glob("job.*") if p.name[4:].isdigit()), default=0)
 
 
 def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:

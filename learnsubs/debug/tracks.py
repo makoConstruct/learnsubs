@@ -64,20 +64,23 @@ def level(wav: Path, step_ms: int = 20) -> dict | None:
 def read_srt(path: Path) -> list[tuple[int, int, str]]:
     """Every line of an SRT as (start, end, its text as layers keep it); [] while it can't be read."""
     import pysubs2
+    from pysubs2.exceptions import Pysubs2Error
 
     from ..text import canon
     try:
         return [(e.start, e.end, canon(e.plaintext)) for e in pysubs2.load(str(path)) if not e.is_comment]
-    except (OSError, ValueError):  # missing, or half written
+    except (OSError, ValueError, Pysubs2Error):  # missing, or half written
         return []
 
 
 def translation_lines(path: Path) -> list[tuple[int, int, str]]:
     """A translation's lines as its layer has them (timings.export: text.load_cues with clean_tr), with their text."""
+    from pysubs2.exceptions import Pysubs2Error
+
     from ..text import canon, clean_tr, load_cues
     try:
         return [(c.start, c.end, canon(c.raw)) for c in load_cues(path, clean_tr)]
-    except (OSError, ValueError):  # missing, or half written
+    except (OSError, ValueError, Pysubs2Error):  # missing, or half written
         return []
 
 
@@ -355,12 +358,14 @@ class Variant:
         """V.T.placed: the translation's lines where pairing put them (pair.place, on the aligned source's timeline):
         moved with the nearest source line's shift, or as they are when its placement kept them (the supplied
         subtitles' choice, pair.placement; a gloss always moves). Each comes from its line."""
+        from pysubs2.exceptions import Pysubs2Error
+
         from ..pair import place
         from ..text import canon, clean_tr, load_cues
         aligned = load_json(td / "src_aligned.json")
         try:
             cues = load_cues(td / "tr.srt", clean_tr)  # as pair_section reads them
-        except (OSError, ValueError):
+        except (OSError, ValueError, Pysubs2Error):
             return {"items": []}
         if not aligned or not cues:
             return {"items": []}

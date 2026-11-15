@@ -67,6 +67,25 @@ ASR-first development path described above.
 Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `python -m learnsubs.evaluate`
 (compares against the frozen, hand-annotated set in `eval/B_kaworu/`).
 
+## Debugger (`learnsubs/debug/`)
+
+Runs a job's own code on a local film with the working tree's code and keeps every stage's output as a bundle
+(`work/debug/<run>/bundle/`, described by `learnsubs/debug/schema.json`); see
+`docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md`.
+
+```
+uv run --env-file .env python -m learnsubs.debug FILM --confirm          # the tracks chosen as the Get page would, and why
+uv run --env-file .env python -m learnsubs.debug FILM --from=60 --to=120 --source=transcript
+uv run --env-file .env python -m learnsubs.debug FILM --run=NAME         # again, paying only for requests that changed
+uv run --env-file .env python -m learnsubs.debug serve [--port=3298]     # for the /debug page, on 127.0.0.1
+```
+
+The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
+`--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and `--originals=ja,en`
+(the languages the work was made in: without them a film with audio in two languages may be a dub, and no
+spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (`--local-align`, about half the
+audio's length). A run prints its stages as they change, then its bundle, whether it is sound and what it spent.
+
 ## Theme
 
 The defaults are in `themes/default.json`. To override some of them, run

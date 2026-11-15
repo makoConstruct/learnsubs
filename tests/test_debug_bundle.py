@@ -451,5 +451,18 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(any("state" in p for p in problems), problems)
 
 
+class HalfWrittenTest(unittest.TestCase):
+    """A subtitle file the job has opened but not yet written: read mid-run, it is no lines yet, not a problem."""
+
+    def test_an_empty_srt_has_no_lines(self):
+        with tempfile.TemporaryDirectory() as temp:
+            td = Path(temp)
+            (td / "tr.srt").write_text("", encoding="utf-8")
+            self.assertEqual(tracks.read_srt(td / "tr.srt"), [])
+            self.assertEqual(tracks.translation_lines(td / "tr.srt"), [])
+            # place reads tr.srt before it looks at the variant (none here): nothing placed yet
+            self.assertEqual(tracks.Variant.place(None, {}, "gloss", td), {"items": []})
+
+
 if __name__ == "__main__":
     unittest.main()
