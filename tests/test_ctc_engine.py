@@ -200,6 +200,135 @@ class EngineTest(unittest.TestCase):
             _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
         self.assertEqual(stats["within_0.3s"], 1.0)
 
+    # Where a line's words may be looked for (align_lines). The films are quiet (blank) but for `said`: a frame's
+    # letter and how sure the model is of it.
+
+    def quiet(self, n_frames, said):
+        em = uneven(film(n_frames, [(0, n_frames)], {}))
+        for f, (ch, p) in said.items():
+            em[f, VOCAB[ch]] = math.log(p)
+            if p > 0.5:
+                em[f, BLANK] = math.log((1 - p) / 2)
+        return with_star(em)
+
+    def say(self, said, f, text, p=0.9, step=3):
+        """`text`'s letters from frame f, one every `step` frames. Returns the frame after the last."""
+        for ch in text:
+            said[f] = (ch, p)
+            f += step
+        return f - step + 1
+
+    def test_a_line_is_not_given_the_audio_heard_as_the_line_before(self):
+        # Ghost in the Shell S01E01, 14:49 and 14:52: いつの時代も 我々のような部隊は必要だ ("A unit like ours is needed in
+        # any era") and だから 失うものはない ("So we have nothing to lose"). The second line's だ was found, at 0.996, on
+        # the first line's last だ, 0.38 s before its own cue; its own, 0.6 s later, the model hardly wrote (0.01).
+        said = {}
+        self.say(said, 60, "hitsuyo")
+        end = self.say(said, 122, "da")  # 2.44 s: the first line's, heard
+        self.say(said, 152, "da", p=0.01)  # 3.04 s: the second line's own
+        self.say(said, 180, "ushinau")
+        em = self.quiet(300, said)
+        cues_words = [((0.9, 2.8), cue("hitsuyo", "da")), ((2.89, 4.5), cue("da", "kara", "ushinau"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 2.89, 4.5, cues_words[1][1])
+        self.assertEqual(cues_words[1][1][0].start, 2.44)  # as it was: on the line before's
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        first, second = (words for _, words in cues_words)
+        self.assertEqual((first[1].start, first[1].end), (2.44, round(end * FRAME_S, 3)))
+        self.assertEqual(second[0].start, 3.04)
+        self.assertEqual(second[2].start, 3.6)
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(1, "earlier-line", 2.44)])
+        self.assertEqual((guard["lines"], guard["before_cue"]), (2, 1))
+
+    def test_a_line_unheard_before_its_cue_is_looked_for_from_its_cue(self):
+        # Chainsmoker Cat S01E01, 7:30: バイトオオオッ！ ("You temp!!!"), shown from 7:30.72. Its words scored 0.000
+        # to 0.001 and were put at 7:30.24-7:30.66, on the sound before it (the model wrote う at 7:30.30, 0.47).
+        said = {}
+        self.say(said, 76, "baito", p=0.03)  # 1.52 s: something that isn't it, 0.48 s before its cue
+        em = self.quiet(400, said)
+        cues_words = [((2.0, 5.4), cue("baito", "ooo"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 2.0, 5.4, cues_words[0][1])
+        self.assertEqual(cues_words[0][1][0].start, 1.52)
+        self.assertLess(cues_words[0][1][0].score, engine.HEARD)
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0])
+        self.assertGreaterEqual(cues_words[0][1][0].start, 2.0)
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(0, "before-cue", 1.52)])
+        self.assertEqual((guard["lines"], guard["before_cue"]), (1, 1))
+
+    def test_a_line_heard_before_its_cue_stays_there(self):
+        # a file timed late, or a shift that lags a drift: the line really starts 0.3 s before its cue, and nothing
+        # else was heard there
+        said = {}
+        self.say(said, 85, "baito")  # 1.7 s
+        cues_words = [((2.0, 3.0), cue("baito"))]
+        guard = aligner().align_lines(self.quiet(400, said), FRAME_S, cues_words, [0.0])
+        self.assertEqual(cues_words[0][1][0].start, 1.7)
+        self.assertEqual((guard["moved"], guard["lines"], guard["before_cue"]), ([], 1, 1))
+
+    def test_within_a_twentieth_of_a_second_of_its_cue_is_not_before_it(self):
+        said = {}
+        self.say(said, 98, "baito", p=0.03)  # 1.96 s, unheard
+        cues_words = [((2.0, 3.0), cue("baito"))]
+        guard = aligner().align_lines(self.quiet(400, said), FRAME_S, cues_words, [0.0])
+        self.assertEqual(cues_words[0][1][0].start, 1.96)
+        self.assertEqual((guard["moved"], guard["before_cue"]), ([], 0))
+
+    def test_a_shift_moves_the_cue_the_line_is_held_to(self):
+        said = {}
+        self.say(said, 76, "baito", p=0.03)  # 1.52 s
+        self.say(said, 105, "baito", p=0.02)  # 2.1 s
+        cues_words = [((2.5, 5.9), cue("baito", "ooo"))]
+        guard = aligner().align_lines(self.quiet(400, said), FRAME_S, cues_words, [-0.5])  # the cue is at 2.0 s
+        self.assertEqual(cues_words[0][1][0].start, 2.1)
+        self.assertEqual([m["why"] for m in guard["moved"]], ["before-cue"])
+
+    def test_lines_the_file_shows_together_may_share_their_audio(self):
+        # two cues over each other in the file: two people at once, or a line shown again; nothing is taken from either
+        said = {}
+        self.say(said, 100, "dakara")
+        cues_words = [((1.8, 2.6), cue("dakara")), ((1.9, 2.7), cue("dakara"))]
+        guard = aligner().align_lines(self.quiet(300, said), FRAME_S, cues_words, [0.0, 0.0])
+        self.assertEqual([words[0].start for _, words in cues_words], [2.0, 2.0])
+        self.assertEqual(guard["moved"], [])
+
+    def test_an_unheard_end_past_its_cue_gives_way_to_the_next_lines_words(self):
+        # Ghost in the Shell S01E02, 10:58 and 11:00: では 秘密会談というのは？ ("Then what about the secret talks?") and
+        # 空回りのＯＤＡだ ("ODA spinning its wheels"). The first line's last は scored 0.000 and was put 0.29 s after
+        # its cue's end, on the frame where the next line's 空回り was heard (0.939).
+        said = {}
+        self.say(said, 60, "himitsu")
+        self.say(said, 120, "karamawari")  # 2.4 s
+        said[119] = ("n", 0.03)
+        em = self.quiet(300, said)
+        em[120, VOCAB["e"]] = math.log(0.03)  # where the next line's k is
+        cues_words = [((1.0, 2.1), cue("himitsu", "ne")), ((2.1, 3.4), cue("karamawari"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 1.0, 2.1, cues_words[0][1])
+        self.assertGreater(cues_words[0][1][1].end, 2.4)  # as it was: into the next line's first word
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        self.assertLessEqual(cues_words[0][1][1].end, 2.1)
+        self.assertEqual(cues_words[1][1][0].start, 2.4)
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line")])
+
+    def test_a_heard_end_past_its_cue_stays(self):
+        # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most
+        said = {}
+        self.say(said, 60, "himitsu")
+        self.say(said, 112, "ne")  # 2.24 s, 0.14 s after the cue's end, heard
+        self.say(said, 120, "karamawari")
+        cues_words = [((1.0, 2.1), cue("himitsu", "ne")), ((2.1, 3.4), cue("karamawari"))]
+        guard = aligner().align_lines(self.quiet(300, said), FRAME_S, cues_words, [0.0, 0.0])
+        self.assertEqual(cues_words[0][1][1].start, 2.24)
+        self.assertEqual(guard["moved"], [])
+
+    def test_bounds_that_leave_no_room_for_the_words_are_not_kept(self):
+        words = cue("abcdef")
+        said = {}
+        self.say(said, 50, "abcdef", step=1)
+        aligner().align_cue(self.quiet(100, said), FRAME_S, 1.0, 1.2, words, not_before=1.75, not_after=1.8)
+        self.assertEqual(words[0].start, 1.0)
+
     def test_pruned_columns_give_the_same_alignment_as_the_full_table(self):
         import torch
         em, cues_words = self.shifted_film()

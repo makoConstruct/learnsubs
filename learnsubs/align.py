@@ -5,7 +5,8 @@ model's token ids (ctc/streams/: for MMS, the a-z romanisation langs/ makes of t
 scripts other than Latin; for reazon-ja, the word as written, or its kana for a kanji the model's vocabulary lacks).
 The reading aids readings.py writes (Arabic and Hebrew vowelled forms among them) are for learners, not the aligner.
 The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a free-of-cost <star> token
-at both ends to absorb neighbouring speech.
+at both ends to absorb neighbouring speech; a line found outside its cue on no evidence, or on a neighbour's words, is
+aligned again inside it (CtcAligner.align_lines).
 """
 import json
 import os
@@ -42,8 +43,9 @@ def cue_conf(words):
     return float(np.mean(scores)) if scores else 0.0
 
 
-def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns):
-    """Separate only the windows around low-confidence cues and realign those cues on the vocals.
+def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns, bounds):
+    """Separate only the windows around low-confidence cues and realign those cues on the vocals, each within the
+    bounds it was held to on the raw mix (align_lines' "bounds").
 
     Keeps the new alignment of a cue only when it is more confident than the raw-mix one. Returns how many improved."""
     from .separate import separate_windows
@@ -67,7 +69,7 @@ def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns):
         for i in idx:
             (s, e), old = spans[i], cues_words[i][1]
             words = [replace(w, start=None, end=None, score=None) for w in old]
-            aligner.align_cue(em, frame_s, s - w0, e - w0, words)
+            aligner.align_cue(em, frame_s, s - w0, e - w0, words, *(b if b is None else b - w0 for b in bounds[i]))
             for w in words:
                 if w.start is not None:
                     w.start, w.end = round(w.start + w0, 3), round(w.end + w0, 3)
@@ -108,12 +110,16 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     print(f"  subtitle offsets {stats}")
     trace.note("align.offsets", stats=stats, offsets_s=offsets)
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
+    guard = aligner.align_lines(em, frame_s, cues_words, offsets)
+    bounds = guard.pop("bounds")
+    print(f"  {guard['before_cue']} of {guard['lines']} lines first found before their cue; {len(guard['moved'])} held "
+          f"to their cue or off a neighbour's words")
+    trace.note("align.guard", **guard)
     for (s, e), (_, words) in zip(spans, cues_words):
-        aligner.align_cue(em, frame_s, s, e, words)
         CtcAligner.finish(words, s, e)
-    result = {"lang": lang.code, "offset_stats": stats, "audio": audio_path.name, "readings": aids}
+    result = {"lang": lang.code, "offset_stats": stats, "guard": guard, "audio": audio_path.name, "readings": aids}
     if hybrid:
-        n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns)
+        n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns, bounds)
         result["audio"] += " + separated low-confidence cues"
         result["realigned"] = {"low_conf_cues": n_low, "improved": n_better}
         print(f"  realigned on separated vocals: {n_better} of {n_low} low-confidence cues improved")

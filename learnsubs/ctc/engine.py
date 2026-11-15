@@ -26,6 +26,12 @@ FULL_TABLE = {"mms"}
 # somebody else's speech inside the window costs the <star>'s 2; between shifts that only move silence in and out of
 # it the differences are hundredths.
 PLATEAU = 0.5
+# A word scoring this or more is one the model itself wrote where the word was put (its score is the mean of its
+# tokens' probabilities there). It says whose the audio is, not how good the time is: on four episodes words under
+# 0.01 were as near the transcriber's times as words over 0.9. From 0.05 to 0.3 the lines held (align_lines) were the
+# same but one.
+HEARD = 0.1
+BEFORE_S = 0.05  # a line starts before its cue when its first word does by more than this
 
 
 def plateau_middle(offsets, lps) -> float:
@@ -204,7 +210,79 @@ class CtcAligner:
                         "range": [min(smooth), max(smooth)], "mad_after_smoothing": round(float(np.median(dev)), 3),
                         "within_0.3s": round(float(np.mean(dev < 0.3 + 1e-6)), 2)}
 
-    def align_cue(self, em, frame_s, start_s, end_s, words):
+    def align_lines(self, em, frame_s, cues_words, offsets) -> dict:
+        """Times every line's words (in place, as align_cue does) inside its cue moved by its shift and PAD_S either
+        side, then holds a line to its cue where what put it outside is no evidence:
+
+        - "earlier-line": its first word was found in audio the model heard (HEARD) as the words of a line the file
+          ends before this one starts. It is looked for again from where those words end. (だから, "so", found at 0.996
+          on the だ that ends the line before.)
+        - "before-cue": its first word was found before its own cue (by more than BEFORE_S) and the model didn't hear
+          it there: a word it didn't hear lands anywhere in the window. It is looked for again from its cue's start.
+        - "next-line": its last word was found past its cue's end, unheard, in the next line's words (a line the file
+          starts after this one ends). It is looked for again up to its cue's end.
+
+        A heard word outside its cue that is nobody else's stays where it is: a late-timed file, a shift that lags a
+        drift, speech that runs on after its cue. Lines whose cues overlap in the file may share audio.
+
+        cues_words: [((start_s, end_s) in the file, words)]; offsets: each line's shift. Returns {"lines": lines with a
+        found word, "before_cue": how many of those were first found before their own cue (a file that fits has few:
+        2 to 5 in 100; lines of another cut, 30 to 50), "moved": [{"line", "why", "was": [start, end] of the words
+        as first found}], "bounds": [(not_before, not_after)] as each line was last aligned}."""
+        spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
+        bounds = [[None, None] for _ in cues_words]
+        moved, heard_until, before_cue, lines = {}, [], 0, 0
+
+        def place(k) -> list:
+            words = cues_words[k][1]
+            for w in words:
+                w.start = w.end = w.score = None
+            self.align_cue(em, frame_s, *spans[k], words, *bounds[k])
+            return [w for w in words if w.score is not None]
+
+        def hold(k, why, found) -> None:
+            moved.setdefault(k, {"line": k, "why": why, "was": [min(w.start for w in found), max(w.end for w in found)]})
+
+        def from_cue(k, found) -> list:
+            """The line again from its cue's start, if its first word is unheard before it."""
+            first = min(found, key=lambda w: w.start, default=None)
+            if first is None or first.start >= spans[k][0] - BEFORE_S or first.score >= HEARD:
+                return found
+            hold(k, "before-cue", found)
+            bounds[k][0] = max(spans[k][0], bounds[k][0] or 0.0)
+            return place(k)
+
+        for k, ((s, _), _) in enumerate(cues_words):
+            found = place(k)
+            if found:
+                lines += 1
+                first = min(w.start for w in found)
+                before_cue += first < spans[k][0] - BEFORE_S
+                taken = max((heard_until[j] for j in range(k) if heard_until[j] is not None and cues_words[j][0][1] <= s),
+                            default=None)
+                if taken is not None and first < taken:
+                    hold(k, "earlier-line", found)
+                    bounds[k][0] = taken
+                    found = place(k)
+                found = from_cue(k, found)
+            heard_until.append(max((w.end for w in found if w.score >= HEARD), default=None))
+        for k in range(len(cues_words) - 1):
+            if cues_words[k + 1][0][0] < cues_words[k][0][1]:
+                continue
+            found, after = ([w for w in cues_words[i][1] if w.score is not None] for i in (k, k + 1))
+            last = max(found, key=lambda w: w.end, default=None)
+            if last is None or not after or last.score >= HEARD:
+                continue
+            if last.end > spans[k][1] + BEFORE_S and last.end > min(w.start for w in after):
+                hold(k, "next-line", found)
+                bounds[k][1] = spans[k][1]
+                from_cue(k, place(k))
+        return {"lines": lines, "before_cue": int(before_cue), "moved": [moved[k] for k in sorted(moved)],
+                "bounds": [tuple(b) for b in bounds]}
+
+    def align_cue(self, em, frame_s, start_s, end_s, words, not_before=None, not_after=None):
+        """Times `words` (start, end, score) inside start_s - PAD_S to end_s + PAD_S, and no earlier than not_before
+        or later than not_after (s) when given, unless that leaves too few frames for the words."""
         import torch
         import torchaudio.functional as AF
         tokens, owner, borrow = self.targets(words)
@@ -214,6 +292,10 @@ class CtcAligner:
         f1 = min(em.shape[0], int((end_s + PAD_S) / frame_s))
         # CTC needs >= one frame per token plus blanks between repeats.
         need = len(tokens) + sum(a == b for a, b in zip(tokens, tokens[1:]))
+        if not_after is not None and (g := int(not_after / frame_s + 1e-6)) - f0 >= need:
+            f1 = min(f1, g)
+        if not_before is not None and f1 - (g := math.ceil(not_before / frame_s - 1e-6)) >= need:
+            f0 = max(f0, g)
         while f1 - f0 < need and (f0 > 0 or f1 < em.shape[0]):
             f0, f1 = max(0, f0 - 5), min(em.shape[0], f1 + 5)
         if f1 - f0 < need:

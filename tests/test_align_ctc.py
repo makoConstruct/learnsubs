@@ -68,7 +68,8 @@ class AlignSectionTest(unittest.TestCase):
         calls = []
         align_section(self.aligner("Bonjour mon ami", calls), self.d, langs.get("fr"))
         result = json.loads((self.d / "src_aligned.json").read_text())
-        self.assertEqual(set(result), {"lang", "offset_stats", "audio", "readings", "cues"})
+        self.assertEqual(set(result), {"lang", "offset_stats", "guard", "audio", "readings", "cues"})
+        self.assertEqual(result["guard"], {"lines": 1, "before_cue": 0, "moved": []})
         self.assertEqual((result["lang"], result["audio"]), ("fr", "src_mono16k.wav"))
         self.assertIn("cues_used", result["offset_stats"])
         self.assertEqual(calls, [[0, 1, 2, 9, 10, 13, 14, 15, 18, 21]])  # the blank, then a b i j m n o r u
