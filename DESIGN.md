@@ -218,7 +218,9 @@ in a new job, in a new source's job, or from the Watch page.
    Subtitles off the speech by less than 2.5 s beside a source that is on it are not caught by either step. A
    transcript's shifts are all 0, so the step does nothing there.
 
-A gloss is written on the source's own lines, so it always moves with them. The rebuilt source has each line at its
+A gloss is written on the source's own lines, so it always moves with them, and it is paired a line for each source
+line: two source lines glossed alike stay two lines, and a line glossed without a letter or digit is shown and never
+asked about (supplied subtitles lose such a line, and lines alike that overlap are one). The rebuilt source has each line at its
 own times plus its shift. For aligned subtitles that is what alignment wrote. A transcript's shifts are 0, so its
 lines are at their own times: before source-first jobs a transcript's line was widened to cover its words, and it no
 longer is. No line is widened: the aligner's padding puts many a word up to 0.6 s outside its line, and widened lines

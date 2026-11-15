@@ -58,10 +58,17 @@ def clean_tr(text: str) -> str:
     return canon(text.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", "\u00a0"))
 
 
-def load_cues(path, cleaner) -> list[Cue]:
+def load_cues(path, cleaner, every_line=False) -> list[Cue]:
+    """The file's lines, cleaned. A line without a letter or digit is left out, and consecutive overlapping lines that
+    read the same are one; every_line: each line with any text is a cue of its own (a gloss, written a line for each
+    source line: a line of only punctuation is shown, and never asked about, tokenize_tr)."""
     cues = []
     for e in pysubs2.load(str(path)):
         t = cleaner(e.text)
+        if every_line:
+            if t:
+                cues.append(Cue(e.start, e.end, t, e.plaintext))
+            continue
         if not re.search(r"\w", t):
             continue
         # Merge identical overlapping displays, preserving adjacent speech and

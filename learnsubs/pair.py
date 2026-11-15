@@ -119,16 +119,18 @@ def choose_placement(aligned_cues: list[dict], tr_cues: list[dict]) -> tuple[boo
     return z_moved >= z_as_is, z_moved, z_as_is
 
 
-def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose=False):
+def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose=False, gloss=False):
     """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English), moved with
     the source's shifts (place) or, with `choose`, as choose_placement decides (supplied subtitles; a gloss, written on
-    the source's own lines, always moves with them)."""
+    the source's own lines, always moves with them). gloss: tr.srt is a gloss, read a line for each source line
+    (load_cues' every_line)."""
     tr = tr or langs.translation("en")
     if not (d / "tr.srt").exists():
         sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"tr_subs\" in sections.json "
                  "at an .srt file.")
     aligned = json.loads((d / aligned_name).read_text())
-    tr_cues = [{"start": c.start / 1000, "end": c.end / 1000, "text": c.text} for c in load_cues(d / "tr.srt", clean_tr)]
+    tr_cues = [{"start": c.start / 1000, "end": c.end / 1000, "text": c.text}
+               for c in load_cues(d / "tr.srt", clean_tr, every_line=gloss)]
     moved = True
     if choose and any(c["offset"] for c in aligned["cues"]):
         moved, z_moved, z_as_is = choose_placement(aligned["cues"], tr_cues)

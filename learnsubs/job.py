@@ -495,7 +495,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 (td / file).hardlink_to(root / file)
             (td / "tr.srt").hardlink_to(root / ("tr.srt" if kind == "subtitles" else "gloss.srt"))
             print(f"pairing {name(kind)}")
-            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles")
+            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles",
+                         gloss=kind == "gloss")
 
         if not each(pair):
             return

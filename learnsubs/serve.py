@@ -41,7 +41,7 @@ ENGINES = {
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
-    "pair": "overlap-1",
+    "pair": "overlap-2",
     "influence": "jev-latest ctx_srconly_aligned",
 }
 
