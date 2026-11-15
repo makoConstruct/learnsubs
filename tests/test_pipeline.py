@@ -85,7 +85,7 @@ class GlossFileTest(unittest.TestCase):
             async def batch(*args):
                 return ["Good day"]
 
-            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "api_key", return_value="offline"), \
+            with patch.object(gloss, "CACHE", d / "cache"), patch.object(gloss, "bearer", return_value="offline"), \
                     patch.object(gloss, "gloss_batch", batch):
                 asyncio.run(gloss.gloss_srt(d, LANG))
             self.assertEqual((d / "tr.srt").read_text(), SRT.format("Hello"))
@@ -396,6 +396,13 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.produce(english=True, gpu_seconds=3600)
         self.assertIn(("readings", 0.004, False), self.spent)
         self.assertIn(("align", 0.59, False), self.spent)
+
+    def test_a_given_aligner_is_used_in_place_of_the_remote_one(self):
+        given = SimpleNamespace(gpu_seconds=7200, usd_per_s=0.5 / 3600)  # the job's remote one has 3600 s
+        make_source = job.make_source
+        with patch.object(job, "make_source", lambda *args: make_source(*args, aligner=given)):
+            self.produce(english=True, gpu_seconds=3600)
+        self.assertEqual([usd for kind, usd, _ in self.spent if kind == "align"], [1.0])
 
     def test_source_subtitles_much_longer_than_claimed_fail_before_any_paid_work(self):
         with self.assertRaisesRegex(ValueError, "the source subtitles have 307 characters of dialogue"):

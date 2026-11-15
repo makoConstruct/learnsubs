@@ -10,6 +10,7 @@ Used to (a) flag cues whose subtitle text diverges from what is actually said,
 when the source has no subtitles in it.
 """
 import difflib
+import hashlib
 import io
 import json
 import re
@@ -25,9 +26,11 @@ import pysubs2
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .text import clean_tr, load_cues, spoken_tr
-from .credentials import api_key
+from .credentials import bearer, endpoint
 
-URL = "https://openrouter.ai/api/v1/audio/transcriptions"
+# Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
+# set for a job (job.job_caches), not otherwise.
+CACHE: Path | None = None
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
 MAX_CHUNK_S = 25.0
 ATTEMPTS = 4  # per chunk, 2, 4 and 8 s apart, on transport errors, 408, 429 and 5xx
@@ -181,15 +184,25 @@ def filter_silence(res, sound, subtitles=(), songs=()):
 
 
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
+    """The transcriber's answer for wav's a to b s, as it came. With CACHE set, one it gave before for the same clip,
+    model, language and prompt, with its usage.cost 0: it was paid for when it was asked."""
     # WAV, not MP3: MAI doesn't skip an MP3 encoder's start delay, so its times came back 80 ms late
     clip = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
                            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", "-"],
                           check=True, capture_output=True).stdout
+    kept = None
+    if CACHE is not None:
+        asked = hashlib.sha256(json.dumps([lang.transcriber, lang.code, prompt or ""]).encode())
+        asked.update(clip)
+        kept = CACHE / f"{asked.hexdigest()}.json"
+        if kept.exists():
+            answer = json.loads(kept.read_bytes())
+            return {**answer, "usage": {**(answer.get("usage") or {}), "cost": 0}}
     for attempt in range(ATTEMPTS):
         if attempt:
             time.sleep(2 ** attempt)
         try:
-            r = client.post(URL, headers={"Authorization": f"Bearer {api_key()}"},
+            r = client.post(endpoint("audio/transcriptions"), headers={"Authorization": f"Bearer {bearer()}"},
                             files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
                             data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
                                   "timestamp_granularities[]": ["word", "segment"],
@@ -200,6 +213,10 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
             continue
         if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
             r.raise_for_status()
+            if kept is not None:
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                (part := kept.with_suffix(".part")).write_bytes(r.content)
+                part.replace(kept)  # whole or not at all: a run stopped while writing leaves no half an answer
             return r.json()
 
 

@@ -41,7 +41,7 @@ class InfluenceTest(unittest.TestCase):
                     "usage": {"cost": 0.001}}
 
         self.enterContext(patch.object(jev, "CACHE", self.temp / "cache"))
-        self.enterContext(patch.object(jev, "api_key", return_value="offline"))
+        self.enterContext(patch.object(jev, "bearer", return_value="offline"))
         self.enterContext(patch.object(jev.Jev, "_post", post))
 
     def merge(self, units):

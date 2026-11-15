@@ -11,9 +11,8 @@ from pathlib import Path
 
 import httpx
 
-from .credentials import api_key
+from .credentials import bearer, endpoint
 
-URL = "https://openrouter.ai/api/v1/systemone"
 MODEL = "jev-latest"
 CACHE = Path("work/cache/jev")
 MAX_QUESTIONS = 200  # per request; 300 short ones fit, ~2000 don't
@@ -23,7 +22,7 @@ class Jev:
     def __init__(self, concurrency=8, spend=lambda usd: None):
         """spend: called with each request's cost as it is paid."""
         self.sem = asyncio.Semaphore(concurrency)
-        self.client = httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {api_key()}"})
+        self.client = httpx.AsyncClient(timeout=120, headers={"Authorization": f"Bearer {bearer()}"})
         self.spend = spend
         self.cost = 0.0       # newly spent
         self.cost_all = 0.0   # incl. cached answers, for comparing methods
@@ -65,7 +64,7 @@ class Jev:
         async with self.sem:
             for attempt in range(8):
                 try:
-                    r = await self.client.post(URL, json=body)
+                    r = await self.client.post(endpoint("systemone"), json=body)
                 except httpx.TransportError as e:
                     error = type(e).__name__
                     await asyncio.sleep(2 ** attempt)

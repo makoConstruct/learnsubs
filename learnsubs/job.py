@@ -62,33 +62,49 @@ MIN_SOURCE_OVERLAP = 0.5
 
 
 @contextlib.contextmanager
-def job_caches(d: Path):
-    """The LLM answer caches (work/cache/... when run locally) in the job's directory, deleted with it: on a warm
-    container they would otherwise keep every job's answers."""
-    from . import gloss, jev, readings
-    saved = [(m, m.CACHE) for m in (gloss, jev, readings)]
+def job_caches(d: Path, paid: Path | None = None):
+    """The paid answer caches, the LLMs' (work/cache/... otherwise) and the transcriber's (otherwise none), in the job's
+    directory, deleted with it: on a warm container they would otherwise keep every job's answers. Under `paid` instead
+    when given (the local debugger's, kept across its runs)."""
+    from . import gloss, jev, readings, transcribe
+    root = d / "cache" if paid is None else paid
+    saved = {name: (m, m.CACHE) for name, m in
+             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe))}
     try:
-        for m, cache in saved:
-            m.CACHE = d / "cache" / cache.name
+        for name, (m, _) in saved.items():
+            m.CACHE = root / name
         yield
     finally:
-        for m, cache in saved:
+        for m, cache in saved.values():
             m.CACHE = cache
 
 
+def local_file(url: str) -> Path | None:
+    """The file a file:// URL names (the local debugger's inputs and layers), or None for any other URL."""
+    from urllib.parse import unquote, urlsplit
+    parts = urlsplit(url)
+    return Path(unquote(parts.path)) if parts.scheme == "file" else None
+
+
 def fetch(url: str, path: Path, limit: int | None = None):
-    """The file at url, or ValueError once it passes `limit` bytes: uploads are signed for their size, but this runs
-    whatever is there."""
-    import httpx
-    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
-        r.raise_for_status()
+    """The file at url (or a file:// URL's), or ValueError once it passes `limit` bytes: uploads are signed for their
+    size, but this runs whatever is there."""
+    def save(chunks):
         got = 0
         with path.open("wb") as f:
-            for chunk in r.iter_bytes(1 << 20):
+            for chunk in chunks:
                 got += len(chunk)
                 if limit is not None and got > limit:
                     raise ValueError(f"{path.stem} is larger than the {limit >> 20} MB that can be processed")
                 f.write(chunk)
+
+    if (source := local_file(url)) is not None:
+        with source.open("rb") as f:
+            return save(iter(lambda: f.read(1 << 20), b""))
+    import httpx
+    with httpx.stream("GET", url, timeout=600, follow_redirects=True) as r:
+        r.raise_for_status()
+        save(r.iter_bytes(1 << 20))
 
 
 def dialogue_chars(srt: Path) -> int:
@@ -171,15 +187,20 @@ def check_format(job: dict):
 
 
 def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
-    """Seals each of {role: layer} and uploads it, retrying as callbacks do. Returns their stored keys, by role. Each asks
-    for its URL as it starts: retries over three uploads could outlast one asked for at the start (15 minutes)."""
+    """Seals each of {role: layer} and uploads it, retrying as callbacks do (or writes it, at a file:// URL). Returns
+    their stored keys, by role. Each asks for its URL as it starts: retries over three uploads could outlast one asked
+    for at the start (15 minutes)."""
     import httpx
     from .sealed import seal
     keys = {}
     for role, layer in layers.items():
         target, body = rep.upload_urls([role])[role], seal(layer, key)
-        retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
-                                   timeout=120))
+        if (file := local_file(target["url"])) is not None:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body)
+        else:
+            retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                                       timeout=120))
         keys[role] = target["key"]
     return keys
 
@@ -227,12 +248,13 @@ def rebuilt(source: dict, lang, d: Path) -> Path:
     return root
 
 
-def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
+def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
     alone, in a `source` event, before any translation is made, and only once the timed source has been rebuilt from
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
-    when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations."""
+    when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
+    subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote)."""
     from .layers import source_layer
     from .serve import source_engine
     from .transcribe import transcript_srt
@@ -330,7 +352,8 @@ def make_source(job: dict, rep: Reporter, d: Path, lang) -> dict:
             asr_section(d, lang, spend=readings_spend)
         else:
             from .align import align_section, make_aligner
-            aligner = make_aligner(lang, remote=True)
+            if aligner is None:
+                aligner = make_aligner(lang, remote=True)
             try:
                 align_section(aligner, d, lang, spend=readings_spend)
             finally:

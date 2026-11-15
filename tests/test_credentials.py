@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from learnsubs.credentials import api_key, main
+from learnsubs.credentials import api_key, bearer, endpoint, main
 
 
 class CredentialsTest(unittest.TestCase):
@@ -65,6 +65,21 @@ class CredentialsTest(unittest.TestCase):
                                      "-m", "learnsubs.credentials"], cwd=temp, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("OPENROUTER_API_KEY", result.stderr)
+
+    def test_provider_calls_go_to_openrouter_or_through_a_relay_with_both_its_variables(self):
+        key = {"OPENROUTER_API_KEY": "fake-local-key"}
+        relay = {"LEARNSUBS_RELAY_URL": "http://127.0.0.1:8787", "LEARNSUBS_RELAY_TOKEN": "fake-relay-token"}
+        with patch.dict(os.environ, key, clear=True):
+            self.assertEqual(endpoint("systemone"), "https://openrouter.ai/api/v1/systemone")
+            self.assertEqual(bearer(), "fake-local-key")
+        for half in relay:
+            with self.subTest(only=half), patch.dict(os.environ, {**key, half: relay[half]}, clear=True):
+                self.assertEqual(endpoint("systemone"), "https://openrouter.ai/api/v1/systemone")
+                self.assertEqual(bearer(), "fake-local-key")
+        with patch.dict(os.environ, relay, clear=True), patch.object(Path, "read_text", side_effect=AssertionError("no key")):
+            self.assertEqual(endpoint("systemone"), "http://127.0.0.1:8787/relay/systemone")
+            self.assertEqual(endpoint("audio/transcriptions"), "http://127.0.0.1:8787/relay/audio/transcriptions")
+            self.assertEqual(bearer(), "fake-relay-token")
 
 
 if __name__ == "__main__":

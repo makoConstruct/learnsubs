@@ -22,6 +22,22 @@ def api_key() -> str:
     return key.strip()
 
 
+def relay() -> tuple[str, str] | None:
+    """(URL, token) of the relay provider calls go through (the local debugger's), when both are set."""
+    url, token = os.environ.get("LEARNSUBS_RELAY_URL"), os.environ.get("LEARNSUBS_RELAY_TOKEN")
+    return (url.rstrip("/"), token) if url and token else None
+
+
+def endpoint(path: str) -> str:
+    """The provider's URL for `path` ("chat/completions"): OpenRouter's, or the relay's."""
+    return f"{via[0]}/relay/{path}" if (via := relay()) else f"https://openrouter.ai/api/v1/{path}"
+
+
+def bearer() -> str:
+    """The bearer token for endpoint(): the OpenRouter key, or the relay's token."""
+    return via[1] if (via := relay()) else api_key()
+
+
 def main() -> int:
     """Check configuration presence only: no network request and no key output."""
     try:
