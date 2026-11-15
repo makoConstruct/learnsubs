@@ -43,6 +43,27 @@ class OwnWordsTest(unittest.TestCase):
         self.assertEqual(transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]), expected)
         self.assertEqual(transcribe.sentence_cues(self.seg, [okay, *self.words], cuts=[13.0]), expected)
 
+    # one two three four, 0-2 s, cut at 0.6 s: "one two" | "three four" by its own words' times, "one" | "two three
+    # four" by letters, as when another segment's word is taken in and the words no longer cover its text
+    shared = [{"word": "one", "start": 0.0, "end": 0.3}, {"word": "two", "start": 0.3, "end": 0.6},
+              {"word": "three", "start": 0.6, "end": 0.9}, {"word": "four", "start": 0.9, "end": 1.6}]
+    first = {"text": "one two three four", "start": 0.0, "end": 2.0}
+
+    def test_a_word_centred_on_a_boundary_two_segments_share_is_the_later_segments(self):
+        charlie = {"word": "charlie", "start": 1.8, "end": 2.2}  # the next segment's (2-4 s) first word, centred at 2.0
+        later = {"text": "charlie delta", "start": 2.0, "end": 4.0}
+        delta = {"word": "delta", "start": 2.2, "end": 4.0}
+        words = [*self.shared, charlie, delta]
+        self.assertEqual([t for _, _, t in transcribe.sentence_cues(self.first, words, cuts=[0.6])],
+                         ["one two", "three four"])
+        self.assertEqual([t for _, _, t in transcribe.sentence_cues(later, words, cuts=[3.0])], ["charlie", "delta"])
+
+    def test_the_transcripts_last_segment_keeps_a_word_centred_on_its_end(self):
+        words = [*self.shared[:3], {"word": "four", "start": 1.6, "end": 2.4}]
+        cues = lambda last: [t for _, _, t in transcribe.sentence_cues(self.first, words, cuts=[0.6], last=last)]
+        self.assertEqual(cues(True), ["one two", "three four"])
+        self.assertEqual(cues(False), ["one", "two three four"])  # not its word: another segment's
+
     def test_a_following_segments_word_in_the_margin_does_not_move_a_cut(self):
         next_word = {"word": "right", "start": 16.1, "end": 16.4}
         self.assertEqual(transcribe.sentence_cues(self.seg, [*self.words, next_word], cuts=[13.0]),

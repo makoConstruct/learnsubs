@@ -300,14 +300,15 @@ def word_starts(text, tokenize) -> list[int]:
     return starts if n == _letters(text) else []
 
 
-def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
+def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=False):
     """A transcript segment as cues: first cut at `cuts` (the translation cue boundaries, so each such cue gets its own src
     cue and neighbouring lines, often different speakers, stay apart), then each piece longer than max_s as
     whole sentences, each <= max_s where possible, a sentence longer than that cut at commas.
 
-    Split times come from the segment's own words' timestamps (those centred inside it: a neighbouring segment's word
-    would shift every letter by one word), matched by letter count since word tokens needn't follow the text's spaces
-    (" C", "'est"); proportional to letters when the words don't cover the segment.
+    Split times come from the segment's own words' timestamps (those centred in [start, end), or [start, end] for the
+    transcript's `last` segment: a neighbouring segment's word would shift every letter by one word; one centred on a
+    boundary two segments share is the later one's), matched by letter count since word tokens needn't follow the
+    text's spaces (" C", "'est"); proportional to letters when the words don't cover the segment.
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
@@ -316,7 +317,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     if b - a <= max_s and not cuts or not total:
         trace.note("transcribe.boundary", t=_ms(a), why="segment")
         return [(a, b, text)]
-    ws = [w for w in words if a <= (w["start"] + w["end"]) / 2 <= b]  # as filter_silence keeps them
+    ws = [w for w in words if a <= (mid := (w["start"] + w["end"]) / 2) < b or last and mid == b]
     marks, n = [], 0  # (letters before this word, word start, word end)
     for w in ws:
         marks.append((n, w["start"], w["end"]))
@@ -401,13 +402,14 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
     res = transcribe_section(d, lang, tr_cues, prompt, spend, songs=songs)
     cuts = cue_cuts([c for c in tr_cues if spoken_tr(c.text)])  # not at "[music]"
     subs = pysubs2.SSAFile()
-    for seg in res["segments"]:
+    for seg in res["segments"]:  # in time order
         if not seg["text"].strip():
             continue
         if lang.hallucinations.search(seg["text"]):
             _note_dropped(seg["start"], seg["end"], seg["text"], "hallucination")
             continue
-        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize):
+        for a, b, text in sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize,
+                                        last=seg is res["segments"][-1]):
             if not supported(a, b, res["sound"], res["subtitle_support"], songs):
                 _note_dropped(a, b, text, "unsupported")
                 continue
