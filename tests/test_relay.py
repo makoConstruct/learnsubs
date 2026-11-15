@@ -4,7 +4,9 @@ import base64
 import hashlib
 import hmac
 import io
+import asyncio
 import json
+import threading
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -30,7 +32,18 @@ SIGNATURE = "ca2986c59f9961bf37dc966705000b1badcf3d87d2c06062af55b67b4d488a23"
 TOKEN = f"{BODY}.{SIGNATURE}"
 BEFORE = PAYLOAD["e"] / 1000 - 60  # a minute before it expires, in seconds
 KEY = "sk-or-provider-key"
+SR = 16000
+
+
+def flac(seconds: float, rate: int = SR, channels: int = 1) -> bytes:
+    """Silence as a CTC piece travels (ctc.pieces.flac)."""
+    import numpy as np
+    import soundfile as sf
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros((round(seconds * rate), channels), dtype=np.float32), rate, format="FLAC", subtype="PCM_16")
+    return buf.getvalue()
 GOOD = None  # a token of PAYLOAD's grant for the next hour: the vector's expired by now (RoutesTest.setUpClass)
+PIECES = ()  # two FLAC pieces of a CTC batch, 34 s and 2.5 s (RoutesTest.setUpClass)
 
 
 def token(payload: dict, secret: str = SECRET) -> str:
@@ -113,16 +126,40 @@ class CostTest(unittest.TestCase):
             with self.subTest(answer):
                 self.assertEqual(relay.cost("chat/completions", answer), 0.0)
 
-    def test_a_ctc_call_costs_its_gpu_seconds(self):
+
+class CtcEstimateTest(unittest.TestCase):
+    def setUp(self):
         from learnsubs.ctc.models import REGISTRY
-        spec = REGISTRY["mms"]
-        warm = {"pieces": [], "container": "c", "seconds": 30.0, "startup": None}
-        self.assertAlmostEqual(relay.ctc_cost(spec, warm), 30 * spec.usd_per_s)
-        cold = {**warm, "startup": 20.0}  # it started its container, which idles once before it scales down
-        self.assertAlmostEqual(relay.ctc_cost(spec, cold), (30 + 20 + spec.scaledown_s) * spec.usd_per_s)
+        self.spec = REGISTRY["mms"]
+
+    def test_a_batch_is_its_decoded_seconds(self):
+        self.assertAlmostEqual(relay.ctc_seconds(self.spec, [(flac(34), 0, 1), (flac(2.5), 0, 1)]), 36.5)
+
+    def test_a_batch_the_ctc_app_wouldnt_take_is_refused(self):
+        from learnsubs.ctc.engine import BATCH
+        longest = self.spec.chunk_s + 2 * self.spec.context_s
+        for batch in ([(flac(1), 0, 1)] * (BATCH + 1), [(flac(longest + 0.01), 0, 1)], [(flac(1, rate=8000), 0, 1)],
+                      [(flac(1, channels=2), 0, 1)], [(b"fLaC not really", 0, 1)], [(b"RIFF", 0, 1)]):
+            with self.subTest(n=len(batch), size=len(batch[0][0])), self.assertRaises(ValueError):
+                relay.ctc_seconds(self.spec, batch)
+        relay.ctc_seconds(self.spec, [(flac(longest), 0, 1)] * BATCH)
+
+    def test_the_estimate_errs_high(self):
+        # A cold 10-minute batch measured 2.5 s a minute and a 14.5 s startup (web/convex/estimator.ts), idle 10 s.
+        measured = (10 * 2.5 + 14.5 + self.spec.scaledown_s) * self.spec.usd_per_s
+        self.assertGreater(relay.ctc_estimate(self.spec, 600), 2 * measured)
+        self.assertAlmostEqual(relay.ctc_estimate(self.spec, 600), (100 + 60 + 10) * self.spec.usd_per_s)
 
 
 class HandleTest(unittest.TestCase):
+    def test_every_model_fits_a_handle(self):
+        from learnsubs.ctc.models import REGISTRY
+        for key in REGISTRY:
+            with self.subTest(key):
+                self.assertRegex(key, rf"\A{relay.MODEL}\Z")
+                h = relay.ctc_handle(SECRET, "g1", key, "fc-01ABC")
+                self.assertEqual(relay.open_handle(SECRET, "g1", h), (key, "fc-01ABC"))
+
     def test_a_handle_opens_for_its_grant_only(self):
         h = relay.ctc_handle(SECRET, "g1", "mms", "fc-01ABC")
         self.assertEqual(relay.open_handle(SECRET, "g1", h), ("mms", "fc-01ABC"))
@@ -168,8 +205,9 @@ class Fake:
 class RoutesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        global GOOD
+        global GOOD, PIECES
         GOOD = token({**PAYLOAD, "e": int((time.time() + 3600) * 1000)})
+        PIECES = (flac(34), flac(2.5))
 
     def client(self, fake, site=None):
         api = FastAPI()
@@ -280,29 +318,85 @@ class RoutesTest(unittest.TestCase):
         self.assertNotIn(GOOD.split(".")[0], out.getvalue())
         self.assertNotIn(KEY, out.getvalue())
 
-    def test_a_body_over_the_limit_is_refused(self):
+    def test_a_body_over_its_paths_limit_is_refused(self):
+        self.assertEqual(relay.CAPS, {"chat/completions": 4 << 20, "systemone": 4 << 20,
+                                      "audio/transcriptions": 64 << 20, "ctc": 64 << 20})
         fake = Fake()
-        with mock.patch.object(relay, "MAX_BODY", 10):
-            self.assertEqual(self.relayed(fake, body=b"x" * 11).status_code, 413)
-            self.assertEqual(self.relayed(fake, body=b"x" * 10).status_code, 200)
-        self.assertEqual(len(fake.posts), 1)
+        with mock.patch.dict(relay.CAPS, {"chat/completions": 10, "audio/transcriptions": 4}):
+            self.assertEqual(self.relayed(fake, body=b'{"a": 123}').status_code, 200)
+            self.assertEqual(self.relayed(fake, body=b'{"a": 1234}').status_code, 413)
+            self.assertEqual(self.relayed(fake, path="systemone", body=b'{"a": 1234}').status_code, 200)
+            self.assertEqual(self.relayed(fake, path="audio/transcriptions", body=b"RIFF!").status_code, 413)
+        with mock.patch.dict(relay.CAPS, {"ctc": 10}):
+            self.assertEqual(self.spawned(fake).status_code, 413)
+        self.assertEqual(len(fake.posts), 2)
+
+    def test_a_request_that_isnt_a_json_object_or_asks_to_stream_is_refused(self):
+        fake = Fake()
+        for path in relay.JSON_PATHS:
+            for body in (b"", b"not json", b"[1]", b'"x"', b'{"model": "m", "stream": true}', b'{"stream": 1}'):
+                with self.subTest(path=path, body=body):
+                    self.assertEqual(self.relayed(fake, path=path, body=body).status_code, 400)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
+        self.assertEqual(self.relayed(fake, body=b'{"model": "m", "stream": false}').status_code, 200)
+
+    def test_an_answer_without_its_cost_is_returned_reported_as_nothing_and_logged(self):
+        for answer in (b'{"choices": []}', b"data: {}\n\n", b'{"usage": {"cost": "1"}}'):
+            fake, out = Fake(answer=(200, "application/json", answer)), io.StringIO()
+            with self.subTest(answer), redirect_stdout(out):
+                r = self.relayed(fake, path="systemone")
+                self.assertEqual((r.status_code, r.content), (200, answer))
+                self.assertEqual(fake.reports[-1][2:], ("influence", 0.0))
+                self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s systemone answer has no usage.cost, "
+                                                 "so it is reported as $0\n")
+
+    def test_a_client_gone_mid_call_still_has_its_spend_reported(self):
+        # Through the ASGI app, as Modal runs it: the request's task is cancelled while the provider is answering.
+        import httpx
+        fake, started, release = Fake(), threading.Event(), threading.Event()
+        provider = fake.post
+
+        def post(url, headers, body):
+            started.set()
+            release.wait(5)
+            return provider(url, headers, body)
+        fake.post = post
+        api = FastAPI()
+        api.include_router(relay.router(SECRET, KEY, post=fake.post, report=fake.report, spawn=fake.spawn,
+                                        poll=fake.poll))
+
+        async def gone():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api), base_url="http://relay") as client:
+                call = asyncio.create_task(client.post("/relay/chat/completions", content=b'{"model": "m"}',
+                                                       headers={"Authorization": f"Bearer {GOOD}"}))
+                await asyncio.to_thread(started.wait, 5)
+                call.cancel()
+                release.set()
+                with self.assertRaises(asyncio.CancelledError):
+                    await call
+        asyncio.run(gone())
+        self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0),
+                                        (PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.25)])
 
     # The CTC app, through a spawned call and its handle.
 
     def spawned(self, fake, model="mms", body=None, tok=None):
         tok = tok or GOOD
-        batch = [[base64.b64encode(b"fLaC1").decode(), 32000, 480000], [base64.b64encode(b"fLaC2").decode(), 0, 100]]
+        batch = [[base64.b64encode(PIECES[0]).decode(), 32000, 480000], [base64.b64encode(PIECES[1]).decode(), 0, 100]]
         body = json.dumps({"batch": batch, "columns": [0, 4, 7]}).encode() if body is None else body
         return self.client(fake).post(f"/relay/ctc/{model}", content=body,
                                       headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"})
 
-    def test_a_ctc_call_is_spawned_and_its_handle_returned(self):
+    def test_a_ctc_call_is_spawned_its_estimate_reported_and_its_handle_returned(self):
+        from learnsubs.ctc.models import REGISTRY
         fake = Fake()
         r = self.spawned(fake)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(fake.spawns, [("mms", [(b"fLaC1", 32000, 480000), (b"fLaC2", 0, 100)], [0, 4, 7])])
+        self.assertEqual(fake.spawns, [("mms", [(PIECES[0], 32000, 480000), (PIECES[1], 0, 100)], [0, 4, 7])])
         self.assertEqual(relay.open_handle(SECRET, PAYLOAD["g"], r.json()["call"]), ("mms", "fc-01CALL"))
-        self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "align", 0)])
+        estimate = relay.ctc_estimate(REGISTRY["mms"], 34 + 2.5)
+        self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "align", 0),
+                                        (PAYLOAD["u"], PAYLOAD["g"], "align", estimate)])
 
     def test_a_ctc_call_is_refused_as_others_are(self):
         fake = Fake(go=False)
@@ -311,7 +405,8 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(self.spawned(fake, tok=TOKEN).status_code, 401)
         self.assertEqual(self.spawned(fake, model="whisper").status_code, 404)
         for body in (b"not json", b'{"batch": []}', b'{"batch": [["!!", 0, 1]]}', b'{"batch": [["AA==", "0", 1]]}',
-                     b'{"batch": [["AA==", 0, 1]], "columns": [-1]}', b'{"batch": [["AA==", 0, 1]], "columns": "all"}'):
+                     b'{"batch": [["AA==", 0, 1]], "columns": [-1]}', b'{"batch": [["AA==", 0, 1]], "columns": "all"}',
+                     b'{"batch": [["AA==", 0, 1]], "columns": null}'):
             with self.subTest(body):
                 self.assertEqual(self.spawned(fake, body=body).status_code, 400)
         self.assertEqual(fake.spawns, [])
@@ -320,22 +415,20 @@ class RoutesTest(unittest.TestCase):
         tok = GOOD
         return self.client(fake).get(f"/relay/ctc/call/{handle}", headers={"Authorization": f"Bearer {tok}"})
 
-    def test_a_running_call_is_accepted_and_a_finished_one_returned_and_paid_for(self):
-        from learnsubs.ctc.models import REGISTRY
+    def test_a_running_call_is_accepted_and_a_finished_one_returned_with_nothing_reported(self):
         handle = relay.ctc_handle(SECRET, PAYLOAD["g"], "mms", "fc-01CALL")
         fake = Fake(polled=None)
         self.assertEqual(self.polled(fake, handle).status_code, 202)
         self.assertEqual((fake.polls, fake.reports), (["fc-01CALL"], []))
         result = {"pieces": [b"\x93NUMPY1", b"\x93NUMPY2"], "container": "c1", "seconds": 12.5, "startup": 30.0}
         fake = Fake(polled=result)
-        r = self.polled(fake, handle)
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json(), {"pieces": [base64.b64encode(b"\x93NUMPY1").decode(),
-                                               base64.b64encode(b"\x93NUMPY2").decode()],
-                                    "container": "c1", "seconds": 12.5, "startup": 30.0})
-        [(u, g, kind, usd)] = fake.reports
-        self.assertEqual((u, g, kind), (PAYLOAD["u"], PAYLOAD["g"], "align"))
-        self.assertAlmostEqual(usd, relay.ctc_cost(REGISTRY["mms"], result))
+        for _ in range(3):  # however often it is fetched: it was reported when it was spawned
+            r = self.polled(fake, handle)
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json(), {"pieces": [base64.b64encode(b"\x93NUMPY1").decode(),
+                                                   base64.b64encode(b"\x93NUMPY2").decode()],
+                                        "container": "c1", "seconds": 12.5, "startup": 30.0})
+        self.assertEqual((len(fake.polls), fake.reports), (3, []))
 
     def test_a_call_of_another_grant_or_unknown_is_not_found(self):
         fake = Fake(polled={"pieces": [], "container": "c", "seconds": 1.0, "startup": None})

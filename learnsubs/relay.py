@@ -10,6 +10,12 @@ redirect limit: 20 in browsers, 4 in urllib; httpx needs follow_redirects), and 
 OutputExpiredError. So a provider call is forwarded while the client waits (a gloss call past 150 s is the redirect,
 which the client follows), and a CTC batch is spawned and polled.
 
+How far a grant can overrun its cap: Convex's check before each call sees only spend already reported, so the overrun is
+at most the calls in flight when the cap is reached times what each costs (a gloss asks 8 at once, readings 16, the
+aligner 4 CTC batches). Every call's spend is reported: a provider call's usage.cost once it answers (a gloss or
+influence request that asks to stream, whose answer has no usage, is refused; a 2xx answer without usage.cost is logged
+and reported as $0), and a CTC call's estimate when it is spawned.
+
 Standard library only at module level: `modal deploy` loads serve.py, which imports this, without the pipeline's
 packages; fastapi, httpx and modal are imported where they are used.
 """
@@ -26,8 +32,20 @@ PATHS = ("chat/completions", "audio/transcriptions", "systemone")
 KINDS = dict(zip(PATHS, ("gloss", "transcribe", "influence")))
 PROVIDER = "https://openrouter.ai/api/v1"
 PROVIDER_TIMEOUT_S = 300  # readings' own client timeout, the longest of the four modules
-MAX_BODY = 64 * 1024 * 1024  # a transcription clip is a WAV of a few minutes; a CTC batch is 20 FLAC pieces
-HANDLE = re.compile(r"([a-z0-9-]+)\.([A-Za-z0-9_-]+)\.([0-9a-f]{64})")
+JSON_PATHS = ("chat/completions", "systemone")  # requests the relay reads, to refuse one that asks to stream
+MB = 1024 * 1024
+# The most a request may send: a gloss or influence request is text; a transcription clip is a WAV of a few minutes; a
+# CTC batch is engine.BATCH FLAC pieces of chunk_s plus context, in base64.
+CAPS = {"chat/completions": 4 * MB, "systemone": 4 * MB, "audio/transcriptions": 64 * MB, "ctc": 64 * MB}
+MODEL = r"[a-z0-9-]+"  # a ctc.models.REGISTRY key
+HANDLE = re.compile(rf"({MODEL})\.([A-Za-z0-9_-]+)\.([0-9a-f]{{64}})")
+# A CTC call's spend, reported when it is spawned, as an estimate that errs high (the call's own record, remote._call's,
+# isn't seen until a client fetches it, and may never be). Run: web/convex/estimator.ts measured about 2.5 s of T4 a
+# minute of audio on cold prod jobs; this is four times that. Startup: estimator.ts measured a container's 14.5 s;
+# this allows four times that for a larger model, and charges it, with the spec's scaledown_s idle wait, on every call,
+# where engine.billed charges them once per container started. Priced at the spec's usd_per_s, as the aligner is.
+RUN_S_PER_AUDIO_S = 4 * 2.5 / 60
+STARTUP_S = 60.0
 
 
 def _sign(secret: str, text: str) -> str:
@@ -88,19 +106,47 @@ def kind(path: str) -> str:
     return KINDS[path]
 
 
-def cost(path: str, response_json) -> float:
-    """What a provider call cost: its usage.cost, or 0 when there isn't a finite non-negative number there."""
+def _usage_cost(response_json) -> float | None:
     usage = response_json.get("usage") if isinstance(response_json, dict) else None
     c = usage.get("cost") if isinstance(usage, dict) else None
-    return float(c) if type(c) in (int, float) and math.isfinite(c) and c >= 0 else 0.0
+    return float(c) if type(c) in (int, float) and math.isfinite(c) and c >= 0 else None
 
 
-def ctc_cost(spec, result: dict) -> float:
-    """What a CTC call is billed (ctc.engine.billed, for one call): its run, and when it started its container, that
-    startup and the container's idle wait before it scales down."""
-    started = result.get("startup") is not None
-    seconds = result["seconds"] + (result["startup"] + spec.scaledown_s if started else 0)
-    return seconds * spec.usd_per_s
+def cost(path: str, response_json) -> float:
+    """What a provider call cost: its usage.cost, or 0 when there isn't a finite non-negative number there."""
+    c = _usage_cost(response_json)
+    return 0.0 if c is None else c
+
+
+def ctc_seconds(spec, batch: list[tuple[bytes, int, int]]) -> float:
+    """The seconds of audio a CTC batch holds, decoded as the CTC app decodes it (soundfile); ValueError for more pieces
+    than engine.BATCH, or a piece that isn't 16 kHz mono FLAC of at most the spec's chunk_s and context either side."""
+    import io
+
+    import soundfile as sf
+
+    from .ctc.engine import BATCH
+    from .ctc.pieces import SR
+    if len(batch) > BATCH:
+        raise ValueError("too many pieces")
+    longest, frames = round((spec.chunk_s + 2 * spec.context_s) * SR), 0
+    for piece, _, _ in batch:
+        try:
+            with sf.SoundFile(io.BytesIO(piece)) as f:
+                if f.format != "FLAC" or f.samplerate != SR or f.channels != 1:
+                    raise ValueError("not 16 kHz mono FLAC")
+                n = len(f.read(longest + 1, dtype="float32"))  # one frame past the most, so none is decoded whole
+        except (RuntimeError, TypeError) as e:  # soundfile's LibsndfileError is a RuntimeError
+            raise ValueError(type(e).__name__) from None
+        if n > longest:
+            raise ValueError("a piece too long")
+        frames += n
+    return frames / SR
+
+
+def ctc_estimate(spec, audio_s: float) -> float:
+    """What a CTC call on `audio_s` seconds of audio is reported to cost (RUN_S_PER_AUDIO_S, STARTUP_S)."""
+    return (audio_s * RUN_S_PER_AUDIO_S + STARTUP_S + spec.scaledown_s) * spec.usd_per_s
 
 
 def _handled(grant: str, model: str, call_id: str) -> str:
@@ -210,15 +256,15 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         raw = request.scope.get("raw_path")
         return raw.decode("latin-1") if raw is not None else request.scope["path"]
 
-    async def read(request: Request) -> bytes:
-        """The body, up to MAX_BODY; else 413."""
+    async def read(request: Request, limit: int) -> bytes:
+        """The body, up to `limit` bytes; else 413."""
         length = request.headers.get("content-length", "")
-        if length.isdigit() and int(length) > MAX_BODY:
+        if length.isdigit() and int(length) > limit:
             raise HTTPException(413)
         chunks, size = [], 0
         async for chunk in request.stream():
             size += len(chunk)
-            if size > MAX_BODY:
+            if size > limit:
                 raise HTTPException(413)
             chunks.append(chunk)
         return b"".join(chunks)
@@ -233,11 +279,30 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         if not (isinstance(answer, dict) and answer.get("go") is True):
             raise HTTPException(402, "the grant is spent, expired or locked")
 
-    async def spent(u: str, g: str, k: str, usd: float) -> None:
+    def spent(u: str, g: str, k: str, usd: float) -> None:
         try:
-            await run_in_threadpool(report, u, g, k, usd)
+            report(u, g, k, usd)
         except Exception as e:
             print(f"relay: grant {g}'s {k} spend of ${usd:.6f} went unreported ({error_text(e)})", flush=True)
+
+    # Each paid call and the report of its spend run together in one thread: a client that goes away mid-call cancels
+    # the route's await, but not the thread, so what was spent is still reported.
+
+    def call_provider(u: str, g: str, path: str, headers: dict, body: bytes) -> tuple[int, str | None, bytes]:
+        status, ctype, content = post(f"{PROVIDER}/{path}", headers, body)
+        try:
+            answer = json.loads(content)
+        except ValueError:
+            answer = None
+        if 200 <= status < 300 and _usage_cost(answer) is None:
+            print(f"relay: grant {g}'s {path} answer has no usage.cost, so it is reported as $0", flush=True)
+        spent(u, g, kind(path), cost(path, answer))
+        return status, ctype, content
+
+    def spawn_call(u: str, g: str, model: str, batch: list, columns: list[int] | None, usd: float) -> str:
+        call_id = spawn(model, batch, columns)
+        spent(u, g, "align", usd)
+        return call_id
 
     # The CTC routes come first: /relay/{path:path} would match them.
 
@@ -247,12 +312,13 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         if model not in REGISTRY or request.url.query or raw_path(request) != f"/relay/ctc/{model}":
             raise HTTPException(404)
         try:
-            batch, columns = ctc_request(await read(request))
+            batch, columns = ctc_request(await read(request, CAPS["ctc"]))
+            usd = ctc_estimate(REGISTRY[model], await run_in_threadpool(ctc_seconds, REGISTRY[model], batch))
         except ValueError:
             raise HTTPException(400) from None
         await may_go(u, g, "align")
         try:
-            call_id = await run_in_threadpool(spawn, model, batch, columns)
+            call_id = await run_in_threadpool(spawn_call, u, g, model, batch, columns, usd)
         except Exception as e:
             print(f"relay: grant {g}'s {model} call could not be spawned ({error_text(e)})", flush=True)
             raise HTTPException(502) from None
@@ -260,21 +326,20 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
 
     @api.get("/relay/ctc/call/{handle}")
     async def ctc_result(handle: str, request: Request):
-        u, g = grant(request)
+        """A spawned call's result; its spend was reported when it was spawned."""
+        _, g = grant(request)
         if request.url.query or raw_path(request) != f"/relay/ctc/call/{handle}":
             raise HTTPException(404)
         try:
             model, call_id = open_handle(secret, g, handle)
-            spec = REGISTRY[model]
             result = await run_in_threadpool(poll, call_id)
-        except (PermissionError, KeyError, LookupError):
+        except (PermissionError, LookupError):
             raise HTTPException(404) from None
         except Exception as e:
             print(f"relay: grant {g}'s {model} call failed ({type(e).__name__})", flush=True)
             raise HTTPException(502) from None
         if result is None:
             return Response(status_code=202)
-        await spent(u, g, "align", ctc_cost(spec, result))
         return {"pieces": [base64.b64encode(p).decode() for p in result["pieces"]], "container": result["container"],
                 "seconds": result["seconds"], "startup": result["startup"]}
 
@@ -284,21 +349,23 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         p = allowed(raw_path(request), request.url.query)
         if p is None:
             raise HTTPException(404)
-        body, k = await read(request), kind(p)
-        await may_go(u, g, k)
+        body = await read(request, CAPS[p])
+        if p in JSON_PATHS:
+            try:
+                asked = json.loads(body)
+            except ValueError:
+                asked = None
+            if not isinstance(asked, dict) or asked.get("stream"):  # a stream's answer has no usage.cost
+                raise HTTPException(400)
+        await may_go(u, g, kind(p))
         headers = {"Authorization": f"Bearer {provider_key}"}
         if request.headers.get("content-type"):
             headers["Content-Type"] = request.headers["content-type"]
         try:
-            status, ctype, content = await run_in_threadpool(post, f"{PROVIDER}/{p}", headers, body)
+            status, ctype, content = await run_in_threadpool(call_provider, u, g, p, headers, body)
         except Exception as e:
-            print(f"relay: grant {g}'s {k} call got no answer ({error_text(e)})", flush=True)
+            print(f"relay: grant {g}'s {kind(p)} call got no answer ({error_text(e)})", flush=True)
             raise HTTPException(502) from None
-        try:
-            answer = json.loads(content)
-        except ValueError:
-            answer = None
-        await spent(u, g, k, cost(p, answer))
         return Response(content, status_code=status, headers={"content-type": ctype} if ctype else None)
 
     return api
