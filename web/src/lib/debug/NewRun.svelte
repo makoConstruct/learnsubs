@@ -12,6 +12,8 @@
 	// A subtitle choice: a track's number, 'none' or 'file' (the path in its own field).
 	let audio = $state<number | null>(null), src = $state('none'), tr = $state('none'), srcFile = $state(''), trFile = $state('');
 	let source = $state<string | null>(null), from = $state<number | null>(null), to = $state<number | null>(null), name = $state(''), starting = $state(false);
+	// A hybrid ("module:function", hybrids.py's contract): a third source made from both, so only with source "both".
+	let hybrid = $state('');
 	// Paid calls through the deployed key's relay, under a grant of `cap` dollars (at most MAX_CAP, as Convex's grant);
 	// with the relay the supplied subtitles are aligned there too, unless `localAlign`. Without it, all is local.
 	const MAX_CAP = 50;
@@ -59,6 +61,7 @@
 		if (from !== null) body.from = from;
 		if (to !== null) body.to = to;
 		if (name.trim()) body.run = name.trim();
+		if (sourced === 'both' && hybrid.trim()) body.hybrid = hybrid.trim();
 		if (relay) Object.assign(body, { relay: true, cap, ...(localAlign && { localAlign: true }) });
 		starting = true; error = '';
 		try { onstarted((await startRun(body)).run); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { starting = false; }
@@ -144,6 +147,8 @@
 				<label><input type="radio" name="source" checked={sourced === m} disabled={m !== 'transcript' && srcSubs === null} onchange={() => (source = m)} /> {m}</label>
 			{/each}
 		</span>
+		<label title={sourced === 'both' ? 'a function given both sources and their comparison that returns a third (learnsubs/debug/hybrids.py)' : 'a hybrid is made from both sources: choose source both'}>hybrid
+			<input type="text" class="hybrid" bind:value={hybrid} disabled={sourced !== 'both'} placeholder="module:function" spellcheck="false" /></label>
 		<label>clip from <input type="number" min="0" step="any" bind:value={from} placeholder="0" /></label>
 		<label>to <input type="number" min="0" step="any" bind:value={to} placeholder={String(p.tracks.duration_ms / 1000)} /> s</label>
 		<label>run <input type="text" bind:value={name} placeholder={slug(probed.film)} spellcheck="false" /></label>
@@ -164,6 +169,7 @@
 	input, select, button { font: inherit; }
 	input[type='number'] { width: 7em; }
 	.go input[type='text'] { width: 20em; }
+	.go input.hybrid { width: 16em; }
 	.film-facts { margin: 4px 0 8px; }
 	fieldset { border: 1px solid var(--rule); margin: 0 0 8px; padding: 2px 8px 6px; min-width: 0; }
 	legend { font-weight: 600; padding: 0 4px; }

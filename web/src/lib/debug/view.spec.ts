@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, StageFile, Track } from './bundle';
-import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, linksShown, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
+import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, linksShown, pairLinks, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
 
 const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
 	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
@@ -90,6 +90,18 @@ describe('lanes', () => {
 			[null, null, 1], ['transcript', null, 5], ['transcript', 'gloss', 3], ['transcript', 'subtitles', 2],
 			['subtitles', null, 2], ['subtitles', 'subtitles', 1]
 		]);
+	});
+	it('puts the compare stage\'s disagreements under the two source variants, above a hybrid', () => {
+		const three = [file('source', 'subtitles', null, [interval('subtitles.src.lines', [item(0, 0, 5)])]),
+			file('text', 'subtitles', 'gloss', [interval('subtitles.gloss.lines', [item(0, 0, 5)])]),
+			file('align', 'transcript', null, [interval('transcript.src.words', [item(0, 0, 2)])]),
+			file('align', 'hybrid', null, [interval('hybrid.src.words', [item(0, 0, 2)])]),
+			file('compare', null, null, [interval('compare.disagreements', [item(0, 0, 2)])]),
+			file('other', null, null, [interval('run.other', [item(0, 0, 2)])])];
+		expect(lanes(three).map((t) => t.id)).toEqual(['subtitles.src.lines', 'subtitles.gloss.lines', 'transcript.src.words', 'compare.disagreements',
+			'hybrid.src.words', 'run.other']);
+		// Without both sources it goes with the run's other tracks.
+		expect(lanes(three.slice(2)).map((t) => t.id)).toEqual(['transcript.src.words', 'hybrid.src.words', 'compare.disagreements', 'run.other']);
 	});
 	it('sorts a track whose items are out of order by their starts', () => {
 		const out = lanes([file('pair', 'v', 'gloss', [interval('v.gloss.units', [item(0, 50, 60), item(1, 10, 20)])])]);
@@ -194,6 +206,35 @@ describe('hit and links', () => {
 		expect(links(two, view, null, undefined, out)).toBe(out);
 		expect(out.n).toBe(600);
 		expect(links(laid, view, null, undefined, out).n).toBe(4);
+	});
+});
+
+describe('pairLinks', () => {
+	const view: View = { t0: 0, t1: 10_000, width: 1000 };
+	const sub = interval('subtitles.src.words', [item(0, 1000, 1400), item(1, 3000, 3400), item(2, 9000, 9500)]);
+	const between = interval('subtitles.gloss.lines', [item(0, 0, 5000)]);
+	const heard = interval('transcript.src.words', [item(0, 1100, 1300), item(1, 3600, 3900), item(2, 12_000, 12_400)]);
+	const laid: Laid[] = [sub, between, heard].map((track, k) => ({ track, top: k * 40, height: 30, stack: rows(track.items!) }));
+	const pairs = [
+		{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1100, different: false },
+		{ a: 'subtitles.src.words/1', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: true },
+		{ a: 'subtitles.src.words/2', b: 'transcript.src.words/2', t0: 9000, t1: 12_000, different: false },
+		{ a: 'subtitles.src.words/9', b: 'transcript.src.words/1', t0: 3000, t1: 3600, different: false }
+	];
+	const rowsOf = (l: Links) => Array.from({ length: l.n }, (_, k) => [l.a[k], l.b[k], l.y0[k], l.y1[k], l.flags[k]]);
+	it('joins each pair\'s words box middle to box middle, a different pair as moved, counting them as links are', () => {
+		const l = pairLinks(laid, view, pairs);
+		expect(rowsOf(l)).toEqual([[100, 110, 9, 89, 0], [300, 360, 9, 89, MOVED], [900, 1200, 9, 89, 0]]);
+		expect([l.moved, l.still]).toEqual([1, 2]);
+	});
+	it('marks the selected word\'s, counts only the pairs reaching the view, and none whose lane is hidden', () => {
+		const l = pairLinks(laid, view, pairs, 'transcript.src.words/1');
+		expect(Array.from(l.flags.slice(0, l.n))).toEqual([0, MOVED | PICKED, 0]);
+		expect([l.moved, l.still]).toEqual([0, 2]);
+		const late = pairLinks(laid, { t0: 10_000, t1: 20_000, width: 1000 }, pairs);
+		expect([late.n, late.still]).toEqual([1, 1]);
+		expect(pairLinks(laid.slice(0, 2), view, pairs).n).toBe(0);
+		expect(pairLinks(laid, view, pairs, null, { top: 100, bottom: 200 }).n).toBe(0);
 	});
 });
 

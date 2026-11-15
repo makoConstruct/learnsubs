@@ -8,6 +8,8 @@
 	import Timeline from './Timeline.svelte';
 	import Matching from './Matching.svelte';
 	import Pages from './Pages.svelte';
+	import Compare from './Compare.svelte';
+	import { DISAGREEMENTS, compareLineOf } from './compare';
 	import type { View } from './view';
 	import { matchingById, matchingFor, translationOf, type triedTrack, type PagesAnswer } from './matching';
 	import { SERVER, listRuns, loadStage, resolve, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
@@ -24,9 +26,10 @@
 	let unread = $state<Record<string, string>>({}), picked = false;
 	// The timeline's: what part of the run it shows, the selected item's reference, the cursor (ms) and its boundary lanes.
 	let view = $state.raw<View>(), item = $state<string | null>(null), cursor = $state(0), boundaries = $state(true);
-	// Under the timeline, a panel of three tabs: the selected item, its merged unit's word matching, that unit's pages.
-	// `unit`: the matching shown; `tried`: a translation's pages made again with other limits (a lane on the timeline).
-	let tab = $state<'item' | 'matching' | 'pages'>('item'), unit = $state<string | null>(null);
+	// Under the timeline, a panel of tabs: the selected item, its merged unit's word matching, that unit's pages, and in a
+	// run whose sources were compared the source bench. `unit`: the matching shown; `tried`: a translation's pages made
+	// again with other limits (a lane on the timeline); `line`: the subtitle line the bench shows.
+	let tab = $state<'item' | 'matching' | 'pages' | 'compare'>('item'), unit = $state<string | null>(null), line = $state<number | null>(null);
 	let tried = $state.raw<{ prefix: string; track: ReturnType<typeof triedTrack>; answer: PagesAnswer } | null>(null);
 
 	const entry = $derived(runs.find((r) => r.run === manifest?.run));
@@ -65,7 +68,7 @@
 		if (!shown) return;
 		const run = shown.run, abort = new AbortController();
 		manifest = null; files = {}; unread = {}; selected = null; picked = false; readError = '';
-		view = undefined; item = null; cursor = 0; unit = null; tried = null; tab = 'item';
+		view = undefined; item = null; cursor = 0; unit = null; tried = null; tab = 'item'; line = null;
 		const changed = (before: Manifest | null, s: Stage) =>
 			JSON.stringify(before?.stages.find((b) => stageKey(b) === stageKey(s))) !== JSON.stringify(s);
 		const stop = watch(run, async (m) => {
@@ -103,7 +106,7 @@
 		const body: Record<string, unknown> = Object.fromEntries(Object.entries({
 			target: o.target, trLanguage: o.trLanguage, native: o.native, learning: o.learning, originals: o.originals,
 			...(o.align === 'local' && { localAlign: true }), ...(o.relay && { relay: true, cap: o.capUsd }),
-			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), ...selection.overrides
+			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), hybrid: o.hybrid, ...selection.overrides
 		}).filter(([, v]) => v !== null && v !== undefined));
 		Object.assign(body, { film: manifest.film.path, run: manifest.run, audioTrack: chosen.audioTrack, srcSubs: chosen.srcSubs,
 			trSubs: chosen.trSubs, source: chosen.source });
@@ -123,14 +126,22 @@
 			tracks: [tried.track], matchings: [], data: {} }];
 	});
 	const matching = $derived(unit ? matchingById(loaded, unit) : undefined);
+	const compared = $derived(manifest?.stages.some((s) => s.id === 'compare' && s.state === 'done' && s.file && files[s.file]) ?? false);
 
-	// An item selected (on the timeline, or in a panel): a page opens its unit's pages, a unit, a merged unit or a word
-	// its merged unit's matching (a source word in both translations' units: the one shown, if it is one), anything
-	// else the item.
+	// An item selected (on the timeline, or in a panel): a disagreement opens the source bench at its line; while the
+	// bench is open a source's word or line stays in it (at the line it is compared with, if any); a page opens its
+	// unit's pages, a unit, a merged unit or a word its merged unit's matching (a source word in both translations'
+	// units: the one shown, if it is one), anything else the item.
 	$effect(() => {
 		const ref = item;
 		untrack(() => {
 			if (!ref) return;
+			const at = compared ? compareLineOf(loaded, ref) : undefined;
+			if ((at !== undefined && (tab === 'compare' || ref.startsWith(DISAGREEMENTS + '/'))) || (tab === 'compare' && ref.startsWith('hybrid.src.'))) {
+				tab = 'compare';
+				if (typeof at === 'number') line = at;
+				return;
+			}
 			const found = matchingFor(withTried, ref, unit ? translationOf(unit) : null);
 			if (found) { unit = found.matching.id; tab = found.page ? 'pages' : 'matching'; } else tab = 'item';
 		});
@@ -187,7 +198,7 @@
 
 	<div class="body">
 		<aside>
-			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => { selected = k; picked = true; }} />{/if}
+			{#if manifest}<StageRail stages={manifest.stages} {selected} data={currentFile?.data} onselect={(k) => { selected = k; picked = true; }} />{/if}
 		</aside>
 		<section class="main" class:split={!making && !!manifest} bind:this={mainEl} style:--panel="{panel}px">
 			{#if making}
@@ -199,12 +210,14 @@
 				<div class="handle" role="separator" aria-orientation="horizontal" aria-label="panel height" onpointerdown={resize}></div>
 				<div class="panel">
 					<div class="tabs" role="tablist">
-						{#each [['item', 'item'], ['matching', 'matching'], ['pages', 'pages']] as [k, name] (k)}
-							<button type="button" role="tab" aria-selected={tab === k} disabled={k !== 'item' && !matching} onclick={() => (tab = k as typeof tab)}>{name}</button>
+						{#each [['item', 'item'], ['matching', 'matching'], ['pages', 'pages'], ...(compared ? [['compare', 'compare']] : [])] as [k, name] (k)}
+							<button type="button" role="tab" aria-selected={tab === k} disabled={(k === 'matching' || k === 'pages') && !matching} onclick={() => (tab = k as typeof tab)}>{name}</button>
 						{/each}
-						{#if matching && tab !== 'item'}<span class="dim">{matching.id}</span>{/if}
+						{#if matching && (tab === 'matching' || tab === 'pages')}<span class="dim">{matching.id}</span>{/if}
 					</div>
-					{#if tab === 'matching' && matching}
+					{#if tab === 'compare' && compared}
+						<Compare stages={loaded} selected={item} bind:line onpick={pick} />
+					{:else if tab === 'matching' && matching}
 						<Matching stages={loaded} {matching} selected={item} onpick={pick} />
 					{:else if tab === 'pages' && matching && shown}
 						<Pages run={shown.run} n={manifest.n} stages={withTried} {matching} page={item} bind:tried onpick={pick} />

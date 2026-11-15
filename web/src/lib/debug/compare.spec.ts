@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import type { Item, Matching, StageFile, Track } from './bundle';
+import { WARN_DT_MS, comparePairs, compareLineOf, dtColour, dtShare, equalPairs, filterLines, hybridWords, linePairs, lineRows, sortLines, summaryOf, timeOrigin, words } from './compare';
+
+const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
+	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
+const track = (id: string, items: Item[]): Track => ({ id, name: id, kind: 'interval', items });
+const file = (stage: string, variant: string | null, tracks: Track[], matchings: Matching[] = [], data = {}): StageFile =>
+	({ stage, variant, translation: null, tracks, matchings, data });
+const word = (id: number, t0: number, text: string, attrs: Record<string, unknown>) => item(id, t0, t0 + 400, { text, attrs });
+const cells = (side: string, ids: number[], texts: string[]) => ids.map((k, n) => ({ ref: `${side}.src.words/${k}`, text: texts[n] }));
+
+// Line 0: subtitle words 0-2 (今日 は いい), heard words 0, 1 (今日 いい): 今日 equal (+50), は only written, いい equal
+// (+600). A non-square line: 3 rows, 2 cols, so matrix [col][row] read the wrong way round would pair other words.
+// Line 1: subtitle words 3, 4 (駅 まで), heard 2, 3, 5 (駅 に はい): 駅 equal (subtitle word untimed: no dt), まで/に
+// different, はい only heard. Heard word 4 is untimed. Heard word 6 (えっと) is heard outside every line.
+const subWords = [word(0, 1000, '今日', { line: 0, score: 0.9 }), word(1, 1500, 'は', { line: 0, score: 0.2 }), word(2, 2000, 'いい', { line: 0, score: null }),
+	word(3, 9000, '駅', { line: 1, score: 0.8, timed: false }), word(4, 9800, 'まで', { line: 1, score: 0.4 })];
+const heardWords = [word(0, 1050, '今日', {}), word(1, 2600, 'いい', {}), word(2, 9100, 'えき', {}), word(3, 9900, 'に', {}),
+	word(4, 9000, 'ね', { timed: false }), word(5, 10_500, 'はい', {}), word(6, 18_000, 'えっと', {})];
+const m0: Matching = { id: 'compare.line.0', kind: 'compare', t0: 1000, t1: 2400, rows: cells('subtitles', [0, 1, 2], ['今日', 'は', 'いい']),
+	cols: cells('transcript', [0, 1], ['今日', 'いい']), matrices: { equal: [[1, 0, 0], [0, 0, 1]] }, attrs: { line: 0 } };
+const m1: Matching = { id: 'compare.line.1', kind: 'compare', t0: 9000, t1: 10_200, rows: cells('subtitles', [3, 4], ['駅', 'まで']),
+	cols: cells('transcript', [2, 3, 5], ['えき', 'に', 'はい']), matrices: { equal: [[1, 0], [0, 0], [0, 0]] }, attrs: { line: 1 } };
+const disagreements = [
+	item(0, 1500, 1900, { attrs: { kind: 'only-written', line: 0, dt_ms: null }, from: ['subtitles.src.words/1'] }),
+	item(1, 9800, 10_300, { attrs: { kind: 'different', line: 1, dt_ms: 100 }, from: ['subtitles.src.words/4', 'transcript.src.words/3'] }),
+	item(2, 10_500, 10_900, { attrs: { kind: 'only-heard', line: 1, dt_ms: null }, from: ['transcript.src.words/5'] }),
+	item(3, 18_000, 18_400, { attrs: { kind: 'only-heard', line: null, dt_ms: null }, from: ['transcript.src.words/6'] })
+];
+const numbers = [
+	{ line: 0, heard_frac: 0.8, equal: 2, different: 0, 'only-written': 1, 'only-heard': 0, dt_ms: 325 },
+	{ line: 1, heard_frac: 0.5, equal: 1, different: 1, 'only-written': 0, 'only-heard': 1, dt_ms: null },
+	{ line: 2, heard_frac: null, equal: 0, different: 0, 'only-written': 0, 'only-heard': 0, dt_ms: null }
+];
+const summary = { equal: 3, different: 1, 'only-written': 1, 'only-heard': 2, only_heard_outside: 1, written: 5, heard: 7, heard_frac: 0.7, dt_abs_median_ms: 325, dt_abs_p90_ms: 600 };
+const subLines = [item(0, 1000, 2400, { text: '今日はいい' }), item(1, 9000, 10_200, { text: '駅まで' }), item(2, 12_000, 13_000, { text: '……' })];
+const stages: StageFile[] = [
+	file('align', 'subtitles', [track('subtitles.src.words', subWords)]),
+	file('source', 'subtitles', [track('subtitles.src.lines', subLines)]),
+	file('align', 'transcript', [track('transcript.src.words', heardWords)]),
+	file('compare', null, [track('compare.disagreements', disagreements)], [m0, m1], { summary, lines: numbers })
+];
+
+describe('equalPairs', () => {
+	it('reads the matrix as [col][row] on a line with more rows than cols', () => {
+		expect(equalPairs(m0)).toEqual([{ row: 0, col: 0 }, { row: 2, col: 1 }]);
+		expect(equalPairs(m1)).toEqual([{ row: 0, col: 0 }]);
+	});
+	it('has none without an equal matrix', () => {
+		expect(equalPairs({ ...m0, matrices: {} })).toEqual([]);
+	});
+});
+
+describe('linePairs', () => {
+	it('pairs the equal words with the dt their starts give, and the line\'s disagreements by their words', () => {
+		expect(linePairs(stages, m0)).toEqual([
+			{ kind: 'equal', row: 0, col: 0, dt: 50, item: null },
+			{ kind: 'equal', row: 2, col: 1, dt: 600, item: null },
+			{ kind: 'only-written', row: 1, col: null, dt: null, item: 'compare.disagreements/0' }
+		]);
+	});
+	it('gives no dt where a word is untimed, the recorded dt to a different pair, and leaves out a word heard outside every line', () => {
+		expect(linePairs(stages, m1)).toEqual([
+			{ kind: 'equal', row: 0, col: 0, dt: null, item: null },
+			{ kind: 'different', row: 1, col: 1, dt: 100, item: 'compare.disagreements/1' },
+			{ kind: 'only-heard', row: null, col: 2, dt: null, item: 'compare.disagreements/2' }
+		]);
+	});
+});
+
+describe('lineRows', () => {
+	const rows = lineRows(stages);
+	it('is every line with its numbers, its time and text, its matching, and its equal words\' widest |dt|', () => {
+		expect(rows.map((r) => [r.line, r.t0, r.text, r.matching, r.maxDt, r.disagree])).toEqual([
+			[0, 1000, '今日はいい', 'compare.line.0', 600, 1], [1, 9000, '駅まで', 'compare.line.1', null, 2], [2, 12_000, '……', null, null, 0]]);
+		expect(rows[0]).toMatchObject({ heard_frac: 0.8, equal: 2, 'only-written': 1, dt_ms: 325 });
+	});
+	it('reads the summary', () => {
+		expect(summaryOf(stages)).toEqual(summary);
+		expect(summaryOf(stages.slice(0, 3))).toBeNull();
+	});
+	it('sorts by a column either way, lines without a value last both ways', () => {
+		expect(sortLines(rows, 'heard_frac', 'asc').map((r) => r.line)).toEqual([1, 0, 2]);
+		expect(sortLines(rows, 'heard_frac', 'desc').map((r) => r.line)).toEqual([0, 1, 2]);
+		expect(sortLines(rows, 'maxDt', 'asc').map((r) => r.line)).toEqual([0, 1, 2]);
+		expect(sortLines(rows, 'maxDt', 'desc').map((r) => r.line)).toEqual([0, 1, 2]);
+		expect(sortLines(rows, 't0', 'desc').map((r) => r.line)).toEqual([2, 1, 0]);
+		expect(sortLines(rows, 'only-heard', 'desc').map((r) => r.line)).toEqual([1, 0, 2]);
+		expect(sortLines(rows, 'text', 'asc').map((r) => r.line)).toEqual([2, 0, 1]);
+		expect(rows.map((r) => r.line)).toEqual([0, 1, 2]); // not in place
+	});
+	it('filters to lines with a disagreement, and to lines whose equal words are more than N ms apart', () => {
+		expect(filterLines(rows, { disagreeing: true, apart: null }).map((r) => r.line)).toEqual([0, 1]);
+		expect(filterLines(rows, { disagreeing: false, apart: 300 }).map((r) => r.line)).toEqual([0]);
+		expect(filterLines(rows, { disagreeing: false, apart: 600 }).map((r) => r.line)).toEqual([]);
+		expect(filterLines(rows, { disagreeing: false, apart: null })).toHaveLength(3);
+	});
+});
+
+describe('the dt scale', () => {
+	it('grows from 0 at no dt to 1 at WARN_DT_MS and past it, either sign', () => {
+		expect(WARN_DT_MS).toBe(500);
+		expect([0, 250, -250, 500, 1200].map(dtShare)).toEqual([0, 0.5, 0.5, 1, 1]);
+		expect(dtShare(null)).toBeNull();
+	});
+	it('is neutral at 0 and the warning colour at 500 ms', () => {
+		expect(dtColour(0)).toBe('color-mix(in srgb, var(--c-dt) 0%, var(--c-near))');
+		expect(dtColour(-125)).toBe('color-mix(in srgb, var(--c-dt) 25%, var(--c-near))');
+		expect(dtColour(900)).toBe('color-mix(in srgb, var(--c-dt) 100%, var(--c-near))');
+		expect(dtColour(null)).toBe('var(--dim)');
+	});
+});
+
+describe('the hybrid', () => {
+	// Hybrid lines: 0 as subtitle line 0; 1 merges subtitle line 1 and more; 2 overlaps subtitle line 0's end by 100 ms.
+	const hybrid = [
+		file('align', 'hybrid', [track('hybrid.src.words', [word(0, 1050, '今日', { line: 0 }), word(1, 1500, 'は', { line: 0 }), word(2, 2100, 'いい', { line: 0 }),
+			word(3, 9000, '駅', { line: 1 }), word(4, 9900, 'まで', { line: 1, timed: false }), word(5, 2400, 'よ', { line: 2 })])]),
+		file('source', 'hybrid', [track('hybrid.src.lines', [item(0, 1000, 2400), item(1, 8800, 11_000), item(2, 2300, 3300)])])
+	];
+	const all = [...stages, ...hybrid];
+	it('finds the words of the hybrid\'s lines overlapping the subtitle line by at least half the shorter of the two', () => {
+		expect(hybridWords(all, subLines[0]).map((w) => w.ref)).toEqual(['hybrid.src.words/0', 'hybrid.src.words/1', 'hybrid.src.words/2']);
+		expect(hybridWords(all, subLines[1]).map((w) => w.ref)).toEqual(['hybrid.src.words/3', 'hybrid.src.words/4']);
+		expect(hybridWords(all, subLines[2])).toEqual([]);
+		expect(hybridWords(stages, subLines[0])).toEqual([]);
+	});
+	it('tells where a hybrid word\'s start came from when it equals a source word\'s', () => {
+		const at = (k: number) => timeOrigin(all, hybridWords(all, k < 3 ? subLines[0] : subLines[1]).find((w) => w.ref === `hybrid.src.words/${k}`)!.item);
+		expect(at(0)).toMatchObject({ from: 'transcript', word: 'transcript.src.words/0' });
+		expect(at(1)).toMatchObject({ from: 'subtitle', word: 'subtitles.src.words/1' });
+		expect(at(2)).toEqual({ from: 'own' });
+		// The subtitle word 駅 and the heard ね start where it does, but untimed (at their line's start): its own.
+		expect(at(3)).toEqual({ from: 'own' });
+		expect(at(4)).toEqual({ from: 'untimed' });
+	});
+	it('says both when a start is both sides\' (dt 0), and prefers a word of the same text', () => {
+		const tied = [file('align', 'subtitles', [track('subtitles.src.words', [word(0, 500, 'あ', {}), word(1, 500, 'い', {})])]),
+			file('align', 'transcript', [track('transcript.src.words', [word(0, 500, 'い', {})])])];
+		expect(timeOrigin(tied, word(9, 500, 'い', {}))).toEqual({ from: 'both', word: 'subtitles.src.words/1', heard: 'transcript.src.words/0' });
+	});
+});
+
+describe('comparePairs', () => {
+	it('is every equal and different pair with both words, by the earlier start', () => {
+		expect(comparePairs(stages)).toEqual([
+			{ a: 'subtitles.src.words/0', b: 'transcript.src.words/0', t0: 1000, t1: 1050, different: false },
+			{ a: 'subtitles.src.words/2', b: 'transcript.src.words/1', t0: 2000, t1: 2600, different: false },
+			{ a: 'subtitles.src.words/3', b: 'transcript.src.words/2', t0: 9000, t1: 9100, different: false },
+			{ a: 'subtitles.src.words/4', b: 'transcript.src.words/3', t0: 9800, t1: 9900, different: true }
+		]);
+	});
+});
+
+describe('compareLineOf', () => {
+	it('is the compared line a reference is of, null for a word heard outside every line, undefined for anything else', () => {
+		expect(compareLineOf(stages, 'subtitles.src.lines/2')).toBe(2);
+		expect(compareLineOf(stages, 'subtitles.src.words/4')).toBe(1);
+		expect(compareLineOf(stages, 'transcript.src.words/5')).toBe(1);
+		expect(compareLineOf(stages, 'compare.disagreements/0')).toBe(0);
+		expect(compareLineOf(stages, 'compare.disagreements/3')).toBeNull();
+		expect(compareLineOf(stages, 'transcript.src.words/6')).toBeNull();
+		expect(compareLineOf(stages, 'transcript.gloss.units/1')).toBeUndefined();
+	});
+	it('indexes the source words by reference', () => {
+		expect(words(stages).get('transcript.src.words/3')?.text).toBe('に');
+	});
+});

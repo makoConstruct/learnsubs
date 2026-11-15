@@ -96,17 +96,20 @@ const empty = (t: Track) => (t.kind === 'level' ? !t.values?.length : !t.items?.
 const sorted = (items: Item[]) => items.every((i, k) => k === 0 || items[k - 1].t0 <= i.t0) ? items : [...items].sort((a, b) => a.t0 - b.t0);
 
 /** Every track with something in it, as a lane: the run's audio first, then each variant in stage order, its own
- * tracks before its translations' (VARIANT_ORDER, TRANSLATION_ORDER), the run's other tracks last. Items are sorted
- * by t0 (a copy where they weren't). */
+ * tracks before its translations' (VARIANT_ORDER, TRANSLATION_ORDER), the run's other tracks last; the compare stage's
+ * (compare.*) under the two sources it compares, when both are there. Items are sorted by t0 (a copy where they
+ * weren't). */
 export function lanes(stages: StageFile[]): Track[] {
 	const variants: string[] = [], translations: string[] = [];
 	for (const s of stages) {
 		if (s.variant && !variants.includes(s.variant)) variants.push(s.variant);
 		if (s.translation && !translations.includes(s.translation)) translations.push(s.translation);
 	}
+	const sources = ['subtitles', 'transcript'].map((v) => variants.indexOf(v));
+	const compared = sources.every((k) => k >= 0) ? Math.max(...sources) + 0.5 : variants.length;
 	const keyed = stages.flatMap((s, k) => s.tracks.filter((t) => !empty(t)).map((t, j) => {
 		const p = place(t.id, variants);
-		const v = p.variant === null ? (t.id.startsWith('audio.') ? -1 : variants.length) : variants.indexOf(p.variant);
+		const v = p.variant !== null ? variants.indexOf(p.variant) : t.id.startsWith('audio.') ? -1 : t.id.startsWith('compare.') ? compared : variants.length;
 		const tr = p.translation === null ? -1 : translations.indexOf(p.translation);
 		const order = p.translation === null ? VARIANT_ORDER : TRANSLATION_ORDER;
 		const rank = order.includes(p.what) ? order.indexOf(p.what) : order.length;
@@ -274,6 +277,31 @@ export function links(laid: Laid[], view: View, selected: string | null = null, 
 			}
 		}
 	});
+	return out;
+}
+
+/** A pair of words joined across lanes (the source bench's compared words): a's and b's references, the earlier and
+ * later of their starts (ms), and whether the pair is one of different words. */
+export type Joined = { a: string; b: string; t0: number; t1: number; different: boolean };
+
+/** The joined pairs (sorted by t0) both of whose words are lanes and that reach the view across, of those passing
+ * between y top and bottom, as links into `out`: from a's box middle to b's, a different pair flagged MOVED (counted in
+ * out.moved, the equal ones in out.still, the selected word's in neither, as links counts them), the selected word's
+ * PICKED. */
+export function pairLinks(laid: Laid[], view: View, pairs: Joined[], selected: string | null = null, ys = { top: -Infinity, bottom: Infinity }, out = new Links()): Links {
+	const refs = index(laid);
+	out.n = out.moved = out.still = 0;
+	const [from, to] = range(pairs, view);
+	for (let k = from; k < to; k++) {
+		const p = pairs[k];
+		if (p.t1 < view.t0) continue;
+		const s = refs.get(p.a), h = refs.get(p.b);
+		if (!s || !h) continue;
+		const flags = (p.different ? MOVED : 0) | (selected === p.a || selected === p.b ? PICKED : 0);
+		if (!(flags & PICKED)) { if (flags & MOVED) out.moved++; else out.still++; }
+		const y0 = laid[s.lane].top + middle(laid[s.lane], s.at), y1 = laid[h.lane].top + middle(laid[h.lane], h.at);
+		if (Math.max(y0, y1) >= ys.top && Math.min(y0, y1) <= ys.bottom) out.push(x(view, s.item.t0), x(view, h.item.t0), y0, y1, flags);
+	}
 	return out;
 }
 

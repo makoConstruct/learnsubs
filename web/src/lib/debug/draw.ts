@@ -6,18 +6,19 @@ import { BOX, FAR, MOVED, PICKED, boxTop, clock, range, ticks, x, type Laid, typ
 
 export type Palette = {
 	bg: string; ink: string; dim: string; rule: string; soft: string; pick: string; moved: string; warn: string;
-	reasons: string[]; font: string;
+	differ: string; reasons: string[]; font: string;
 };
 
 /** The colours and font `el` is drawn with: the site's --bg, --ink, --dim, --rule and --soft, and the timeline's own
- * --tl-pick (the selection), --tl-moved (a link whose item moved), --tl-warn and --tl-reason-1.. (boundary reasons). */
+ * --tl-pick (the selection), --tl-moved (a link whose item moved), --tl-warn, --tl-differ (a compared pair of
+ * different words) and --tl-reason-1.. (boundary reasons). */
 export function readPalette(el: Element): Palette {
 	const css = getComputedStyle(el), v = (name: string) => css.getPropertyValue(name).trim();
 	const reasons: string[] = [];
 	for (let k = 1; v(`--tl-reason-${k}`); k++) reasons.push(v(`--tl-reason-${k}`));
 	return {
 		bg: v('--bg'), ink: v('--ink'), dim: v('--dim'), rule: v('--rule'), soft: v('--soft'), pick: v('--tl-pick'),
-		moved: v('--tl-moved'), warn: v('--tl-warn'), reasons, font: `11px system-ui, ${v('--jp') || 'sans-serif'}`
+		moved: v('--tl-moved'), warn: v('--tl-warn'), differ: v('--tl-differ'), reasons, font: `11px system-ui, ${v('--jp') || 'sans-serif'}`
 	};
 }
 
@@ -216,6 +217,27 @@ export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h:
 			if (pass(links.flags[k]) !== p || (a < 0 && b < 0) || (a > w && b > w)) continue;
 			ctx.moveTo(a, links.y0[k]);
 			ctx.lineTo(b, links.y1[k]);
+		}
+		[ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth] = passes[p];
+		ctx.stroke();
+	}
+	ctx.globalAlpha = 1;
+}
+
+/** The compared pairs' links (pairLinks) over the lanes, as drawLinks draws links: an equal pair's faint, a different
+ * pair's (flagged MOVED) in --tl-differ, the selected word's in the selection's colour. `show`: which (linksShown:
+ * 'moved' is the different pairs and the selected word's). */
+export function drawPairLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette, show: 'all' | 'moved' | 'selected' = 'all') {
+	const ctx = sized(canvas, w, h);
+	ctx.translate(0, -top);
+	const passes = [[pal.dim, 0.35, 1], [pal.differ, 0.9, 1.5], [pal.pick, 1, 2]] as const;
+	const pass = (f: number) => f & PICKED ? 2 : f & MOVED ? 1 : 0;
+	for (let p = show === 'selected' ? 2 : show === 'moved' ? 1 : 0; p < passes.length; p++) {
+		ctx.beginPath();
+		for (let k = 0; k < links.n; k++) {
+			if (pass(links.flags[k]) !== p) continue;
+			ctx.moveTo(links.a[k], links.y0[k]);
+			ctx.lineTo(links.b[k], links.y1[k]);
 		}
 		[ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth] = passes[p];
 		ctx.stroke();
