@@ -1,4 +1,7 @@
-"""Production SDH normalization must preserve spoken repeats and cue provenance."""
+"""Production SDH normalization must preserve spoken repeats and cue provenance; what SDH adds that isn't said
+(speaker labels, readings, written-out sounds) is not shown. Cases are lines of the Japanese SDH track of Ghost in the
+Shell S01E01 (work/debug/gits-s01e01-ja)."""
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,25 +10,43 @@ import pysubs2
 
 from learnsubs import ingest
 from learnsubs import langs
+from learnsubs import trace
+from learnsubs.langs import ja
 from learnsubs.text import load_cues
 from learnsubs.timings import export, rebuild
 
 LANG = langs.get("ja")
 
 
+def write(path: Path, events):
+    subs = pysubs2.SSAFile()
+    subs.events = [pysubs2.SSAEvent(start=a, end=b, text=t) for a, b, t in events]
+    subs.save(str(path), format_='srt')
+
+
 class SDHTests(unittest.TestCase):
-    def convert(self, events):
+    def convert(self, events, other=None, lang=LANG):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         directory = Path(temp.name)
-        subs = pysubs2.SSAFile()
-        subs.events = [pysubs2.SSAEvent(start=a, end=b, text=t) for a, b, t in events]
         source = directory / 'native.srt'
-        subs.save(str(source))
+        write(source, events)
+        if other is not None:
+            write(directory / 'tr.subs', other)
         original = source.read_bytes()
-        ingest.as_srt(source, directory / 'src.srt', lang=LANG)
+        with trace.recording(directory):
+            ingest.as_srt(source, directory / 'src.srt', lang=lang,
+                          other=directory / 'tr.subs' if other is not None else None)
         self.assertEqual(source.read_bytes(), original)
-        return directory, load_cues(directory / 'src.srt', LANG.clean)
+        rows = [json.loads(line) for line in (directory / 'trace.jsonl').read_text().splitlines()]
+        self.read = next(r for r in rows if r['kind'] == 'ingest.read')
+        return directory, load_cues(directory / 'src.srt', lang.clean)
+
+    def shown(self, events, **kwargs):
+        """(start, end, the text shown: the layer's, canon(raw)) of each line."""
+        from learnsubs.text import canon
+        _, cues = self.convert(events, **kwargs)
+        return [(c.start, c.end, canon(c.raw)) for c in cues]
 
     def test_repositioned_speaker_text_is_one_utterance_with_its_full_window(self):
         directory, cues = self.convert([
@@ -61,6 +82,158 @@ class SDHTests(unittest.TestCase):
                 self.assertEqual(len(cues), 1)
                 self.assertEqual(cues[0].text.replace('　', ''), '僕は大丈夫')
 
-    def test_same_text_by_different_explicit_speakers_is_not_merged(self):
+    def test_same_text_by_different_explicit_speakers_shows_once(self):
+        # Their labels aren't shown, so the two lines read the same where they overlap: one line, as any repeat.
         _, cues = self.convert([(0, 1000, '（甲）うん'), (500, 1500, '（乙）うん')])
-        self.assertEqual(len(cues), 2)
+        self.assertEqual([(c.start, c.end, c.raw) for c in cues], [(0, 1500, 'うん')])
+
+    # Speaker labels: a full-width bracket at a row's start is who speaks (or a sound), not what is said.
+
+    def test_speaker_labels_are_not_shown(self):
+        self.assertEqual(self.shown([
+            (0, 2000, '（荒巻）くっ… ２班 まだか！'),
+            (3000, 5000, '（伊東(いとう)）政府が\\N貴国の“分離独立を認めない方針”に'),
+            (6000, 8000, '（誘導係）\\N静かに… 皆さん 急いで 急いで'),
+            (9000, 11000, '（荒巻）これはこれは\\N（ボルガレナ）\\Nうん… うん？'),
+            (12000, 14000, '（草薙）アナクロ～\\N（バトーのため息）'),
+            (15000, 17000, '（オペレーターの\\Nうめき声）\\N待て　警備が動き出した'),
+        ]), [
+            (0, 2000, 'くっ… ２班 まだか！'),
+            (3000, 5000, '政府が\n貴国の“分離独立を認めない方針”に'),
+            (6000, 8000, '静かに… 皆さん 急いで 急いで'),
+            (9000, 11000, 'これはこれは\nうん… うん？'),
+            (12000, 14000, 'アナクロ～'),
+            (15000, 17000, '待て　警備が動き出した'),
+        ])
+        self.assertEqual([(c['text'], c['now'], c['why']) for c in self.read['changed']][:2], [
+            ('（荒巻）くっ… ２班 まだか！', 'くっ… ２班 まだか！', 'label'),
+            ('（伊東(いとう)）政府が\n貴国の“分離独立を認めない方針”に', '政府が\n貴国の“分離独立を認めない方針”に',
+             'label')])
+
+    def test_a_line_of_nothing_but_a_sound_description_is_still_left_out(self):
+        self.assertEqual(self.shown([(0, 1000, '（銃撃音）'), (2000, 3000, '（荒巻）\\N（ため息）'),
+                                     (4000, 5000, '少佐')]), [(4000, 5000, '少佐')])
+
+    def test_a_bracket_inside_a_sentence_is_shown(self):
+        _, cues = self.convert([(0, 2000, '僕は（せき）大丈夫')])
+        self.assertEqual([(c.raw, c.text) for c in cues], [('僕は（せき）大丈夫', '僕は大丈夫')])
+
+    def test_labels_are_only_taken_from_a_language_that_has_the_rule(self):
+        # English SDH writes its own conventions; spaced languages have no rule yet, and keep every bracket.
+        en = langs.get('en')
+        self.assertEqual(self.shown([(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')], lang=en),
+                         [(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')])
+
+    # Readings: kana in half-width brackets right after the word they read.
+
+    def test_readings_are_not_shown_nor_words(self):
+        shown = self.shown([(0, 3000, '改造した佐川(さがわ)重工の2033(にまるさんさん)式'),
+                            (4000, 6000, '（バトー）あの部長は切れ者(もん)'),
+                            (7000, 9000, 'ライン４(フォー)の洗脳装置(ゴーストコントローラー)'),
+                            (10000, 12000, '京(きょう)レの隠れ蓑(みの)')])
+        self.assertEqual([t for _, _, t in shown], ['改造した佐川重工の2033式', 'あの部長は切れ者', 'ライン４の洗脳装置',
+                                                    '京レの隠れ蓑'])
+        _, cues = self.convert([(0, 3000, 'あの部長は切れ者(もん)'), (4000, 6000, '京(きょう)レの隠れ蓑(みの)')])
+        surfaces = [w.surface for c in cues for w in LANG.tokenize(c.text)]
+        self.assertFalse([s for s in surfaces if '(' in s or ')' in s], surfaces)
+        self.assertEqual(self.read['changed'][1]['why'], 'reading')
+
+    def test_other_half_width_brackets_are_text(self):
+        # Not kana, or not right after a word: an aside, a name in Latin letters, an English parenthetical.
+        self.assertEqual([t for _, _, t in self.shown([
+            (0, 1000, 'すごいね(laughs)'), (2000, 3000, 'トム(Tom)だ'), (4000, 5000, 'そう (うん)'),
+            (6000, 7000, 'はい。(うん)'), (8000, 9000, '(さがわ)重工')])],
+            ['すごいね(laughs)', 'トム(Tom)だ', 'そう (うん)', 'はい。(うん)', '(さがわ)重工'])
+
+    # Repeats: rows shown on through a change in what else is on screen are one line.
+
+    def test_rows_shown_on_below_a_line_that_came_and_went_are_one_line(self):
+        self.assertEqual(self.shown([
+            (205497, 206497, '{\\an8}（荒巻）うん？\\N次官は 私と同じ便に乗る'),
+            (206498, 207583, '次官は 私と同じ便に乗る'),
+            (206582, 207582, '{\\an8}（伊東）あっ…'),
+            (207583, 207833, '次官は 私と同じ便に乗る'),
+            (208542, 212629, '彼は亡命を希望し 受諾され'),
+        ]), [
+            (205497, 206497, 'うん？'),
+            (205497, 207833, '次官は 私と同じ便に乗る'),
+            (206582, 207582, 'あっ…'),
+            (208542, 212629, '彼は亡命を希望し 受諾され'),
+        ])
+        self.assertEqual([(d['t0'], d['why']) for d in self.read['dropped']], [(206498, 'repeat'), (207583, 'repeat')])
+        self.assertEqual([(c['t0'], c['t1'], c['now'], c['why']) for c in self.read['changed']], [
+            (205497, 206497, 'うん？', 'label, split'), (205497, 207833, '次官は 私と同じ便に乗る', 'split'),
+            (206582, 207582, 'あっ…', 'label')])
+
+    def test_three_rows_and_a_line_above(self):
+        self.assertEqual(self.shown([
+            (600726, 601726, '{\\an8}（バトー）さあ？\\N研究所の中央コンピュータ用\\N暗号鍵の管理者が…'),
+            (601727, 603895, '研究所の中央コンピュータ用\\N暗号鍵の管理者が…'),
+            (602811, 603895, '{\\an8}あ～あ！'),
+        ]), [
+            (600726, 601726, 'さあ？'),
+            (600726, 603895, '研究所の中央コンピュータ用\n暗号鍵の管理者が…'),
+            (602811, 603895, 'あ～あ！'),
+        ])
+
+    def test_a_line_shown_again_once_a_line_above_it_has_gone_is_one_line(self):
+        self.assertEqual(self.shown([
+            (60853, 63105, '関与しないと保障できるほど\\N重要な理由です'),
+            (61854, 63104, '{\\an8}（荒巻大輔(あらまきだいすけ)）フン…'),
+            (63105, 64939, '関与しないと保障できるほど\\N重要な理由です'),
+        ]), [
+            (60853, 64939, '関与しないと保障できるほど\n重要な理由です'),
+            (61854, 63104, 'フン…'),
+        ])
+
+    def test_words_said_again_are_not_a_repeat(self):
+        lines = [(986611, 989698, '（草薙）おい どうした？\\Nトグサ… トグサ！'), (990156, 991616, 'トグサ！\\N（ノイズ）')]
+        self.assertEqual(len(self.shown(lines)), 2)
+        # Shown on at once, the same row, with nothing else on screen changing: said twice.
+        self.assertEqual(len(self.shown([(0, 1000, 'トグサ！'), (1001, 2000, 'トグサ！')])), 2)
+
+    # Sounds alone: a line that is only sighs, grunts and cries, with no translated words over it.
+
+    def test_lines_of_sounds_alone_with_nothing_translated_over_them_are_dropped(self):
+        talk = (20000, 60000, '研究所の中央コンピュータ用 暗号鍵の管理者が…')
+        sounds = [(0, 1000, 'ハア… ハアッ！'), (1000, 2000, 'うっ ううっ！'), (2000, 3000, 'うん？'),
+                  (3000, 4000, 'ぴぎゅわああ！'), (4000, 5000, 'はわわ…'), (5000, 6000, '（バトー）くっ…')]
+        words = [(6000, 7000, 'うわ～っ！　宇宙が降ってくる！'), (7000, 8000, '少佐'), (8000, 9000, 'はい！'),
+                 (10000, 11000, 'ああ')]
+        groan = (12000, 13000, 'うっ')
+        other = [(20000, 60000, 'For the lab central computer, the key administrator...'), (10000, 11000, 'Yeah.'),
+                 (12000, 13000, '[groans]')]
+        shown = self.shown([*sounds, *words, groan, talk], other=other)
+        self.assertEqual([t for _, _, t in shown], [w[2] for w in words] + ['研究所の中央コンピュータ用 暗号鍵の管理者が…'])
+        self.assertEqual([(d['text'], d['why']) for d in self.read['dropped']],
+                         [(t.replace('\\N', '\n'), 'sounds') for _, _, t in [*sounds, groan]])
+
+    def test_sounds_are_kept_without_a_translation_to_tell(self):
+        self.assertEqual(len(self.shown([(0, 1000, 'ハア… ハアッ！'), (1000, 2000, 'うっ ううっ！')])), 2)
+
+    def test_sounds_are_kept_when_the_translation_does_not_line_up(self):
+        # Subtitles for another release: the translation covers too little of the source to say what it leaves out.
+        self.assertEqual(len(self.shown([(0, 1000, 'ハア… ハアッ！'), (5000, 60000, '研究所の中央コンピュータ用')],
+                                        other=[(70000, 80000, 'Elsewhere.')])), 2)
+
+
+class NoiseTest(unittest.TestCase):
+    """ja.noise: a cleaned line is only sounds a voice makes, no words."""
+
+    def test_sounds(self):
+        for line in ['ハア… ハアッ！', 'うっ ううっ！', 'うん？', 'ぴぎゅわああ！', 'はわわ…', 'ほわわ！', 'フン…', 'くっ…',
+                     'うっ！　うっ… ぐっ…', 'うっ… うぐっ…', 'ハアハアハア…　ううっ！　うっ…', 'がはっ…',
+                     'ああっ！　ハアッ…', 'アハッ…', 'うわーっ！', 'あ～あ！', 'フフフフッ…', 'ヘッ…', 'えっ？', 'ああ']:
+            with self.subTest(line):
+                self.assertTrue(ja.noise(line))
+
+    def test_words(self):
+        for line in ['うわ～っ！　宇宙が降ってくる！', '少佐', 'はい！', 'いいえ', 'おい！', 'よし！', 'さあ？', 'あいよ',
+                     'いえっさ！', 'ゲロゲロ', 'うん かまわんよ', 'ありがとう！', 'そうか', 'やめろおお！', 'いい',
+                     'トグサ！', 'ない？　フフフフッ…', '2033', '', '…']:
+            with self.subTest(line):
+                self.assertFalse(ja.noise(line))
+
+
+if __name__ == '__main__':
+    unittest.main()

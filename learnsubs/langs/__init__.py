@@ -7,7 +7,8 @@ name (for prompts and Jev questions), other codes for it, its script, whether it
 Spoken languages: each has a `spoken` record in languages.json (its tags, quotes, transcriber, aligner, how its
 numbers are spelled, its reading aids and the prompts for them), and get(code) makes its Lang from that. A language
 written with spaces between words needs nothing else: spaced.py splits, cleans and romanises it. One that isn't
-(Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`. To add a spoken
+(Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
+for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang). To add a spoken
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
@@ -122,6 +123,11 @@ class Lang:
     # Langs equal: the code says which language it is.
     aids: Mapping[str, Mapping] = field(default_factory=lambda: MappingProxyType({}), hash=False, compare=False)
     name: str = ""                              # in Jev questions: "the French word «chef»"; languages.json's
+    # The language's rules for supplied subtitles of it as the source (ingest.as_srt), where its module has them: None
+    # until it does. shown: a line's text without what SDH adds that isn't said (speaker labels, readings), and the
+    # names of what was taken out. noise: a cleaned line is only sounds a voice makes, no words.
+    shown: Callable[[str], tuple[str, list[str]]] | None = None
+    noise: Callable[[str], bool] | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -163,7 +169,8 @@ def get(code: str) -> Lang:
     module = importlib.import_module(f"{__name__}.{code}")
     return Lang(**from_record(code, record), joiner="", cue_sep="　", word_gap=record.get("word_gap", " "), cased=False,
                 clean=module.clean, tokenize=module.tokenize, compare_key=module.compare_key,
-                hallucinations=re.compile(record["hallucinations"], re.I))
+                hallucinations=re.compile(record["hallucinations"], re.I),
+                shown=getattr(module, "shown", None), noise=getattr(module, "noise", None))
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names
