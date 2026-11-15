@@ -27,7 +27,7 @@ import pysubs2
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .langs import CLAUSE_MARKS, SENTENCE_MARKS
-from .text import canon, clean_tr, load_cues, spoken_tr
+from .text import canon, clean_tr, load_cues, on_screen_lines, spoken_tr
 from .credentials import provider
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
@@ -164,8 +164,14 @@ def without(regions, windows):
     return out
 
 
+def dialogue(cues) -> list[bool]:
+    """Which of a subtitle file's lines (text.load_cues) say something spoken: with a word to say (not "[music]"),
+    and not text on the screen (text.on_screen_lines: a sign or a caption, written all in capitals)."""
+    return [spoken_tr(c.text) and not sign for c, sign in zip(cues, on_screen_lines(c.text for c in cues))]
+
+
 def cue_support(cues):
-    return [{"start": c.start / 1000, "end": c.end / 1000} for c in cues if spoken_tr(c.text)]
+    return [{"start": c.start / 1000, "end": c.end / 1000} for c, said in zip(cues, dialogue(cues)) if said]
 
 
 def sung(text: str) -> bool:
@@ -548,15 +554,20 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
 
 def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float, str]]:
     """The source's lines (start, end s, text) from a transcript (transcribe_section's): each segment as
-    sentence_cues cuts it at the lines of the translation (tr_cues, tr.srt's; those marked as sung aside), less what
-    nothing supports, less the songs the translation leaves untranslated (untranslated_songs), the fragments joined
-    (join_fragments). songs: (start, end) s, as sound_chunks."""
-    spoken = [c for c in tr_cues if spoken_tr(c.text) and not sung(c.raw)]
-    cuts = cue_cuts(spoken)  # not at "[music]"
+    sentence_cues cuts it at the lines of the translation (tr_cues, tr.srt's; those marked as sung and those that
+    are text on the screen aside: neither is a line of dialogue starting, nor a translation of what is heard under
+    it), less what nothing supports, less the songs the translation leaves untranslated (untranslated_songs), the
+    fragments joined (join_fragments). songs: (start, end) s, as sound_chunks."""
+    said = [s and not sung(c.raw) for c, s in zip(tr_cues, dialogue(tr_cues))]
+    spoken = [c for c, s in zip(tr_cues, said) if s]
+    cuts = cue_cuts(spoken)  # not at "[music]", nor at "THE PREVIOUS DAY"
     if trace.active():  # each cut, with the translation's cue it starts (by its place in tr.srt's cues)
-        places = [k for k, c in enumerate(tr_cues) if spoken_tr(c.text) and not sung(c.raw)]
+        places = [k for k, s in enumerate(said) if s]
+        signs = [{"cue": k, "start": c.start, "end": c.end, "text": canon(c.raw)} for k, c in enumerate(tr_cues)
+                 if not said[k] and spoken_tr(c.text) and not sung(c.raw)]  # the lines taken for on-screen text
         trace.note("transcribe.cuts", cuts=[{"t": _ms(t), "cue": k, "start": c.start, "end": c.end, "text": canon(c.raw)}
-                                            for t, c, k in zip(cuts, spoken[1:], places[1:])])
+                                            for t, c, k in zip(cuts, spoken[1:], places[1:])],
+                   **({"on_screen": signs} if signs else {}))
     lines = []  # [start, end, text, why it starts there]
     for seg in res["segments"]:  # in time order
         if not seg["text"].strip():

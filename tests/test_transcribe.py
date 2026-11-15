@@ -468,9 +468,12 @@ class SongTest(unittest.TestCase):
         self.assertEqual(lines, [OPENING[0], OPENING[17], *self.REST])
         self.assertLessEqual(max(b - a for a, b, _ in lines), transcribe.MAX_CUE_S)
         dropped = [n for n in notes if n["kind"] == "transcribe.dropped"]
-        self.assertEqual([n["text"] for n in dropped], [t for _, _, t in OPENING[1:17]])
+        # The sign under the last lyric is no line of dialogue, so the cut between the two that are falls in the
+        # middle of the song (6:17.98), at a sentence's end in the lyric there: 17 lines of it for 16.
+        lyrics = [t for _, _, t in OPENING[1:17]]
+        self.assertEqual([n["text"] for n in dropped], [*lyrics[:4], "全部全部覚えてるわ。", "時にうんざりするほどに。", *lyrics[5:]])
         self.assertEqual({n["why"] for n in dropped},
-                         {"song: one of 16 lines over 85 s that no line of the translation overlaps"})
+                         {"song: one of 17 lines over 85 s that no line of the translation overlaps"})
         self.assertEqual([n["songs"] for n in notes if n["kind"] == "transcribe.untranslated"], [[[341690, 426280]]])
 
     SDH = ("1\n00:05:28,954 --> 00:05:29,955\n（荒巻）うん？\n\n2\n00:05:31,415 --> 00:05:36,420\n♪～\n\n"
@@ -694,6 +697,55 @@ class RunOnTest(unittest.TestCase):
             [n] = notes
             self.assertEqual((n["text"], n["next"], n["cut"]), (text, after, {"index": 0, "t": transcribe._ms(at)}))
             self.assertTrue(n["why"].startswith(why), n["why"])
+
+
+# Chainsmoker Cat S01E01: "I guess if it's just a little messy, I'm willing to overlook it." under a text message
+ASOBI = [({"text": "ま、", "start": 657.072, "end": 658.25}, [["ま", 657.472, 657.552], ["、", 657.793, 657.872]]),
+         ({"text": "ちょっとくらい汚くても遊びに行ってあげようかな。", "start": 658.25, "end": 661.81},
+          [["ち", 658.49, 658.53], ["ょ", 658.53, 658.609], ["っ", 658.61, 658.69], ["と", 658.81, 658.889],
+           ["く", 659.01, 659.089], ["ら", 659.09, 659.17], ["い", 659.17, 659.249], ["汚", 659.33, 659.409],
+           ["く", 659.61, 659.689], ["て", 659.73, 659.81], ["も", 659.81, 659.89], ["遊", 660.01, 660.09],
+           ["び", 660.21, 660.29], ["に", 660.37, 660.45], ["行", 660.45, 660.51], ["っ", 660.51, 660.569],
+           ["て", 660.57, 660.65], ["あ", 660.69, 660.77], ["げ", 660.81, 660.89], ["よ", 660.93, 661.01],
+           ["う", 661.01, 661.089], ["か", 661.17, 661.25], ["な", 661.29, 661.37], ["。", 661.41, 661.49]])]
+ASOBI_TR = [Cue(a, b, text, text) for a, b, text in (
+    (657_323, 660_492, "I guess if it's just a little messy,\nI'm willing to overlook it."),
+    (660_493, 661_410, "LOOK, LITTLE SIS!"), (663_000, 664_000, "Wow."))]
+
+
+class OnScreenTest(unittest.TestCase):
+    """A line of the translation written all in capitals is text on the screen (a sign, a caption, a message, a
+    credit), not something said: the transcript isn't cut at it, and it supports nothing heard."""
+
+    def test_a_line_all_in_capitals_is_on_screen_text(self):
+        from learnsubs.text import on_screen
+        for text in ("REMAINING FUNDS: 10 YEN", "DO NOT TRY THIS AT HOME", "LOOK, LITTLE SIS!", "THE PREVIOUS DAY",
+                     "APRIL 10, 2029", "SEISHIN PRECISION MACHINERY", "ME, THE HOTTIE\nTOGUSA, THE NEWBIE",
+                     "ÉCOLE DE GARÇONS", "ВХОД ВОСПРЕЩЁН"):
+            self.assertTrue(on_screen(text), text)
+        for text in ("OK.", "NO!", "NO! NO! NO!", "I... I...", "A-A...", "HA-3?", "R2-D2!", "TOKYO", "2029", "Look, little sis!",
+                     "In 1998, a growable neurochip was invented.", "THE PREVIOUS DAY\n- What did you do?",
+                     "FBI agents", "立入禁止 関係者以外", "", "♪"):
+            self.assertFalse(on_screen(text), text)
+
+    def test_a_file_written_in_capitals_has_no_such_lines(self):
+        from learnsubs.text import on_screen_lines
+        film = ["I guess so.", "LOOK, LITTLE SIS!", "Wow.", "What?", "No way."]
+        self.assertEqual(on_screen_lines(film), [False, True, False, False, False])
+        self.assertEqual(on_screen_lines(["WHERE ARE YOU GOING?", "TO THE STATION.", "Hm.", "WAIT FOR ME!"]), [False] * 4)
+        self.assertEqual(on_screen_lines([]), [])
+
+    def test_it_supports_no_speech(self):
+        self.assertEqual(transcribe.cue_support(ASOBI_TR), [{"start": 657.323, "end": 660.492}, {"start": 663.0, "end": 664.0}])
+
+    def test_the_transcript_is_not_cut_at_it_and_says_so(self):
+        """It cut "go | and visit, maybe" between "to play" and "go"."""
+        res = {"segments": [s for s, _ in ASOBI], "words": words([w for _, rows in ASOBI for w in rows]),
+               "sound": [{"start": 650.0, "end": 670.0}], "subtitle_support": []}
+        lines, notes = noted("transcribe.cuts", lambda: transcribe.transcript_lines(res, langs.get("ja"), ASOBI_TR))
+        self.assertEqual([t for _, _, t in lines], ["ま、ちょっとくらい汚くても遊びに行ってあげようかな。"])
+        self.assertEqual([c["text"] for c in notes[0]["cuts"]], ["Wow."])
+        self.assertEqual(notes[0]["on_screen"], [{"cue": 1, "start": 660_493, "end": 661_410, "text": "LOOK, LITTLE SIS!"}])
 
 
 if __name__ == "__main__":

@@ -280,6 +280,10 @@ class Variant:
             c["data"]["joined"] = [bare(r) for r in joined]
         if declined := self.records(kind="transcribe.declined"):
             c["data"]["declined"] = [bare(r) for r in declined]
+        # The translation's lines taken for text on the screen (all in capitals): no cut was made at one, and it
+        # supported nothing heard
+        if signs := [s for r in self.records(kind="transcribe.cuts") for s in r.get("on_screen") or []]:
+            c["data"]["on_screen"] = signs
         self.add(c, f"{self.v}.dropped", "interval",
                  [item(k, r["t0"], r["t1"], r.get("text", ""), {"why": r.get("why")})
                   for k, r in enumerate(self.records(kind="transcribe.dropped"))])

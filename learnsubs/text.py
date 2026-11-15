@@ -216,3 +216,30 @@ def _tokenize_unspaced(text: str, segmenter: str, code: str) -> list[TrWord]:
 
 def spoken_tr(text: str, code: str = "en") -> bool:
     return any(w.core for w in tokenize_tr(text, code))
+
+
+ON_SCREEN_SHARE = 0.5  # with more of a file's lines than this all in capitals, it writes its dialogue so
+
+
+def on_screen(text: str) -> bool:
+    """A translation line that is text on the screen (a sign, a caption, a message, a credit) by how subtitles write
+    one: all in capitals. "REMAINING FUNDS: 10 YEN", "THE PREVIOUS DAY", "APRIL 10, 2029".
+
+    Every letter that has a case is upper case, in two or more different words (as spaces part them), one of them
+    with two such letters or more: a single word is as often a shout or a name ("NO!", "OK.", "HA-3?", and "NO! NO!",
+    "I... I..." likewise), and so may a longer line be ("LOOK OUT!" reads the same as a sign: it is taken for one,
+    which costs a line of dialogue only its cut and its support, never its place in the translation). A line with a
+    row in lower case too (a sign over a row of dialogue) is not one. Nothing is told of a script without case
+    (Japanese, Arabic). One line's test: a whole file in capitals is on_screen_lines' to tell."""
+    cased = [c for c in text if c.isupper() or c.islower()]
+    words = {_core(t) for t in text.split()} - {""}
+    return (bool(cased) and all(c.isupper() for c in cased) and len(words) >= 2
+            and any(sum(c.isupper() for c in w) >= 2 for w in words))
+
+
+def on_screen_lines(texts) -> list[bool]:
+    """Which of a translation's lines (their texts, in order) are on-screen text (on_screen); none when more than
+    ON_SCREEN_SHARE of them read so: the file is written in capitals throughout, and they say nothing."""
+    texts = list(texts)
+    found = [on_screen(t) for t in texts]
+    return found if sum(found) <= ON_SCREEN_SHARE * len(texts) else [False] * len(texts)
