@@ -127,7 +127,7 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
             "words": [asdict(w) for w in words]}
            for c, (s, e), off, (_, words) in zip(cues, spans, offsets, cues_words)]
     # Each line from its first found word to its last, not at its cue: finish gave the words not found a time in between.
-    frames.by_words(cues, out, lambda w: w["score"] is not None)
+    frames.by_words(cues, out, lambda w: w["score"] is not None, frames.shortest)
     result["cues"] = out
     (d / "src_aligned.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=1))
