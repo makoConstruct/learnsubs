@@ -12,12 +12,14 @@
 	// The choice opens just under the name clicked, as a dropdown would (kept within the screen's width), and scrolls
 	// with the page; a click outside it closes it.
 	let under: HTMLElement | null = null;
+	// It's placed before it opens too: opening focuses its first button, and the browser would scroll to wherever the
+	// dialog was left (or the top of the page) to show it.
 	function show(l: (typeof languages)[number], button: HTMLElement) {
-		open = l; under = button; void loadCatalogue(l.code); dialog.showModal(); place();
+		open = l; under = button; void loadCatalogue(l.code); place(); dialog.showModal(); place();
 	}
 	function place() {
-		if (!under || !dialog.open) return;
-		const r = under.getBoundingClientRect(), w = dialog.offsetWidth;
+		if (!under) return;
+		const r = under.getBoundingClientRect(), w = dialog.offsetWidth || Math.min(420, innerWidth - 32) /* its CSS width, while closed */;
 		dialog.style.top = `${r.bottom + scrollY + 4}px`;
 		dialog.style.left = `${Math.max(16, Math.min(r.left, innerWidth - w - 16)) + scrollX}px`;
 	}
