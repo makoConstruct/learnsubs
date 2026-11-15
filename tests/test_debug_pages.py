@@ -69,7 +69,8 @@ class PaginateTest(unittest.TestCase):
         self.assertEqual((r["limits"]["maxSeconds"], r["base_limits"]["maxSeconds"]), (30, 30))
         self.assertEqual(r["subtitle_size"], {"spoken": 100, "translation": 100, "above": 100, "plain": 100})
         # The reading aids are on for a viewer whose language isn't the spoken one, as the player starts.
-        self.assertEqual((r["theme"]["show_src"], r["theme"]["show_above"], r["theme"]["native"]), (True, True, "en"))
+        self.assertEqual((r["theme"]["show_src"], r["theme"]["show_above"]), (True, True))
+        self.assertEqual(r["assumes"], {"native": "en", "readings": True})
 
     def test_a_word_the_site_drops_keeps_its_place(self):
         r = pages.paginate(*layers(4.0, dropped=(2,)))
@@ -119,6 +120,7 @@ class BundlePagesTest(unittest.TestCase):
                 self.assertEqual((s["state"], s["error"]), ("done", None))
                 f = load(self.bundle / s["file"])
                 self.assertNotIn("problems", f["data"])
+                self.assertEqual(f["data"]["assumes"], {"native": "en", "readings": True})
                 self.assertEqual(f["data"]["limits"]["maxSeconds"], 7)
                 tracks = {x["id"]: x for x in f["tracks"]}
                 merged = load(self.bundle / stage(self.bundle, "influence", v, t)["file"])
@@ -169,20 +171,52 @@ class BundlePagesTest(unittest.TestCase):
         self.assertEqual([x["attrs"]["reason"] for x in points],
                          ["Group start"] + [p["attrs"]["ending"] for p in paged[:-1]])
 
-    def test_pages_are_made_again_only_when_a_layer_changes(self):
+    def test_pages_are_made_again_only_when_a_layer_or_the_code_changes(self):
         run_dir = self.copy()
-        with patch.object(pages.subprocess, "run", wraps=subprocess.run) as ran:
+        code = run_dir.parent / "pagination.ts"  # standing for one of the site's files
+        code.write_text("")
+        later = lambda f: os.utime(f, ns=(f.stat().st_atime_ns, f.stat().st_mtime_ns + 1_000_000_000))
+        with patch.object(pages.subprocess, "run", wraps=subprocess.run) as ran, \
+                patch.object(pages, "code_files", lambda real=pages.code_files: real() + [code]):
             bundle.build(run_dir, 1, state="done")
             self.assertEqual(node_runs(ran.call_args_list), 4)
             bundle.build(run_dir, 1, state="done")
             self.assertEqual(node_runs(ran.call_args_list), 4)
-            layer = run_dir / "job.1" / "transcript" / "layers" / "gloss.json"
-            st = layer.stat()
-            os.utime(layer, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
-            b = bundle.build(run_dir, 1, state="done")
+            later(run_dir / "job.1" / "transcript" / "layers" / "gloss.json")
+            bundle.build(run_dir, 1, state="done")
             self.assertEqual(node_runs(ran.call_args_list), 5)
+            later(code)
+            b = bundle.build(run_dir, 1, state="done")
+            self.assertEqual(node_runs(ran.call_args_list), 9)
         self.assertEqual(bundle.validate(b), [])
-        self.assertTrue(stage(b, "pages", "subtitles", "gloss")["file"])  # from what was kept
+        self.assertTrue(stage(b, "pages", "subtitles", "gloss")["file"])
+
+    def test_the_code_the_pages_are_made_by_is_in_their_key(self):
+        files = pages.code_files()
+        self.assertTrue(all(f.is_file() for f in files))
+        web, repo = pages.WEB, pages.REPO
+        for f in (web / "scripts/debug-pages.ts", web / "src/lib/render/pagination.ts", web / "src/lib/render/plan.ts",
+                  web / "src/lib/render/rebuild.ts", web / "src/lib/learnsub/layers.ts", web / "src/lib/languages.ts",
+                  repo / "learnsubs/langs/languages.json", repo / "themes/default.json"):
+            self.assertIn(f, files)
+
+    def test_a_cache_that_cant_be_written_is_made_again_next_time(self):
+        run_dir = self.copy()
+        (run_dir / "pages-cache").write_text("")  # not a directory
+        b = bundle.build(run_dir, 1, state="done")
+        self.assertEqual(stage(b, "pages", "transcript", "gloss")["state"], "done")
+        self.assertEqual(bundle.validate(b), [])
+
+    def test_a_script_answer_without_what_is_expected_is_a_problem(self):
+        run_dir = self.copy()
+        answer = lambda source, translation, limits=None: {"limits": {}, "pages": [], "sharp": {}}
+        with patch.object(pages, "paginate", answer):
+            b = bundle.build(run_dir, 1, state="done")
+        s = stage(b, "pages", "transcript", "gloss")
+        self.assertEqual(s["state"], "failed")
+        self.assertIn("isn't as pages.py expects: KeyError", s["error"])
+        self.assertIn(f"{s['file']}: could not be made whole: scripts/debug-pages.ts's answer",
+                      "\n".join(bundle.validate(b)))
 
     def test_without_node_the_stage_is_skipped_and_the_bundle_made(self):
         run_dir = self.copy()

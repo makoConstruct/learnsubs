@@ -9,7 +9,6 @@ layer unit's full size, 0 for a word dropped.
 
 Standard library only."""
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -17,13 +16,34 @@ from pathlib import Path
 
 from .tracks import item, load_json, ms, track
 
-WEB = Path(__file__).resolve().parents[2] / "web"
+REPO = Path(__file__).resolve().parents[2]
+WEB = REPO / "web"
 SCRIPT = "scripts/debug-pages.ts"
+DATA = ("limits", "base_limits", "subtitle_size", "theme", "assumes")  # what the stage's data says of how it paged
 
 
 class NodeUnavailable(RuntimeError):
     def __init__(self):
         super().__init__("node unavailable")
+
+
+def code_files() -> list[Path]:
+    """The files the pages are made by: the script, the site's render and layer code, its languages and the theme."""
+    lib = WEB / "src" / "lib"
+    found = [WEB / SCRIPT, lib / "languages.ts", REPO / "learnsubs" / "langs" / "languages.json",
+             REPO / "themes" / "default.json"]
+    for d in (lib / "render", lib / "learnsub"):
+        found += sorted(p for p in d.rglob("*") if p.is_file())
+    return found
+
+
+def stamp(f: Path) -> list:
+    """A file as a cache key has it: its path, time and size (None for both when it isn't there)."""
+    try:
+        st = f.stat()
+        return [str(f), st.st_mtime_ns, st.st_size]
+    except OSError:
+        return [str(f), None, None]
 
 
 def available() -> bool:
@@ -36,11 +56,13 @@ def paginate(source_layer: dict, translation_layer: dict, limits: dict | None = 
     maxSeconds, maxHeight, maxLines, boundary) over DEFAULT_LIMITS, before the player sizes them.
 
     {"limits": the limits paginated with, "base_limits", "subtitle_size", "theme": the reading aids and spoken words
-    shown, "units": for each layer unit, its word counts, the places of the words the site kept and their text, and
-    whether the player shows it (`planned`), "pages": [{"unit": the layer unit's index, "part", "t0", "t1" (ms), "text",
-    "source_words", "translation_words" (places in the unit), "ending", "warnings", "lines", "height"}] by start,
-    "sharp": {unit index: [translation word][source word]} for each unit the player links}. Raises NodeUnavailable
-    without node, RuntimeError when the script fails."""
+    shown, "assumes": what the script takes the player's viewer to be ("native", their language: the translation's;
+    "readings": whether their reading aids are on, readingsFor's default for them), "units": for each layer unit, its
+    word counts, the places of the words the site kept and their text, and whether the player shows it (`planned`),
+    "pages": [{"unit": the layer unit's index, "part", "t0", "t1" (ms), "text", "source_words", "translation_words"
+    (places in the unit), "ending", "warnings", "lines", "height"}] by start, "sharp": {unit index: [translation
+    word][source word]} for each unit the player links}. Raises NodeUnavailable without node, RuntimeError when the
+    script fails."""
     if not available():
         raise NodeUnavailable()
     request = {"source": source_layer, "translation": translation_layer, "limits": limits}
@@ -49,7 +71,7 @@ def paginate(source_layer: dict, translation_layer: dict, limits: dict | None = 
     if run.returncode:
         raise RuntimeError(f"{SCRIPT} failed: {said(run.stderr)}")
     out = json.loads(run.stdout)
-    return {**{k: out[k] for k in ("limits", "base_limits", "subtitle_size", "theme", "units")},
+    return {**{k: out[k] for k in (*DATA, "units")},
             "pages": [{**p, "t0": ms(p["t0"]), "t1": ms(p["t1"])} for p in out["pages"]],
             "sharp": {k: u["sharp"] for k, u in enumerate(out["units"]) if u["sharp"] is not None}}
 
@@ -63,33 +85,40 @@ def said(stderr: str) -> str:
 def stage(made, contents: dict, t: str, cache: Path) -> tuple[str, str | None]:
     """The `pages` stage of a translation whose layer is written: its file's contents put in contents[("pages", t)],
     and `sharp` added to each of its merged units' matchings (contents[("influence", t)]). made: the variant's
-    tracks.Variant, its stages made. cache: a file where the pages are kept with the layer files' sizes and times, so
-    they are made again only when a layer changes. Returns the stage's state and error."""
+    tracks.Variant, its stages made. cache: a file where the pages are kept with the sizes and times of the layers and
+    of the code that pages them (code_files), so they are made again only when one changes. Returns the stage's state
+    and error; a script answer not as this expects is also said in data.problems."""
+    from .bundle import write_json  # bundle imports this module
     if not available():
         return "skipped", "node unavailable"
-    files = [made.d / "layers" / "source.json", made.d / "layers" / f"{t}.json"]
-    try:
-        key = [[f.name, (st := f.stat()).st_mtime_ns, st.st_size] for f in files]
-    except OSError:
-        return "skipped", f"its layer, layers/{t}.json, isn't there to read"
-    kept = load_json(cache)
-    if kept and kept.get("key") == key:
-        result = {**kept["result"], "sharp": {int(k): x for k, x in kept["result"]["sharp"].items()}}  # JSON's keys
-    else:
-        layers = [load_json(f) for f in files]
-        if None in layers:
-            return "skipped", f"its layer, layers/{t}.json, isn't whole yet"
-        try:
-            result = paginate(*layers)
-        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
-            return "failed", str(e)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        part = cache.with_name(f".{cache.name}.{os.getpid()}.part")  # whole or not at all
-        part.write_text(json.dumps({"key": key, "result": result}, ensure_ascii=False), encoding="utf-8")
-        os.replace(part, cache)
+    layers = [made.d / "layers" / "source.json", made.d / "layers" / f"{t}.json"]
+    key = [stamp(f) for f in layers + code_files()]
+    if any(None in k for k in key[:2]):
+        return "skipped", f"its layers, layers/source.json and layers/{t}.json, aren't there to read"
     c = contents.setdefault(("pages", t), {"tracks": [], "matchings": [], "data": {}})
-    c["data"] = {k: result[k] for k in ("limits", "base_limits", "subtitle_size", "theme")}
-    place(made, contents, c, t, result)
+    try:
+        kept = load_json(cache)
+        if kept and kept.get("key") == key:
+            result = {**kept["result"], "sharp": {int(k): x for k, x in kept["result"]["sharp"].items()}}  # JSON keys
+        else:
+            values = [load_json(f) for f in layers]
+            if None in values:
+                return "skipped", f"its layer, layers/{t}.json, isn't whole yet"
+            try:
+                result = paginate(*values)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                return "failed", str(e)
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                write_json(cache, {"key": key, "result": result})
+            except OSError:
+                pass  # made again next time
+        c["data"] = {k: result[k] for k in DATA}
+        place(made, contents, c, t, result)
+    except (KeyError, TypeError, IndexError, AttributeError) as e:
+        problem = f"{SCRIPT}'s answer isn't as pages.py expects: {type(e).__name__}: {e}"
+        c["tracks"], c["data"] = [], {"problems": [problem]}
+        return "failed", problem
     return "done", None
 
 
