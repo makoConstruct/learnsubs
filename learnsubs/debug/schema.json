@@ -1,0 +1,160 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://learnsubs.dreamshrine.org/debug/bundle/1",
+ "title": "A learnsub debugger bundle",
+ "description": "bundle/manifest.json (this document's own shape) and bundle/stages/<id>[.<variant>[.<translation>]].json ($defs.stageFile). Times on items are integer ms on the audio's timeline unless an item's attrs say \"timeline\": \"file\" (the subtitle file's own time, before its sync). Stage times (started, ended, log at) are Unix ms. A track id is <variant>.<side>.<what> (side: src, or a translation: subtitles, gloss) or <variant>.<what>, and audio.level; an item reference is <track id>/<item id>.",
+ "$ref": "#/$defs/manifest",
+ "$defs": {
+  "manifest": {
+   "type": "object",
+   "required": ["schema", "run", "n", "created", "state", "film", "git", "options", "engines", "audio", "variants",
+                "stages", "relations"],
+   "properties": {
+    "schema": {"const": 1},
+    "run": {"type": "string"},
+    "n": {"type": "integer", "minimum": 1},
+    "created": {"type": "string", "description": "ISO 8601: when the job started"},
+    "state": {"enum": ["running", "done", "failed"]},
+    "film": {
+     "type": "object",
+     "required": ["path", "duration_ms", "clip"],
+     "properties": {
+      "path": {"type": ["string", "null"]},
+      "duration_ms": {"type": ["integer", "null"]},
+      "clip": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2,
+               "description": "[from, to] of the film, in ms; null for the whole film"}
+     }
+    },
+    "git": {
+     "type": "object",
+     "required": ["commit", "dirty"],
+     "properties": {"commit": {"type": ["string", "null"]}, "dirty": {"type": ["boolean", "null"]}}
+    },
+    "options": {"type": "object"},
+    "engines": {"type": "object"},
+    "audio": {"type": ["string", "null"], "description": "the run's audio, in its inputs"},
+    "variants": {"type": "array", "items": {"type": "string"}},
+    "stages": {"type": "array", "items": {"$ref": "#/$defs/stage"}},
+    "relations": {
+     "type": "object",
+     "description": "by variant: the roles the supplied translation (by tr_subs) and the gloss played",
+     "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/relation"}}
+    }
+   }
+  },
+  "stage": {
+   "type": "object",
+   "required": ["id", "variant", "translation", "state", "started", "ended", "usd", "done", "total", "error", "code",
+                "log", "checks", "file"],
+   "properties": {
+    "id": {"enum": ["select", "inputs", "read", "sync", "transcribe", "align", "source", "text", "pair", "influence",
+                    "layer", "pages", "compare", "hybrid"]},
+    "variant": {"type": ["string", "null"]},
+    "translation": {"enum": ["subtitles", "gloss", null]},
+    "state": {"enum": ["pending", "active", "done", "failed", "skipped"]},
+    "started": {"type": ["integer", "null"]},
+    "ended": {"type": ["integer", "null"]},
+    "usd": {"type": "number", "minimum": 0},
+    "done": {"type": "integer"},
+    "total": {"type": "integer"},
+    "error": {"type": ["string", "null"]},
+    "code": {"type": ["string", "null"]},
+    "log": {"type": "array", "items": {"$ref": "#/$defs/log"}},
+    "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+    "file": {"type": ["string", "null"], "pattern": "^stages/[a-z]+(\\.[a-z]+){0,2}\\.json$"}
+   }
+  },
+  "log": {
+   "type": "object",
+   "required": ["at", "text", "kind"],
+   "properties": {"at": {"type": ["integer", "null"]}, "text": {"type": "string"}, "kind": {"type": "string"}}
+  },
+  "check": {
+   "type": "object",
+   "description": "a check trace as the job noted it, with whatever else it carried (side, dir, applies)",
+   "required": ["name", "value", "op", "threshold", "pass"],
+   "properties": {
+    "name": {"type": "string"},
+    "value": {"type": ["number", "null"]},
+    "op": {"type": "string"},
+    "threshold": {"type": ["number", "null"]},
+    "pass": {"type": "boolean"}
+   }
+  },
+  "relation": {
+   "type": "object",
+   "required": ["by", "role", "detail", "items"],
+   "properties": {
+    "by": {"enum": ["tr_subs", "gloss"]},
+    "role": {"enum": ["signs", "songs", "speech", "cuts", "layer-moved", "layer-kept", "skipped", "gloss-lines"]},
+    "detail": {"type": "string"},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/ref"}}
+   }
+  },
+  "ref": {"type": "string", "pattern": "^[^/]+/[^/]+$"},
+  "stageFile": {
+   "type": "object",
+   "required": ["stage", "variant", "translation", "tracks", "matchings", "data"],
+   "additionalProperties": false,
+   "properties": {
+    "stage": {"type": "string"},
+    "variant": {"type": ["string", "null"]},
+    "translation": {"type": ["string", "null"]},
+    "tracks": {"type": "array", "items": {"$ref": "#/$defs/track"}},
+    "matchings": {"type": "array", "items": {"$ref": "#/$defs/matching"}},
+    "data": {"type": "object", "description": "what the stage knows that is neither a track nor a matching"}
+   }
+  },
+  "track": {
+   "type": "object",
+   "description": "kind level: step_ms and values (from 0 ms), no items; interval and point: items (a point's t0 is its t1)",
+   "required": ["id", "name", "kind"],
+   "additionalProperties": false,
+   "properties": {
+    "id": {"type": "string", "pattern": "^[a-z]+(\\.[a-z]+)+$"},
+    "name": {"type": "string"},
+    "kind": {"enum": ["interval", "point", "level"]},
+    "step_ms": {"type": "integer", "minimum": 1},
+    "values": {"type": "array", "items": {"type": ["number", "null"]}},
+    "items": {"type": "array", "items": {"$ref": "#/$defs/item"}}
+   }
+  },
+  "item": {
+   "type": "object",
+   "required": ["id", "t0", "t1", "text", "attrs", "from"],
+   "additionalProperties": false,
+   "properties": {
+    "id": {"type": "string", "pattern": "^[^/]+$"},
+    "t0": {"type": "integer"},
+    "t1": {"type": "integer"},
+    "text": {"type": "string"},
+    "attrs": {"type": "object"},
+    "from": {"type": "array", "items": {"$ref": "#/$defs/ref"},
+             "description": "the items, in earlier tracks, this one came from"}
+   }
+  },
+  "matching": {
+   "type": "object",
+   "description": "matrices are [col][row]: [translation word][source word]",
+   "required": ["id", "kind", "t0", "t1", "rows", "cols", "matrices", "attrs"],
+   "additionalProperties": false,
+   "properties": {
+    "id": {"type": "string"},
+    "kind": {"enum": ["unit", "compare"]},
+    "t0": {"type": "integer"},
+    "t1": {"type": "integer"},
+    "rows": {"type": "array", "items": {"$ref": "#/$defs/cell"}},
+    "cols": {"type": "array", "items": {"$ref": "#/$defs/cell"}},
+    "matrices": {"type": "object", "additionalProperties": {
+     "type": "array", "items": {"type": "array", "items": {"type": ["number", "null"]}}}},
+    "attrs": {"type": "object"}
+   }
+  },
+  "cell": {
+   "type": "object",
+   "required": ["ref", "text"],
+   "additionalProperties": false,
+   "properties": {"ref": {"$ref": "#/$defs/ref"}, "text": {"type": "string"}}
+  }
+ }
+}
