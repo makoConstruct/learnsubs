@@ -264,6 +264,8 @@ export default defineSchema({
 	// Spend per minute (`minute`: ms since 1970 / 60,000), for the spend cap and alerts (settings.ts checkSpend), which
 	// add up the last hour of these rather than every spend row in it. Minutes past the hour are deleted.
 	spendMinutes: defineTable({ minute: v.number(), usd: v.number() }).index('by_minute', ['minute']),
+	// A local debugging run's allowance to spend through the relay (debug.ts): `usd` spent of `capUsd`, until `expires`.
+	debugGrants: defineTable({ capUsd: v.number(), usd: v.number(), expires: v.number() }),
 
 	// Switches set from /console. One row; missing means the defaults (open, notify on use).
 	settings: defineTable({

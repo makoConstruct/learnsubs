@@ -74,6 +74,19 @@ http.route({
 	})
 });
 
+// The relay's report of a debugging run's spend: {grant: the grant's id, kind, usd} -> debug.spend's {go, usd, capUsd}.
+http.route({
+	path: '/pipeline/debug',
+	method: 'POST',
+	handler: httpAction(async (ctx, req) => {
+		if (!fromPipeline(req)) return new Response('unauthorized', { status: 401 });
+		const { grant, kind, usd } = await req.json().catch(() => ({}));
+		if (typeof grant !== 'string' || typeof kind !== 'string' || typeof usd !== 'number' || !(Number.isFinite(usd) && usd >= 0))
+			return new Response('bad request', { status: 400 });
+		return Response.json(await ctx.runMutation(internal.debug.spend, { grantId: grant, kind, usd }));
+	})
+});
+
 // A cowatching peer closing its tab: navigator.sendBeacon('/cowatch/leave', JSON {peer, secret, joined}).
 http.route({
 	path: '/cowatch/leave',
