@@ -2,12 +2,14 @@
 from a local film (inputs.extract, in <run>/inputs), in job directories that are kept, recorded (trace.py), with the
 paid answers carried from one run of the film to the next.
 
-A run of a film is a directory: inputs/, paid/ (the answer caches and the CTC emissions, kept across its jobs) and
+A run of a film is a directory: inputs/, paid/ (the answer caches, and the CTC emissions under
+paid/emissions/<the audio's>/ (audio_id), kept across its jobs) and
 job.<n>/, one for each time it was run, holding a directory for each source variant: "subtitles" (the source is the
 supplied subtitles, aligned) or "transcript" (it is transcribed). A variant's directory is the job's own (`d` in
 job.py), and beside what the job writes there it has job.json (the job as it was given), started.json (when it started:
 `at`, ISO, and `epoch_ms`, the Unix ms the `at` of its events and trace notes count from), events.jsonl (FileReporter),
 trace.jsonl and kept/ (trace.py), and layers/<role>.lse with each layer unsealed beside it as layers/<role>.json."""
+import hashlib
 import json
 import os
 import shutil
@@ -29,10 +31,12 @@ EMISSIONS_AHEAD_S = 24 * 3600
 
 class FileReporter(Reporter):
     """report.Reporter for a run on this machine: each event appended to <directory>/events.jsonl as a JSON line with
-    `at`, ms since it was made; layers "uploaded" to file:// URLs under <directory>/layers; nothing published before."""
+    `at`, ms since `started` (time.monotonic(); by default, when it was made); layers "uploaded" to file:// URLs under
+    <directory>/layers; nothing published before."""
 
-    def __init__(self, directory: Path):
-        self.directory, self.started, self.http = Path(directory), time.monotonic(), None
+    def __init__(self, directory: Path, started: float | None = None):
+        self.directory, self.http = Path(directory), None
+        self.started = time.monotonic() if started is None else started
 
     def send(self, *events, now=False, alone=False) -> bool:
         at = round((time.monotonic() - self.started) * 1000)
@@ -67,14 +71,16 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     if source not in VARIANTS + ("both",):
         raise ValueError(f"source is {source!r}, not subtitles, transcript or both")
     variants = VARIANTS if source == "both" else (source,)
-    if not (inputs / "audio.opus").exists():
-        raise ValueError(f"{inputs} has no audio.opus")
+    for name in ("audio.opus", "audio.wav"):
+        if not (inputs / name).exists():
+            raise ValueError(f"{inputs} has no {name}")
     if "subtitles" in variants and not (inputs / "src.subs").exists():
         raise ValueError(f"the subtitles source needs {inputs / 'src.subs'}, which isn't there")
     lang = langs.get(options["lang"])
 
     paid = run_dir / "paid"
     paid.mkdir(exist_ok=True)
+    emissions = paid / "emissions" / audio_id(inputs / "audio.wav")
     n = 1 + max((int(p.name[4:]) for p in run_dir.glob("job.*") if p.name[4:].isdigit()), default=0)
     out = run_dir / f"job.{n}"
     out.mkdir()
@@ -85,7 +91,7 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
             d.mkdir()
             spec = job_dict(run_dir, n, variant, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
-            run_variant(spec, d, lang, paid, aligner=aligner, local_align=local_align)
+            run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align)
     finally:
         job.LOCAL_FILES = allowed
     return out
@@ -103,16 +109,21 @@ def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:
             "inputs": {name: path.as_uri() for name, path in files.items() if path.exists()}}
 
 
-def run_variant(spec: dict, d: Path, lang, paid: Path, *, aligner=None, local_align=True) -> None:
+def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, aligner=None, local_align=True) -> None:
     """One job in `d`, recorded, as job.run sequences a new entry's: its source, then its translations (the supplied
-    subtitles' when it has any, and a gloss), then `done`; or `failed`, with what stopped it."""
+    subtitles' when it has any, and a gloss), then `done`; or `failed`, with what stopped it. The CTC emissions are
+    carried in from `emissions` and back. What goes wrong after that (keeping the emissions, unsealing the layers) is
+    `failed` for a job that hadn't ended, and otherwise a warning in its log; it never stops the run."""
+    epoch_ns, started = time.time_ns(), time.monotonic()  # one epoch for the events and started.json
+    rep, ended = FileReporter(d, started), False
+    # The trace's recording opens just after, so its notes' `at` trail the events' by under a millisecond.
     with trace.recording(d):
-        rep = FileReporter(d)
-        (d / "started.json").write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
-                                                    "epoch_ms": time.time_ns() // 1_000_000}))
+        (d / "started.json").write_text(json.dumps({
+            "at": datetime.fromtimestamp(epoch_ns / 1e9, timezone.utc).isoformat(timespec="milliseconds"),
+            "epoch_ms": epoch_ns // 1_000_000}))
         try:
             if "src_subs" in spec["inputs"]:  # only supplied subtitles are aligned
-                carry_emissions(paid, d)
+                carry_emissions(emissions, d)
             with job.job_caches(d, paid):
                 job.check_format(spec)
                 job.job_languages(spec)
@@ -123,22 +134,54 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, *, aligner=None, local_al
                 source = job.make_source(spec, rep, d, lang, aligner=aligner)
                 job.add_translations(spec, rep, d, lang, source, wanted)
             rep.send({"type": "done"}, alone=True)
+            ended = True
         except Exception as e:
             traceback.print_exc()
-            rep.send({"type": "failed", "error": error_text(e), **({"code": e.code} if isinstance(e, Refused) else {})},
-                     alone=True)
+            rep.send(failed(e), alone=True)
+            ended = True
         finally:
-            for kept in d.glob("emissions_*.pt"):
-                shutil.copyfile(kept, paid / kept.name)
-            unseal_layers(d)
+            for stage, what, step in (("align", "the CTC emissions could not be kept", lambda: keep_emissions(d, emissions)),
+                                      ("influence", "the layers could not be unsealed", lambda: unseal_layers(d))):
+                try:
+                    step()
+                except Exception as e:
+                    traceback.print_exc()
+                    if ended:
+                        rep.log(stage, f"{what}: {error_text(e)}", "warn")
+                    else:
+                        rep.send(failed(e), alone=True)
+                        ended = True
 
 
-def carry_emissions(paid: Path, d: Path) -> None:
-    """paid/emissions_*.pt copied into `d`, dated ahead (EMISSIONS_AHEAD_S) so that alignment takes them."""
+def failed(e: Exception) -> dict:
+    """The `failed` event for e, as job.report_job sends it."""
+    return {"type": "failed", "error": error_text(e), **({"code": e.code} if isinstance(e, Refused) else {})}
+
+
+def audio_id(wav: Path) -> str:
+    """The audio's own name for what is computed from it: the first 16 hex digits of its SHA-256."""
+    digest = hashlib.sha256()
+    with wav.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()[:16]
+
+
+def carry_emissions(emissions: Path, d: Path) -> None:
+    """The emissions computed before from this audio (emissions/emissions_*.pt) copied into `d`, dated ahead
+    (EMISSIONS_AHEAD_S) so that alignment takes them: align.py checks only that they are newer than the audio and for
+    the same columns, so they are kept by the audio they came from (audio_id)."""
     ahead = time.time() + EMISSIONS_AHEAD_S
-    for kept in paid.glob("emissions_*.pt"):
+    for kept in emissions.glob("emissions_*.pt"):
         shutil.copyfile(kept, d / kept.name)
         os.utime(d / kept.name, (ahead, ahead))
+
+
+def keep_emissions(d: Path, emissions: Path) -> None:
+    """The emissions alignment left in `d` copied back to `emissions`, for the next run."""
+    for kept in d.glob("emissions_*.pt"):
+        emissions.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(kept, emissions / kept.name)
 
 
 def unseal_layers(d: Path) -> None:
