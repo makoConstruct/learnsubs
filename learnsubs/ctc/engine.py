@@ -11,14 +11,14 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from learnsubs.ctc.models import ModelSpec
-from learnsubs.ctc.pieces import SR, decode, flac, piece_logprobs, pieces
+from learnsubs.ctc.pieces import SR, decode, flac, padded, piece_logprobs, pieces
 from learnsubs.ctc.streams import STREAMS
 
 if TYPE_CHECKING:
     import torch
 
 PAD_S = 0.6
-BATCH = 20  # pieces per remote call (~10 min of audio)
+BATCH_S = 600.0  # the audio a remote call holds, in whole pieces (per_call)
 # Specs whose model has exactly one output per vocab.json entry, so a full table's columns are the vocab's ids and the
 # <star> goes after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>, </s>, <pad> are added).
 FULL_TABLE = {"mms"}
@@ -50,6 +50,12 @@ def plateau_middle(offsets, lps) -> float:
     while b + 1 < len(lps) and fits[b + 1]:
         b += 1
     return round(float(offsets[a] + offsets[b]) / 2, 3)
+
+
+def per_call(spec: ModelSpec) -> int:
+    """The pieces a remote call holds: BATCH_S of audio, whatever the spec's piece length (web/convex/estimator.ts counts
+    a container for each ALIGN_BATCH_MINUTES)."""
+    return max(1, int(BATCH_S // spec.chunk_s))
 
 
 def load_model(spec: ModelSpec, device="cpu"):
@@ -122,9 +128,10 @@ class CtcAligner:
         self.set_columns(columns)
         t = time.time()
         ps = pieces(len(audio), self.spec.chunk_s, self.spec.context_s)
+        pad, n = int(self.spec.pad_s * SR), per_call(self.spec)  # each piece runs with its silence either side
         if self.remote:
-            batches = [[(flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + BATCH]]
-                       for i in range(0, len(ps), BATCH)]
+            batches = [[(flac(padded(audio[a:b], pad)), pre + pad, keep) for a, b, pre, keep in ps[i:i + n]]
+                       for i in range(0, len(ps), n)]
             calls = []
 
             def remote():
@@ -137,7 +144,7 @@ class CtcAligner:
             def local():
                 for a, b, pre, keep in ps:
                     with torch.inference_mode():
-                        lp = piece_logprobs(self.model, audio[a:b], pre, keep, columns)
+                        lp = piece_logprobs(self.model, padded(audio[a:b], pad), pre + pad, keep, columns)
                     yield lp
             em = _table(local(), ps, self.spec.star_lp)
             cost = ""

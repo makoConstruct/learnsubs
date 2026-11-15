@@ -76,8 +76,10 @@ secret = modal.Secret.from_name("learnsubs")
 
 
 def align_engine(lang) -> str:
-    """What timed subtitles the viewer supplied: the routed model spec's key, and how their lines were framed."""
-    return f"{models.for_language(lang.code).key} {ENGINES['align-subtitles']}"
+    """What timed subtitles the viewer supplied: the routed model spec's key (and its marker, when the way it hears the
+    audio has changed), and how their lines were framed."""
+    spec = models.for_language(lang.code)
+    return " ".join(filter(None, (spec.key, spec.marker, ENGINES["align-subtitles"])))
 
 
 def source_engine(lang, transcribed: bool) -> dict:

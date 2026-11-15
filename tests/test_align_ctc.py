@@ -100,8 +100,23 @@ class AlignSectionTest(unittest.TestCase):
         (self.d / "src.srt").write_text(SRT.format("Merci"), encoding="utf-8")
         align_section(self.aligner("Merci", calls), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 2)
-        _, _, columns = torch.load(self.d / "emissions_src_mono16k_mms.pt")
-        self.assertEqual(columns, calls[1])
+        _, _, columns, cut = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        self.assertEqual((columns, cut), (calls[1], [30.0, 2.0, 0.0]))
+
+    def test_cache_is_not_reused_when_the_audio_is_cut_differently_for_the_model(self):
+        import torch
+        from learnsubs.align import align_section
+        write_section(self.d, "Bonjour")
+        calls = []
+        align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(torch.load(self.d / "emissions_src_mono16k_mms.pt")[3], [5.0, 2.0, 0.5])
+        # nor one kept from before the cut was recorded (emissions, frame seconds, columns)
+        em, frame_s, columns, _ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        torch.save((em, frame_s, columns), self.d / "emissions_src_mono16k_mms.pt")
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 3)
 
     def test_cache_is_not_reused_for_another_model_key(self):
         from learnsubs.align import align_section

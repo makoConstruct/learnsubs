@@ -500,8 +500,10 @@ class EmissionTableTest(unittest.TestCase):
             with redirect_stdout(out):
                 em, _ = a.emissions(audio, cols)
             ps = pieces.pieces(len(audio), SPEC.chunk_s, SPEC.context_s)
-            batches = [[(pieces.flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + engine.BATCH]]
-                       for i in range(0, len(ps), engine.BATCH)]
+            n = engine.per_call(SPEC)
+            self.assertEqual(n, 20)  # 10 minutes of audio a call
+            batches = [[(pieces.flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + n]]
+                       for i in range(0, len(ps), n)]
             old = concatenated([pieces.decode(r) for res in Fn().map(batches, [cols] * len(batches))
                                 for r in res["pieces"]], SPEC.star_lp)
         self.assert_identical(em, old)
@@ -510,6 +512,61 @@ class EmissionTableTest(unittest.TestCase):
         self.assertLess(a.gpu_seconds, 30 + SPEC.scaledown_s)
         self.assertRegex(out.getvalue(), r"mms on Modal: 95 s of audio in \d+\.\d s; 3\d s of GPU billed "
                                          r"\(20 s startup, 10 s idle\), \$0\.00\d\d\n")
+
+    # A model that writes less the longer its input (reazon-ja: in the 30 s of plain speech Hanamaru Morning Radio E01
+    # starts with, a character in 1 frame of 1,499 when given the 32 s the pipeline cut, in 70 when given 5 s pieces
+    # with 2 s of context) is given short pieces, each with silence either side as its makers recommend.
+    SHORT = replace(SPEC, chunk_s=5.0, context_s=2.0, pad_s=0.5)
+
+    def test_a_piece_is_run_with_its_specs_silence_either_side(self):
+        import numpy as np
+        import torch
+        inner, audio, cols, seen = wav2vec2_like(len(VOCAB)), self.audio(), [0, 1, 11, 15], []
+
+        def model(x):
+            seen.append(x[0].clone())
+            return inner(x)
+
+        em, frame_s = engine.CtcAligner(self.SHORT, VOCAB, remote=False, model=model).emissions(audio, cols)
+        sr = pieces.SR
+        ps = pieces.pieces(len(audio), 5.0, 2.0)
+        self.assertEqual((len(ps), len(seen), ps[1]), (20, 20, (3 * sr, 12 * sr, 2 * sr, 5 * sr)))
+        x = seen[1]  # 3 to 12 s of the film, and half a second of nothing before and after
+        self.assertEqual(len(x), 10 * sr)
+        self.assertTrue(torch.all(x[:sr // 2] == x[0]) and torch.all(x[-(sr // 2):] == x[0]))
+        self.assertFalse(torch.all(x[sr // 2:sr] == x[0]))
+        with torch.inference_mode():
+            old = concatenated([pieces.piece_logprobs(inner, np.pad(audio[a:b], sr // 2), pre + sr // 2, keep, cols)
+                                for a, b, pre, keep in ps], SPEC.star_lp)
+        self.assert_identical(em, old)
+        # 250 frames for a 5 s piece with its context whole; the first, with none before it, gives 249
+        self.assertLessEqual(abs(em.shape[0] - (95 * 50 + 4)), 2)
+        self.assertAlmostEqual(frame_s, 0.02, places=4)
+
+    def test_remote_pieces_carry_their_silence_and_a_call_still_holds_ten_minutes(self):
+        import soundfile as sf
+        from learnsubs.ctc import remote
+        model, cols = wav2vec2_like(len(VOCAB)), [0, 1, 11, 15]
+        import numpy as np
+        audio = np.random.default_rng(0).standard_normal(605 * pieces.SR).astype(np.float32) * 0.1
+        sent = []
+
+        class Fn:
+            def map(self, batches, columns):
+                sent.extend(batches)
+                ctc = SimpleNamespace(model=model, device="cpu", container="c1", started=None)
+                return [remote._call(ctc, b, c) for b, c in zip(batches, columns)]
+
+        self.assertEqual(engine.per_call(self.SHORT), 120)
+        with patch.object(remote, "_remote_fn", lambda spec: Fn()), redirect_stdout(io.StringIO()):
+            em, _ = engine.CtcAligner(self.SHORT, VOCAB, remote=True).emissions(audio, cols)
+        self.assertEqual([len(b) for b in sent], [120, 1])
+        flac, pre, keep = sent[0][1]
+        x, sr = sf.read(io.BytesIO(flac), dtype="float32")
+        self.assertEqual((len(x) / sr, pre / sr, keep / sr), (10.0, 2.5, 5.0))
+        self.assertTrue((x[:sr // 2] == 0).all() and (x[-(sr // 2):] == 0).all())
+        local, _ = engine.CtcAligner(self.SHORT, VOCAB, remote=False, model=model).emissions(audio, cols)
+        self.assertEqual(em.shape, local.shape)  # the same frames either way (the stand-in's depend only on length)
 
     def test_the_table_grows_when_the_first_piece_underestimates_the_rest(self):
         import torch

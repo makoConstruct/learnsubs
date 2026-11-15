@@ -280,7 +280,7 @@ class GrantTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][4:], [str(self.env), "--cap=5", "--minutes=60"])
 
 
-SPEC = SimpleNamespace(key="mms", max_containers=2, scaledown_s=10, usd_per_s=0.001, chunk_s=30.0, context_s=2.0,
+SPEC = SimpleNamespace(key="mms", max_containers=2, scaledown_s=10, usd_per_s=0.001, chunk_s=30.0, context_s=2.0, pad_s=0.0,
                        star_lp=-2.0, blank=0, outputs=31)
 
 
@@ -424,7 +424,7 @@ class RelayedAlignerTest(unittest.TestCase):
         answer.results = []
         spec = SimpleNamespace(**{**vars(SPEC), "key": "reazon-ja", "chunk_s": 1.0, "context_s": 0.0})
         a = relay_client.RelayedAligner(spec, {"<pad>": 0, "a": 1})
-        with through(FakeRelay(answer)), patch.object(engine, "BATCH", 2), quiet():
+        with through(FakeRelay(answer)), patch.object(engine, "BATCH_S", 2.0), quiet():
             em, frame_s = a.emissions(np.zeros(16000 * 5, dtype="float32"), [0, 1])
         self.assertEqual((tuple(em.shape), frames), ((250, 3), [50] * 5))
         self.assertEqual([float(em[50 * k, 0]) for k in range(5)], [-1.0, -2.0, -3.0, -4.0, -5.0])
@@ -529,9 +529,10 @@ class RelayedRunTest(Served):
             code, out, err = self.main("--relay", "--source=subtitles", "--from=0", "--to=12", fake=fake)
         self.assertEqual(code, 0, out + err)
         spawned = [b for m, u, _, b, _ in fake.seen if u == f"{RELAY}/relay/ctc/reazon-ja"]
-        self.assertEqual(len(spawned), 1)  # 12 s: one piece, one call
+        self.assertEqual(len(spawned), 1)  # 12 s: three 5 s pieces, one call
         audio_s = relay.ctc_seconds(REGISTRY["reazon-ja"], relay.ctc_request(spawned[0], 3003)[0])
-        self.assertAlmostEqual(audio_s, 12, delta=0.1)
+        # 0 to 7 s, 3 to 12 s and 8 to 12 s (each piece with its 2 s of context), and 0.5 s of silence either side of each
+        self.assertAlmostEqual(audio_s, 7 + 9 + 4 + 3 * 1.0, delta=0.1)
         b = self.runs / "film" / "bundle"
         self.assertEqual(bundle.validate(b), [])
         manifest = json.loads((b / "manifest.json").read_text())

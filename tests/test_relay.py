@@ -164,8 +164,16 @@ class CtcEstimateTest(unittest.TestCase):
         self.assertAlmostEqual(relay.ctc_seconds(self.spec, [(flac(34), 0, 1), (flac(2.5), 0, 1)]), 36.5)
 
     def test_a_batch_the_ctc_app_wouldnt_take_is_refused(self):
-        from learnsubs.ctc.engine import BATCH
+        from learnsubs.ctc.engine import per_call
+        from learnsubs.ctc.models import REGISTRY
+        BATCH = per_call(self.spec)
         longest = self.spec.chunk_s + 2 * self.spec.context_s
+        ja = REGISTRY["reazon-ja"]  # shorter pieces, each with silence either side: more of them a call
+        relay.ctc_seconds(ja, [(flac(ja.chunk_s + 2 * (ja.context_s + ja.pad_s)), 0, 1)] * 2 + [(flac(1), 0, 1)] * (per_call(ja) - 2))
+        with self.assertRaises(ValueError):
+            relay.ctc_seconds(ja, [(flac(ja.chunk_s + 2 * (ja.context_s + ja.pad_s) + 0.01), 0, 1)])
+        with self.assertRaises(ValueError):
+            relay.ctc_seconds(ja, [(flac(1), 0, 1)] * (per_call(ja) + 1))
         for batch in ([(flac(1), 0, 1)] * (BATCH + 1), [(flac(longest + 0.01), 0, 1)], [(flac(1, rate=8000), 0, 1)],
                       [(flac(1, channels=2), 0, 1)], [(b"fLaC not really", 0, 1)], [(b"RIFF", 0, 1)]):
             with self.subTest(n=len(batch), size=len(batch[0][0])), self.assertRaises(ValueError):

@@ -98,14 +98,16 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
     fresh = cache.exists() and cache.stat().st_mtime > audio_path.stat().st_mtime
     cached = torch.load(cache) if fresh else None
-    if cached is not None and cached[2] == columns:
-        em, frame_s, _ = cached
+    # how the audio was cut for the model, which the emissions depend on as they do on the columns kept
+    cut = [getattr(aligner.spec, k, None) for k in ("chunk_s", "context_s", "pad_s")]
+    if cached is not None and list(cached[2:]) == [columns, cut]:
+        em, frame_s = cached[:2]
         aligner.set_columns(columns)
     else:
         audio, sr = sf.read(audio_path, dtype="float32")
         assert sr == SR
         em, frame_s = aligner.emissions(audio, columns)
-        torch.save((em, frame_s, columns), cache)
+        torch.save((em, frame_s, columns, cut), cache)
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
     print(f"  subtitle offsets {stats}")
     trace.note("align.offsets", stats=stats, offsets_s=offsets)

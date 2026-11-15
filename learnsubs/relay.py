@@ -71,7 +71,7 @@ TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granu
 GRANULARITIES = ("word", "segment")
 MB = 1024 * 1024
 # The most a request may send: a gloss or influence request is text; a transcription clip is a WAV of a few minutes; a
-# CTC batch is engine.BATCH FLAC pieces of chunk_s plus context, in base64.
+# CTC batch is engine.per_call FLAC pieces of chunk_s plus context and silence, in base64.
 CAPS = {"chat/completions": 4 * MB, "systemone": 4 * MB, "audio/transcriptions": 64 * MB, "ctc": 64 * MB}
 MODEL = r"[a-z0-9-]+"  # a ctc.models.REGISTRY key
 HANDLE = re.compile(rf"({MODEL})\.([A-Za-z0-9_-]+)\.([0-9a-f]{{64}})")
@@ -156,16 +156,17 @@ def cost(path: str, response_json) -> float:
 
 def ctc_seconds(spec, batch: list[tuple[bytes, int, int]]) -> float:
     """The seconds of audio a CTC batch holds, decoded as the CTC app decodes it (soundfile); ValueError for more pieces
-    than engine.BATCH, or a piece that isn't 16 kHz mono FLAC of at most the spec's chunk_s and context either side."""
+    than engine.per_call, or a piece that isn't 16 kHz mono FLAC of at most the spec's chunk_s with its context and
+    silence either side."""
     import io
 
     import soundfile as sf
 
-    from .ctc.engine import BATCH
+    from .ctc.engine import per_call
     from .ctc.pieces import SR
-    if len(batch) > BATCH:
+    if len(batch) > per_call(spec):
         raise ValueError("too many pieces")
-    longest, frames = round((spec.chunk_s + 2 * spec.context_s) * SR), 0
+    longest, frames = round((spec.chunk_s + 2 * (spec.context_s + spec.pad_s)) * SR), 0
     for piece, _, _ in batch:
         try:
             with sf.SoundFile(io.BytesIO(piece)) as f:

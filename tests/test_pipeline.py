@@ -865,9 +865,10 @@ class PipelineTranslationsTest(unittest.TestCase):
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             self.assertEqual(serve.source_engine(LANG, False), {"align": f"mms {FRAMES}"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
+            # reazon-ja says how it hears the audio now (5 s pieces, silence either side: ctc/models.py)
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
-            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja {FRAMES}"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "mms"
             self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"mms {FRAMES}"})
 
@@ -877,7 +878,7 @@ class PipelineTranslationsTest(unittest.TestCase):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
             self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"mms {FRAMES}"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
             self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
@@ -1275,7 +1276,7 @@ class AlignmentGateTest(unittest.TestCase):
         # Ghost in the Shell S01E01's subtitles with their second half put 5 s late (another cut, past what the
         # shifts follow): 92 of 289 lines were first found before their cue, where the file as it is has 9.
         self.assertEqual(job.check_alignment(self.guarded(201, 0.57, 0.29, 289, 92)),
-                         "32% of the subtitles' lines were first found before their own time in the file (up to 5% "
+                         "32% of the subtitles' lines were first found before their own time in the file (a few percent "
                          "in subtitles that fit): parts of them may be for another cut")
         # the same file with its second half 3 s late, which the shifts follow: 19 lines
         self.assertIsNone(job.check_alignment(self.guarded(201, 0.95, 0.45, 289, 19)))

@@ -24,8 +24,14 @@ class ModelSpec:
     # copy of the config when there is one.
     outputs: int
     star_lp: float = -2.0
+    # The audio is run in pieces of chunk_s with context_s of the film either side and pad_s of silence outside that
+    # (ctc/pieces.py), each trimmed back to its chunk.
     chunk_s: float = 30.0
     context_s: float = 2.0
+    pad_s: float = 0.0
+    # What a layer says after `key` of how this spec's emissions were made, when that has changed since its first
+    # (serve.align_engine). Update by hand, as serve.ENGINES.
+    marker: str = ""
     gpu: str = "T4"
     usd_per_s: float = 0.59 / 3600
     # The Modal class's containers: at most this many at once, each billed for this long idle before it scales down.
@@ -40,7 +46,12 @@ REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
               "cc-by-nc-4.0", commercial=False, blank=0, stream="mms_roman", min_tokens=8, low_conf=0.15, outputs=31),
     # low_conf: held out, 0.01 retries 6.4% of cues (MMS 4.5% at 0.15); 0.003 would match but is in a fragile cluster
     ModelSpec("reazon-ja", "reazon-research/japanese-wav2vec2-large-rs35kh", "2162c9edb97f362f7623d6b3a2e417458e879bca",
-              "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.01, outputs=3003),
+              "apache-2.0", commercial=True, blank=0, stream="ja_reazon", min_tokens=8, low_conf=0.01, outputs=3003,
+              # It writes less the longer its input. Hanamaru Morning Radio E01 starts with 30 s of plain speech: given
+              # the first 5 s alone its best output was a character in 14 of their 249 frames (the show's name, right);
+              # given the 30 s, in 9 of all 1,499; given the 32 s the pipeline cut, in 1. Its card says to put 0.5 s
+              # of silence either side of what it hears.
+              chunk_s=5.0, context_s=2.0, pad_s=0.5, marker="pieces-2"),
 )}
 
 def default_key(code: str) -> str:

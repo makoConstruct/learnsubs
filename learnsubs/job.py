@@ -170,8 +170,8 @@ def check_coverage(srt: Path, source: dict) -> None:
 # near the transcriber's times as the ones scoring over 0.9.
 UNWRITTEN = 0.1
 # The lines first found before their own cue (align_lines' before_cue: a subtitle doesn't start after its speech, so
-# such a line was found on something else): 0 to 5.4% of the lines in the same four, up to 6.6% with half of each file
-# put 3 s late (which the shifts follow), 28 to 47% with half put 5 s late, 47 to 53% against other speech.
+# such a line was found on something else): 0 to 6.1% of the lines in the same four, up to 7.2% with half of each file
+# put 3 s late (which the shifts follow), 26 to 37% with half put 5 s late, 48 to 54% against other speech.
 MAX_BEFORE_CUE = 0.15
 
 
@@ -205,7 +205,7 @@ def check_alignment(result: dict) -> str | None:
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")
     if judged and before > MAX_BEFORE_CUE:
-        return (f"{before:.0%} of the subtitles' lines were first found before their own time in the file (up to 5% "
+        return (f"{before:.0%} of the subtitles' lines were first found before their own time in the file (a few percent "
                 "in subtitles that fit): parts of them may be for another cut")
     return None
 
