@@ -15,7 +15,7 @@ import httpx
 
 from .gloss import EXTRA, MODEL, Tally, post
 from .langs import spaced
-from .credentials import provider
+from .credentials import provider, sending
 
 CACHE = Path("work/cache/readings")
 BATCH = 25  # cues per request
@@ -81,6 +81,7 @@ async def _batch(client, sem, lang, cues_words, tally):
         if path.exists():
             res = json.loads(path.read_text())
         else:
+            sending("readings")  # an offline run (the debugger's) stops here: the batch is counted, not asked
             res = await post(client, sem, body, "readings")
             tally.add(res)
         try:

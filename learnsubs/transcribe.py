@@ -28,7 +28,7 @@ from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .langs import CLAUSE_MARKS, SENTENCE_MARKS
 from .text import canon, clean_tr, load_cues, on_screen_lines, spoken_tr
-from .credentials import provider
+from .credentials import Offline, provider, sending
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
 # set for a job (job.job_caches), not otherwise.
@@ -284,6 +284,7 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
         if kept.exists():
             answer = json.loads(kept.read_bytes())
             return {**answer, "usage": {**(answer.get("usage") or {}), "cost": 0}}
+    sending("transcribe")  # an offline run (the debugger's) stops here: the clip is counted, not sent
     base, token = provider()
     for attempt in range(ATTEMPTS):
         if attempt:
@@ -342,11 +343,16 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
                   if supported(max(a, c), min(b, e), sound, subtitles, songs)]
     _note_sound(sound, chunks, subtitles, songs)
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
+    unsent = None  # in an offline run (the debugger's): the first clip that wasn't in the cache
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
             if k % 50 == 0 and len(chunks) > 50:
                 print(f"  transcribing chunk {k}/{len(chunks)}", flush=True)
-            j = transcribe_clip(client, wav, a, b, lang, prompt)
+            try:
+                j = transcribe_clip(client, wav, a, b, lang, prompt)
+            except Offline as e:  # the rest are still looked for, so that the error counts every clip it lacks
+                unsent = unsent or e
+                continue
             cost = j.get("usage", {}).get("cost", 0) or 0
             res["cost"] += cost
             spend(cost)
@@ -355,6 +361,8 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
             for w in j.get("words", []):
                 if w.get("type") not in ("audio_event", "spacing") and not EVENT.fullmatch(w["word"]):
                     res["words"].append({**w, "start": a + w["start"], "end": a + w["end"]})
+    if unsent is not None:
+        raise unsent
     res = filter_silence(res, sound, subtitles, songs)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res

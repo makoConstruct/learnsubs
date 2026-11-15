@@ -1,18 +1,24 @@
 """The debugger's runner (learnsubs/debug/run.py): the job's own steps on a run's inputs, a job directory for each
 source variant of each run, kept with its events, trace and layers, and the paid answers carried to the next run."""
+import asyncio
+import contextlib
+import hashlib
 import importlib.util
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from learnsubs import job
-from learnsubs.debug import hybrids, inputs, run
+from learnsubs import credentials, job
+from learnsubs.debug import bundle, hybrids, inputs, run
 from learnsubs.report import Refused
 
-from debug_stubs import HAS_FFMPEG, FakeAligner, make_film, make_run, quiet, stubbed_providers
+from debug_stubs import HAS_FFMPEG, FakeAligner, make_film, make_run, no_http, quiet, srt, stubbed_providers
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 OPTIONS = {"lang": "ja", "target": "en", "trLanguage": "en"}
@@ -129,6 +135,27 @@ class RunWithoutFilmTest(Temp):
             with self.assertRaises(FileExistsError):
                 run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5)
 
+    def test_only_an_offline_run_s_jobs_are_offline(self):
+        seen = []
+
+        def make_source(spec, rep, d, lang, *, aligner=None):
+            seen.append(credentials.is_offline())
+            raise ValueError("stop")
+
+        with patch.object(job, "make_source", make_source), quiet():
+            run.run(self.run_dir, {**OPTIONS, "source": "transcript"})
+            run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, offline=True)
+        self.assertEqual(seen, [False, True])
+        self.assertFalse(credentials.is_offline())
+
+    def test_an_offline_run_aligns_on_this_machine_whatever_it_was_asked(self):
+        asked = []
+        align = SimpleNamespace(make_aligner=lambda lang, remote=True: asked.append(remote) or FakeAligner())
+        with patch.dict(sys.modules, {"learnsubs.align": align}), \
+                patch.object(job, "make_source", side_effect=ValueError("stop")), quiet():
+            run.run(self.run_dir, {**OPTIONS, "source": "subtitles"}, local_align=False, offline=True)
+        self.assertEqual(asked, [False])  # never the CTC app: that is a Modal call
+
     def test_a_run_whose_inputs_are_missing_raises_before_anything_runs(self):
         (self.run_dir / "inputs" / "src.subs").unlink()
         with patch.object(job, "make_source") as make_source:
@@ -141,6 +168,97 @@ class RunWithoutFilmTest(Temp):
                 run.run(self.run_dir, {**OPTIONS, "source": "both"}, hybrid="transcript")
         make_source.assert_not_called()
         self.assertEqual(sorted(p.name for p in self.run_dir.iterdir()), ["inputs"])
+
+
+class OfflineTest(Temp):
+    """credentials.offline(): no paid module sends a request, each counts those it would have sent, and none needs a
+    key. The modules' own code runs here, with no provider stubbed: any request that got past the switch would be an
+    HTTP request, which no_http refuses and lists."""
+
+    def setUp(self):
+        super().setUp()
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch.dict(os.environ, {"OPENROUTER_API_KEY": "fake-key-that-must-not-be-used"}))
+        stack.enter_context(job.job_caches(self.root / "job", self.root / "paid"))
+        self.attempted = stack.enter_context(no_http())
+
+    def test_requests_are_sent_as_ever_outside_an_offline_run(self):
+        self.assertFalse(credentials.is_offline())
+        credentials.sending("jev")  # nothing
+        self.assertEqual(credentials.provider(), ("https://openrouter.ai/api/v1", "fake-key-that-must-not-be-used"))
+        with self.assertRaisesRegex(AssertionError, "an HTTP request was attempted: POST https://openrouter.ai/"):
+            asyncio.run(self.ask(["one"]))
+        self.assertEqual(len(self.attempted), 1)
+
+    async def ask(self, questions):
+        from learnsubs.jev import Jev
+        jev = Jev()
+        try:
+            return await asyncio.gather(*(jev.ask({"text": "x"}, {q: {"type": "noul", "instructions": q}})
+                                          for q in questions))
+        finally:
+            await jev.close()
+
+    def test_offline_there_is_no_key_and_no_provider_whatever_the_environment_holds(self):
+        with patch.dict(os.environ, {"LEARNSUBS_RELAY_URL": "https://relay.example", "LEARNSUBS_RELAY_TOKEN": "t"}):
+            with credentials.offline():
+                self.assertTrue(credentials.is_offline())
+                self.assertEqual(credentials.provider(), credentials.OFFLINE_PROVIDER)
+                self.assertNotIn("fake-key", " ".join(credentials.provider()))
+            self.assertEqual(credentials.provider(), ("https://relay.example/relay", "t"))
+
+    def test_offline_every_question_asked_of_jev_at_once_is_counted_and_none_is_sent(self):
+        with credentials.offline() as unsent, self.assertRaises(credentials.Offline) as raised:
+            asyncio.run(self.ask(["one", "two", "three"]))
+        self.assertEqual((unsent, raised.exception.count), ({"jev": 3}, 3))
+        self.assertEqual(str(raised.exception), "the run is offline, and 3 jev requests are not in its cache: nothing "
+                                                "was sent or paid for")
+        self.assertEqual(self.attempted, [])
+
+    def test_offline_an_answer_in_the_cache_is_used_and_only_the_others_are_counted(self):
+        from learnsubs import jev
+        body = {"model": jev.MODEL, "state": {"text": "x"}, "questions": {"one": {"type": "noul", "instructions": "one"}}}
+        key = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        jev.CACHE.mkdir(parents=True)
+        (jev.CACHE / f"{key}.json").write_text(json.dumps({"answers": {"one": {"noul": 0.25}}, "usage": {"cost": 1}}))
+        with credentials.offline() as unsent:
+            self.assertEqual(asyncio.run(self.ask(["one"])), [{"one": {"noul": 0.25}}])
+            with self.assertRaisesRegex(credentials.Offline, "1 jev request is not in its cache"):
+                asyncio.run(self.ask(["one", "two"]))
+        self.assertEqual((unsent, self.attempted), ({"jev": 1}, []))
+
+    def test_offline_every_batch_of_a_gloss_is_counted_and_none_is_sent(self):
+        from learnsubs import gloss, langs
+        d = self.root / "section"
+        d.mkdir()
+        (d / "src.srt").write_text(srt([(k * 1000, k * 1000 + 900, f"これは{k}番目です。") for k in range(gloss.BATCH * 2 + 5)]),
+                                   encoding="utf-8")
+        with credentials.offline() as unsent, quiet(), self.assertRaisesRegex(credentials.Offline, "3 gloss requests"):
+            asyncio.run(gloss.gloss_srt(d, langs.get("ja")))
+        self.assertEqual((unsent, self.attempted), ({"gloss": 3}, []))
+        self.assertFalse((d / "gloss.srt").exists())
+
+    def test_offline_every_batch_of_reading_aids_is_counted_and_none_is_sent(self):
+        from learnsubs import readings
+        lang = SimpleNamespace(name="Russian", asks=("stress marks", None))
+        cues = [(f"слово {k}", [SimpleNamespace(core="слово", above="", below="")]) for k in range(readings.BATCH + 1)]
+        with credentials.offline() as unsent, quiet(), self.assertRaisesRegex(credentials.Offline, "2 readings requests"):
+            readings.annotate(lang, cues)
+        self.assertEqual((unsent, self.attempted), ({"readings": 2}, []))
+
+    def test_offline_a_clip_not_in_the_cache_is_not_sent_to_the_transcriber(self):
+        from learnsubs import langs, transcribe
+
+        class Client:
+            def post(self, *args, **kwargs):
+                raise AssertionError("the transcriber was asked")
+
+        clip = SimpleNamespace(stdout=b"RIFF....WAVE")
+        with patch.object(transcribe.subprocess, "run", return_value=clip), credentials.offline() as unsent:
+            with self.assertRaisesRegex(credentials.Offline, "1 transcribe request is not in its cache"):
+                transcribe.transcribe_clip(Client(), self.root / "a.wav", 0, 5, langs.get("ja"))
+        self.assertEqual((unsent, self.attempted), ({"transcribe": 1}, []))
 
 
 @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
@@ -196,6 +314,55 @@ class RunTest(Temp):
                          {"type": "failed", "error": "RuntimeError: gloss: the stub refuses"})
         self.assertEqual(sorted(p.name for p in (d / "layers").iterdir()), ["source.json", "source.lse"])
         self.assertGreater(calls.gloss, 0)
+
+    def offline_run(self, run_dir, **options) -> tuple[Path, list]:
+        """A run offline, with no provider stubbed: the job directory, and the HTTP requests it attempted."""
+        from learnsubs import transcribe
+        # RUN_ON_S: as stubbed_providers sets it, so the transcript is cut as the stubbed run cut it
+        with no_http() as attempted, patch.object(transcribe, "RUN_ON_S", 0), quiet():
+            out = run.run(run_dir, {**OPTIONS, **options, "source": "transcript"}, offline=True)
+        return out, attempted
+
+    def test_an_offline_run_of_a_film_never_run_fails_at_its_transcript_saying_how_many_clips_it_lacks(self):
+        from learnsubs import transcribe
+        run_dir = self.run_dir()
+        with patch.object(transcribe, "MAX_CHUNK_S", 6.0):  # the film's 20 s in more clips than one
+            out, attempted = self.offline_run(run_dir)
+        d = out / "transcript"
+        notes = [json.loads(line) for line in (d / "trace.jsonl").read_text().splitlines()]
+        clips = len(next(n for n in notes if n["kind"] == "transcribe.sound")["chunks"])
+        self.assertGreater(clips, 1)
+        self.assertEqual({k: v for k, v in events(d)[-1].items() if k != "at"},
+                         {"type": "failed", "error": f"Offline: the run is offline, and {clips} transcribe requests are "
+                                                     "not in its cache: nothing was sent or paid for"})
+        self.assertEqual(attempted, [])
+        self.assertEqual(list((run_dir / "paid").rglob("*.json")), [])
+        self.assertFalse((d / "transcript.json").exists())
+        manifest = json.loads((bundle.build(run_dir, 1, state="failed") / "manifest.json").read_text())
+        stages = {s["id"]: s for s in manifest["stages"] if s["variant"] == "transcript" and not s["translation"]}
+        self.assertEqual([stages[k]["state"] for k in ("read", "transcribe", "align")], ["done", "failed", "skipped"])
+        self.assertIn(f"{clips} transcribe requests are not in its cache", stages["transcribe"]["error"])
+        self.assertEqual(sum(s["usd"] for s in manifest["stages"]), 0)
+
+    def test_an_offline_rerun_makes_the_same_layers_and_a_changed_request_fails_only_its_translation(self):
+        run_dir = self.run_dir()
+        first, calls = self.runs(run_dir, "transcript")
+        self.assertGreater(calls.total(), 0)
+        second, attempted = self.offline_run(run_dir)
+        self.assertEqual(events(second / "transcript")[-1]["type"], "done")
+        for role in ("source", "subtitles", "gloss"):
+            self.assertEqual(*(json.loads((d / "transcript" / "layers" / f"{role}.json").read_text())
+                               for d in (first, second)), role)
+        self.assertEqual([e for e in events(second / "transcript") if e["type"] == "spend" and e["usd"]], [])
+        # Another language for the gloss is another request: it isn't in the cache, and only the gloss fails.
+        third, attempted_again = self.offline_run(run_dir, target="de")
+        got = events(third / "transcript")
+        self.assertEqual([(e["kind"], e["error"]) for e in got if e["type"] == "skipped"],
+                         [("gloss", "Offline: the run is offline, and 1 gloss request is not in its cache: nothing was "
+                                    "sent or paid for")])
+        self.assertEqual([e["kind"] for e in got if e["type"] == "translation"], ["subtitles"])
+        self.assertEqual(got[-1]["type"], "done")
+        self.assertEqual(attempted + attempted_again, [])
 
     @unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
     def test_both_sources_run_each_in_its_own_directory_and_a_second_run_aligns_nothing_again(self):

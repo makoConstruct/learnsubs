@@ -17,7 +17,7 @@ import pysubs2
 
 from . import langs
 from .text import load_cues
-from .credentials import provider
+from .credentials import provider, sending
 
 MODEL = "deepseek/deepseek-v4-flash"
 EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
@@ -85,6 +85,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
         if path.exists():
             res = json.loads(path.read_text())
         else:
+            sending("gloss")  # an offline run (the debugger's) stops here: the batch is counted, not asked
             res = await post(client, sem, body, "gloss")
             tally.add(res)
         try:

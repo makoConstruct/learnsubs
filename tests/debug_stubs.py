@@ -161,6 +161,23 @@ def stubbed_providers(failing=(), crossed=()):
 
 
 @contextlib.contextmanager
+def no_http():
+    """Every HTTP request httpx would send, refused before it leaves: yields the list of those attempted (method and
+    URL), which a test of an offline run asserts is empty. Both clients send through `send`."""
+    attempted = []
+
+    def refuse(self, request, *args, **kwargs):
+        attempted.append(f"{request.method} {request.url}")
+        raise AssertionError(f"an HTTP request was attempted: {request.method} {request.url}")
+
+    async def refuse_async(self, request, *args, **kwargs):
+        refuse(self, request)
+
+    with patch.object(httpx.Client, "send", refuse), patch.object(httpx.AsyncClient, "send", refuse_async):
+        yield attempted
+
+
+@contextlib.contextmanager
 def quiet():
     """What a job prints (also through report.LogLines, which writes to sys.__stdout__) and its tracebacks, unshown."""
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()), \

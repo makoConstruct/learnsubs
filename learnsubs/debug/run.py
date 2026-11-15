@@ -11,6 +11,7 @@ job.json (the job as it was given), started.json (when it started: `at`, ISO, an
 its events and trace notes count from), events.jsonl (FileReporter), trace.jsonl and kept/ (trace.py), and
 layers/<role>.lse with each layer unsealed beside it as layers/<role>.json. A run of both has job.<n>/compare.json
 too (compare_sources)."""
+import contextlib
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .. import job, langs, trace
+from .. import credentials, job, langs, trace
 from ..report import Refused, Reporter, error_text
 from ..sealed import unseal
 from . import compare, hybrids
@@ -61,7 +62,7 @@ class FileReporter(Reporter):
 
 
 def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align: bool = True,
-        n: int | None = None) -> Path:
+        n: int | None = None, offline: bool = False) -> Path:
     """Runs the job on run_dir/inputs once for each source variant `options["source"]` asks for ("subtitles",
     "transcript" or "both", subtitles first), each in run_dir/job.<n>/<variant>, n one more than the last run's, and
     returns run_dir/job.<n> (n: given, as the launcher that named it says, else next_job's). options: also "lang", and "target" and "trLanguage" as a job takes them.
@@ -72,7 +73,13 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     only for a run that can't start (a variant's inputs missing, a hybrid without both sources or that names no
     function: hybrids.Unavailable). The hybrid is made only from two sources that were compared: not when either job
     failed. The supplied subtitles are aligned by `aligner`, or else on this machine's CPU
-    (local_align), or else as a production job aligns them."""
+    (local_align), or else as a production job aligns them.
+
+    offline: nothing is paid for. Each job runs with credentials.offline(): an answer in the run's paid/ is used, and
+    a request that isn't there is not sent; the stage that needed it fails, saying how many of its requests weren't
+    (a transcript's fails its job; a gloss's or a scoring's skips that translation, and the other goes on). The
+    supplied subtitles are then aligned on this machine's CPU, whatever local_align says: the CTC app is a Modal
+    call."""
     source = options.get("source", "both")
     if source not in VARIANTS + ("both",):
         raise ValueError(f"source is {source!r}, not subtitles, transcript or both")
@@ -104,14 +111,15 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
             d.mkdir()
             spec = job_dict(run_dir, n, variant, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
-            failures[variant] = run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align)
+            failures[variant] = run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align,
+                                            offline=offline)
         compared = source == "both" and compare_sources(out, lang, failures)
         if hybrid is not None and compared:  # not of a failed job's source
             d = out / HYBRID
             d.mkdir()
             spec = job_dict(run_dir, n, HYBRID, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
-            run_variant(spec, d, lang, paid, emissions, make=hybrid_source(hybrid, out))
+            run_variant(spec, d, lang, paid, emissions, make=hybrid_source(hybrid, out), offline=offline)
     finally:
         job.LOCAL_FILES = allowed
     return out
@@ -203,13 +211,13 @@ def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:
 
 
 def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, aligner=None, local_align=True,
-                make=None) -> str | None:
+                make=None, offline=False) -> str | None:
     """One job in `d`, recorded, as job.run sequences a new entry's: its source (job.make_source's, or make(spec, rep,
     d, lang)'s: a hybrid's), then its translations (the supplied subtitles' when it has any, and a gloss), then `done`;
     or `failed`, with what stopped it. The CTC emissions are
     carried in from `emissions` and back. What goes wrong after that (keeping the emissions, unsealing the layers) is
     `failed` for a job that hadn't ended, and otherwise a warning in its log; it never stops the run. Returns the error
-    of a job that failed, else None."""
+    of a job that failed, else None. offline: as run takes it."""
     epoch_ns, started = time.time_ns(), time.monotonic()  # one epoch for the events and started.json
     rep, ended, error = FileReporter(d, started), False, None
     # The trace's recording opens just after, so its notes' `at` trail the events' by under a millisecond.
@@ -220,10 +228,10 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, align
         try:
             if "src_subs" in spec["inputs"]:  # only supplied subtitles are aligned
                 carry_emissions(emissions, d)
-            with job.job_caches(d, paid):
+            with job.job_caches(d, paid), credentials.offline() if offline else contextlib.nullcontext():
                 job.check_format(spec)
                 job.job_languages(spec)
-                if aligner is None and local_align and "src_subs" in spec["inputs"]:
+                if aligner is None and (local_align or offline) and "src_subs" in spec["inputs"]:
                     from ..align import make_aligner
                     aligner = make_aligner(lang, remote=False)
                 wanted = ["subtitles", "gloss"] if spec["inputs"].get("tr_subs") else ["gloss"]

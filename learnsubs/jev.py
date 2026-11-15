@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from .credentials import provider
+from .credentials import provider, sending
 
 MODEL = "jev-latest"
 CACHE = Path("work/cache/jev")
@@ -48,6 +48,7 @@ class Jev:
         if res is not None and "answers" in res:
             self.cached += 1
         else:
+            sending("jev")  # an offline run (the debugger's) stops here: the question is counted, not asked
             res = await self._post(body)
             usage = res.get("usage", {})
             cost = usage.get("cost", 0) or 0

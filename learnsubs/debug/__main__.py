@@ -83,6 +83,10 @@ def parser() -> argparse.ArgumentParser:
                    help="make the paid calls with the deployed site's key, through the relay on the pipeline's Modal "
                         "app, under a grant minted with the deploy key in the main checkout's env file; its spend "
                         "counts toward the site's hourly cap")
+    p.add_argument("--offline", action="store_true",
+                   help="pay for nothing: a paid answer that isn't in the run's cache (paid/) is not asked for, and the "
+                        "stage that needed it fails, saying how many weren't there; supplied subtitles are aligned on "
+                        "this machine's CPU. Not with --relay")
     p.add_argument("--cap", type=float, metavar="USD", help="with --relay: the grant's cap (default 5, at most 50)")
     p.add_argument("--minutes", type=float, metavar="N",
                    help="with --relay: how long the grant lasts (default 60, at most 240)")

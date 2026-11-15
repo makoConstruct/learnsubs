@@ -16,7 +16,7 @@ from learnsubs.debug import __main__ as cli
 from learnsubs.debug import bundle, launch, server
 from learnsubs.debug.inputs import WEB
 
-from debug_stubs import HAS_FFMPEG, make_film, quiet, stubbed_providers
+from debug_stubs import HAS_FFMPEG, make_film, no_http, quiet, stubbed_providers
 
 HAS_NODE = bool(__import__("shutil").which("node")) and (WEB / "node_modules" / "tsx").exists()
 AUDIO = bytes(range(256)) * 4
@@ -259,6 +259,7 @@ class FilmTest(Served):
                            (["--relay", "--cap=60"], "--cap is more than $0 and at most $50, not 60.0"),
                            (["--relay", "--cap=0"], "--cap is more than $0 and at most $50"),
                            (["--relay", "--minutes=241"], "--minutes is more than 0 and at most 240"),
+                           (["--relay", "--offline"], "--offline pays for nothing and --relay pays with the site's key"),
                            (["--hybrid=no_such_module_here:combine", "--source=both"], "can't be imported"),
                            (["--hybrid=learnsubs.debug.hybrids:trivial", "--source=transcript"],
                             "give --source=both")):
@@ -304,6 +305,27 @@ class FilmTest(Served):
         self.assertEqual(os.readlink(b), "bundle.2")
         self.assertEqual((run_dir / "inputs" / "audio.wav").stat().st_mtime_ns, audio)  # the inputs kept
         self.assertTrue(out.rstrip().endswith("spent $0.0000"), out)
+
+    def test_an_offline_run_pays_nothing_says_so_in_its_bundle_and_fails_where_an_answer_is_missing(self):
+        from learnsubs import transcribe
+        with stubbed_providers(), quiet():
+            code, out, _ = self.main("--source=transcript", "--run=film")
+        self.assertEqual(code, 0, out)
+        # RUN_ON_S: as stubbed_providers sets it, so the transcript is cut as the stubbed run cut it
+        with no_http() as attempted, patch.object(transcribe, "RUN_ON_S", 0), quiet():
+            code, out, _ = self.main("--source=transcript", "--run=film", "--offline")
+            self.assertEqual((code, attempted), (0, []), out)
+            self.assertTrue(out.rstrip().endswith("spent $0.0000"), out)
+            manifest = json.loads((self.runs / "film" / "bundle.2" / "manifest.json").read_text())
+            self.assertEqual((manifest["state"], manifest["options"].get("offline")), ("done", True))
+            self.assertEqual(bundle.validate(self.runs / "film" / "bundle.2"), [])
+            # the same film in a run of its own has no answers kept: its transcript can't be made
+            code, out, _ = self.main("--source=transcript", "--run=fresh", "--offline")
+        self.assertEqual((code, attempted), (1, []), out)
+        self.assertRegex(out, r"transcript/transcribe +failed  Offline: the run is offline, and 1 transcribe request is "
+                              r"not in its cache: nothing was sent or paid for")
+        self.assertRegex(out, r"transcript/read +done")
+        self.assertNotIn("offline", json.loads((self.runs / "film" / "bundle.1" / "manifest.json").read_text())["options"])
 
     def test_probe_answers_the_tracks_and_the_site_s_choice(self):
         self.serve()
