@@ -24,6 +24,16 @@ class ImagePinsTest(unittest.TestCase):
                     self.assertEqual({m[3]}, LOCK.get(name))
 
 
+class OfflineTestsPinTest(unittest.TestCase):
+    def test_the_offline_tests_run_the_endpoints_fastapi(self):
+        """./deploy --test installs serve.py's fastapi (it isn't in the lock), so the relay's route tests run in CI."""
+        try:
+            import fastapi
+        except ImportError:
+            self.skipTest("no fastapi: ./deploy --test installs serve.py's")
+        self.assertIn(f"fastapi[standard]=={fastapi.__version__}", serve.PACKAGES)
+
+
 class ImageSourcesTest(unittest.TestCase):
     def test_the_pipeline_image_ships_the_language_registry(self):
         root = Path(__file__).parents[1] / "learnsubs"
