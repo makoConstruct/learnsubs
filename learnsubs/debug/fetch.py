@@ -84,6 +84,22 @@ def fetch(film: Path, job_id: str, runs: Path, name: str | None = None, *, env_f
     spec = packed.get("job") or {} if isinstance(packed, dict) else {}
     run_dir = Path(runs) / (name or f"job-{slug(job_id)}")
     run_dir.mkdir(parents=True, exist_ok=True)
+    # The job's audioTrack is the browser's number for it, from 1 among the film's audio tracks (mediabunny's
+    # InputTrack.number); ffmpeg's 0:a:N, which inputs.extract takes, is from 0.
+    ins, track = run_dir / "inputs", max(0, (about.get("audioTrack") or 1) - 1)
+    st = film.stat()
+    stat = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
+    before = bundle.load_json(run_dir / "run.json") or {}
+    tracks = bundle.load_json(ins / "tracks.json")
+    if not (tracks and before.get("stat") == stat and (ins / "audio.wav").is_file()):
+        say(f"extracting audio track {track} of {film.name}")
+        tracks = inputs.probe(film)
+        try:
+            inputs.extract(film, ins, audio_track=track, src_subs=None, tr_subs=None, clip=None)
+        except (ValueError, OSError, subprocess.SubprocessError) as e:
+            raise FetchError(f"the job's audio could not be extracted from {film.name}: {e}") from None
+        bundle.write_json(ins / "tracks.json", tracks)
+
     n, variant = next_job(run_dir), variant_of(about, spec)
     d = run_dir / f"job.{n}" / variant
     d.mkdir(parents=True)
@@ -95,17 +111,6 @@ def fetch(film: Path, job_id: str, runs: Path, name: str | None = None, *, env_f
     for left in packed.get("left_out") or []:
         say(f"  left out of the artefact (too large): {left}")
     (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding="utf-8")
-
-    ins, track = run_dir / "inputs", about.get("audioTrack") or 0
-    st = film.stat()
-    stat = {"size": st.st_size, "mtime_ns": st.st_mtime_ns}
-    before = bundle.load_json(run_dir / "run.json") or {}
-    tracks = bundle.load_json(ins / "tracks.json")
-    if not (tracks and before.get("stat") == stat and (ins / "audio.wav").is_file()):
-        say(f"extracting audio track {track} of {film.name}")
-        tracks = inputs.probe(film)
-        inputs.extract(film, ins, audio_track=track, src_subs=None, tr_subs=None, clip=None)
-        bundle.write_json(ins / "tracks.json", tracks)
     options = {**{k: about[k] for k in ("lang", "target", "trLanguage") if about.get(k)}, "source": variant,
                "hybrid": None, "relay": False, "align": None}
     bundle.write_json(run_dir / "run.json", {

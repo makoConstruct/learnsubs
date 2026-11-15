@@ -861,21 +861,23 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual((self.asked, self.input_fetches, self.spent, self.events), (1, [], [], []))
 
     def test_the_environment_switch_names_the_forced_model(self):
+        FRAMES = serve.ENGINES["align-subtitles"]  # how supplied subtitles' lines are framed, after the model
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
-            self.assertEqual(serve.source_engine(LANG, False), {"align": "mms"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"mms {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
-            self.assertEqual(serve.source_engine(LANG, False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja {FRAMES}"})
             os.environ["LEARNSUBS_ALIGNER"] = "mms"
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "mms"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"mms {FRAMES}"})
 
     def test_only_llm_written_aids_name_the_readings_model(self):
+        FRAMES = serve.ENGINES["align-subtitles"]
         with patch.dict("os.environ"):
             os.environ.pop("LEARNSUBS_ALIGNER", None)
             # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
-            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": "mms"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": "reazon-ja"})
+            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"mms {FRAMES}"})
+            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja {FRAMES}"})
             self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
@@ -1253,7 +1255,17 @@ class AlignmentGateTest(unittest.TestCase):
 
     def test_too_few_cues_to_tell_pass(self):
         job.check_alignment(self.result(10, 0.18, 0.22, cues=10))
-        job.check_alignment(self.result(19, 0.0, 0.0))
+        self.assertIsNone(job.check_alignment(self.result(19, 0.0, 0.0)))
+
+    def test_words_mostly_unheard_are_a_warning_not_a_failure(self):
+        # The Japanese SDH track of Ghost in the Shell S01E01, once its labels, readings and sounds are out: lines
+        # that fit (56%) and words recognised (0.42 on average), but 37% of the words scored under 0.1.
+        result = self.result(215, 0.56, 0.5)
+        result["cues"] = [{"words": [{"score": 0.05}] * 37 + [{"score": 0.6}] * 63}]
+        self.assertEqual(job.check_alignment(result), "37% of the subtitles' words scored under 0.1 in alignment, "
+                                                      "more than 30%: their times are guesses")
+        result["cues"] = [{"words": [{"score": 0.05}] * 21 + [{"score": 0.6}] * 79}]  # as subtitles that fit
+        self.assertIsNone(job.check_alignment(result))
 
     def test_without_offsets_or_scores_it_passes(self):
         job.check_alignment({"offset_stats": {"cues_used": 0}, "cues": [{"words": [{"score": 0.1}]}] * 30})

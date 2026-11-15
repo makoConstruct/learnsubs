@@ -42,12 +42,14 @@ export function defaultSpoken<L extends string>(audio: readonly string[], spoken
 export function defaultSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
 	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => subtitleScore(t, language));
 }
+/** Words that mark a track as subtitles for the deaf and hard of hearing (speaker names, sounds), in words() form. */
+const SDH = /\b(?:sdh|cc|closed captions?|hearing impaired|hard of hearing)\b/;
 /** How full a track in `language` is: what defaultSubtitles takes the highest of. */
 function subtitleScore(t: TrackChoice, language: string): number {
 	const name = words(t.name);
 	const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
 	const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
-	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (/\b(sdh|cc|hearing impaired)\b/.test(name) ? 1 : 0)
+	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (SDH.test(name) ? 1 : 0)
 		+ (language === 'zh' && trackScript(t) === 'Hans' ? 0.5 : 0); // of equals, simplified (as defaultSpokenSubtitles)
 }
 
@@ -89,7 +91,10 @@ function withoutScript(name: string): string {
 /** Conservative spoken-language defaults: plain language labels only, and no guessing between candidates, except that
  * of a simplified and a traditional Chinese track, the simplified one (the script the pipeline and the site write). */
 export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	const candidates = spokenCandidates(tracks, language);
+	return onlyOne(spokenCandidates(tracks, language), language);
+}
+/** The one of `candidates`, or the simplified of a simplified and a traditional Chinese pair; else null. */
+function onlyOne(candidates: readonly TrackChoice[], language: string): number | null {
 	if (candidates.length === 2 && language === 'zh') {
 		const scripts = candidates.map(trackScript);
 		if (scripts.includes('Hans') && scripts.includes('Hant')) return candidates[scripts.indexOf('Hans')].number;
@@ -100,12 +105,24 @@ export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language:
 // '', 'jpn', 'Japanese' or '日本語', but not 'Japanese (Signs)' or 'Japanese 2'; for Chinese, a script before or after
 // the name is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
 function plainLabel(t: TrackChoice, language: string): boolean {
-	const name = language === 'zh' ? withoutScript(words(t.name ?? '')) : words(t.name ?? '');
+	return plainName(words(t.name ?? ''), language);
+}
+function plainName(name: string, language: string): boolean {
+	if (language === 'zh') name = withoutScript(name);
 	return !name || !name.includes(' ') && languageFromName(name) === language;
+}
+// A plain label but for its SDH words: 'SDH', 'Japanese (SDH)', '日本語 [CC]', 'English (Hearing Impaired)'.
+function sdhLabel(t: TrackChoice, language: string): boolean {
+	const name = words(t.name ?? '');
+	return SDH.test(name) && plainName(name.replace(new RegExp(SDH.source, 'g'), ' ').replace(/ +/g, ' ').trim(), language);
 }
 /** The tracks defaultSpokenSubtitles chooses between. */
 function spokenCandidates(tracks: readonly TrackChoice[], language: string): TrackChoice[] {
 	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && plainLabel(t, language));
+}
+/** The SDH tracks in `language` (sdhLabel), which chooseSubtitles falls back on when no track has a plain label. */
+function sdhCandidates(tracks: readonly TrackChoice[], language: string): TrackChoice[] {
+	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && sdhLabel(t, language));
 }
 
 export type AudioChoice = { number: number; language: string; name?: string };
@@ -159,8 +176,9 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 }
 
 /** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
- * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses, unless the
- * language is likely a dub (likelyDub), which is transcribed. */
+ * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses, else, when no
+ * track in the language has a plain label, the one labelled SDH (rule "sdh": its speaker names and sounds are less
+ * trouble than a transcription's mishearings); none when the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
 	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: `in ${trackLanguage(t)}` }
@@ -170,11 +188,15 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
 
 	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map((a) => a.language));
-	const candidates = lang ? spokenCandidates(text, lang) : [];
+	const candidates = lang ? spokenCandidates(text, lang) : [], sdh = lang ? sdhCandidates(text, lang) : [];
 	const srcConsidered = !lang ? [] : text.map((t) => ({ number: t.number, score: null,
-		note: candidates.includes(t) ? 'plain' : !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
+		note: candidates.includes(t) ? 'plain' : sdh.includes(t) ? (candidates.length ? 'SDH; a plain track comes first' : 'SDH')
+			: !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
 			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `label not plain: ${t.name}` }));
-	const src = lang && !dub ? defaultSpokenSubtitles(text, lang) : null;
-	const rule = !lang ? 'none' : dub ? 'dub' : src !== null ? (candidates.length === 2 ? 'simplified' : 'only-plain') : candidates.length > 1 ? 'ambiguous' : 'none';
+	// SDH only when there's no plain track at all: two plain tracks are ambiguous, not a reason to take a third.
+	const pool = candidates.length ? candidates : sdh;
+	const src = lang && !dub ? onlyOne(pool, lang) : null;
+	const rule = !lang ? 'none' : dub ? 'dub'
+		: src !== null ? (pool === sdh ? 'sdh' : candidates.length === 2 ? 'simplified' : 'only-plain') : pool.length > 1 ? 'ambiguous' : 'none';
 	return { trSubs, srcSubs: { value: src, rule, considered: srcConsidered }, dub };
 }

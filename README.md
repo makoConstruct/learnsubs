@@ -52,7 +52,15 @@ dialogue windows and rejects unsupported silent segments. A transcript segment i
 cut into lines at the translation's line boundaries, placed by the segment's own
 word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
 clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
-long piece with no punctuation is not cut further. This is separate from the full-audio,
+long piece with no punctuation is not cut further. A translation line doesn't cut an
+opener of up to three letters off what it opens ("Well," and what follows within 1 s), and a
+line under 1.5 s that ends no sentence is joined to the transcriber's next segment when
+that follows within 0.1 s (the audio is sent in chunks, and a chunk's end can cut an
+utterance); a short line that ends its sentence stays a line. Songs are not dialogue: what
+is sung where the translation's ASS styles or its lines' notes (♪, or from "♪～" to "～♪")
+say a song plays is not sent, and a stretch of five or more transcript lines over 45 s to
+6 min that no translation line overlaps is left out as a song (none when a quarter of the
+lines are in such stretches: the translation isn't a whole one). This is separate from the full-audio,
 ASR-first development path described above.
 
 ## Stages (`learnsubs/<stage>.py`, each runnable as `python -m learnsubs.<stage> [SECTION...]`)

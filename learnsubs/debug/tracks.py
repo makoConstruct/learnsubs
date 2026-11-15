@@ -214,11 +214,16 @@ class Variant:
         if items:
             c["tracks"].append(track(id, kind, items))
 
-    def raw(self, c: dict, side: str, kept: str) -> list:
-        """The side's file as it was read, before its sync (kept by trace.keep), on its own timeline."""
+    def raw(self, c: dict, side: str, kept: str, changed=()) -> list:
+        """The side's file as it was read, before its sync (kept by trace.keep), on its own timeline. A line whose text
+        the reader changed (ingest.read's `changed`: a label or reading taken out, rows shown on split off) has the
+        text the supplied file had (`was`) and why it changed."""
+        from ..text import canon
         lines = read_srt(self.d / "kept" / kept)
+        was = {(x["t0"], x["t1"], canon(x["now"])): {"was": x["text"], "why": x.get("why")} for x in changed}
         self.add(c, f"{self.v}.{side}.raw", "interval",
-                 [item(k, a, b, text, {"timeline": "file"}) for k, (a, b, text) in enumerate(lines)])
+                 [item(k, a, b, text, {"timeline": "file", **was.get((a, b, text), {})})
+                  for k, (a, b, text) in enumerate(lines)])
         return lines
 
     def dropped(self, c: dict, reads: list[dict], maps: dict, id: str) -> None:
@@ -235,8 +240,8 @@ class Variant:
         of each side (signs, songs, furigana) and where songs play."""
         reads = self.records("read", "sync", kind="ingest.read")
         maps = {**self.maps("text.subtitles"), **self.maps("read", "sync")}  # the translation's own sync, if it had one
-        if any(r.get("side") == "src" for r in reads):
-            self.raw(c, "src", "src.before-sync.srt")
+        if src := [r for r in reads if r.get("side") == "src"]:
+            self.raw(c, "src", "src.before-sync.srt", [x for r in src for x in r.get("changed") or []])
         for side in ("src", "tr"):
             self.dropped(c, [r for r in reads if r.get("side") == side], maps, f"{self.v}.{side}.dropped")
         songs = []
@@ -244,9 +249,13 @@ class Variant:
             for a, b in r.get("songs") or []:
                 t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
                 songs.append(item(len(songs), t0, t1, "", {"side": r["side"], **attrs}))
+        for r in self.records("read", "sync", kind="transcribe.marked"):  # by its lines' notes (♪), not their styles
+            for a, b in r.get("songs") or []:
+                t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
+                songs.append(item(len(songs), t0, t1, "", {"side": r["side"], "why": "♪", **attrs}))
         self.add(c, f"{self.v}.songs", "interval", songs)
         if reads:
-            c["data"]["read"] = [bare(r, "dropped") for r in reads]
+            c["data"]["read"] = [bare(r, "dropped", "changed") for r in reads]
 
     def sync(self, c: dict) -> None:
         """Each file put on the audio before the source was made: the map, and the global fit it was held to."""
@@ -262,6 +271,12 @@ class Variant:
                 self.add(c, f"{self.v}.{what}", "interval",
                          [item(k, a, b) for k, (a, b) in enumerate(sound.get(key) or [])])
             c["data"]["songs"] = sound.get("songs")
+        # The stretches left out as songs the translation doesn't translate (their lines are in `dropped`, with why),
+        # and the fragments joined to the line they ran into
+        if found := [w for r in self.records(kind="transcribe.untranslated") for w in r.get("songs") or []]:
+            c["data"]["untranslated"] = found
+        if joined := self.records(kind="transcribe.joined"):
+            c["data"]["joined"] = [bare(r) for r in joined]
         self.add(c, f"{self.v}.dropped", "interval",
                  [item(k, r["t0"], r["t1"], r.get("text", ""), {"why": r.get("why")})
                   for k, r in enumerate(self.records(kind="transcribe.dropped"))])
@@ -289,8 +304,11 @@ class Variant:
             c["data"]["offsets"] = bare(offsets)
 
     def source(self, c: dict) -> None:
-        """The source layer's lines, where it shows them (their own times and alignment's shift), each from the line
-        it was read as, and why each starts where it does."""
+        """The source layer's lines, where it shows them (the layer's times and alignment's shift), each from the line
+        it was read as, and why each starts where it does. attrs.own is the line's cue: its time in its file (on the
+        audio's timeline, before its shift), which its words framed it away from (frames.by_words' note; attrs.framed
+        says how: "words", or "cue" and why it kept its cue). Without that note (a hybrid's lines, a run from before
+        lines were framed) own is the layer's time for the line."""
         if not self.src_layer:
             return
         texts, shifts = self.src_layer["texts"], self.src_layer.get("shifts") or []
@@ -299,10 +317,15 @@ class Variant:
         lines, points = [], []
         cuts = self.records(kind="transcribe.boundary")
         joins = self.cut_lines() if self.job.transcribed else None
-        for i, ((a, b, _), text, k) in enumerate(zip(self.src_layer["cues"], texts, froms)):
+        framed = ((self.records(kind="source.frames") or [{}])[-1]).get("lines") or []
+        if len(framed) != len(texts):
+            framed = [None] * len(texts)
+        for i, ((a, b, _), text, k, was) in enumerate(zip(self.src_layer["cues"], texts, froms, framed)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
             lines.append(item(i, a + shift, b + shift, text,
-                              {"own": [a, b], "shift_ms": shift, **({"unlinked": True} if raw and k is None else {})},
+                              {"own": was["own"] if was else [a, b], "shift_ms": shift,
+                               **({"framed": was["by"]} if was else {}),
+                               **({"unlinked": True} if raw and k is None else {})},
                               [f"{self.v}.src.raw/{k}"] if k is not None else []))
             if self.job.transcribed:
                 near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)

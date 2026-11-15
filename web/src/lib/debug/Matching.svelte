@@ -14,10 +14,10 @@
 	} = $props();
 
 	type Mode = string; // a matrix's name, or 'difference'
-	let mode = $state<Mode>('raw'), withOther = $state(false);
+	let mode = $state<Mode>('raw'), withOther = $state(true);
 	// The word hovered, and the one clicked (kept until clicked again): its side and place.
 	type Focus = { side: 'row' | 'col' | 'other'; at: number; unit?: number } | null;
-	let hovered = $state<Focus>(null), pinned = $state<Focus>(null), cell = $state<{ i: number; j: number } | null>(null);
+	let hovered = $state<Focus>(null), pinned = $state<Focus>(null), cell = $state<{ k: number; i: number; j: number } | null>(null);
 	const focus = $derived(hovered ?? pinned);
 
 	const modes = $derived([...['allowed', 'raw', 'sharp'].filter((k) => m.matrices[k]), ...Object.keys(m.matrices).filter((k) => !['allowed', 'raw', 'sharp'].includes(k)),
@@ -30,6 +30,30 @@
 	const variant = $derived(prefix.slice(0, prefix.lastIndexOf('.')));
 	const canOther = $derived(translationsOf(stages, variant).length > 1);
 	const others = $derived(withOther && canOther ? overlapping(stages, m) : []);
+	// The translations by name: this unit's, and the other one of the same source ("subtitles" beside "gloss").
+	const nameOf = (id: string) => translationOf(id).split('.').at(-1) ?? '';
+	const mine = $derived(nameOf(m.id));
+	const otherName = $derived(translationsOf(stages, variant).map((t) => t.split('.').at(-1)!).find((t) => t !== mine) ?? 'other');
+	// Every matrix shown, in the diagram's order: each unit of the other translation on the same source words, then
+	// this unit's (its name in full ink).
+	const grids = $derived([...others.map((o, u) => ({ x: o, name: `${otherName}${others.length > 1 ? ` ${u + 1}` : ''}`, other: u })), { x: m, name: mine, other: -1 }]
+		.map((g) => ({ ...g, values: matrixOf(g.x) })).filter((g) => g.values));
+	// The room there is (the panel's, less the lines above): the diagram is spread over its height, and the matrices'
+	// cells are as large as fit beside it, in at most half the width, so neither scrolls in a panel of a usual size.
+	let bodyEl = $state<HTMLDivElement>(), room = $state({ w: 0, h: 0 });
+	$effect(() => {
+		if (!bodyEl) return;
+		const seen = new ResizeObserver(() => { if (bodyEl) room = { w: bodyEl.clientWidth, h: bodyEl.clientHeight }; });
+		seen.observe(bodyEl);
+		return () => seen.disconnect();
+	});
+	const HEAD = 64, SIDE = 84, GAP = 18; // a matrix's column headings' height, its row headings' width, the gap between two
+	const cellPx = $derived.by(() => {
+		if (!room.w || !grids.length) return 13;
+		const across = grids.reduce((n, g) => n + g.x.rows.length, 0), down = Math.max(...grids.map((g) => g.x.cols.length));
+		const w = (room.w * 0.5 - grids.length * SIDE - (grids.length - 1) * GAP) / across, h = (room.h - HEAD - 30) / down;
+		return Math.max(7, Math.min(30, Math.floor(Math.min(w, h))));
+	});
 
 	// Where the unit came from: its merged item, the units it was merged from and why, each unit's lines.
 	const merged = $derived(resolve(stages, mergedRef(m.id)));
@@ -136,48 +160,58 @@
 		<span class="modes" role="group" aria-label="matrix">
 			{#each modes as k (k)}<button type="button" aria-pressed={shown === k} onclick={() => (mode = k)}>{k === 'difference' ? 'sharp − raw' : k}</button>{/each}
 		</span>
-		{#if canOther}<label><input type="checkbox" bind:checked={withOther} /> other translation</label>{/if}
+		{#if canOther}<label title="the {otherName}' units on the same source words: their words above the source's, and their matrices beside this one"><input type="checkbox" bind:checked={withOther} /> beside the {otherName}</label>{/if}
 		{#if shown === 'difference'}<span class="dim"><span class="gain">gained</span> and <span class="loss">lost</span> by sharpening</span>{/if}
 		{#if hidden.rows.size || hidden.cols.size}<span class="dim"><s class="hidden">struck</s>: not shown by the player</span>{/if}
 		{#if loose.rows.size || loose.cols.size}<span class="dim"><span class="loose">dotted</span>: no link after sharpening</span>{/if}
 	</div>
-	{#if units.length}
-		<ul class="from">
-			<li class="dim">{units.length > 1 ? `merged from ${units.length} units${why ? ` (${why})` : ''}:` : 'from:'}</li>
-			{#each units as u (u.ref)}
-				<li><button type="button" class="ref" onclick={() => onpick(u.ref)}>{short(u.ref)}</button>{#if u.item?.from.length}<span class="dim arrow">←</span>{#each u.item.from as f (f)}<button type="button" class="ref dim" title={resolve(stages, f)?.text ?? ''} onclick={() => onpick(f)}>{short(f)}</button>{/each}{/if}</li>
-			{/each}
-			{#if kept}<li class="dim">boundary at its start: {kept}</li>{/if}
-		</ul>
-	{/if}
-	<p class="readout">{#if readout}<b>{readout.word}</b>{#each readout.against as a, k (k)}<span class:dim={!lit(a.v)}>{a.text} {fmt(a.v)}</span>{/each}{#if others.length && focus?.side === 'row'}<span class="dim">(* the other translation)</span>{/if}{:else}<span class="dim">hover or click a word for its numbers</span>{/if}</p>
-	<div class="body">
-		<WordBands {lists} {lines} rowClass={['other', 'src', 'tr']} word={wordOf} onleave={() => (hovered = null)} />
-		{#if values}
-			<div class="heat">
-				<p class="dim cell">{#if cell}{m.rows[cell.j]?.text} → {m.cols[cell.i]?.text}: <b>{fmt(valueAt(values, cell.i, cell.j))}</b>{:else}hover a cell for its value{/if}</p>
-				<table onpointerleave={() => (cell = null)}>
-					<thead><tr><th></th>{#each m.rows as r, j (j)}<th class="v" class:on={focus?.side === 'row' && focus.at === j} title={r.ref}>{r.text}</th>{/each}</tr></thead>
-					<tbody>
-						{#each m.cols as c, i (i)}
-							<tr>
-								<th class:on={focus?.side === 'col' && focus.at === i} title={c.ref}>{c.text}</th>
-								{#each m.rows as r, j (j)}
-									{@const v = valueAt(values, i, j)}
-									<td style:background={cellColour(v)} class:on={(focus?.side === 'row' && focus.at === j) || (focus?.side === 'col' && focus.at === i)}
-										title="{r.text} → {c.text}: {fmt(v)}" onpointerenter={() => (cell = { i, j })}></td>
+	<div class="under">
+		{#if readout}
+			<p class="readout"><b>{readout.word}</b>{#each readout.against as a, k (k)}<span class:dim={!lit(a.v)}>{a.text} {fmt(a.v)}</span>{/each}{#if others.length && focus?.side === 'row'}<span class="dim">(* the {otherName})</span>{/if}</p>
+		{:else if units.length}
+			<ul class="from">
+				<li class="dim">{units.length > 1 ? `merged from ${units.length} units${why ? ` (${why})` : ''}:` : 'from:'}</li>
+				{#each units as u (u.ref)}
+					<li><button type="button" class="ref" onclick={() => onpick(u.ref)}>{short(u.ref)}</button>{#if u.item?.from.length}<span class="dim arrow">←</span>{#each u.item.from as f (f)}<button type="button" class="ref dim" title={resolve(stages, f)?.text ?? ''} onclick={() => onpick(f)}>{short(f)}</button>{/each}{/if}</li>
+				{/each}
+				{#if kept}<li class="dim">boundary at its start: {kept}</li>{/if}
+				<li class="dim">· hover or click a word for its numbers</li>
+			</ul>
+		{/if}
+	</div>
+	<div class="body" bind:this={bodyEl} style:--cell="{cellPx}px" style:--heat-head="{HEAD}px" style:--heat-side="{SIDE}px">
+		<WordBands {lists} {lines} rowClass={['other', 'src', 'tr']} labels={[others.length ? otherName : '', 'source', mine]} fill={room.h || undefined} word={wordOf} onleave={() => (hovered = null)} />
+		{#if grids.length}
+			<div class="heat" role="presentation" onpointerleave={() => (cell = null)}>
+				<p class="dim cell">{#if cell && grids[cell.k]}{@const g = grids[cell.k]}{g.x.rows[cell.j]?.text} → {g.x.cols[cell.i]?.text}: <b>{fmt(valueAt(g.values, cell.i, cell.j))}</b>{:else}{shown === 'difference' ? 'sharp − raw' : shown}: a row is a translation word, a column a source word{/if}</p>
+				<div class="grids">
+					{#each grids as g, k (g.x.id)}
+						{@const own = g.other < 0}
+						<table title={g.x.id}>
+							<thead><tr><th class="name" class:own>{g.name}</th>{#each g.x.rows as r, j (j)}<th class="v" class:on={focus?.side === 'row' && m.rows[focus.at]?.ref === r.ref} title={r.ref}><span>{r.text}</span></th>{/each}</tr></thead>
+							<tbody>
+								{#each g.x.cols as c, i (i)}
+									{@const rowOn = own ? focus?.side === 'col' && focus.at === i : focus?.side === 'other' && focus.unit === g.other && focus.at === i}
+									<tr>
+										<th class:on={rowOn} title={c.ref}>{c.text}</th>
+										{#each g.x.rows as r, j (j)}
+											{@const v = valueAt(g.values, i, j)}
+											<td style:background={cellColour(v)} class:on={rowOn || (focus?.side === 'row' && m.rows[focus.at]?.ref === r.ref)}
+												title="{r.text} → {c.text}: {fmt(v)}" onpointerenter={() => (cell = { k, i, j })}></td>
+										{/each}
+									</tr>
 								{/each}
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+							</tbody>
+						</table>
+					{/each}
+				</div>
 			</div>
 		{/if}
 	</div>
 </div>
 
 <style>
-	.matching { --m-gain: #2e7d32; --m-loss: #c0392b; padding: 6px 12px; overflow: auto; min-height: 0; }
+	.matching { --m-gain: #2e7d32; --m-loss: #c0392b; padding: 6px 12px; overflow: auto; min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
 	@media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .matching { --m-gain: #7bc47f; --m-loss: #f08a80; } }
 	:global(:root[data-theme='dark']) .matching { --m-gain: #7bc47f; --m-loss: #f08a80; }
 	.head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -185,13 +219,15 @@
 	.modes { display: inline-flex; }
 	.modes button { font: inherit; padding: 1px 8px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); margin-left: -1px; cursor: pointer; }
 	.modes button[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
-	.from { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12px; }
+	.under { min-height: 1.5em; margin-top: 4px; font-size: 12px; overflow: hidden; white-space: nowrap; }
+	.from { margin: 0; padding: 0; list-style: none; display: flex; gap: 0 14px; }
 	.from .ref + .ref { margin-left: 6px; }
 	.from .arrow { margin: 0 4px; }
 	.ref { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; text-decoration: underline; text-decoration-color: var(--rule); }
 	.ref.dim { color: var(--dim); }
-	.body { display: flex; gap: 12px 16px; align-items: flex-start; margin-top: 6px; }
-	.heat { flex: none; }
+	.body { display: flex; gap: 12px 20px; align-items: flex-start; margin-top: 6px; min-height: 0; }
+	.heat { flex: none; max-width: 50%; }
+	.grids { display: flex; gap: 18px; align-items: flex-start; }
 	.divider { width: 0; border-left: 1px solid var(--dim); margin: 0 6px; align-self: stretch; }
 	.word { font: 13px/1.2 system-ui, var(--jp, sans-serif); padding: 2px 5px; border: 1px solid var(--rule); border-radius: 3px; background: var(--bg); color: var(--ink); cursor: pointer; white-space: nowrap; }
 	.word.other { border-style: dashed; color: var(--dim); }
@@ -201,13 +237,16 @@
 	.word.hidden { border-style: dashed; border-color: var(--m-loss); color: var(--dim); }
 	.word.loose, span.loose { text-decoration: underline dotted var(--m-loss); text-underline-offset: 3px; }
 	.heat table { border-collapse: collapse; font-size: 11px; }
-	.heat th { font-weight: normal; color: var(--dim); text-align: right; padding: 0 4px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.heat th.v { writing-mode: vertical-rl; text-align: left; padding: 4px 0; max-height: 90px; max-width: none; }
+	.heat th { font-weight: normal; color: var(--dim); text-align: right; padding: 0 4px; max-width: var(--heat-side); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1; }
+	.heat th.name { text-transform: uppercase; letter-spacing: .04em; text-align: left; vertical-align: bottom; padding-bottom: 3px; }
+	.heat th.name.own { color: var(--ink); font-weight: 600; }
+	.heat th.v { padding: 0; height: var(--heat-head); max-width: none; vertical-align: bottom; }
+	.heat th.v span { display: inline-block; writing-mode: vertical-rl; max-height: var(--heat-head); overflow: hidden; padding: 2px 0; }
 	.heat th.on { color: var(--ink); font-weight: 600; }
-	.heat td { width: 13px; height: 13px; min-width: 13px; border: 1px solid var(--rule); padding: 0; }
+	.heat td { width: var(--cell); height: var(--cell); min-width: var(--cell); border: 1px solid var(--rule); padding: 0; }
 	.heat td.on { border-color: var(--dim); }
 	.cell { margin: 0 0 4px; font-size: 12px; min-height: 1.4em; }
 	.gain { color: var(--m-gain); }
 	.loss { color: var(--m-loss); }
-	.readout { margin: 4px 0 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 1.4em; }
+	.readout { margin: 0; display: flex; gap: 0 10px; }
 </style>

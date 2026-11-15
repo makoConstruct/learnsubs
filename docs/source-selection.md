@@ -98,7 +98,12 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 - **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset.
 - **Furigana is dropped, not read:** `ingest.as_srt` takes out furigana styles (`ruby_styles`), and Japanese cleaning
   takes out furigana written inline (`strip_ruby` in `learnsubs/langs/ja.py`). A learnsub's readings come from the
-  language's tokenizer and `readings.annotate`, never from the subtitle file.
+  language's tokenizer and `readings.annotate`, never from the subtitle file. Readings an SDH track writes in brackets
+  after a word (佐川(さがわ)) are taken out too (`shown` in the language's module).
+- **What SDH adds that isn't said isn't shown** (`ingest.spoken_source`, the source's subtitles only): rows shown on
+  where a line at the top came or went are one line (`shown_on`); speaker labels at a row's start are taken out of the
+  text (`shown`); lines of sighs and grunts alone that no translated words cover are dropped (`noise`). The rules are
+  the language's (Japanese has them); the trace records each line dropped or changed, for the debugger.
 - **The line count and styles are shown under the selector**, and the cost is estimated on the dialogue that will be kept.
 
 ### 5. Timing

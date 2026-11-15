@@ -136,8 +136,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
             dropped += [_dropped(e, "furigana") for e in subs if not e.is_comment and e.style in ruby]
         subs.events = [e for e in subs if e.style not in ruby]
         tally.append(f"{n - count()} furigana ({', '.join(sorted(had))})")
-    starts = [] if other is None else sorted(
-        e.start for e in pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8")) if not e.is_comment)
+    other_subs = None if other is None else pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8"))
+    starts = [] if other_subs is None else sorted(e.start for e in other_subs if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
     songs = song_windows(subs, sung := song_styles(subs))  # before the signs, songs among them, are taken out
     if signs:
@@ -152,18 +152,21 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         n, pieces = count(), sum(not e.is_comment and e.style in typeset for e in subs)
         join_fragments(subs, typeset, line_height(subs))
         tally.append(f"{pieces} typeset pieces joined into {pieces - n + count()} lines ({', '.join(sorted(typeset))})")
+    changed = []  # source lines whose text was changed, as the trace has them
+    if lang is not None:  # the spoken language's own subtitles, as the source
+        if lang.code == "ja":
+            from .langs.ja import normalize_sdh
+            normalize_sdh(subs)
+        tally += spoken_source(subs, lang, other_subs, dropped, changed)
     dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
-               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped)
+               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
                       f"{summary}")
-    if lang is not None and lang.code == "ja":
-        from .langs.ja import normalize_sdh
-        normalize_sdh(subs)
     subs.save(str(out), format_="srt")
     return songs
 
@@ -171,6 +174,123 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
 def _dropped(e, why: str) -> dict:
     """A line as_srt takes out, as the trace has it: on the file's own timeline (ms), its text without tags."""
     return {"t0": e.start, "t1": e.end, "text": e.plaintext, "why": why}
+
+
+def spoken_source(subs, lang, other, dropped: list, changed: list) -> list[str]:
+    """The spoken language's own subtitles as the source is shown and aligned from them: a line's rows shown again
+    are kept once (shown_on); what the language's rules say SDH adds that isn't said is taken out of the text (Lang.shown:
+    speaker labels, readings); and lines of sounds alone (Lang.noise) that no translated words cover are taken out
+    (sounds_alone; `other`, the translation's subtitles, None without them). Adds the lines taken out to `dropped` and
+    those whose text changed to `changed`, as the trace has them (the text as the file has it; a changed line's times
+    and text, `now`, as src.srt has them), and returns the log's tally."""
+    originals, why, tally = {id(e): e.plaintext for e in subs}, {}, []
+    lines = lambda n: f"{n} line{'s' * (n != 1)}"
+    repeats = shown_on(subs, originals, why)
+    for e in repeats:
+        dropped.append(_dropped(e, "repeat"))
+    if repeats:
+        tally.append(f"{lines(len(repeats))} shown on joined to the line they repeat")
+    if shown := getattr(lang, "shown", None):  # a Lang, or a stand-in without the rules
+        counts = {}
+        for e in subs:
+            if e.is_comment:
+                continue
+            text, what = shown(e.plaintext)
+            if what:
+                e.plaintext = text
+                why.setdefault(id(e), set()).update(what)
+                for w in what:
+                    counts[w] = counts.get(w, 0) + 1
+        if counts:
+            tally.append(" and ".join(f"{n} {w}{'s' * (n != 1)}" for w, n in sorted(counts.items())) + " taken out")
+    if getattr(lang, "noise", None) and other is not None:
+        sounds, share = sounds_alone(subs, lang, other)
+        if sounds and share < LINED_UP:
+            tally.append(f"{lines(len(sounds))} of sounds alone kept: the translation covers {share:.0%} of the "
+                         f"source's dialogue, less than the {LINED_UP:.0%} that tells what it leaves out")
+        elif sounds:
+            gone = {id(e) for e in sounds}
+            subs.events = [e for e in subs if id(e) not in gone]
+            dropped += [{**_dropped(e, "sounds"), "text": originals[id(e)]} for e in sounds]
+            tally.append(f"{lines(len(sounds))} of sounds alone taken out, with no translated words over them")
+    changed += [{"t0": e.start, "t1": e.end, "text": originals[id(e)], "now": e.plaintext,
+                 "why": ", ".join(sorted(why[id(e)]))} for e in subs if id(e) in why]
+    return tally
+
+
+# A line's rows shown on as a line of their own start this soon after it ends (ms), as do the lines that come or go
+# with them: a file made from a positioned format (lines at the top and the bottom of the screen at once) cuts the
+# bottom line where the top one comes or goes, and shows its rows again from the next millisecond.
+SHOWN_ON_MS = 20
+
+
+def _rows(e) -> list[str]:
+    return [r.strip(" \t\u3000") for r in e.plaintext.split("\n") if r.strip(" \t\u3000")]
+
+
+def _placed(e) -> str:
+    """Where a line is put on the screen: its \\an tag's number, 2 (bottom centre) without one."""
+    m = re.search(r"\\an(\d)", e.text)
+    return m[1] if m else "2"
+
+
+def shown_on(subs, originals: dict, why: dict) -> list:
+    """Rows shown on: a line whose rows are the last rows of a line ending at most SHOWN_ON_MS before it starts, when
+    what is on the screen changes there (rows above them went, the line is placed elsewhere, or another line comes or
+    goes then), is those rows shown on. It is taken out and its time joined to theirs; rows above them become a line of
+    their own, with the earlier line's times (a split: `why` names it by each line's id, and `originals` has the new
+    line's text as the file has it, the earlier line's). The same rows said again (shown again with nothing else on the
+    screen changing, or later) are kept. Returns the lines taken out."""
+    events = sorted(subs.events, key=lambda e: e.start)
+    out, repeats = [], []
+    for i, b in enumerate(events):
+        rows = _rows(b)
+        if b.is_comment or not rows:
+            out.append(b)
+            continue
+        t = b.start
+        nearby = [c for c in out[-20:] if not c.is_comment] + [
+            c for c in events[i + 1:i + 20] if not c.is_comment and c.start <= t + SHOWN_ON_MS]
+
+        def changes(a):
+            others = (c for c in nearby if c is not a)
+            return (len(_rows(a)) > len(rows) or _placed(a) != _placed(b)
+                    or any(abs(c.start - t) <= SHOWN_ON_MS or abs(c.end - t) <= SHOWN_ON_MS for c in others))
+
+        a = next((a for a in reversed(out[-20:]) if not a.is_comment and 0 <= t - a.end <= SHOWN_ON_MS
+                  and _rows(a)[-len(rows):] == rows and changes(a)), None)
+        if a is None:
+            out.append(b)
+            continue
+        repeats.append(b)
+        if len(had := _rows(a)) > len(rows):
+            head = a.copy()
+            head.plaintext = "\n".join(had[:-len(rows)])
+            a.plaintext = "\n".join(rows)
+            out.insert(out.index(a), head)
+            originals[id(head)] = originals[id(a)]
+            for e in (head, a):
+                why.setdefault(id(e), set()).add("split")
+        a.end = max(a.end, b.end)
+    subs.events = out
+    return repeats
+
+
+# The share of the source's dialogue time a translation on its own timeline must cover for the source lines it leaves
+# out to tell anything (sounds_alone): subtitles for another release, not yet put on the source's timeline, cover less.
+# What supplied subtitles must cover once they are (job.MIN_SOURCE_OVERLAP).
+LINED_UP = 0.5
+
+
+def sounds_alone(subs, lang, other) -> tuple[list, float]:
+    """The source's lines that are only sounds a voice makes (lang.noise of their cleaned text) and that no line of
+    the translation with words (`other`, on its own timeline; not a sound cue like "[groans]") overlaps, and the share
+    of the source's dialogue time the translation's lines with words cover (below LINED_UP, the lines are kept)."""
+    from .text import spoken_tr
+    said = sorted((e.start, e.end) for e in other if not e.is_comment and spoken_tr(e.plaintext))
+    lines = [(e, text) for e in subs if not e.is_comment and re.search(r"\w", text := lang.clean(e.text))]
+    share = subtitle_overlap(said, [(e.start, e.end) for e, _ in lines])
+    return [e for e, text in lines if lang.noise(text) and not any(a < e.end and e.start < b for a, b in said)], share
 
 
 def ruby_styles(subs) -> set[str]:

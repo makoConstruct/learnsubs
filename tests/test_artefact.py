@@ -174,7 +174,7 @@ class FetchTest(Dir):
         self.assertEqual((run_dir.name, n, again), ("job-j1", 1, (run_dir, 2)))  # fetched again: one more job
         self.assertEqual(asked[0][:2], ("J1", str((self.d / "film.mkv").resolve())))
         self.assertEqual([a for a in asked if isinstance(a, dict)],
-                         [{"audio_track": 2, "src_subs": None, "tr_subs": None, "clip": None}])  # extracted once
+                         [{"audio_track": 1, "src_subs": None, "tr_subs": None, "clip": None}])  # the second, extracted once
         self.assertEqual(bundle.validate(run_dir / "bundle.1"), [])
         m = bundle.load_json(run_dir / "bundle.1" / "manifest.json")
         self.assertEqual((m["state"], m["variants"], m["git"], m["engines"], m["options"]["lang"]),

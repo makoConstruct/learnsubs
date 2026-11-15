@@ -196,6 +196,14 @@ class BothSourcesTest(Temp):
         line = t["subtitles.src.lines"]["items"][0]
         self.assertEqual(line["from"], ["subtitles.src.raw/0"])
         self.assertEqual((line["t0"], t["subtitles.src.raw"]["items"][0]["t0"]), (1400, 1000))  # moved 0.4 s
+        # Shown where its words are (frames.by_words); own is its cue, as its file has it on the audio's timeline.
+        raw, words = t["subtitles.src.raw"]["items"][0], [w for w in t["subtitles.src.words"]["items"] if w["attrs"]["line"] == 0]
+        self.assertEqual((line["attrs"]["own"], line["attrs"]["shift_ms"], line["attrs"]["framed"]),
+                         ([raw["t0"], raw["t1"]], 400, "words"))
+        self.assertEqual((line["t0"], line["t1"]), (words[0]["t0"], words[-1]["t1"]))
+        heard = {i: [w for w in t["transcript.src.words"]["items"] if w["attrs"]["line"] == i] for i in range(2)}
+        self.assertEqual([(i["t0"], i["t1"], i["attrs"]["framed"]) for i in t["transcript.src.lines"]["items"][:2]],
+                         [(heard[i][0]["t0"], heard[i][-1]["t1"], "words") for i in range(2)])  # a transcript's too
         self.assertEqual(t["subtitles.src.raw"]["items"][0]["attrs"]["timeline"], "file")
         self.assertEqual(t["subtitles.src.words"]["items"][0]["attrs"]["score"], 0.9)
         self.assertEqual(t["audio.level"]["kind"], "level")
@@ -284,6 +292,37 @@ class TextJoinTest(unittest.TestCase):
         self.assertEqual(tracks.text_join(["Hello.", "What?", "What?", "bye  now.", "Gone."], lines),
                          [(0, False), (1, True), (3, True), (4, True), (None, False)])
         self.assertEqual(tracks.text_join(["Fine."], lines), [(2, False)])
+
+
+class ReadSourceTest(unittest.TestCase):
+    def test_a_line_whose_text_the_reader_changed_says_what_it_was_and_links_the_line_it_became(self):
+        from learnsubs import ingest, langs, trace
+        from learnsubs.text import canon, load_cues
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (d / "src.subs").write_text(srt([(1000, 3000, "（荒巻）くっ… ２班 まだか！"), (4000, 6000, "佐川(さがわ)重工だ"),
+                                         (7000, 8000, "少佐")]), encoding="utf-8")
+        lang = langs.get("ja")
+        with trace.recording(d), quiet():
+            ingest.as_srt(d / "src.subs", d / "src.srt", lang=lang)
+            trace.keep(d / "src.srt", "src.before-sync")
+        cues = load_cues(d / "src.srt", lang.clean)
+        (d / "layers").mkdir()
+        (d / "layers" / "source.json").write_text(json.dumps(
+            {"cues": [[c.start, c.end, ""] for c in cues], "texts": [canon(c.raw) for c in cues], "shifts": [0] * 3}))
+        records = [("read", json.loads(line)) for line in (d / "trace.jsonl").read_text().splitlines()]
+        v = tracks.Variant(SimpleNamespace(variant="subtitles", d=d, records=records, events=[], transcribed=False,
+                                                hybrid=False))
+        c = {"tracks": [], "matchings": [], "data": {}}
+        v.read(c)
+        v.made.update((t["id"], t) for t in c["tracks"])  # as Variant.stages has the stages before
+        v.source(c)
+        made = {t["id"]: t["items"] for t in c["tracks"]}
+        self.assertEqual([(i["text"], i["attrs"].get("was"), i["attrs"].get("why")) for i in made["subtitles.src.raw"]],
+                         [("くっ… ２班 まだか！", "（荒巻）くっ… ２班 まだか！", "label"),
+                          ("佐川重工だ", "佐川(さがわ)重工だ", "reading"), ("少佐", None, None)])
+        self.assertEqual([i["from"] for i in made["subtitles.src.lines"]],
+                         [[f"subtitles.src.raw/{k}"] for k in range(3)])
+        self.assertNotIn("changed", c["data"]["read"][0])
 
 
 @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
