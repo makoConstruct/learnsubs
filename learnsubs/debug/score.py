@@ -619,7 +619,7 @@ def text(c: dict) -> str:
         out.append(f"  same-word starts differ by {number(cmp['dt_abs_median_ms'])} ms (median), "
                    f"{number(cmp['dt_abs_p90_ms'])} ms (90th percentile); over {APART_MS} ms apart: "
                    f"{percent(cmp['apart_share'])}" + (f" ({apart['n']} of {apart['of']})" if apart else ""))
-        out.append(f"  line starts within {APART_MS} ms of a line start of the other source: " + "; ".join(
+        out.append(f"  line starts within {APART_MS} ms of one of the other source's: " + "; ".join(
             f"{v} {percent(a['share'])} ({a['n']} of {a['of']})" if a else f"{v} n/a"
             for v, a in cmp["starts_agree"].items()))
     out.append("")
