@@ -41,8 +41,9 @@ ENGINES = {
     # a transcript keeps the times its words came with; each line from its first timed word to its last
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
-    # sounds alone or repeats: ingest.spoken_source); frames: each line from its first found word to its last
-    "align-subtitles": "shown-1 frames-1",
+    # sounds alone or repeats: ingest.spoken_source); frames: each line from its first found word to its last (2: the
+    # words looked for around the middle of the shifts that fit the line, not the first)
+    "align-subtitles": "shown-1 frames-2",
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",

@@ -64,6 +64,36 @@ class PlanColumnsTest(unittest.TestCase):
         self.assertEqual(a.plan_columns([((0.0, 1.0), cue("ko"))]), [0, 11, 15])
 
 
+class PlateauTest(unittest.TestCase):
+    """A line's score over the candidate shifts is flat wherever its window holds its speech and nothing else's (a cue
+    is longer than its speech): on Chainsmoker Cat S01E01 that stretch is a median 0.9 s wide."""
+    OFFSETS = [round(-0.5 + 0.05 * i, 2) for i in range(21)]  # -0.5 to +0.5 s
+
+    def at(self, lps):
+        return engine.plateau_middle(self.OFFSETS, lps)
+
+    def test_the_middle_of_the_shifts_that_fit_as_well_as_the_best(self):
+        # the window holds the speech from -0.35 to +0.15 s: the first maximum is -0.35, the stretch's middle -0.1
+        self.assertEqual(self.at([-40.0] * 3 + [-12.0] * 11 + [-40.0] * 7), -0.1)
+
+    def test_a_shift_within_the_margin_of_the_best_fits_as_well(self):
+        self.assertLess(engine.PLATEAU, 2.0)  # less than one frame of somebody else's speech costs (the <star>)
+        lps = [-40.0] * 21
+        lps[8:13] = [-12.6, -12.3, -12.0, -12.4, -14.0]  # -0.1 .. +0.1; the best at 0.0
+        self.assertEqual(self.at(lps), 0.0)  # from -0.05 (-12.3) to +0.05 (-12.4): -12.6 and -14.0 are out
+
+    def test_only_the_stretch_around_the_best(self):
+        lps = [-40.0] * 21
+        lps[2:5] = [-12.2] * 3  # as good, but apart from the best's stretch: somewhere else the text fits
+        lps[10:15] = [-12.0] * 5  # 0.0 .. +0.2
+        self.assertEqual(self.at(lps), 0.1)
+
+    def test_a_single_best_shift_is_itself(self):
+        lps = [-40.0] * 21
+        lps[14] = -3.0
+        self.assertEqual(self.at(lps), 0.2)
+
+
 def film(n_frames, speech, peaks):
     """Log-probs at 20 ms frames over VOCAB, without the <star> column, shaped like a peaky CTC model's.
 
@@ -81,6 +111,13 @@ def film(n_frames, speech, peaks):
     em = torch.full((n_frames, len(VOCAB)), math.log(0.1 / (len(VOCAB) - 1)))
     em[torch.arange(n_frames), top] = math.log(0.9)
     return em
+
+
+def uneven(em):
+    """`em` with every log-prob off by about a ten-thousandth, as no two of a model's are equal: between paths that
+    score exactly the same, torchaudio's forced_align (2.11) can return one that scores worse than either."""
+    import torch
+    return em + 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
 
 
 def with_star(em):
@@ -134,6 +171,34 @@ class EngineTest(unittest.TestCase):
         offsets, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
         self.assertEqual(offsets, [1.0] * 4)
         self.assertEqual(stats["cues_used"], 4)
+
+    def test_estimate_offsets_takes_the_middle_of_where_a_line_fits(self):
+        # Three lines in sync, each alone in 3 s of quiet, shown from 0.4 s before their half second of speech until 0.2 s
+        # after it: the search's window (the cue and 0.15 s either side) holds the speech at any shift from -0.35 to
+        # +0.55 s. The first of those, which the estimate took, moved the cue 0.35 s early for no reason.
+        speech, peaks, cues_words = [], {}, []
+        for f0, texts in zip((250, 450, 650), self.TEXTS):
+            words = cue(*texts)
+            _, p, spans = spoken(f0, words)
+            speech.append((f0 - 50, f0 + 100))
+            peaks.update(p)
+            first, last = spans[0][0] * FRAME_S, (spans[-1][1] + 1) * FRAME_S
+            cues_words.append(((round(first - 0.4, 3), round(last + 0.2, 3)), words))
+        offsets, stats = aligner().estimate_offsets(with_star(uneven(film(900, speech, peaks))), FRAME_S, cues_words)
+        for off in offsets:
+            self.assertAlmostEqual(off, 0.1, delta=0.03)
+        self.assertEqual((stats["cues_used"], stats["within_0.3s"]), (3, 1.0))
+
+    def test_a_line_exactly_0_3_s_from_its_neighbours_fits(self):
+        # 0.3 - 0.0 and -0.2 - -0.5 differ in the last bit: "within 0.3 s" doesn't hang on that
+        with patch.object(engine, "plateau_middle", side_effect=[0.0, 0.0, 0.3, 0.0, 0.0]):
+            em, cues_words = self.shifted_film()
+            cues_words = (cues_words * 2)[:5]
+            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        self.assertEqual(stats["within_0.3s"], 1.0)
+        with patch.object(engine, "plateau_middle", side_effect=[-0.5, -0.5, -0.2, -0.5, -0.5]):
+            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        self.assertEqual(stats["within_0.3s"], 1.0)
 
     def test_pruned_columns_give_the_same_alignment_as_the_full_table(self):
         import torch

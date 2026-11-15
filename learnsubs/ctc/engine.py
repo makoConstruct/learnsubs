@@ -22,6 +22,28 @@ BATCH = 20  # pieces per remote call (~10 min of audio)
 # Specs whose model has exactly one output per vocab.json entry, so a full table's columns are the vocab's ids and the
 # <star> goes after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>, </s>, <pad> are added).
 FULL_TABLE = {"mms"}
+# A shift fits a line as well as its best one when its path's log-prob is within this of the best's. One frame of
+# somebody else's speech inside the window costs the <star>'s 2; between shifts that only move silence in and out of
+# it the differences are hundredths.
+PLATEAU = 0.5
+
+
+def plateau_middle(offsets, lps) -> float:
+    """The shift (s) at the middle of the stretch of candidate `offsets` around the best-scoring one whose path
+    log-probs `lps` are within PLATEAU of it.
+
+    A cue is longer than its speech, so the search's window holds the speech, and scores the same, over a stretch of
+    shifts (a median 0.7 to 0.9 s wide on four episodes). Its first shift is the one that only just keeps the speech's
+    end inside; the middle one puts the speech in the middle of the window, where the words are then looked for with
+    the same room either side."""
+    lps = np.asarray(lps, dtype=float)
+    a = b = int(np.argmax(lps))
+    fits = lps >= lps[a] - PLATEAU
+    while a > 0 and fits[a - 1]:
+        a -= 1
+    while b + 1 < len(lps) and fits[b + 1]:
+        b += 1
+    return round(float(offsets[a] + offsets[b]) / 2, 3)
 
 
 def load_model(spec: ModelSpec, device="cpu"):
@@ -156,8 +178,10 @@ class CtcAligner:
 
     def estimate_offsets(self, em, frame_s, cues_words, search=3.0, step=0.05, window=9):
         """Subtitle tracks ripped from other releases are shifted, and the shift drifts (A: +0.25 s,
-        B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text, then smooth
-        with a running median over neighbouring cues. Cues too short to judge take their neighbours'."""
+        B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text (the middle of those that do
+        equally well: plateau_middle), then smooth with a running median over neighbouring cues. Cues too short to
+        judge take their neighbours'. within_0.3s is the share of the judged cues whose own shift is no more than 0.3 s
+        from the smoothed one."""
         offsets = np.arange(-search, search + 1e-9, step)
         best = np.full(len(cues_words), np.nan)
         for k, ((s, e), words) in enumerate(cues_words):
@@ -167,7 +191,7 @@ class CtcAligner:
             lps = [self.path_logprob(em, frame_s, s + o - 0.15, e + o + 0.15, tokens) for o in offsets]
             if any(lp is None for lp in lps):
                 continue
-            best[k] = offsets[int(np.argmax(lps))]
+            best[k] = plateau_middle(offsets, lps)
         known = np.flatnonzero(~np.isnan(best))
         if not len(known):  # no cue long enough to judge: keep the subtitles' own times
             return [0.0] * len(best), {"cues_used": 0}
@@ -178,7 +202,7 @@ class CtcAligner:
         dev = np.abs(best[known] - np.array(smooth)[known])
         return smooth, {"cues_used": int(len(known)), "median": round(float(np.median(best[known])), 3),
                         "range": [min(smooth), max(smooth)], "mad_after_smoothing": round(float(np.median(dev)), 3),
-                        "within_0.3s": round(float(np.mean(dev < 0.3)), 2)}
+                        "within_0.3s": round(float(np.mean(dev < 0.3 + 1e-6)), 2)}
 
     def align_cue(self, em, frame_s, start_s, end_s, words):
         import torch

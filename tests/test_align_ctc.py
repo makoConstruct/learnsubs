@@ -43,6 +43,8 @@ def synthetic(aligner, text: str, calls: list):
             top[200 + 3 * k] = aligner.local[VOCAB[ch]]
         em = torch.full((n, len(aligner.local)), math.log(0.1 / (len(aligner.local) - 1)))
         em[torch.arange(n), top] = math.log(0.9)
+        # no two exactly equal, as a model's: torchaudio's forced_align can return a worse path than either of two ties
+        em += 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
         em = torch.cat([em, torch.full((n, 1), aligner.spec.star_lp)], dim=1)
         return em, FRAME_S
 
@@ -79,8 +81,9 @@ class AlignSectionTest(unittest.TestCase):
         # 13 letters peaking every 3 frames from frame 200; each word's end runs on to the next word's start
         self.assertEqual([(w["start"], w["end"], w["score"]) for w in cue["words"]],
                          [(4.0, 4.42, 0.9), (4.42, 4.6, 0.9), (4.6, 4.74, 0.9)])
-        # The line runs from its first word to its last (frames.by_words), where its cue ran from 4 s to 5 s.
-        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.35))
+        # The line runs from its first word to its last (frames.by_words), where its cue ran from 4 s to 5 s. Its shift
+        # is the middle of those that keep its speech in the search's window (3.85 to 5.15 s): -0.35 to +0.15 s.
+        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.1))
 
     def test_cache_is_not_reused_with_different_columns(self):
         import torch
