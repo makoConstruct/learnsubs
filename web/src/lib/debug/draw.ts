@@ -1,5 +1,5 @@
 import type { Item, Track } from './bundle';
-import { BOX, boxTop, clock, range, ticks, x, type Laid, type Link, type View } from './view';
+import { BOX, FAR, MOVED, PICKED, boxTop, clock, range, ticks, x, type Laid, type Links, type View } from './view';
 
 // The timeline's drawing: a lane's items on its canvas, the ruler, and the from links over the lanes. Colours are the
 // page's CSS variables (readPalette), so a lane follows the light or dark scheme.
@@ -63,43 +63,60 @@ function hatch(ctx: CanvasRenderingContext2D, colour: string): CanvasPattern {
 }
 
 const peaks = new WeakMap<(number | null)[], number>();
+/** The loudest of a level's values (at least 1e-6), by a loop: a feature film's level has hundreds of thousands. */
+export function peak(values: (number | null)[]): number {
+	let most = peaks.get(values);
+	if (most === undefined) {
+		most = 1e-6;
+		for (const v of values) if (v !== null && v > most) most = v;
+		peaks.set(values, most);
+	}
+	return most;
+}
+
 /** The audio's level as bars from the bottom, the loudest step of each pixel, scaled to the track's loudest. */
 function drawLevel(ctx: CanvasRenderingContext2D, track: Track, view: View, h: number, pal: Palette) {
-	const values = track.values ?? [], step = track.step_ms ?? 20;
-	let peak = peaks.get(values);
-	if (peak === undefined) peaks.set(values, (peak = Math.max(1e-6, ...values.map((v) => v ?? 0))));
+	const values = track.values ?? [], step = track.step_ms ?? 20, loudest = peak(values);
 	ctx.fillStyle = pal.dim;
 	const msPerPx = (view.t1 - view.t0) / view.width;
 	for (let px = 0; px < view.width; px++) {
 		const a = Math.max(0, Math.floor((view.t0 + px * msPerPx) / step)), b = Math.min(values.length, Math.ceil((view.t0 + (px + 1) * msPerPx) / step));
 		let v = 0;
 		for (let k = a; k < Math.max(b, a + 1) && k < values.length; k++) v = Math.max(v, values[k] ?? 0);
-		const bar = Math.sqrt(v / peak) * (h - 2);
+		const bar = Math.sqrt(v / loudest) * (h - 2);
 		if (bar > 0.3) ctx.fillRect(px, h - bar, 1, bar);
 	}
 }
 
-/** Distinct colours for a lane's reasons, by first appearance. */
+const colours = new WeakMap<Item[], { pal: Palette; by: Map<string, string> }>();
+/** Distinct colours for a lane's reasons, by first appearance (kept by items array and palette). */
 function reasonColours(items: Item[], pal: Palette): Map<string, string> {
-	const out = new Map<string, string>();
+	const had = colours.get(items);
+	if (had?.pal === pal) return had.by;
+	const by = new Map<string, string>();
 	for (const i of items) {
 		const r = String(i.attrs.reason ?? '');
-		if (!out.has(r)) out.set(r, pal.reasons[out.size % pal.reasons.length] ?? pal.ink);
+		if (!by.has(r)) by.set(r, pal.reasons[by.size % pal.reasons.length] ?? pal.ink);
 	}
-	return out;
+	colours.set(items, { pal, by });
+	return by;
 }
+
+/** The id of the selected item if it is in this track (no string made per item to compare). */
+const pickedIn = (track: Track, selected: string | null) =>
+	selected && selected.length > track.id.length && selected.startsWith(track.id) && selected[track.id.length] === '/' ? selected.slice(track.id.length + 1) : null;
 
 const fits = (ctx: CanvasRenderingContext2D, text: string, room: number) => room > 8 && width(ctx, text) <= room;
 
 /** Ticks across the lane, coloured by reason, the reason written beside each where it fits before the next. */
 function drawPoints(ctx: CanvasRenderingContext2D, track: Track, view: View, h: number, pal: Palette, selected: string | null) {
-	const items = track.items ?? [], colours = reasonColours(items, pal), [from, to] = range(items, view);
+	const items = track.items ?? [], by = reasonColours(items, pal), [from, to] = range(items, view), mine = pickedIn(track, selected);
 	ctx.font = pal.font;
 	ctx.textBaseline = 'middle';
 	for (let k = from; k < to; k++) {
 		const i = items[k], px = x(view, i.t0), next = k + 1 < items.length ? x(view, items[k + 1].t0) : view.width;
-		const reason = String(i.attrs.reason ?? ''), picked = `${track.id}/${i.id}` === selected;
-		ctx.fillStyle = picked ? pal.pick : colours.get(reason)!;
+		const reason = String(i.attrs.reason ?? ''), picked = i.id === mine;
+		ctx.fillStyle = picked ? pal.pick : by.get(reason)!;
 		ctx.fillRect(Math.round(px) - (picked ? 1.5 : 1), 0, picked ? 3 : 2, h);
 		if (reason && px >= 0 && fits(ctx, reason, next - px - 6)) ctx.fillText(reason, px + 3, h / 2 + 0.5);
 	}
@@ -107,9 +124,9 @@ function drawPoints(ctx: CanvasRenderingContext2D, track: Track, view: View, h: 
 
 /** Boxes, stacked by `lane.stack`, with their text where it fits. A word with a score is filled as deep as its score;
  * one whose times were spread over its line (attrs.timed false) is hatched; one on its file's own timeline is dashed;
- * an unlinked one has a corner mark; one drawn over a full stack is translucent. */
+ * an unlinked one has a corner mark; one drawn over a full stack is translucent, without its text. */
 function drawIntervals(ctx: CanvasRenderingContext2D, lane: Laid, view: View, pal: Palette, selected: string | null) {
-	const { track, stack } = lane, items = track.items ?? [], [from, to] = range(items, view);
+	const { track, stack } = lane, items = track.items ?? [], [from, to] = range(items, view), mine = pickedIn(track, selected);
 	ctx.font = pal.font;
 	ctx.textBaseline = 'middle';
 	ctx.lineWidth = 1;
@@ -117,7 +134,7 @@ function drawIntervals(ctx: CanvasRenderingContext2D, lane: Laid, view: View, pa
 		const i = items[k];
 		if (i.t1 < view.t0) continue;
 		const x0 = x(view, i.t0), x1 = x(view, i.t1), w = Math.max(1, x1 - x0), y = boxTop(stack?.row[k] ?? 0);
-		const picked = `${track.id}/${i.id}` === selected, score = i.attrs.score, file = i.attrs.timeline === 'file';
+		const picked = i.id === mine, score = i.attrs.score, file = i.attrs.timeline === 'file';
 		ctx.globalAlpha = stack?.over[k] ? 0.35 : 1;
 		if (i.attrs.timed === false) {
 			ctx.fillStyle = hatch(ctx, pal.dim);
@@ -142,7 +159,7 @@ function drawIntervals(ctx: CanvasRenderingContext2D, lane: Laid, view: View, pa
 			ctx.moveTo(x0, y); ctx.lineTo(x0 + 6, y); ctx.lineTo(x0, y + 6);
 			ctx.fill();
 		}
-		if (i.text && fits(ctx, i.text, w - 6)) {
+		if (i.text && !stack?.over[k] && fits(ctx, i.text, w - 6)) { // none over a full stack: it would cover the others'
 			ctx.fillStyle = pal.ink;
 			const from = Math.max(x0, 0) + 3; // kept in sight when the box starts before the view, while it fits
 			ctx.fillText(i.text, from + width(ctx, i.text) <= x1 - 3 ? from : x0 + 3, y + BOX / 2 + 0.5);
@@ -181,22 +198,24 @@ export function drawRuler(canvas: HTMLCanvasElement, view: View, h: number, pal:
 	ctx.fill();
 }
 
-/** The from links over the lanes: faint where the item starts where its target does, strong and slanted where it
- * moved (lighter when the link crosses other lanes, as a unit's from its source line does), and in the selection's
- * colour for the selected item's. */
-export function drawLinks(canvas: HTMLCanvasElement, links: Link[], w: number, h: number, pal: Palette, selected: string | null) {
+/** The from links over the lanes, on a canvas `h` high showing the lanes' area from `top` down: faint where the item
+ * starts and ends where its target does, strong and slanted where it moved (lighter when the link crosses other lanes,
+ * as a unit's from its source line does), and in the selection's colour for the selected item's. With more than a
+ * link for every 4 px across (a whole film), only the selected item's: the rest would be a wash over the lanes. */
+export function drawLinks(canvas: HTMLCanvasElement, links: Links, w: number, h: number, top: number, pal: Palette) {
 	const ctx = sized(canvas, w, h);
-	const style = { still: [pal.dim, 0.3, 1], far: [pal.moved, 0.35, 1], moved: [pal.moved, 0.9, 1.5], picked: [pal.pick, 1, 2] } as const;
-	for (const pass of ['still', 'far', 'moved', 'picked'] as const) {
+	ctx.translate(0, -top);
+	const passes = [[pal.dim, 0.3, 1], [pal.moved, 0.35, 1], [pal.moved, 0.9, 1.5], [pal.pick, 1, 2]] as const;
+	const pass = (f: number) => f & PICKED ? 3 : !(f & MOVED) ? 0 : f & FAR ? 1 : 2;
+	for (let p = links.n > w / 4 ? 3 : 0; p < passes.length; p++) {
 		ctx.beginPath();
-		for (const l of links) {
-			const picked = l.to === selected || l.from === selected;
-			if (pass !== (picked ? 'picked' : !l.moved ? 'still' : l.far ? 'far' : 'moved')) continue;
-			if (Math.max(l.a, l.b) < 0 || Math.min(l.a, l.b) > w) continue;
-			ctx.moveTo(l.a, l.y0);
-			ctx.lineTo(l.b, l.y1);
+		for (let k = 0; k < links.n; k++) {
+			const a = links.a[k], b = links.b[k];
+			if (pass(links.flags[k]) !== p || (a < 0 && b < 0) || (a > w && b > w)) continue;
+			ctx.moveTo(a, links.y0[k]);
+			ctx.lineTo(b, links.y1[k]);
 		}
-		[ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth] = style[pass];
+		[ctx.strokeStyle, ctx.globalAlpha, ctx.lineWidth] = passes[p];
 		ctx.stroke();
 	}
 	ctx.globalAlpha = 1;

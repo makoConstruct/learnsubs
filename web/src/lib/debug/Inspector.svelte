@@ -39,7 +39,10 @@
 		{#if !item}
 			<p class="dim">not in this bundle</p>
 		{:else}
-			{#if item.attrs.timed === false}<p class="note">Its times are spread evenly over its placed line, not measured.</p>{/if}
+			{#if item.attrs.timed === false}
+				<!-- A source word alignment didn't place has its line's times; a translation word is spread over its placed line. -->
+				<p class="note">{ref.slice(0, ref.lastIndexOf('/')).endsWith('.src.words') ? "Not aligned: these are its line's times." : 'Its times are spread evenly over its placed line, not measured.'}</p>
+			{/if}
 			{#if item.attrs.timeline === 'file'}<p class="note">Its times are its file's own, before any sync.</p>{/if}
 			{#if item.attrs.unlinked}<p class="note">Unlinked: no line it was made from was found.</p>{/if}
 			{#if chain.length}<div class="chain"><span class="dim">from</span>{@render links(chain)}</div>{/if}

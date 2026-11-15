@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Item, StageFile, Track } from './bundle';
-import { MIN_SPAN, boxTop, groups, hit, lanes, links, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
+import { FAR, Links, MIN_SPAN, MOVED, PICKED, boxTop, fileTimes, groups, hit, lanes, links, pan, rows, ticks, visible, x, zoom, type Laid, type View } from './view';
 
 const item = (id: string | number, t0: number, t1: number, extra: Partial<Item> = {}): Item =>
 	({ id: String(id), t0, t1, text: '', attrs: {}, from: [], ...extra });
@@ -135,12 +135,38 @@ describe('hit and links', () => {
 		expect(hit(laid[0], view, 202, 5)?.id).toBe('0');
 		expect(hit(laid[0], view, 205, 5)).toBeUndefined();
 	});
+	const rowsOf = (l: Links) => Array.from({ length: l.n }, (_, k) => ({ a: l.a[k], b: l.b[k], y0: l.y0[k], y1: l.y1[k],
+		moved: !!(l.flags[k] & MOVED), far: !!(l.flags[k] & FAR), picked: !!(l.flags[k] & PICKED) }));
 	it('draws a link from a target in a lane above, box middle to box middle, slanted where the item moved', () => {
-		expect(links(laid, view)).toEqual([
-			{ from: 'v.src.raw/0', to: 'v.src.lines/0', a: 100, b: 140, y0: 9, y1: 49, moved: true, far: false },
-			{ from: 'v.src.raw/1', to: 'v.src.lines/1', a: 500, b: 500, y0: 9, y1: 49, moved: false, far: false },
-			{ from: 'v.src.lines/0', to: 'v.gloss.units/0', a: 140, b: 100, y0: 49, y1: 129, moved: true, far: true },
-			{ from: 'v.src.raw/0', to: 'v.gloss.units/0', a: 100, b: 100, y0: 9, y1: 129, moved: false, far: true }
+		expect(rowsOf(links(laid, view))).toEqual([
+			{ a: 100, b: 140, y0: 9, y1: 49, moved: true, far: false, picked: false },
+			{ a: 500, b: 500, y0: 9, y1: 49, moved: false, far: false, picked: false },
+			{ a: 140, b: 100, y0: 49, y1: 129, moved: true, far: true, picked: false },
+			{ a: 100, b: 100, y0: 9, y1: 129, moved: true, far: true, picked: false }
 		]);
+	});
+	it('counts a link as moved when only its end moved, marks the selected item\'s, and keeps to the lanes asked for', () => {
+		const ends = interval('v.src.lines', [item(0, 1000, 2500, { from: ['v.src.raw/0'] })]);
+		const two: Laid[] = [raw, ends].map((track, k) => ({ track, top: k * 40, height: 30, stack: rows(track.items!) }));
+		expect(rowsOf(links(two, view, 'v.src.raw/0'))).toEqual([{ a: 100, b: 100, y0: 9, y1: 49, moved: true, far: false, picked: true }]);
+		expect(links(two, view, null, { top: 75, bottom: 200 }).n).toBe(0);
+		expect(links(two, view, null, { top: 35, bottom: 200 }).n).toBe(1);
+	});
+	it('reuses its arrays, growing them past 256 links', () => {
+		const many = interval('v.src.lines', Array.from({ length: 600 }, (_, k) => item(k, k * 10, k * 10 + 5, { from: ['v.src.raw/0'] })));
+		const two: Laid[] = [raw, many].map((track, k) => ({ track, top: k * 40, height: 30, stack: rows(track.items!) }));
+		const out = new Links();
+		expect(links(two, view, null, undefined, out)).toBe(out);
+		expect(out.n).toBe(600);
+		expect(links(laid, view, null, undefined, out).n).toBe(4);
+	});
+});
+
+describe('fileTimes', () => {
+	it('says whether a lane\'s items are on their file\'s own times: all, some or none', () => {
+		const file = { attrs: { timeline: 'file' } };
+		expect(fileTimes([item(0, 0, 1, file), item(1, 1, 2, file)])).toBe('file');
+		expect(fileTimes([item(0, 0, 1), item(1, 1, 2, file)])).toBe('mixed');
+		expect(fileTimes([item(0, 0, 1)])).toBeNull();
 	});
 });

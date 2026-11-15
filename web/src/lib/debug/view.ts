@@ -138,7 +138,7 @@ export function rows(items: Item[]): Rows {
 		if (r < 0 && ends.length < MAX_ROWS) r = ends.push(i.t1) - 1;
 		else if (r < 0) {
 			over[k] = 1;
-			r = ends.indexOf(Math.min(...ends));
+			r = ends.reduce((best, end, j) => (end < ends[best] ? j : best), 0);
 		} else ends[r] = i.t1;
 		row[k] = r;
 	});
@@ -191,9 +191,24 @@ export function hit(lane: Laid, view: View, px: number, py: number): Item | unde
 	return best;
 }
 
-/** A from link as a line: from the target's start at the middle of its box (a, y0) to the item's start at the middle of
- * its own (b, y1). `moved`: the item doesn't start where its target does; `far`: it crosses an interval lane between. */
-export type Link = { from: string; to: string; a: number; b: number; y0: number; y1: number; moved: boolean; far: boolean };
+/** The from links as lines, in parallel arrays (no object per link): the k-th runs from its target's start at the
+ * middle of the target's box (a, y0) to its item's start at the middle of its own (b, y1). flags: MOVED, the item
+ * doesn't start or end where its target does; FAR, it crosses an interval lane between; PICKED, either end is the
+ * selected item. The arrays are reused from one call to the next. */
+export class Links {
+	n = 0;
+	a = new Float64Array(256); b = new Float64Array(256); y0 = new Float64Array(256); y1 = new Float64Array(256);
+	flags = new Uint8Array(256);
+	push(a: number, b: number, y0: number, y1: number, flags: number) {
+		if (this.n === this.a.length) {
+			const grow = <T extends Float64Array | Uint8Array>(old: T) => { const next = new (old.constructor as new (n: number) => T)(old.length * 2); next.set(old); return next; };
+			[this.a, this.b, this.y0, this.y1, this.flags] = [grow(this.a), grow(this.b), grow(this.y0), grow(this.y1), grow(this.flags)];
+		}
+		const k = this.n++;
+		this.a[k] = a; this.b[k] = b; this.y0[k] = y0; this.y1[k] = y1; this.flags[k] = flags;
+	}
+}
+export const MOVED = 1, FAR = 2, PICKED = 4;
 
 /** The middle of the k-th item's box, from its lane's top. */
 const middle = (lane: Laid, k: number) => lane.track.kind === 'interval' ? boxTop(lane.stack?.row[k] ?? 0) + BOX / 2 : lane.height / 2;
@@ -210,25 +225,41 @@ export function index(laid: Laid[]): Map<string, { lane: number; at: number; ite
 	return out;
 }
 
-/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above. */
-export function links(laid: Laid[], view: View): Link[] {
-	const refs = index(laid), span = view.t1 - view.t0, out: Link[] = [];
+/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above, of
+ * the lanes between y top and bottom (px in the lanes' area), into `out`. */
+export function links(laid: Laid[], view: View, selected: string | null = null, ys = { top: -Infinity, bottom: Infinity }, out = new Links()): Links {
+	const refs = index(laid), span = view.t1 - view.t0, near = { t0: view.t0 - span, t1: view.t1 + span };
+	const picked = selected ? refs.get(selected) : undefined;
+	const intervals = new Int32Array(laid.length + 1); // interval lanes above each lane
+	laid.forEach((l, k) => { intervals[k + 1] = intervals[k] + (l.track.kind === 'interval' ? 1 : 0); });
+	out.n = 0;
 	laid.forEach((l, lane) => {
 		const items = l.track.items;
-		if (!items) return;
-		const near = { t0: view.t0 - span, t1: view.t1 + span }, [from, to] = range(items, near);
+		if (!items || l.top > ys.bottom || l.top + l.height < ys.top) return; // its links are all out of sight
+		const [from, to] = range(items, near);
 		for (let k = from; k < to; k++) {
 			const i = items[k];
 			if (i.t1 < near.t0) continue;
 			for (const ref of i.from) {
 				const target = refs.get(ref);
 				if (!target || target.lane >= lane) continue;
-				const above = laid[target.lane];
-				out.push({ from: ref, to: `${l.track.id}/${i.id}`, a: x(view, target.item.t0), b: x(view, i.t0),
-					y0: above.top + middle(above, target.at), y1: l.top + middle(l, k), moved: target.item.t0 !== i.t0,
-					far: laid.slice(target.lane + 1, lane).some((between) => between.track.kind === 'interval') });
+				const above = laid[target.lane], t = target.item;
+				const flags = (t.t0 !== i.t0 || t.t1 !== i.t1 ? MOVED : 0) | (intervals[lane] - intervals[target.lane + 1] > 0 ? FAR : 0) |
+					(picked && ((picked.lane === lane && picked.at === k) || (picked.lane === target.lane && picked.at === target.at)) ? PICKED : 0);
+				out.push(x(view, t.t0), x(view, i.t0), above.top + middle(above, target.at), l.top + middle(l, k), flags);
 			}
 		}
 	});
 	return out;
+}
+
+const timelines = new WeakMap<object, 'file' | 'mixed' | null>();
+/** Whether a track's items are on their file's own timeline (attrs.timeline "file"): all of them, some, or none. */
+export function fileTimes(items: Item[]): 'file' | 'mixed' | null {
+	let said = timelines.get(items);
+	if (said === undefined) {
+		const n = items.reduce((sum, i) => sum + (i.attrs.timeline === 'file' ? 1 : 0), 0);
+		timelines.set(items, (said = n === 0 ? null : n === items.length ? 'file' : 'mixed'));
+	}
+	return said;
 }

@@ -2,11 +2,12 @@
 	import { onMount, untrack } from 'svelte';
 	import type { StageFile } from './bundle';
 	import { drawLane, drawLinks, drawRuler, readPalette, type Palette } from './draw';
-	import { at, clock, fit, follow, groups, hit, index, lanes, laneHeight, links, pan, place, rows, x, zoom, type Laid, type Rows, type View } from './view';
+	import { Links, at, clock, fileTimes, fit, follow, groups, hit, index, lanes, laneHeight, links, pan, place, rows, x, zoom, type Laid, type Rows, type View } from './view';
 
 	// Every stage's tracks as lanes on the audio's timeline, grouped by variant and translation, with the links from
 	// each item to what it was made from (slanted where it moved). Wheel zooms at the pointer, drag pans, a click
-	// selects; space plays the run's audio from the cursor, ←/→ move it, +/− zoom at it, f fits the run.
+	// selects; space plays the run's audio from the cursor, ←/→ move it, +/− zoom at it, f fits the run. Lanes are drawn at
+	// most once a frame, and only those in sight (and again when they come into sight).
 	let {
 		stages, variants, duration, audio: audioUrl, focus = null,
 		view = $bindable(), selected = $bindable(null), cursor = $bindable(0), boundaries = $bindable(true)
@@ -24,12 +25,18 @@
 
 	let hidden = $state(new Set<string>());
 	let width = $state(0), pal = $state<Palette | null>(null), playing = $state(false), playMs = $state(0), playError = $state('');
-	let root: HTMLDivElement, scroller: HTMLDivElement, area = $state<HTMLDivElement>(), ruler = $state<HTMLCanvasElement>(), linkCanvas = $state<HTMLCanvasElement>();
+	let scrollY = $state(0), viewH = $state(0), failed = $state<Record<string, string>>({});
+	let root: HTMLDivElement, scroller: HTMLDivElement, content: HTMLDivElement, area = $state<HTMLDivElement>(), ruler = $state<HTMLCanvasElement>(), linkCanvas = $state<HTMLCanvasElement>();
 	let audio = $state<HTMLAudioElement>();
 	const canvases = $state<Record<string, HTMLCanvasElement>>({});
 
 	const all = $derived(lanes(stages));
-	const film = $derived(duration || Math.max(1000, ...all.map((t) => t.kind === 'level' ? (t.values?.length ?? 0) * (t.step_ms ?? 0) : (t.items ?? []).reduce((m, i) => Math.max(m, i.t1), 0))));
+	const film = $derived.by(() => {
+		if (duration) return duration;
+		let end = 1000;
+		for (const t of all) end = Math.max(end, t.kind === 'level' ? (t.values?.length ?? 0) * (t.step_ms ?? 0) : (t.items ?? []).reduce((m, i) => Math.max(m, i.t1), 0));
+		return end;
+	});
 	// Stacked rows by items array: the same array, kept across reads of a running job's files, is stacked once.
 	const stacks = new WeakMap<object, Rows>();
 	const layout = $derived.by(() => {
@@ -67,15 +74,46 @@
 		else if (v.width !== width) view = { ...v, width };
 	});
 
-	// Redrawn on any change of the view, the lanes, the selection or the colours.
+	// Redrawn on any change of the view, the lanes, the selection, the colours or the scroll: the latest of these is
+	// drawn at the next frame. A lane is drawn again only when what it shows changed, and one that fails to draw says
+	// so in its label without stopping the others.
+	const MARGIN = 200; // px above and below the scroller's sight drawn ahead
+	type Scene = { view: View; pal: Palette; laid: Laid[]; targets: (HTMLCanvasElement | undefined)[]; selected: string | null; focused: Set<string>; top: number; h: number };
+	let scene: Scene | null = null, frameAsked = 0;
+	const drawn = new WeakMap<HTMLCanvasElement, { lane: Laid; pal: Palette; key: string }>(), linkBuffer = new Links();
 	$effect(() => {
 		if (!view || !pal) return;
-		for (const l of layout.laid) {
-			const c = canvases[l.track.id];
-			if (c) drawLane(c, l, view, pal, selected, focused.has(l.track.id));
-		}
-		if (linkCanvas) drawLinks(linkCanvas, links(layout.laid, view), view.width, layout.height, pal, selected);
+		const top = scrollY - (content?.offsetTop ?? 0);
+		scene = { view, pal, laid: layout.laid, targets: layout.laid.map((l) => canvases[l.track.id]), selected, focused, top, h: viewH };
+		if (!frameAsked) frameAsked = requestAnimationFrame(paint);
 	});
+	function paint() {
+		frameAsked = 0;
+		if (!scene) return;
+		const { view: v, pal: p, laid, targets, selected: sel, focused: foc, top, h } = scene;
+		const errors = { ...failed };
+		laid.forEach((l, k) => {
+			const c = targets[k], id = l.track.id;
+			if (!c || l.top + l.height < top - MARGIN || l.top > top + h + MARGIN) return;
+			const key = `${v.t0} ${v.t1} ${v.width} ${foc.has(id)} ${sel?.startsWith(id + '/') ? sel : ''}`, had = drawn.get(c);
+			if (had && had.lane === l && had.pal === p && had.key === key) return;
+			try {
+				drawLane(c, l, v, p, sel, foc.has(id));
+				drawn.set(c, { lane: l, pal: p, key });
+				delete errors[id];
+			} catch (e) {
+				drawn.delete(c);
+				errors[id] = e instanceof Error ? e.message : String(e);
+			}
+		});
+		if (JSON.stringify(errors) !== JSON.stringify(failed)) failed = errors;
+		if (linkCanvas) {
+			const from = Math.max(0, top), tall = Math.max(1, Math.min(h, layout.height - from));
+			linkCanvas.style.top = `${from}px`;
+			linkCanvas.style.height = `${tall}px`;
+			drawLinks(linkCanvas, links(laid, v, sel, { top: from, bottom: from + tall }, linkBuffer), v.width, tall, from, p);
+		}
+	}
 	$effect(() => { if (view && pal && ruler) drawRuler(ruler, view, RULER_H, pal, cursor); });
 
 	// A newly selected stage: its first lane, just under the ruler.
@@ -144,6 +182,7 @@
 	}
 	function drag(e: PointerEvent) {
 		if (!press || !view) return;
+		if (!(e.buttons & 1)) return void (press = null); // released where we didn't hear it
 		const dx = e.clientX - press.x;
 		if (Math.abs(dx) > 3) press.moved = true;
 		if (press.moved) view = pan(press.view, (-dx * (press.view.t1 - press.view.t0)) / press.view.width, film);
@@ -160,12 +199,17 @@
 		shownItem = selected;
 		if (found) cursor = found.t0;
 	}
+	// The wheel scrolls the lanes; with ctrl or ⌘ (as a trackpad's pinch comes) it zooms at the pointer; sideways, it pans.
 	function wheel(e: WheelEvent) {
 		if (!view || !area) return;
-		e.preventDefault();
 		const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1, dx = e.deltaX * scale, dy = e.deltaY * scale;
-		if (Math.abs(dx) > Math.abs(dy)) view = pan(view, (dx * (view.t1 - view.t0)) / view.width, film);
-		else view = zoom(view, Math.exp(-dy * 0.002), at(view, e.clientX - area.getBoundingClientRect().left), film);
+		if (e.ctrlKey || e.metaKey) {
+			e.preventDefault();
+			view = zoom(view, Math.min(2, Math.max(0.5, Math.exp(-dy * 0.01))), at(view, e.clientX - area.getBoundingClientRect().left), film);
+		} else if (Math.abs(dx) > Math.abs(dy)) {
+			e.preventDefault();
+			view = pan(view, (dx * (view.t1 - view.t0)) / view.width, film);
+		}
 	}
 	const setCursor = (e: MouseEvent) => { if (view) cursor = Math.max(0, Math.min(film, Math.round(at(view, e.offsetX)))); };
 
@@ -183,10 +227,15 @@
 		const dark = matchMedia('(prefers-color-scheme: dark)'), theme = new MutationObserver(repaint);
 		dark.addEventListener('change', repaint);
 		theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-		const sizes = new ResizeObserver(() => { width = Math.max(0, scroller.clientWidth - LABEL_W); });
+		const sizes = new ResizeObserver(() => { width = Math.max(0, scroller.clientWidth - LABEL_W); viewH = scroller.clientHeight; });
+		const scrolled = () => { scrollY = scroller.scrollTop; };
+		scroller.addEventListener('scroll', scrolled, { passive: true });
 		sizes.observe(scroller);
 		area!.addEventListener('wheel', wheel, { passive: false });
-		return () => { dark.removeEventListener('change', repaint); theme.disconnect(); sizes.disconnect(); area?.removeEventListener('wheel', wheel); audio?.pause(); };
+		return () => {
+			dark.removeEventListener('change', repaint); theme.disconnect(); sizes.disconnect(); scroller.removeEventListener('scroll', scrolled);
+			area?.removeEventListener('wheel', wheel); cancelAnimationFrame(frameAsked); audio?.pause();
+		};
 	});
 </script>
 
@@ -200,7 +249,7 @@
 		{#if !audioUrl}<span class="dim">no audio yet</span>{/if}
 		{#if playError}<span class="error">{playError}</span>{/if}
 		<span class="end">
-			<span class="dim keys">space play · ←→ move · +− zoom · f fit · wheel zoom · drag pan</span>
+			<span class="dim keys" title="space plays from the cursor; ←→ move it; + and −, ctrl- or ⌘-wheel, or a pinch zoom; dragging or a sideways wheel pans; the wheel scrolls the lanes; f fits the run">space play · ←→ move · +− ctrl-wheel zoom · drag pan · f fit</span>
 			<label><input type="checkbox" bind:checked={boundaries} /> boundaries</label>
 			<button type="button" popovertarget="timeline-lanes">lanes</button>
 			<button type="button" onclick={() => view && (view = fit(film, view.width))}>fit</button>
@@ -219,20 +268,20 @@
 			<span></span>
 			<canvas bind:this={ruler} style:width="{width}px" style:height="{RULER_H}px" onclick={setCursor}></canvas>
 		</div>
-		<div class="content" style:height="{layout.height}px">
+		<div class="content" bind:this={content} style:height="{layout.height}px">
 			{#each layout.heads as h (h.top)}<div class="head" class:tr={h.translation} style:top="{h.top}px">{h.label}</div>{/each}
 			{#each layout.laid as l (l.track.id)}
-				{@const file = l.track.items?.[0]?.attrs.timeline === 'file'}
+				{@const file = l.track.items ? fileTimes(l.track.items) : null}
 				<div class="label" class:focused={focused.has(l.track.id)} style:top="{l.top}px" style:height="{l.height}px"
-					title="{l.track.id}: {l.track.kind === 'level' ? `${l.track.values?.length} values` : `${l.track.items?.length} items`}{file ? ", on its file's own times" : ''}">
-					{label(l.track.id)}{#if file}<span class="dim"> · file</span>{/if}
+					title="{l.track.id}: {l.track.kind === 'level' ? `${l.track.values?.length} values` : `${l.track.items?.length} items`}{file === 'file' ? ", on its file's own times" : file === 'mixed' ? ", some on their file's own times" : ''}{failed[l.track.id] ? `; not drawn: ${failed[l.track.id]}` : ''}">
+					{#if failed[l.track.id]}<span class="error">⚠ </span>{/if}{label(l.track.id)}{#if file}<span class="dim"> · {file}</span>{/if}
 				</div>
 			{/each}
-			<div class="area" bind:this={area} style:width="{width}px" onpointerdown={down} onpointermove={drag} onpointerup={up} role="presentation">
+			<div class="area" bind:this={area} style:width="{width}px" onpointerdown={down} onpointermove={drag} onpointerup={up} onpointercancel={() => (press = null)} onlostpointercapture={() => (press = null)} role="presentation">
 				{#each layout.laid as l (l.track.id)}
 					<canvas bind:this={canvases[l.track.id]} data-track={l.track.id} class:focused={focused.has(l.track.id)} style:top="{l.top}px" style:height="{l.height}px" style:width="{width}px"></canvas>
 				{/each}
-				<canvas class="links" bind:this={linkCanvas} style:height="{layout.height}px" style:width="{width}px"></canvas>
+				<canvas class="links" bind:this={linkCanvas} style:width="{width}px"></canvas>
 				{#if view}
 					{#if cursor >= view.t0 && cursor <= view.t1}<div class="cursor" style:left="{x(view, cursor)}px"></div>{/if}
 					{#if playing}<div class="playhead" style:left="{x(view, playMs)}px"></div>{/if}
@@ -261,8 +310,8 @@
 	}
 	.bar { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
 	.bar button { font: inherit; }
-	.bar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-	.keys { overflow: hidden; text-overflow: ellipsis; }
+	.bar .end { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+	.keys { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 	.dim { color: var(--dim); }
 	.error { color: var(--warn); }
 	.lanes { margin: 0; inset: 90px 16px auto auto; padding: 6px 10px; max-height: 70vh; overflow: auto; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); }
