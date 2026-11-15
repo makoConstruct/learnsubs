@@ -378,7 +378,9 @@ def tokenize(text: str) -> list[Word]:
     prev = None
     pending_lead = ""  # leading punctuation before the first word
     for tok in _morphs(text):
-        punct = tok.pos1 in ("補助記号", "空白") or not (re.search(r"\w", tok.surface) or tok.reading)
+        # a wave dash is a held sound's mark, whatever the dictionary reads it as (から, "from", in お～ 妹ちゃん)
+        punct = (tok.pos1 in ("補助記号", "空白") or not (re.search(r"\w", tok.surface) or tok.reading)
+                 or re.fullmatch(r"[～〜]+", tok.surface) is not None)
         if punct:
             if words:
                 words[-1].surface += tok.white_space + tok.surface

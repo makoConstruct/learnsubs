@@ -368,9 +368,11 @@ def sounds_alone(subs, lang, other) -> tuple[list, float]:
     "- Let's do it! / - Huh?" over 行くわよ and then はあ？); or it starts and ends with the sound (TIMED_MS) over words
     that started UNDER_WAY_MS or more before it ("Sheesh!" with あ～あ！, shown above a line still on screen). A grunt
     under another speaker's translated line, or under the tail of the line before's translation, has none."""
-    from .text import spoken_tr
-    # (a translation line that is on-screen text, all capitals, isn't said either: text.py's helper goes here)
-    said = sorted((e.start, e.end) for e in other if not e.is_comment and spoken_tr(e.plaintext))
+    from .text import on_screen_lines, spoken_tr
+    # A translation line that is on-screen text (all capitals: text.on_screen_lines) isn't said either.
+    shown = [e for e in other if not e.is_comment]
+    said = sorted((e.start, e.end) for e, sign in zip(shown, on_screen_lines(e.plaintext for e in shown))
+                  if not sign and spoken_tr(e.plaintext))
     lines = [(e, text) for e in subs if not e.is_comment and re.search(r"\w", text := lang.clean(e.text))]
     share = subtitle_overlap(said, [(e.start, e.end) for e, _ in lines])
     words = [(e.start, e.end) for e, text in lines if not lang.noise(text)]
