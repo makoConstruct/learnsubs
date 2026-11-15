@@ -467,7 +467,7 @@ class Variant:
 
     def layer(self, c: dict, t: str) -> None:
         """The translation's layer as it was reported (its engine, lines and units)."""
-        if event := next((e for e in self.job.events if e.get("type") == "translation" and e.get("key") == t), None):
+        if event := next((e for e in self.job.events if e.get("type") == "translation" and e.get("kind") == t), None):
             c["data"]["translation"] = told(event)
 
     # The supplied translation's roles.

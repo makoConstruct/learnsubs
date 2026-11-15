@@ -1,5 +1,6 @@
 """The job's reporting to its callback (web/convex/http.ts), for job.py: events in ordered batches (Reporter), the
 printed log (LogLines), and failures the job's page explains (Refused)."""
+import contextlib
 import io
 import json
 import os
@@ -57,6 +58,7 @@ class Reporter:
         self.url, self.job, self.run, self.seq = callback, job_id, uuid.uuid4().hex, 0
         self.http = httpx.Client(timeout=30, headers={"Authorization": f"Bearer {os.environ['PIPELINE_SECRET']}"})
         self.buf, self.last, self.lock = [], 0.0, threading.Lock()
+        self.record = None  # (file, time.monotonic() at the job's start): where send also writes each event (job.recorded)
 
     def send(self, *events, now=False, alone=False) -> bool:
         """Queues events, and sends the queue if `now` or 2 s after the last send. Spend adds up per kind in the
@@ -68,6 +70,12 @@ class Reporter:
         them may have been dropped (it is printed, as any dropped batch is) and this still returns True: a caller that
         must know its event arrived (job.py, for `source`, `translation` and `done`) is told about that event, not
         about the log lines sent before it."""
+        if self.record is not None:
+            with contextlib.suppress(Exception):  # the record is for debugging: it never stops an event
+                path, started = self.record
+                at = round((time.monotonic() - started) * 1000)
+                with path.open("a", encoding="utf-8") as f:
+                    f.writelines(json.dumps({**e, "at": at}, ensure_ascii=False) + "\n" for e in events)
         with self.lock:
             if alone:
                 self._flush()

@@ -82,6 +82,8 @@ uv run --env-file .env python -m learnsubs.debug FILM --from=60 --to=120 --sourc
 uv run --env-file .env python -m learnsubs.debug FILM --run=NAME         # again, paying only for requests that changed
 uv run python -m learnsubs.debug FILM --relay --cap=2 --from=60 --to=120 # paid with the deployed site's key, at most $2
 uv run --env-file .env python -m learnsubs.debug serve [--port=3298]     # for the /debug page, on 127.0.0.1
+uv run python -m learnsubs.debug jobs                                    # the deployed site's latest jobs and their IDs
+uv run python -m learnsubs.debug FILM --job=ID                           # a job the site ran, from the debug artefact it stored
 ```
 
 The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,

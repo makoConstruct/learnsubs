@@ -30,10 +30,11 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import traceback
 from pathlib import Path
 
-from . import trace
+from . import artefact, trace
 from .ingest import ENOUGH_LINES, as_srt, coarse_sync, subtitle_overlap, sync_translation
 from .report import LogLines, Refused, Reporter, error_text, retrying
 
@@ -215,7 +216,64 @@ def upload_layers(rep: Reporter, key: str, layers: dict) -> dict:
             retrying(lambda: httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
                                        timeout=120))
         keys[role] = target["key"]
+        if (kept := trace.directory()) is not None:  # as the debugger reads it: layers/<role>.json, unsealed
+            with contextlib.suppress(Exception):
+                (kept / "layers").mkdir(exist_ok=True)
+                (kept / "layers" / f"{role}.json").write_text(json.dumps(layer, ensure_ascii=False), encoding="utf-8")
     return keys
+
+
+@contextlib.contextmanager
+def recorded(job: dict, rep: Reporter, d: Path):
+    """The job in `d`, recorded as the local debugger records its own (debug/run.py): the stages' notes (trace.py), each
+    event the job reports (events.jsonl) and when it started (started.json). As it ends, done or failed with an
+    Exception, what `d` then holds is stored as the job's debug artefact (store_debug); not when it is preempted or
+    cancelled, which leaves no time. Nothing here raises into the job."""
+    epoch_ns, started = time.time_ns(), time.monotonic()
+    with trace.recording(d):
+        with contextlib.suppress(Exception):
+            (d / "started.json").write_text(json.dumps({
+                "at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(epoch_ns // 10**9)) + f".{epoch_ns // 10**6 % 1000:03d}+00:00",
+                "epoch_ms": epoch_ns // 10**6}))
+            rep.record = (d / "events.jsonl", started)
+        try:
+            yield
+        except Exception as e:
+            store_debug(job, rep, d, {"type": "failed", "error": error_text(e),
+                                      **({"code": e.code} if isinstance(e, Refused) else {})})
+            raise
+        else:
+            store_debug(job, rep, d, {"type": "done"})
+        finally:
+            rep.record = None
+
+
+def store_debug(job: dict, rep: Reporter, d: Path, end: dict) -> None:
+    """Seals the job's debug artefact (artefact.py) with its key and uploads it under the role "debug", once: `end`,
+    the event the job is about to end with, closes its recorded events first. Never raises; what went wrong is printed
+    to the container's log, not the job's."""
+    try:
+        import httpx
+        from .sealed import seal
+        if rep.record is not None:
+            path, started = rep.record
+            with path.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({**end, "at": round((time.monotonic() - started) * 1000)}, ensure_ascii=False) + "\n")
+        try:
+            from .serve import ENGINES as engines
+        except Exception:  # serve needs modal
+            engines = {}
+        body = seal(artefact.pack(d, job, dict(engines)), job["key"])
+        target = rep.upload_urls([artefact.ROLE])[artefact.ROLE]
+        if (file := local_file(target["url"])) is not None:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(body)
+        else:
+            httpx.put(target["url"], content=body, headers={"content-type": "application/octet-stream"},
+                      timeout=60).raise_for_status()
+        sys.__stdout__.write(f"debug artefact stored: {len(body)} bytes\n")
+    except Exception as e:
+        sys.__stdout__.write(f"the debug artefact was not stored: {error_text(e)}\n")
 
 
 def open_source(url: str, key: str, lang, path: Path) -> dict:
@@ -597,7 +655,8 @@ def run(job: dict, rep: Reporter) -> None:
         if (claim := job.get(field)) is not None and (type(claim) not in (int, float) or not claim >= 0):
             raise ValueError(f"the job's {field} is not a {what}")
     published = rep.published()  # a rerun (Modal's, after preemption) builds on what its job published
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, job_caches(Path(tmp)), \
+            recorded(job, rep, Path(tmp)):
         d = Path(tmp)
         if kind not in NEW:
             # Its one translation, unless an earlier run published it: making it again would be paid for and refused.

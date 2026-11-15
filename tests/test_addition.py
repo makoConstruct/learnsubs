@@ -326,7 +326,8 @@ class AddedTranslationTest(unittest.TestCase):
         rep = SimpleNamespace(send=lambda *b, **kw: events.extend(b) or True,
                               stage=lambda id, state="active", **counts: self.stages.append((id, state)),
                               spend=lambda *a, **kw: self.spent.append(a), log=lambda *a: self.logs.append(a),
-                              upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles},
+                              # as a site that signs no debug artefact (tests/test_artefact.py has one that does)
+                              upload_urls=lambda roles: {r: {"url": r, "key": f"stored/{r}"} for r in roles if r != "debug"},
                               published=asked)
         the_job = {"job_id": "j", "lang": "fr", "key": key, "formatVersion": 5, "target": target, "base": "signed-source",
                    "kind": "gloss"}

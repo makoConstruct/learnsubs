@@ -110,7 +110,8 @@ class Job:
         self.phased_events = self.phased(self.events, self.event_mark)
         self.current = max(self.starts, key=PHASES.index)
         self.begun = self.epoch is not None or bool(self.events or self.records)  # else none of its stages has
-        self.published = {e.get("key"): e.get("at") for e in self.events if e.get("type") == "translation"}
+        # by kind: its key is the kind in a local run, and where it is stored in a job the site ran
+        self.published = {e.get("kind"): e.get("at") for e in self.events if e.get("type") == "translation"}
         self.skipped, self.failure = {}, None  # {translation: (stage, error, code, at)}; (error, code) of `failed`
         self.logs, self.usd, self.counts, self.checks = {}, {}, {}, {}
         self.shared = {}  # stage: the fields that hold a value shared by translations, or a split of one

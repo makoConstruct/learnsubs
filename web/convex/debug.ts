@@ -1,8 +1,11 @@
 import { internalAction, internalMutation, internalQuery } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v } from 'convex/values';
-import type { Id } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { checkSpend, getSettings } from './settings';
+import { kindOf } from './economy';
+import { DEBUG_KEY } from './jobs';
+import { r2 } from './r2';
 
 // The relay (learnsubs/relay.py, serve.py's `relay`) lets a local debugging run pay for provider calls with this
 // deployment's key, against a grant made here with the deploy key: at most its cap, until it expires, and never while
@@ -79,4 +82,30 @@ export const relayUrl = internalQuery({
 		const site = process.env.PIPELINE_URL ?? '';
 		return /-web\.modal\.run\/?$/.test(site) ? site.replace(/-web\.modal\.run\/?$/, '-relay.modal.run') : null;
 	}
+});
+
+// A job's debug artefact (jobs.ts DEBUG_KEY), for `python -m learnsubs.debug FILM --job=ID` (scripts/debug-artefact.ts).
+
+const about = (job: Doc<'jobs'>) => ({
+	id: job._id, status: job.status, kind: kindOf(job), title: job.title, lang: job.lang, target: job.target, trLanguage: job.trLanguage,
+	audioTrack: job.audioTrack, minutes: job.minutes, error: job.error, created: job._creationTime, finished: job.finishedAt
+});
+
+/** A signed URL to read a job's debug artefact, which only the film's key opens, and what the job was. `sourceKind`: of
+ * the source it made or added to, once there is one. The URL is signed whether or not anything is stored there. */
+export const artefact = internalQuery({
+	args: { jobId: v.string() },
+	handler: async (ctx, { jobId }) => {
+		const id = ctx.db.normalizeId('jobs', jobId), job = id && await ctx.db.get(id);
+		if (!job) throw new ConvexError('There is no such job.');
+		const sources = job.entryId ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', job.entryId!)).collect() : [];
+		const source = sources.find((s) => s.jobId === job._id) ?? sources.find((s) => s._id === job.sourceId);
+		return { url: await r2.getUrl(DEBUG_KEY(job._id)), job: { ...about(job), sourceKind: source?.kind } };
+	}
+});
+
+/** The latest jobs, newest first. */
+export const jobs = internalQuery({
+	args: { limit: v.optional(v.number()) },
+	handler: async (ctx, { limit = 20 }) => (await ctx.db.query('jobs').order('desc').take(Math.min(Math.max(1, Math.floor(limit)), 200))).map(about)
 });
