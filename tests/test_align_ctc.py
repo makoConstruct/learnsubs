@@ -79,6 +79,8 @@ class AlignSectionTest(unittest.TestCase):
         # 13 letters peaking every 3 frames from frame 200; each word's end runs on to the next word's start
         self.assertEqual([(w["start"], w["end"], w["score"]) for w in cue["words"]],
                          [(4.0, 4.42, 0.9), (4.42, 4.6, 0.9), (4.6, 4.74, 0.9)])
+        # The line runs from its first word to its last (frames.by_words), where its cue ran from 4 s to 5 s.
+        self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.35))
 
     def test_cache_is_not_reused_with_different_columns(self):
         import torch

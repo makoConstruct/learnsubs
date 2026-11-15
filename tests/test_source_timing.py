@@ -147,6 +147,8 @@ class SourceTimingTests(unittest.TestCase):
             self.assertEqual(result["timing"]["model"], "elevenlabs/scribe-v2")
             self.assertEqual(len(result["timing"]["transcript_sha256"]), 64)
             self.assertEqual(result["cues"][0]["offset"], 0)
+            # The line runs from its first word to its last (frames.by_words), where its segment ran from 1 s to 2 s.
+            self.assertEqual((result["cues"][0]["start"], result["cues"][0]["end"]), (1.12, 1.83))
             self.assertEqual(result["cues"][0]["words"][0]["start"], 1.12)
             self.assertEqual(result["cues"][0]["words"][0]["end"], 1.83)
             from learnsubs.transcribe import compare

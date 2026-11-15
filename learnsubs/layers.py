@@ -42,15 +42,16 @@ def _identity(ref, reading):
 def source_layer(d: Path, lang, aligned: dict) -> dict:
     """The source layer of d/src.srt and its aligned source (the value of src_aligned.json).
 
-    A line keeps its own times and text, as timings.export writes them, and its shift (`shifts`, s): where alignment
-    found its speech, less its own time. Every word is stored, in line order, placed in its line's text as export
-    places it (the same walk, so a translation exported from this aligned source finds each of its words here), with
-    its times, its reading when it has one, and its core when addition.rebuild_source would get it wrong from the
-    word's text. Raises ValueError when the aligned lines aren't the file's."""
+    A line keeps its text, as timings.export writes it, its shift (`shifts`, s: how far alignment found the file's
+    timing off the audio there) and its own times: where the aligned source has it (frames.by_words: where its words
+    are), less its shift. The file's own cue times aren't kept. Every word is stored, in line order, placed in its
+    line's text as export places it (the same walk, so a translation exported from this aligned source finds each of
+    its words here), with its times, its reading when it has one, and its core when addition.rebuild_source would get
+    it wrong from the word's text. Raises ValueError when the aligned lines aren't the file's."""
     cues, lines = load_cues(d / "src.srt", lang.clean), aligned["cues"]
     if [c.text for c in cues] != [line["text"] for line in lines]:
         raise ValueError("the aligned source's lines aren't the source subtitles' lines")
-    texts = [canon(c.raw) for c in cues]
+    texts, shifts = [canon(c.raw) for c in cues], [round(line["offset"], 3) for line in lines]
     words = []
     for i, (text, line) in enumerate(zip(texts, lines)):
         pos = 0  # the end of the word before, as export's cursor
@@ -64,8 +65,9 @@ def source_layer(d: Path, lang, aligned: dict) -> dict:
                           **({"read": reading} if reading != _NO_READING else {}),
                           **({"core": w["core"]} if (_core(surface) or surface.strip()) != w["core"] else {})})
     return {"format": "learnsub-source", "version": VERSION, "lang": lang.code,
-            "cues": [[c.start, c.end, crc(text)] for c, text in zip(cues, texts)],
-            "shifts": [round(line["offset"], 3) for line in lines], "texts": texts, "words": words}
+            "cues": [[*(round((line[t] - shift) * 1000) for t in ("start", "end")), crc(text)]
+                     for line, shift, text in zip(lines, shifts, texts)],
+            "shifts": shifts, "texts": texts, "words": words}
 
 
 def translation_layer(source: dict, exported: dict) -> dict:
