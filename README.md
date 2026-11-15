@@ -52,7 +52,7 @@ dialogue windows and rejects unsupported silent segments. A transcript segment i
 cut into lines at the translation's line boundaries, placed by the segment's own
 word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
 clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
-long segment with no punctuation is not cut. This is separate from the full-audio,
+long piece with no punctuation is not cut further. This is separate from the full-audio,
 ASR-first development path described above.
 
 ## Stages (`learnsubs/<stage>.py`, each runnable as `python -m learnsubs.<stage> [SECTION...]`)
