@@ -1,0 +1,103 @@
+"""A local film's tracks, the site's choice among them, and what a job would be given from it.
+
+probe reads the tracks with ffprobe in the shape the site's TrackChoice takes; choose runs the Get page's own rules
+(chooseTracks, web/src/lib/render/track-choice.ts) through web/scripts/choose-tracks.ts; extract writes the chosen
+audio as the browser uploads it (24 kbps mono Opus), the 16 kHz mono WAV the job makes of that, and the chosen subtitle
+tracks in their own format, cut to a clip if one is given."""
+import json
+import shutil
+import subprocess
+import wave
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parents[2] / "web"
+TEXT_CODECS = {"subrip", "ass", "ssa", "webvtt", "mov_text"}
+# The format a text codec is copied out in, and how: mov_text has no file of its own, so it becomes SRT.
+SUBS_OUT = {"subrip": ("srt", "copy"), "ass": ("ass", "copy"), "ssa": ("ass", "copy"), "webvtt": ("webvtt", "copy"),
+            "mov_text": ("srt", "srt")}
+
+
+def probe(film: Path) -> dict:
+    """The film's length and its audio and subtitle tracks, each numbered from 0 among its kind (ffmpeg's 0:a:N and
+    0:s:N), as the site's TrackChoice has them; `supported` is whether it's a text codec the job can read."""
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
+                                      str(film)], capture_output=True, check=True).stdout)
+    tracks = {"duration_ms": round(float(info["format"].get("duration", 0)) * 1000), "audio": [], "text": []}
+    for s in info["streams"]:
+        kind = {"audio": "audio", "subtitle": "text"}.get(s["codec_type"])
+        if not kind:
+            continue
+        tags = {k.lower(): v for k, v in s.get("tags", {}).items()}
+        flag = s.get("disposition", {})
+        track = {"number": len(tracks[kind]), "language": tags.get("language", ""), "name": tags.get("title", ""),
+                 "isDefault": bool(flag.get("default"))}
+        if kind == "audio":
+            track["original"] = bool(flag.get("original"))
+        else:
+            track["isForced"] = bool(flag.get("forced"))
+        track |= {"commentary": bool(flag.get("comment")),
+                  "description": bool(flag.get("visual_impaired") or flag.get("descriptions")),
+                  "codec": s.get("codec_name", "")}
+        if kind == "text":
+            track["supported"] = track["codec"] in TEXT_CODECS
+        tracks[kind].append(track)
+    return tracks
+
+
+def choose(tracks: dict, *, native: str, learning: str | None, lang: str | None = None) -> dict:
+    """The site's defaults for these tracks (chooseTracks' TrackDecisions): the spoken language, the audio track and
+    both subtitles, each with the rule that decided it and what it looked at. `lang`, if given, is taken as chosen."""
+    request = {"audio": tracks["audio"], "text": tracks["text"], "native": native, "learning": learning}
+    if lang is not None:
+        request["lang"] = lang
+    run = subprocess.run(["node", "--import", "tsx", "scripts/choose-tracks.ts"], cwd=WEB, input=json.dumps(request),
+                         capture_output=True, text=True)
+    if run.returncode:
+        raise RuntimeError(f"scripts/choose-tracks.ts failed: {run.stderr.strip()}")
+    return json.loads(run.stdout)
+
+
+def extract(film: Path, out: Path, *, audio_track: int, src_subs: int | Path | None, tr_subs: int | Path | None,
+            clip: tuple[float, float] | None) -> dict:
+    """Write out/audio.opus, out/audio.wav and out/src.subs and out/tr.subs (a track's number among the film's
+    subtitles, or a file; none for None). With `clip` (start, end in seconds) everything is cut to it and starts at 0.
+    Returns the paths (None for subtitles not given) and the audio's length in ms."""
+    out.mkdir(parents=True, exist_ok=True)
+    cut = ["-ss", str(clip[0]), "-t", str(clip[1] - clip[0])] if clip else []
+    opus, wav = out / "audio.opus", out / "audio.wav"
+    ffmpeg(*cut, "-i", film, "-map", f"0:a:{audio_track}", "-ac", "1", "-c:a", "libopus", "-b:a", "24k", opus)
+    ffmpeg("-i", opus, "-ac", "1", "-ar", "16000", wav)  # as the job makes it from what's uploaded
+    with wave.open(str(wav)) as w:
+        duration_ms = round(w.getnframes() * 1000 / w.getframerate())
+    text = None
+    subs = {}
+    for side, given in (("src", src_subs), ("tr", tr_subs)):
+        if given is None:
+            subs[side] = None
+            continue
+        path = out / f"{side}.subs"
+        if isinstance(given, int):
+            text = text or probe(film)["text"]
+            fmt, codec = SUBS_OUT[text[given]["codec"]]
+            ffmpeg("-i", film, "-map", f"0:s:{given}", "-c:s", codec, "-f", fmt, path)
+        else:
+            shutil.copyfile(given, path)
+        if clip:
+            cut_subs(path, *clip)
+        subs[side] = path
+    return {"audio": opus, "src_subs": subs["src"], "tr_subs": subs["tr"], "duration_ms": duration_ms}
+
+
+def cut_subs(path: Path, start: float, end: float):
+    """Keep the cues in [start, end) seconds, cut to it and shifted so it starts at 0, in the file's own format."""
+    import pysubs2
+    subs = pysubs2.load(str(path))
+    s, e = round(start * 1000), round(end * 1000)
+    subs.events = [ev for ev in subs if ev.end > s and ev.start < e]
+    for ev in subs:
+        ev.start, ev.end = max(ev.start, s) - s, min(ev.end, e) - s
+    subs.save(str(path), format_=subs.format)
+
+
+def ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
