@@ -293,6 +293,93 @@ class SDHTests(unittest.TestCase):
                                         other=[(70000, 80000, 'Elsewhere.')])), 2)
 
 
+class GivenReadingsTest(unittest.TestCase):
+    """A reading the file gives, 漢字(かな), isn't shown, and is still how the word is said: what the aligner matches
+    and the word's reading aid. Lines of the Japanese SDH tracks of Ghost in the Shell S01E01 and E02 and of
+    Chainsmoker Cat E01."""
+
+    # (the line as the file has it, [what each reading reads], the words that take one: surface -> (aid, as matched))
+    LINES = [
+        # "that chief is a sharp one": 者 is read もん here, not もの or しゃ
+        ('（バトー）あの部長は切れ者(もん)だ', ['者'], {'切れ者だ': ('きれもんだ', '切れもんだ')}),
+        # "a modified Sagawa Heavy Industries type 2033": said digit by digit, に まる さん さん
+        ('改造した佐川(さがわ)重工の2033(にまるさんさん)式だ', ['佐川', '2033'],
+         {'佐川': ('さがわ', 'さがわ'), '2033': ('にまるさんさん', 'にまるさんさん')}),
+        # "what ghost controller": 洗脳装置 "brainwashing device" is said ゴーストコントローラー, one word
+        ('ふざけやがって\\N何が洗脳装置(ゴーストコントローラー)…', ['洗脳装置'],
+         {'洗脳装置…': ('ごーすとこんとろーらー', 'ゴーストコントローラー')}),
+        # "I like the 2007": said "twenty-oh-seven"
+        ('俺は 2007(トゥエンティオーセブン)が好き', ['2007'], {'2007': ('とぅえんてぃおーせぶん', 'トゥエンティオーセブン')}),
+        # "a three-and-a-half inch": the whole mixed number
+        ('３ １/２(スリーアンドハーフ)インチ', ['３ １/２'], {'３１/２': ('すりーあんどはーふ', 'スリーアンドハーフ')}),
+        # "to line four", "it's the early HA-3": the digit alone, as "four" and "three"
+        ('（オペレーター）少佐 ライン４(フォー)に', ['４'], {'４': ('ふぉー', 'フォー')}),
+        ('初期型のＨＡ-３(スリー)だ', ['３'], {'３だ': ('すりーだ', 'スリーだ')}),
+        # "isn't that little Imo": 妹 "little sister" is the name いも here; "be our girl": 娘 said こ
+        ('（カンサイねこ）お～\\N妹(いも)ちゃんやないの', ['妹'], {'妹ちゃん': ('いもちゃん', 'いもちゃん')}),
+        ('ウチの娘(こ)になりなさい', ['娘'], {'娘': ('こ', 'こ')}),
+        # "that hurts!": 痛え is いてえ
+        ('（清掃局員）痛(いて)え！', ['痛'], {'痛え！': ('いてえ', 'いてえ')}),
+        # a speaker's name read in the label goes with the label
+        ('（伊東(いとう)）政府が', [], {}),
+    ]
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+
+    def read(self, lines):
+        write(self.dir / 'native.srt', [(i * 3000, i * 3000 + 2000, t) for i, t in enumerate(lines)])
+        ingest.as_srt(self.dir / 'native.srt', self.dir / 'src.srt', lang=LANG)  # no recording open, as in a job
+        cues = load_cues(self.dir / 'src.srt', LANG.clean)
+        return cues, ingest.source_words(self.dir / 'src.srt', LANG, cues)  # as alignment reads them
+
+    def test_what_each_reading_reads(self):
+        for line, bases, _ in self.LINES:
+            with self.subTest(line):
+                self.assertEqual([base for _, base, _ in ja.given(line.replace('\\N', '\n'))], bases)
+
+    def test_the_word_is_said_and_read_as_the_file_says(self):
+        cues, words = self.read([line for line, _, _ in self.LINES])
+        for (line, _, want), cue, ws in zip(self.LINES, cues, words):
+            with self.subTest(line):
+                self.assertNotIn('(', cue.raw)
+                self.assertEqual({w.surface: (w.above, w.said) for w in ws if w.said}, want)
+                spaceless = lambda s: ''.join(s.split())
+                self.assertEqual(spaceless(''.join(w.surface for w in ws)), spaceless(cue.text))
+
+    def test_the_aligner_matches_what_is_said(self):
+        from learnsubs.ctc.streams import ja_reazon
+        vocab = {c: i for i, c in enumerate('_切れ者もんだ')}
+        _, [words] = self.read(['切れ者(もん)だ'])
+        self.assertEqual(ja_reazon.targets(words, vocab, 0).ids, [[1, 2, 4, 5, 6]])
+        self.assertEqual(ja_reazon.targets(LANG.tokenize('切れ者だ'), vocab, 0).ids, [[1, 2, 3, 6]])
+
+    def test_the_layer_has_the_shown_line_and_the_reading(self):
+        from learnsubs import layers
+        cues, words = self.read(['あの部長は切れ者(もん)だ', '何が洗脳装置(ゴーストコントローラー)…'])
+        aligned = {'cues': [{'start': c.start / 1000, 'end': c.end / 1000, 'offset': 0.0, 'text': c.text,
+                             'words': [{'surface': w.surface, 'core': w.core, 'above': w.above, 'below': w.below,
+                                        'start': c.start / 1000, 'end': c.end / 1000} for w in ws]}
+                            for c, ws in zip(cues, words)]}
+        layer = layers.source_layer(self.dir, LANG, aligned)
+        self.assertEqual(layer['texts'], ['あの部長は切れ者だ', '何が洗脳装置…'])
+        read = {rebuild(layer['texts'][w['cue']], w['runs']): w['read'][0] for w in layer['words']}
+        self.assertEqual((read['切れ者だ'], read['洗脳装置…']), ('きれもんだ', 'ごーすとこんとろーらー'))
+        self.assertFalse([w for w in layer['words'] if 'core' in w])
+
+    def test_a_reading_whose_word_is_not_in_the_line_changes_nothing(self):
+        words, used = ja.said(ja.tokenize('あの部長は切れ者だ'), [[5, '蓑', 'みの']])
+        self.assertEqual(([w.surface for w in words], used), (['あの', '部長', 'は', '切れ者だ'], []))
+
+    def test_a_file_without_readings_leaves_none(self):
+        self.read(['切れ者(もん)だ'])
+        self.assertTrue(ingest.given_readings(self.dir / 'src.srt'))
+        self.read(['切れ者だ'])
+        self.assertEqual(ingest.given_readings(self.dir / 'src.srt'), {})
+
+
 class NoiseTest(unittest.TestCase):
     """ja.noise: a cleaned line is only sounds a voice makes, no words."""
 

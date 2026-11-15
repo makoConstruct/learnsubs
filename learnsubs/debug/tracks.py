@@ -290,7 +290,8 @@ class Variant:
         return out
 
     def align(self, c: dict) -> None:
-        """Every word of the source where alignment put it, with its score and reading."""
+        """Every word of the source where alignment put it, with its score and reading, and how its file says it is
+        said when alignment matched that in place of the word as written (`said`: 切れもん for 切れ者(もん))."""
         items = []
         for i, cue in enumerate((self.aligned or {}).get("cues", [])):
             for w in cue["words"]:
@@ -298,7 +299,7 @@ class Variant:
                 read = [w.get("above", ""), w.get("below", "")]
                 items.append(item(len(items), t0, t1, w.get("surface", ""),
                                   {"line": i, "score": w.get("score"), **({"read": read} if any(read) else {}),
-                                   **({} if timed else {"timed": False})}))
+                                   **({"said": w["said"]} if w.get("said") else {}), **({} if timed else {"timed": False})}))
         self.add(c, f"{self.v}.src.words", "interval", items)
         if offsets := (self.records(kind="align.offsets") or [None])[-1]:
             c["data"]["offsets"] = bare(offsets)

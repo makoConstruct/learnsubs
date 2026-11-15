@@ -32,6 +32,9 @@ class Word:
     # The two reading aids for learners (languages.json `aids`), "" where the word has none:
     above: str = ""         # over the word, or in its place: hiragana as written (は, not わ), pinyin, the word with its vowel or stress marks
     below: str = ""         # in the romanised line under: Hepburn as usually written (kansei, particle は as wa), a transliteration
+    # The word as its subtitle file says it is said, where the file gave a reading for it (Lang.said: 切れもん for
+    # 切れ者(もん)): what the aligner matches in place of the word as written. "" otherwise.
+    said: str = ""
 
 
 @dataclass

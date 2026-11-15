@@ -23,6 +23,7 @@ from .ctc import models, streams
 from .ctc.engine import PAD_S, CtcAligner
 from .ctc.pieces import SR
 from .extract import WORK, load_config, section_lang
+from .ingest import source_words
 from .text import load_cues
 
 
@@ -40,6 +41,27 @@ def make_aligner(lang, remote: bool = True, force: str | None = None) -> CtcAlig
 def cue_conf(words):
     scores = [w.score for w in words if w.score is not None]
     return float(np.mean(scores)) if scores else 0.0
+
+
+def align_said(aligner, em, frame_s, start_s, end_s, words) -> list:
+    """aligner.align_cue for a line whose file gave readings for some words (Word.said): each of those is matched as it
+    is said or as it is written, whichever the audio fits better (its score). The reading is what is heard, but the
+    model writes kanji and digits where it knows them (佐川 for さがわ, 2033 for にまるさんさん), and kana or nothing where
+    the reading isn't the word's own (ゴーストコントローラー for 洗脳装置, トゥエンティオーセブン for 2007). A word matched
+    as written loses its `said` (its aids keep the reading); returns those."""
+    aligner.align_cue(em, frame_s, start_s, end_s, words)
+    written = []
+    for i, w in enumerate(words):
+        if not w.said:
+            continue
+        trial = [replace(x, start=None, end=None, score=None) for x in words]
+        trial[i].said = ""
+        aligner.align_cue(em, frame_s, start_s, end_s, trial)
+        if (trial[i].score or 0) > (w.score or 0):
+            for x, t in zip(words, trial):
+                x.start, x.end, x.score, x.said = t.start, t.end, t.score, t.said
+            written.append(w)
+    return written
 
 
 def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns):
@@ -89,11 +111,14 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "src_full.wav"), "-ac", "1", "-ar", "16000",
                         str(audio_path)], check=True)
     cues = load_cues(d / "src.srt", lang.clean)
-    cues_words = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
+    # each word as the subtitles' own readings say it is said, where they gave one (切れ者(もん))
+    cues_words = [((c.start / 1000, c.end / 1000), words) for c, words in zip(cues, source_words(d / "src.srt", lang, cues))]
     # Before the columns are planned: a stream may read what the aids write (Word.above).
     aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)], spend)
-    columns = aligner.plan_columns(cues_words)
-    cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
+    # with the columns of the words as written that a file's reading says otherwise: align_said tries both
+    columns = aligner.plan_columns(cues_words + [(None, [replace(w, said="") for _, words in cues_words
+                                                         for w in words if w.said])])
+    cache =d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
     fresh = cache.exists() and cache.stat().st_mtime > audio_path.stat().st_mtime
     cached = torch.load(cache) if fresh else None
     if cached is not None and cached[2] == columns:
@@ -108,10 +133,13 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     print(f"  subtitle offsets {stats}")
     trace.note("align.offsets", stats=stats, offsets_s=offsets)
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
-    for (s, e), (_, words) in zip(spans, cues_words):
-        aligner.align_cue(em, frame_s, s, e, words)
+    written = []
+    for i, ((s, e), (_, words)) in enumerate(zip(spans, cues_words)):
+        written += [{"cue": i, "word": w.surface} for w in align_said(aligner, em, frame_s, s, e, words)]
         CtcAligner.finish(words, s, e)
-    result = {"lang": lang.code, "offset_stats": stats, "audio": audio_path.name, "readings": aids}
+    if written:
+        trace.note("align.written", words=written)  # of align.said's words, those matched as written after all
+    result ={"lang": lang.code, "offset_stats": stats, "audio": audio_path.name, "readings": aids}
     if hybrid:
         n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns)
         result["audio"] += " + separated low-confidence cues"

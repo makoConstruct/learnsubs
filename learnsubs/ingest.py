@@ -1,6 +1,7 @@
 """The viewer's subtitles read for a job (job.py): SRT or ASS as src.srt / tr.srt, with furigana, signs, karaoke and
 songs taken out and typeset pieces joined (as_srt), put on the audio's timeline (coarse_sync) or a translation on its
 source's (sync_translation), and their overlap with a source (subtitle_overlap)."""
+import json
 import math
 import re
 import unicodedata
@@ -8,7 +9,6 @@ from pathlib import Path
 
 from . import trace
 from .report import Refused
-from .text import DIRECTIONAL
 
 # ASS styles that can be processed, which the sign detection goes over in turn (job.py's limits).
 MAX_STYLES = 5000
@@ -123,6 +123,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings help tell
     typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
     import pysubs2
+    from .text import DIRECTIONAL
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
     # Text written right to left keeps its direction marks on screen: the source's by its language, a translation's
     # (its language isn't told here) by its letters.
@@ -169,7 +170,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         if lang.code == "ja":
             from .langs.ja import normalize_sdh
             normalize_sdh(subs)
-        tally += spoken_source(subs, lang, other_subs, dropped, changed)
+        tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {})
     dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
@@ -180,7 +181,45 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
                       f"{summary}")
     subs.save(str(out), format_="srt")
+    if lang is not None:
+        if readings:
+            _readings_file(out).write_text(json.dumps(readings, ensure_ascii=False, indent=1), encoding="utf-8")
+        else:
+            _readings_file(out).unlink(missing_ok=True)
     return songs
+
+
+def _readings_file(srt: Path) -> Path:
+    return srt.with_suffix(".readings.json")
+
+
+def given_readings(srt: Path) -> dict[str, list[list]]:
+    """The readings the source's file gave for its words (漢字(かな)), which aren't in src.srt's text (`srt`): by a line's
+    shown text (text.canon of it), what Lang.given found in the line, for Lang.said. They are kept beside src.srt
+    (src.readings.json, written by as_srt whether or not a recording is open) and by the line's text, not its place or
+    time, so they stay with their lines when the subtitles are moved onto the audio and lines are dropped (coarse_sync).
+    Empty for a file that gave none."""
+    path = _readings_file(srt)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def source_words(srt: Path, lang, cues) -> list[list]:
+    """The words of each line of the source's src.srt (`cues`: text.load_cues of `srt`), for alignment. Where the
+    subtitles' file gave a reading for a word (given_readings), the word is said and read as it gives (Lang.said): its
+    author wrote one because the dictionary's isn't what is said (2007(トゥエンティオーセブン), 妹(いも)ちゃん)."""
+    from .text import canon
+    given = given_readings(srt) if getattr(lang, "said", None) else {}
+    out, noted = [], []
+    for i, c in enumerate(cues):
+        words = lang.tokenize(c.text)
+        if readings := given.get(canon(c.raw)):
+            words, used = lang.said(words, readings)
+            noted += [{"cue": i, "word": w.surface, "said": w.said, "above": w.above} for w in used]
+        out.append(words)
+    if noted:
+        print(f"  {len(noted)} word{'s' * (len(noted) != 1)} said as the subtitles' readings give them")
+        trace.note("align.said", words=noted)
+    return out
 
 
 def _dropped(e, why: str) -> dict:
@@ -188,14 +227,17 @@ def _dropped(e, why: str) -> dict:
     return {"t0": e.start, "t1": e.end, "text": e.plaintext, "why": why}
 
 
-def spoken_source(subs, lang, other, dropped: list, changed: list) -> list[str]:
+def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dict) -> list[str]:
     """The spoken language's own subtitles as the source is shown and aligned from them: a line's rows shown again
     are kept once (shown_on); what the language's rules say SDH adds that isn't said is taken out of the text (Lang.shown:
-    speaker labels, readings); and lines of sounds alone (Lang.noise) that no translated words cover are taken out
+    speaker labels, readings); and lines of sounds alone (Lang.noise) with no translation of their own are taken out
     (sounds_alone; `other`, the translation's subtitles, None without them). Adds the lines taken out to `dropped` and
     those whose text changed to `changed`, as the trace has them (the text as the file has it; a changed line's times
-    and text, `now`, as src.srt has them), and returns the log's tally."""
+    and text, `now`, as src.srt has them), the readings taken out of the lines that stay to `readings` (by the line's
+    shown text: given_readings), and returns the log's tally."""
+    from .text import canon
     originals, why, tally = {id(e): e.plaintext for e in subs}, {}, []
+    given, found = getattr(lang, "given", None), {}
     lines = lambda n: f"{n} line{'s' * (n != 1)}"
     repeats = shown_on(subs, originals, why)
     for e in repeats:
@@ -209,6 +251,8 @@ def spoken_source(subs, lang, other, dropped: list, changed: list) -> list[str]:
                 continue
             text, what = shown(e.plaintext)
             if what:
+                if given and "reading" in what and (said := given(e.plaintext)):
+                    found[id(e)] = said
                 e.plaintext = text
                 why.setdefault(id(e), set()).update(what)
                 for w in what:
@@ -227,6 +271,9 @@ def spoken_source(subs, lang, other, dropped: list, changed: list) -> list[str]:
             tally.append(f"{lines(len(sounds))} of sounds alone taken out, with no translation of their own")
     changed += [{"t0": e.start, "t1": e.end, "text": originals[id(e)], "now": e.plaintext,
                  "why": ", ".join(sorted(why[id(e)]))} for e in subs if id(e) in why]
+    for e in subs:
+        if id(e) in found:
+            readings.setdefault(canon(e.plaintext), found[id(e)])
     return tally
 
 

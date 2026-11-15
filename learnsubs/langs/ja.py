@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import fugashi
 import pykakasi
 
-from ..text import Word
+from ..text import Word, _core
 
 _tagger = fugashi.Tagger()
 _kakasi = pykakasi.kakasi()
@@ -147,11 +147,16 @@ _LABEL = re.compile(r"^(?:[ \t　]*[-‐‑–—―－])?(?:[ \t　]*（[^）]*
 _READING = re.compile(r"(?<=[^\W_])\([ぁ-ゖァ-ヺー・ゝゞヽヾ]+\)")
 
 
-def shown(text: str) -> tuple[str, list[str]]:
-    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
-    "label", a full-width bracket at a row's start (a row of nothing else goes with it), and "reading". A line of
-    nothing but brackets is left as it is: a sound, which load_cues leaves out. A bracket inside a row is kept."""
-    out = []
+# What a reading reads: the letters and digits just before it that aren't kana (者 of 切れ者(もん), 2033, 洗脳装置, ４ of
+# ライン４(フォー), ３ of ＨＡ-３(スリー)), a fraction or mixed number whole (３ １/２(スリーアンドハーフ)). Every reading of
+# the three SDH files it was written from reads that much; one that reads kana too (隠れ蓑(かくれみの)) isn't known.
+_READ = re.compile(r"(?:(?:[0-9０-９]+[ 　]+)?[0-9０-９]+[/／][0-9０-９]+|[^\W_ぁ-ゖァ-ヺー・ゝゞヽヾ]+)$")
+
+
+def _shown(text: str) -> tuple[list[str], list[str], list[tuple[int, int, str, str]]]:
+    """shown's rows and names, and each reading taken out of a row that is shown: (the row, where what it reads
+    starts in the row, what it reads, the reading)."""
+    out, given = [], []
 
     def label(m):
         out.extend(["label"] * m.group().count("（"))
@@ -159,11 +164,82 @@ def shown(text: str) -> tuple[str, list[str]]:
 
     rows = []
     for row in _LABEL.sub(label, text).split("\n"):
-        row, n = _READING.subn("", row)
-        out += ["reading"] * n
-        if row.strip(" \t　"):
-            rows.append(row)
+        kept, found, last = "", [], 0
+        for m in _READING.finditer(row):
+            kept, last = kept + row[last:m.start()], m.end()
+            out.append("reading")
+            if read := _READ.search(kept):
+                found.append((len(kept) - len(read.group()), read.group(), m.group()[1:-1]))
+        kept += row[last:]
+        if kept.strip(" \t　"):
+            given += [(len(rows), *f) for f in found]
+            rows.append(kept)
+    return rows, out, given
+
+
+def shown(text: str) -> tuple[str, list[str]]:
+    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
+    "label", a full-width bracket at a row's start (a row of nothing else goes with it), and "reading". A line of
+    nothing but brackets is left as it is: a sound, which load_cues leaves out. A bracket inside a row is kept."""
+    rows, out, _ = _shown(text)
     return ("\n".join(rows), out) if rows else (text, [])
+
+
+def _letters(s: str) -> str:
+    return re.sub(r"[\W_]", "", s)
+
+
+def given(text: str) -> list[list]:
+    """The readings shown takes out of a source line, each [the letters and digits of the cleaned shown line before
+    what it reads, what it reads, the reading]: 切れ者(もん) is [.., "者", "もん"]. The subtitles' author wrote one where
+    the word isn't said as its dictionary reading (2007(トゥエンティオーセブン), 妹(いも)ちゃん); said puts it on the
+    line's words. A label's reading goes with the label."""
+    rows, _, found = _shown(text)
+    line, starts = "\n".join(rows), [0]
+    for row in rows:
+        starts.append(starts[-1] + len(row) + 1)
+    return [[len(_letters(clean(line[:starts[r] + at]))), read, kana] for r, at, read, kana in found]
+
+
+def said(words: list[Word], readings: list[list]) -> tuple[list[Word], list[Word]]:
+    """A line's words (tokenize of its cleaned text) with the readings its file gave (given) on the words they read,
+    and those words. What a reading reads is one word, so the words it spans become one (洗脳|装置, said
+    ゴーストコントローラー); the rest of the word keeps its own reading (切れ of 切れ者(もん), 式 of 2033(にまるさんさん)式).
+    The word's aids are written from it (`above` きれもん, `below` kiremon) and `said` is the word with the reading in
+    place of what it reads (切れもん), which the aligner matches. A reading whose word isn't where it was, or anywhere
+    in the line, is left out."""
+    words, used = list(words), []
+    for before, read, kana in readings:
+        read = _letters(read)
+        spans, at = [], 0
+        for w in words:
+            spans.append((at, at := at + len(_letters(w.core))))
+        line = "".join(_letters(w.core) for w in words)
+        if not read or not line.startswith(read, before):
+            found = [m.start() for m in re.finditer(re.escape(read), line)] if read else []
+            if not found:
+                continue
+            before = min(found, key=lambda k: abs(k - before))
+        over = [i for i, (a, b) in enumerate(spans) if a < before + len(read) and before < b]
+        first, last = over[0], over[-1]
+        word = words[first]
+        if len(over) > 1:
+            surface = "".join(w.surface for w in words[first:last + 1])
+            word = Word(surface, _core(surface) or surface.strip(), "", "", word.pos)
+        # where what is read starts and ends in the word's core, by its letters
+        index = [i for i, c in enumerate(word.core) if _letters(c)]
+        a = before - spans[first][0]
+        head, tail = word.core[:index[a]], word.core[index[a + len(read) - 1] + 1:]
+        hira = kata2hira(kana)
+        parts = [[t for t in _morphs(piece) if t.reading] for piece in (head, tail)]
+        word.said = head + kana + tail
+        word.reading = "".join(t.reading for t in parts[0]) + hira + "".join(t.reading for t in parts[1])
+        word.above = "".join(t.kana for t in parts[0]) + hira + "".join(t.kana for t in parts[1])
+        word.below = _learner_romaji("".join(t.say for t in parts[0]) + hira + "".join(t.say for t in parts[1]))
+        word.roman = _romaji(word.reading)
+        words[first:last + 1] = [word]
+        used.append(word)
+    return words, used
 
 
 # Sounds a voice makes, as SDH writes them out (a word of hiragana or katakana, its marks aside):

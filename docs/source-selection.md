@@ -98,12 +98,20 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 - **Signs and typesetting are dropped** (`sign_styles`), keeping dialogue that's only typeset.
 - **Furigana is dropped, not read:** `ingest.as_srt` takes out furigana styles (`ruby_styles`), and Japanese cleaning
   takes out furigana written inline (`strip_ruby` in `learnsubs/langs/ja.py`). A learnsub's readings come from the
-  language's tokenizer and `readings.annotate`, never from the subtitle file. Readings an SDH track writes in brackets
-  after a word (佐川(さがわ)) are taken out too (`shown` in the language's module).
+  language's tokenizer and `readings.annotate`, with one exception: a reading an SDH track writes in brackets after a
+  word (切れ者(もん), 2007(トゥエンティオーセブン)) is taken out of the shown line (`shown` in the language's module) and
+  kept beside `src.srt` (`src.readings.json`, by the line's text: `ingest.given_readings`). Its author wrote it because
+  the word isn't said as the dictionary reads it, so it is the word's reading aid, and alignment matches the word as
+  said or as written, whichever the audio fits better (`Lang.said`, `align.align_said`).
 - **What SDH adds that isn't said isn't shown** (`ingest.spoken_source`, the source's subtitles only): rows shown on
-  where a line at the top came or went are one line (`shown_on`); speaker labels at a row's start are taken out of the
-  text (`shown`); lines of sighs and grunts alone that no translated words cover are dropped (`noise`). The rules are
-  the language's (Japanese has them); the trace records each line dropped or changed, for the debugger.
+  where a line at the top came or went are one line (`shown_on`); speaker labels at a row's start, and a dash before
+  one, are taken out of the text (`shown`); lines of sighs and grunts alone with no translation line of their own are
+  dropped (`noise`, `sounds_alone`: one the source's lines with words cover less than half of, or one that starts and
+  ends with the sound over a line already on screen). The rules are the language's (Japanese has them); the trace
+  records each line dropped or changed, for the debugger.
+- **Direction marks are no text** (U+200E, U+200F and the like; Netflix's Japanese starts every row with one):
+  `as_srt` takes them out, except from text written right to left, which keeps them on screen and is split into words
+  without them.
 - **The line count and styles are shown under the selector**, and the cost is estimated on the dialogue that will be kept.
 
 ### 5. Timing

@@ -128,6 +128,11 @@ class Lang:
     # names of what was taken out. noise: a cleaned line is only sounds a voice makes, no words.
     shown: Callable[[str], tuple[str, list[str]]] | None = None
     noise: Callable[[str], bool] | None = None
+    # The readings a supplied source's file gives for its words, which `shown` takes out of the line: given, those of a
+    # line as the file has it (ingest.as_srt keeps them beside src.srt, ingest.given_readings); said, a line's words
+    # with them (align.align_section): the words' aids and what the aligner matches. None with `shown`.
+    given: Callable[[str], list[list]] | None = None
+    said: Callable[[list[Word], list[list]], tuple[list[Word], list[Word]]] | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -170,7 +175,8 @@ def get(code: str) -> Lang:
     return Lang(**from_record(code, record), joiner="", cue_sep="　", word_gap=record.get("word_gap", " "), cased=False,
                 clean=module.clean, tokenize=module.tokenize, compare_key=module.compare_key,
                 hallucinations=re.compile(record["hallucinations"], re.I),
-                shown=getattr(module, "shown", None), noise=getattr(module, "noise", None))
+                shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
+                given=getattr(module, "given", None), said=getattr(module, "said", None))
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names

@@ -110,5 +110,31 @@ class AlignSectionTest(unittest.TestCase):
         self.assertTrue((self.d / "emissions_src_mono16k_mms-other.pt").exists())
 
 
+@unittest.skipUnless(HAS_TORCH, "needs torch, torchaudio and soundfile")
+class SaidOrWrittenTest(unittest.TestCase):
+    def test_a_word_with_a_reading_from_its_file_is_matched_as_said_or_as_written_whichever_fits(self):
+        from learnsubs.align import align_said
+
+        class Heard:  # stands in for the aligner: each word scores what the model would write of it, as it is matched
+            def __init__(self, heard):
+                self.heard, self.calls = heard, 0
+
+            def align_cue(self, em, frame_s, start_s, end_s, words):
+                self.calls += 1
+                for k, w in enumerate(words):
+                    w.start, w.end, w.score = start_s + k, start_s + k + 1, self.heard.get(w.said or w.core, 0.0)
+
+        word = lambda core, said="": Word(core, core, "", "", "", said=said)
+        # "I like the 2007" said "twenty-oh-seven"; "Sagawa", a name the model writes in kanji
+        words = [word("俺は"), word("2007", "トゥエンティオーセブン"), word("佐川", "さがわ")]
+        heard = Heard({"俺は": 0.9, "トゥエンティオーセブン": 0.3, "佐川": 0.7, "さがわ": 0.01})
+        written = align_said(heard, None, FRAME_S, 0, 3, words)
+        self.assertEqual([(w.core, w.said, w.score) for w in words],
+                         [("俺は", "", 0.9), ("2007", "トゥエンティオーセブン", 0.3), ("佐川", "", 0.7)])
+        self.assertEqual(([w.core for w in written], heard.calls), (["佐川"], 3))
+        plain = [word("俺は")]
+        self.assertEqual((align_said(heard, None, FRAME_S, 0, 1, plain), heard.calls), ([], 4))
+
+
 if __name__ == "__main__":
     unittest.main()

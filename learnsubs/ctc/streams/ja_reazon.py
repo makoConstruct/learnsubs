@@ -76,7 +76,8 @@ def inline_readings(words: list[Word]) -> tuple[set[int], dict[int, int]]:
 
 
 def _word_ids(w: Word, vocab: dict[str, int], blank: int) -> list[int]:
-    ids, missed = encode(w.core, vocab, blank)
+    # as its file says it is said, where it gave a reading (切れもん for 切れ者(もん)): the reading is what is heard
+    ids, missed = encode(w.said or w.core, vocab, blank)
     if missed and w.above:  # a rare kanji: the whole word as kana times it, where dropping the kanji may not
         ids, _ = encode(w.above, vocab, blank)
     return ids
