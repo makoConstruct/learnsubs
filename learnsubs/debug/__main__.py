@@ -5,7 +5,8 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
                                                 options' changes; --confirm prints that choice and stops
     python -m learnsubs.debug serve [--port=N]  the server the /debug page reads runs from (server.py)
 
-A run prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
+A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
+terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
 0 when it ended done and its bundle is sound, else 1. The paid calls use OPENROUTER_API_KEY from the environment
 (uv run --env-file .env python -m learnsubs.debug ...). Runs are kept in work/debug/<run>/; --run=NAME on a run that is
 there runs it again, paying only for requests that changed."""
@@ -57,21 +58,70 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--run", help="the run's name (default: the film's name); an existing run is run again")
     p.add_argument("--runs", type=Path, help="where runs are kept (default: work/debug)")
     p.add_argument("--confirm", action="store_true", help="print the choice of tracks as JSON and stop")
+    p.add_argument("--yes", action="store_true", help="start without asking (it never asks when stdin isn't a terminal)")
     p.add_argument("--local-align", dest="localAlign", action="store_true",
                    help="align the supplied subtitles on this machine's CPU (about half the audio's length). For now "
                         "this is also what happens without it: there is no Modal token here and the relayed aligner "
                         "isn't built yet")
     p.add_argument("--hybrid", metavar="module:function", help="a function making a third source from both (not "
-                                                                  "built yet)")
-    p.add_argument("--relay", action="store_true", help="make the paid calls through prod's relay (not built yet)")
-    p.add_argument("--cap", type=float, metavar="USD", help="the relay grant's cap (with --relay)")
+                                                                  "built yet: refused)")
+    p.add_argument("--relay", action="store_true", help="make the paid calls through prod's relay (not built yet: "
+                                                        "refused)")
+    p.add_argument("--cap", type=float, metavar="USD", help="the relay grant's cap (with --relay; refused for now)")
     return p
 
 
 def asked(args: argparse.Namespace) -> dict:
     """What the flags given ask, by launch's names; what wasn't given is left out."""
-    given = {k.rstrip("_"): v for k, v in vars(args).items() if k not in ("film", "runs", "confirm")}
+    given = {k.rstrip("_"): v for k, v in vars(args).items() if k not in ("film", "runs", "confirm", "yes")}
     return {k: None if v == NONE else v for k, v in given.items() if v is not None and v is not False}
+
+
+# The decisions a run starts on: what the line calls each, its key in select's data and the flag that changes it.
+SHOWN = (("language", "lang", "--lang"), ("audio track", "audioTrack", "--audio-track"),
+         ("spoken-language subtitles", "srcSubs", "--src-subs"), ("translation subtitles", "trSubs", "--tr-subs"),
+         ("source", "source", "--source"))
+
+
+def shown(sel: dict, key: str, value) -> str:
+    """A decision's value as the user would name it: a track by its number, language and name; a file by its path."""
+    if value is None:
+        return "none"
+    kind = {"audioTrack": "audio", "srcSubs": "text", "trSubs": "text"}.get(key)
+    if kind and isinstance(value, int):
+        t = sel["tracks"][kind][value]
+        return " ".join(p for p in (str(value), t["language"] or "untagged", t["name"] and repr(t["name"])) if p)
+    return str(value)
+
+
+def choice_lines(sel: dict) -> list[str]:
+    """One line per decision the run starts on: its value, and the rule that decided it or the flag that changed it
+    (with what the site would have taken)."""
+    d, changed, chosen = sel["decisions"], sel["overrides"], sel["chosen"]
+    out = []
+    for label, key, flag in SHOWN:
+        value = shown(sel, key, chosen[key])
+        if key == "source":
+            site = "subtitles" if chosen["srcSubs"] is not None else "transcript"
+            why = f"changed by {flag}; the default: {site}" if key in changed else \
+                f"default: {'spoken-language subtitles chosen' if site == 'subtitles' else 'no spoken-language subtitles'}"
+        elif key in changed:
+            why = f"changed by {flag}" + ("" if key == "lang" else
+                                          f"; the site's: {shown(sel, key, d[key]['value'])} by {d[key]['rule']}")
+        else:
+            why = f"rule {d[key]['rule']}"
+        out.append(f"  {label:<26} {value}  ({why})")
+    return out
+
+
+def agreed(args) -> bool:
+    """Whether to start: yes with --yes or when stdin isn't a terminal (an agent, a pipe), else as the user answers."""
+    if args.yes or not sys.stdin.isatty():
+        return True
+    try:
+        return input("Start? [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
 
 
 class Progress:
@@ -117,12 +167,15 @@ def main(argv=None) -> int:
     if args.confirm:
         print(json.dumps(planned["select"], ensure_ascii=False, indent=1), file=out)
         return 0
+    print(f"{planned['film']}:", *choice_lines(planned["select"]), sep="\n", file=out, flush=True)
+    if not agreed(args):
+        print("not started", file=out)
+        return 1
     started = time.monotonic()
     run = launch.Launch(planned, on_build=Progress(out, planned["run_dir"])).start()
     try:
         run.watch()
-    except KeyboardInterrupt:
-        run.build("failed")
+    except KeyboardInterrupt:  # watch has ended the bundle as failed
         print("interrupted", file=sys.stderr)
         return 130
     manifest = bundle.load_json(run.bundle / "manifest.json") if run.bundle else None

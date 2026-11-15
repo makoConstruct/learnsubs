@@ -20,7 +20,9 @@
      "required": ["path", "duration_ms", "clip"],
      "properties": {
       "path": {"type": ["string", "null"]},
-      "duration_ms": {"type": ["integer", "null"]},
+      "duration_ms": {"type": ["integer", "null"],
+                      "description": "the run's audio's length (the clip's, with one): the timeline everything is on; null until it is extracted"},
+      "length_ms": {"type": ["integer", "null"], "description": "the whole film's length, when known"},
       "clip": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2,
                "description": "[from, to] of the film, in ms; null for the whole film"}
      }
@@ -39,6 +41,14 @@
      "type": "object",
      "description": "by variant: the roles the supplied translation (by tr_subs) and the gloss played",
      "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/relation"}}
+    },
+    "launch": {
+     "type": ["object", "null"],
+     "description": "how the launcher that made the run (python -m learnsubs.debug, or its server) is going; null for a run it didn't make. failed_at: the stage what stopped the run before or outside its jobs is said on",
+     "required": ["phase", "error", "failed_at"],
+     "additionalProperties": false,
+     "properties": {"phase": {"enum": ["extracting", "running", "ended"]}, "error": {"type": ["string", "null"]},
+                    "failed_at": {"enum": ["inputs", "hybrid", null]}}
     }
    }
   },

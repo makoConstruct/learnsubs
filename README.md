@@ -84,7 +84,8 @@ The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|non
 `--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and `--originals=ja,en`
 (the languages the work was made in: without them a film with audio in two languages may be a dub, and no
 spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (`--local-align`, about half the
-audio's length). A run prints its stages as they change, then its bundle, whether it is sound and what it spent.
+audio's length). A run prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints
+its stages as they change, its bundle, whether it is sound and what it spent.
 
 ## Theme
 

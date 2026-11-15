@@ -40,16 +40,17 @@ SPENT_IN = {"transcribe": ("transcribe", None), "readings": ("align", None), "al
 
 
 def read_jsonl(path: Path) -> list[dict]:
-    """A JSON-lines file's records; a line not (yet) whole is left out, and a missing file has none."""
+    """A JSON-lines file's records; a line not (yet) whole is left out (cut mid-character too), and a missing file has
+    none."""
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        data = Path(path).read_bytes()
     except OSError:
         return []
     out = []
-    for line in text.splitlines():
+    for line in data.splitlines():
         try:
             out.append(json.loads(line))
-        except ValueError:
+        except ValueError:  # UnicodeDecodeError too
             pass
     return [r for r in out if isinstance(r, dict)]
 
@@ -391,13 +392,22 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
         stages.append(e)
 
     add(entry("select", state="done"), {"data": about["select"]} if about.get("select") else None)
+    # How the launcher (launch.py) is going, if one made the run: what is in inputs/ is this run's once it has
+    # extracted them; what stopped the run before or outside its jobs is said on the stage it stopped in.
+    launched = about.get("launch")
+    failed_at, launch_error = (launched or {}).get("failed_at"), (launched or {}).get("error")
+    extracted = not launched or launched.get("phase") != "extracting" and failed_at != "inputs"
     inputs = run_dir / "inputs"
-    level = audio_level(inputs / "audio.wav")
-    add(entry("inputs", state="done"), {
-        "tracks": [level] if level else [],
-        "data": {"files": {p.name: p.stat().st_size for p in sorted(inputs.iterdir()) if p.is_file()},
-                 **({"tracks": load_json(inputs / "tracks.json")} if (inputs / "tracks.json").exists() else {})}
-    } if inputs.is_dir() else None)
+    if not extracted:
+        add(entry("inputs", state="failed", error=launch_error or "the inputs could not be extracted")
+            if failed_at == "inputs" else entry("inputs", state="active"), None)
+    else:
+        level = audio_level(inputs / "audio.wav")
+        add(entry("inputs", state="done"), {
+            "tracks": [level] if level else [],
+            "data": {"files": {p.name: p.stat().st_size for p in sorted(inputs.iterdir()) if p.is_file()},
+                     **({"tracks": load_json(inputs / "tracks.json")} if (inputs / "tracks.json").exists() else {})}
+        } if inputs.is_dir() else None)
     relations = {}
     ended = state != "running"
     for v in variants:
@@ -412,22 +422,27 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
             if id == "pages" and t in paged:
                 e["state"], e["error"] = paged[t]
             add(e, contents.get((id, t)))
-    for id in ("compare", "hybrid"):  # made by later tasks: never reached
-        add(entry(id, state="pending" if state == "running" else "skipped"), None)
+    for id in ("compare", "hybrid"):  # made by later tasks: never reached, but a hybrid can fail to start
+        if id == "hybrid" and failed_at == "hybrid":
+            add(entry(id, state="failed", error=launch_error or "the hybrid source could not be made"), None)
+        else:
+            add(entry(id, state="pending" if state == "running" else "skipped"), None)
 
     first = next(iter(jobs.values()), None)
     spec = first.spec if first else {}
     options = about.get("options") or {**{k: spec[k] for k in ("lang", "target", "trLanguage") if k in spec},
                                        "source": "both" if len(variants) > 1 else (variants or [None])[0],
                                        "hybrid": None, "relay": False}
-    film = {"path": None, "duration_ms": wav_ms(inputs / "audio.wav"), "clip": None, **(about.get("film") or {})}
+    # duration_ms: the audio's, whose timeline everything is on (the clip's length with one); length_ms: the film's
+    film = {"path": None, "clip": None, **(about.get("film") or {}),
+            "duration_ms": wav_ms(inputs / "audio.wav") if extracted else None}
     created = next((j.created for j in jobs.values() if j.created), None)
     manifest = {"schema": SCHEMA, "run": run_dir.name, "n": n,
                 "created": created or datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                 "state": state, "film": film, "git": about.get("git") or git_state(), "options": options,
                 "engines": about.get("engines") or engines(),
-                "audio": "audio.opus" if (inputs / "audio.opus").exists() else None, "variants": variants,
-                "stages": stages, "relations": relations}
+                "audio": "audio.opus" if extracted and (inputs / "audio.opus").exists() else None,
+                "variants": variants, "stages": stages, "relations": relations, "launch": launched}
 
     (out / "stages").mkdir(parents=True, exist_ok=True)
     for name, content in files.items():

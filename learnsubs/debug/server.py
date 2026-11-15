@@ -1,8 +1,8 @@
 """The debugger's server, which the /debug page reads: runs and their bundles, a run's audio, the choice of a film's
 tracks, a new run, and a translation's pages made again with other limits.
 
-    GET  /runs                            [{"run", "n", "state", "created"}], newest first; "error" too for a run this
-                                          server started that stopped before or outside its jobs
+    GET  /runs                            [{"run", "n", "state", "created"}], newest first; "error" too for a run that
+                                          stopped before or outside its jobs (its manifest's launch.error)
     GET  /runs/<run>/bundle[.<n>]/<path>  a file of the run's newest bundle, or of bundle.<n>
     GET  /runs/<run>/audio                its audio (inputs/audio.opus), with Range requests
     POST /probe {"film", "native"?, "learning"?, "lang"?, "originals"?}
@@ -14,7 +14,8 @@ tracks, a new run, and a translation's pages made again with other limits.
 
 It listens on 127.0.0.1 only and answers only requests addressed to it there (Host 127.0.0.1 or localhost with its
 port), so a web page can't reach it under a name of its own (DNS rebinding); a request a page makes (with an Origin) is
-answered only for a page on 127.0.0.1 or localhost, since POST /runs spends. Files are served only from inside a run's
+answered only for a page on 127.0.0.1 or localhost, since POST /runs spends, and one a browser says is cross-site
+(Sec-Fetch-Site) without such an Origin is refused (an <audio> or <img> of another site's page sends none). Files are served only from inside a run's
 bundle and inputs under the runs root. One run at a time."""
 import argparse
 import json
@@ -57,8 +58,8 @@ class Debugger:
             if not launch.NAME.fullmatch(d.name) or not (m := bundle.load_json(d / "bundle" / "manifest.json")):
                 continue
             entry = {"run": d.name, "n": m.get("n"), "state": m.get("state"), "created": m.get("created")}
-            if (l := self.launch) and l.name == d.name and l.n == m.get("n") and l.error:
-                entry["error"] = l.error
+            if error := (m.get("launch") or {}).get("error"):
+                entry["error"] = error
             out.append(entry)
         return sorted(out, key=lambda e: e["created"] or "", reverse=True)
 
@@ -163,7 +164,9 @@ def make_server(runs: Path, port: int = PORT, aligner=None) -> ThreadingHTTPServ
         def allowed(self) -> bool:
             """Whether the request was addressed to this server by its own name, and from no page but a local one."""
             origin = self.headers.get("Origin")
-            if self.headers.get("Host") in hosts and (origin is None or local_origin(origin)):
+            local = origin is not None and local_origin(origin)
+            cross = self.headers.get("Sec-Fetch-Site") == "cross-site"
+            if self.headers.get("Host") in hosts and (local or origin is None and not cross):
                 return True
             self.close_connection = True
             self.send_response(403)
@@ -230,13 +233,13 @@ def make_server(runs: Path, port: int = PORT, aligner=None) -> ThreadingHTTPServ
                     left -= len(chunk)
 
         def do_POST(self):
+            if not self.allowed():
+                return
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_BODY:
                 self.close_connection = True
-                return self.respond(413)
+                return self.respond(413, headers=[("Connection", "close")])
             data = self.rfile.read(length)
-            if not self.allowed():
-                return
             if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                 return self.respond(415)
             try:

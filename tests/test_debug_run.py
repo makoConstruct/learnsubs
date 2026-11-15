@@ -121,6 +121,14 @@ class RunWithoutFilmTest(Temp):
         self.assertLessEqual(started["subtitles"]["epoch_ms"], started["transcript"]["epoch_ms"])
         self.assertRegex(started["subtitles"]["at"], r"^\d{4}-\d\d-\d\dT")
 
+    def test_a_run_given_its_number_makes_that_job_and_never_one_already_there(self):
+        with patch.object(job, "make_source", side_effect=ValueError("stop")), quiet():
+            self.assertEqual(run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5),
+                             self.run_dir.resolve() / "job.5")
+            self.assertEqual(run.next_job(self.run_dir), 6)
+            with self.assertRaises(FileExistsError):
+                run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5)
+
     def test_a_run_whose_inputs_are_missing_raises_before_anything_runs(self):
         (self.run_dir / "inputs" / "src.subs").unlink()
         with patch.object(job, "make_source") as make_source:

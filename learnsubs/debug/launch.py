@@ -60,16 +60,23 @@ def slug(stem: str) -> str:
 
 def select(film: Path, asked: dict) -> dict:
     """The `select` stage's data: the film's tracks (inputs.probe), the site's decisions for them (inputs.choose, for a
-    viewer of `native`, default "en", learning `learning`, default `lang`), the decisions the user changed (`overrides`,
-    as asked) and what the run uses (`chosen`: lang, audioTrack, srcSubs, trSubs, and source, by default "subtitles"
-    when spoken-language subtitles are chosen, else "transcript")."""
+    viewer of `native`, default "en", learning `learning`, default `lang`; with a `lang` other than its own, the rest
+    decided for that language), the decisions the user changed to another value than the decision's own (`overrides`)
+    and what the run uses (`chosen`: lang, audioTrack, srcSubs, trSubs, and source, by default "subtitles" when
+    spoken-language subtitles are chosen, else "transcript")."""
     tracks = inputs.probe(film)
-    decisions = inputs.choose(tracks, native=asked.get("native") or "en",
-                              learning=asked.get("learning") or asked.get("lang"), lang=asked.get("lang"),
-                              originals=asked.get("originals"))
-    overrides = {k: asked[k] for k in DECISIONS if k in asked}
+    ask = lambda lang: inputs.choose(tracks, native=asked.get("native") or "en",
+                                     learning=asked.get("learning") or asked.get("lang"), lang=lang,
+                                     originals=asked.get("originals"))
+    decisions = ask(None)
+    overrides = {}
+    if asked.get("lang") is not None and asked["lang"] != decisions["lang"]["value"]:
+        decisions, overrides["lang"] = ask(asked["lang"]), asked["lang"]
+    overrides |= {k: asked[k] for k in DECISIONS[1:4] if k in asked and asked[k] != decisions[k]["value"]}
     chosen = {k: overrides[k] if k in overrides else decisions[k]["value"] for k in DECISIONS[:4]}
-    chosen["source"] = overrides.get("source") or ("subtitles" if chosen["srcSubs"] is not None else "transcript")
+    chosen["source"] = "subtitles" if chosen["srcSubs"] is not None else "transcript"
+    if asked.get("source") is not None and asked["source"] != chosen["source"]:
+        chosen["source"] = overrides["source"] = asked["source"]
     return {"tracks": tracks, "decisions": decisions, "overrides": overrides, "chosen": chosen}
 
 
@@ -84,7 +91,7 @@ def plan(film, asked: dict, runs: Path) -> dict:
     """A run of `film` as `asked`: {"name", "run_dir", "film", "select", "options", "clip"} (clip: (from, to) seconds,
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
-    translation language it can't name, a clip that isn't one, --relay (not built yet)."""
+    translation language it can't name, a clip that isn't one, --relay, --cap and --hybrid (not built yet)."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -93,8 +100,9 @@ def plan(film, asked: dict, runs: Path) -> dict:
             raise Refused(f"{k} can't be {v!r}")
     asked = {**asked, **{k: str(Path(v).expanduser().resolve()) for k, v in asked.items()
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
-    if asked.get("relay"):
-        raise Refused("--relay is not built yet")
+    for k in ("relay", "cap", "hybrid"):
+        if asked.get(k) not in (None, False):
+            raise Refused(f"--{k} is not built yet")
     film = Path(film).expanduser().resolve()
     if not film.is_file():
         raise Refused(f"no film at {film}")
@@ -153,28 +161,31 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
     options = {"lang": lang, "target": target, "trLanguage": tr_language, "source": source,
                "hybrid": asked.get("hybrid"), "relay": False, "native": native,
                "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
-               "localAlign": bool(asked.get("localAlign"))}
+               "localAlign": True}  # what is done for now, asked or not (no Modal token here, no relayed aligner yet)
     return {"name": name, "run_dir": Path(runs) / name, "film": film, "select": sel, "options": options, "clip": clip}
 
 
 def run_json(planned: dict) -> dict:
-    """run.json: what bundle.build says of the run beside its job directory."""
-    clip = planned["clip"]
-    return {"film": {"path": str(planned["film"]), "duration_ms": planned["select"]["tracks"]["duration_ms"],
+    """run.json: what bundle.build says of the run beside its job directory: its film (path, the whole film's length,
+    the clip), options, selection, git and engines, and how its launch is going (`launch`, see Launch.say); `stat`, the
+    film file's size and time, says whether inputs extracted before are still the film's."""
+    clip, st = planned["clip"], planned["film"].stat()
+    return {"film": {"path": str(planned["film"]), "length_ms": planned["select"]["tracks"]["duration_ms"],
                      "clip": [round(clip[0] * 1000), round(clip[1] * 1000)] if clip else None},
+            "stat": {"size": st.st_size, "mtime_ns": st.st_mtime_ns},
             "options": planned["options"], "select": planned["select"], "git": bundle.git_state(),
-            "engines": bundle.engines()}
+            "engines": bundle.engines(), "launch": {"phase": "extracting", "error": None, "failed_at": None}}
 
 
 def same_inputs(run_dir: Path, about: dict) -> bool:
-    """Whether the run's inputs are already what `about` (its new run.json) would extract: from the same film, clip
-    and tracks (subtitle files are copied again: they may have changed), and whole (inputs/tracks.json is written
-    last)."""
+    """Whether the run's inputs are already what `about` (its new run.json) would extract: from the same film file
+    (path, size and time), clip and tracks (subtitle files are copied again: they may have changed), and whole
+    (inputs/tracks.json is written last)."""
     before = bundle.load_json(run_dir / "run.json") or {}
     picked = lambda a: {k: (a.get("select") or {}).get("chosen", {}).get(k) for k in ("audioTrack", "srcSubs", "trSubs")}
     now = picked(about)
     return ((run_dir / "inputs" / "tracks.json").is_file() and before.get("film") == about["film"]
-            and picked(before) == now and not any(isinstance(now[k], str) for k in ("srcSubs", "trSubs")))
+            and before.get("stat") == about["stat"] and picked(before) == now and not any(isinstance(now[k], str) for k in ("srcSubs", "trSubs")))
 
 
 def run_state(job_dir: Path) -> str:
@@ -194,18 +205,25 @@ class Launch:
         self.planned, self.aligner, self.on_build = planned, aligner, on_build
         self.run_dir: Path = planned["run_dir"]
         self.name, self.n = planned["name"], None
-        self.state, self.error, self.bundle, self.reuse = None, None, None, False
+        self.state, self.error, self.failed_at, self.bundle, self.reuse = None, None, None, None, False
         self.job = threading.Thread(target=self.work, name=f"debug-run-{self.name}", daemon=True)
 
     def start(self) -> "Launch":
         self.run_dir.mkdir(parents=True, exist_ok=True)
-        about = run_json(self.planned)
-        self.reuse = same_inputs(self.run_dir, about)
-        bundle.write_json(self.run_dir / "run.json", about)
+        self.about = run_json(self.planned)
+        self.reuse = same_inputs(self.run_dir, self.about)
         self.n = run.next_job(self.run_dir)
+        self.say("running" if self.reuse else "extracting")
         self.build("running")
         self.job.start()
         return self
+
+    def say(self, phase: str, error: str | None = None, failed_at: str | None = None) -> None:
+        """run.json's `launch`, which the bundle reads: the phase ("extracting" the inputs, "running" the jobs or
+        "ended"), what stopped the run before or outside its jobs (`error`), and the stage that was ("inputs", "hybrid"
+        or None)."""
+        self.about["launch"] = {"phase": phase, "error": error, "failed_at": failed_at}
+        bundle.write_json(self.run_dir / "run.json", self.about)
 
     def work(self) -> None:
         p, chosen = self.planned, self.planned["select"]["chosen"]
@@ -217,10 +235,18 @@ class Launch:
                 inputs.extract(p["film"], ins, audio_track=chosen["audioTrack"], src_subs=subs["srcSubs"],
                                tr_subs=subs["trSubs"], clip=p["clip"])
                 bundle.write_json(ins / "tracks.json", p["select"]["tracks"])
-            run.run(self.run_dir, p["options"], aligner=self.aligner, hybrid=p["options"]["hybrid"], local_align=True)
+                self.say("running")
+        except Exception as e:
+            traceback.print_exc()
+            self.error, self.failed_at = f"{type(e).__name__}: {e}", "inputs"
+            return
+        try:
+            run.run(self.run_dir, p["options"], aligner=self.aligner, hybrid=p["options"]["hybrid"], local_align=True,
+                    n=self.n)
         except Exception as e:
             traceback.print_exc()
             self.error = f"{type(e).__name__}: {e}"
+            self.failed_at = "hybrid" if p["options"]["hybrid"] else None
 
     def going(self) -> bool:
         return self.state is None
@@ -237,15 +263,25 @@ class Launch:
         return out
 
     def watch(self) -> "Launch":
-        seen, built = self.sizes(), time.monotonic()
-        while self.job.is_alive():
-            self.job.join(0.2)
-            if (now := self.sizes()) != seen and time.monotonic() - built >= BUILD_EVERY_S:
-                self.build("running")
-                seen, built = now, time.monotonic()
-        state = "failed" if self.error else run_state(self.run_dir / f"job.{self.n}")
-        self.build(state)
-        self.state = state
+        """Rebuilds the bundle until the job's thread ends, then once more with the run's state. Whatever happens
+        here, the run is over (`state` set) when it returns or raises."""
+        try:
+            seen, built = self.sizes(), time.monotonic()
+            while self.job.is_alive():
+                self.job.join(0.2)
+                if (now := self.sizes()) != seen and time.monotonic() - built >= BUILD_EVERY_S:
+                    self.build("running")
+                    seen, built = now, time.monotonic()
+        except BaseException as e:
+            self.error = self.error or f"the run's watch stopped: {type(e).__name__}: {e}"
+            raise
+        finally:
+            state = "failed" if self.error else run_state(self.run_dir / f"job.{self.n}")
+            try:
+                self.say("ended", self.error, self.failed_at)
+                self.build(state)
+            finally:
+                self.state = state
         return self
 
     def build(self, state: str) -> None:

@@ -56,7 +56,10 @@ class Served(Temp):
             conn.putheader(k, v)
         if body is not None:
             conn.putheader("Content-Length", str(len(body)))
-        conn.endheaders(body)
+        try:
+            conn.endheaders(body)
+        except (BrokenPipeError, ConnectionResetError):  # answered (and closed) before the body was read
+            pass
         r = conn.getresponse()
         return r.status, r.headers, r.read()
 
@@ -125,6 +128,16 @@ class ServerTest(Served):
         self.assertEqual((status, headers["Access-Control-Allow-Origin"], headers["Access-Control-Allow-Methods"]),
                          (204, "http://127.0.0.1:5173", "GET, POST"))
         self.assertIsNone(self.request("GET", "/runs")[1]["Access-Control-Allow-Origin"])
+        # an <audio> on another site's page: no Origin, but the browser says where it comes from
+        self.assertEqual(self.request("GET", "/runs/clip/audio", headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.request("GET", "/runs/clip/audio", headers={"Sec-Fetch-Site": "same-site"})[0], 200)
+        self.assertEqual(self.request("GET", "/runs", headers={"Sec-Fetch-Site": "cross-site",
+                                                               "Origin": "http://localhost:5173"})[0], 200)
+        # refused before its size is looked at
+        self.assertEqual(self.request("POST", "/runs", b"x" * (server.MAX_BODY + 1),
+                                      {"Content-Type": "application/json", "Host": "evil.example"})[0], 403)
+        self.assertEqual(self.request("POST", "/runs", b"x" * (server.MAX_BODY + 1),
+                                      {"Content-Type": "application/json"})[0], 413)
 
     def test_a_post_is_json(self):
         self.assertEqual(self.request("POST", "/runs", b'{"film": "x"}', {"Content-Type": "text/plain"})[0], 415)
@@ -158,9 +171,11 @@ class FilmTest(Served):
         super().setUp()
         self.film = make_film(self.dir / "film.mkv")
 
-    def main(self, *args) -> tuple[int, str, str]:
+    def main(self, *args, stdin=None) -> tuple[int, str, str]:
+        """The command line on the film, with stdin not a terminal unless given."""
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                patch("sys.stdin", stdin or io.StringIO()):
             code = cli.main([str(self.film), f"--runs={self.runs}", *args])
         return code, out.getvalue(), err.getvalue()
 
@@ -178,12 +193,58 @@ class FilmTest(Served):
     def test_a_flag_replaces_its_decision_and_is_listed_as_changed(self):
         code, out, _ = self.main("--confirm", "--src-subs=none", "--tr-subs=none", "--native=de")
         chosen = json.loads(out)
-        self.assertEqual(chosen["overrides"], {"srcSubs": None, "trSubs": None})
+        self.assertEqual(chosen["overrides"], {"srcSubs": None})  # a German viewer gets no English subtitles anyway
         self.assertEqual(chosen["chosen"], {"lang": "ja", "audioTrack": 0, "srcSubs": None, "trSubs": None,
                                             "source": "transcript"})
         sub = self.dir / "film.en.srt"
         code, out, _ = self.main("--confirm", f"--tr-subs={sub}", "--source=both")
         self.assertEqual(json.loads(out)["chosen"]["trSubs"], str(sub.resolve()))
+        # a flag that says what the site chose anyway changes nothing
+        code, out, _ = self.main("--confirm", "--lang=ja", "--audio-track=0", "--src-subs=0", "--source=subtitles")
+        self.assertEqual(json.loads(out)["overrides"], {})
+        self.assertEqual(json.loads(out)["decisions"]["lang"]["rule"], "learning")
+
+    def test_a_run_prints_the_choice_it_starts_on_and_at_a_terminal_asks_first(self):
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        class Started(Exception):
+            pass
+
+        code, out, _ = self.main("--tr-subs=none", stdin=Terminal("n\n"))
+        self.assertEqual(code, 1)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], f"{self.film.resolve()}:")
+        self.assertEqual(lines[1:6], [
+            "  language                   ja  (rule first-foreign)",
+            "  audio track                0 jpn  (rule in-language)",
+            "  spoken-language subtitles  0 jpn  (rule only-plain)",
+            "  translation subtitles      none  (changed by --tr-subs; the site's: 1 eng by fullest)",
+            "  source                     subtitles  (default: spoken-language subtitles chosen)"])
+        self.assertTrue(out.endswith("Start? [y/N] not started\n"), out)
+        self.assertFalse(self.runs.exists())
+        with patch.object(cli.launch, "Launch", side_effect=Started):
+            for args, stdin in ((["--source=transcript"], Terminal("y\n")), (["--yes"], Terminal("")),
+                                ([], io.StringIO(""))):  # not a terminal: an agent's or a pipe's
+                with self.subTest(args), self.assertRaises(Started):
+                    self.main(*args, stdin=stdin)
+        code, out, _ = self.main("--source=transcript", "--confirm")
+        self.assertNotIn("Start?", out)
+
+    def test_a_run_whose_inputs_could_not_be_extracted_says_so_in_its_bundle(self):
+        with patch.object(launch.inputs, "extract", side_effect=ValueError("ffmpeg says no")), quiet():
+            code, out, _ = self.main("--to=3")
+        self.assertEqual(code, 1)
+        self.assertIn("error: ValueError: ffmpeg says no", out)
+        b = self.runs / "film" / "bundle"
+        manifest = json.loads((b / "manifest.json").read_text())
+        inputs_stage = next(s for s in manifest["stages"] if s["id"] == "inputs")
+        self.assertEqual((manifest["state"], inputs_stage["state"], inputs_stage["error"], manifest["audio"],
+                          manifest["film"]["duration_ms"]), ("failed", "failed", "ValueError: ffmpeg says no", None, None))
+        self.assertEqual(manifest["launch"], {"phase": "ended", "error": "ValueError: ffmpeg says no",
+                                              "failed_at": "inputs"})
+        self.assertEqual(bundle.validate(b), [])
 
     def test_a_run_the_job_can_t_take_is_refused_before_anything_is_made(self):
         for args, said in ((["--lang=la"], "'la' isn't a language the pipeline supports; it supports zh, "),
@@ -193,7 +254,9 @@ class FilmTest(Served):
                            (["--tr-language=xx"], "unsupported translation language 'xx'"),
                            (["--from=30", "--to=40"], "after the film's end"),
                            (["--from=5", "--to=5"], "is empty"),
-                           (["--relay"], "not built yet")):
+                           (["--relay"], "--relay is not built yet"),
+                           (["--cap=2"], "--cap is not built yet"),
+                           (["--hybrid=mine:combine", "--source=both"], "--hybrid is not built yet")):
             with self.subTest(args):
                 code, out, err = self.main(*args)
                 self.assertEqual(code, 1)
@@ -208,6 +271,7 @@ class FilmTest(Served):
         self.assertRegex(out, r"transcript/transcribe +done  \$0\.0\d+")
         self.assertRegex(out, r"transcript/gloss/layer +done")
         self.assertIn("\nvalid\n", out)
+        self.assertIn("  source                     transcript  (changed by --source; the default: subtitles)\n", out)
         run_dir = self.runs / "clip"
         b = run_dir / "bundle"
         self.assertEqual(os.readlink(b), "bundle.1")
@@ -215,6 +279,10 @@ class FilmTest(Served):
         manifest = json.loads((b / "manifest.json").read_text())
         self.assertEqual((manifest["state"], manifest["film"]["clip"], manifest["options"]["source"]),
                          ("done", [0, 12000], "transcript"))
+        self.assertAlmostEqual(manifest["film"]["duration_ms"], 12000, delta=50)  # the audio's: the clip's
+        self.assertAlmostEqual(manifest["film"]["length_ms"], 20000, delta=100)  # the film's
+        self.assertEqual(manifest["launch"], {"phase": "ended", "error": None, "failed_at": None})
+        self.assertIs(manifest["options"]["localAlign"], True)
         self.assertEqual(set(manifest["git"]), {"commit", "dirty"})
         select = json.loads((b / "stages" / "select.json").read_text())["data"]
         self.assertEqual(select["chosen"]["source"], "transcript")
@@ -231,13 +299,6 @@ class FilmTest(Served):
         self.assertEqual((run_dir / "inputs" / "audio.wav").stat().st_mtime_ns, audio)  # the inputs kept
         self.assertTrue(out.rstrip().endswith("spent $0.0000"), out)
 
-    def test_a_hybrid_is_not_made_yet_and_the_run_says_so(self):
-        with quiet():
-            code, out, _ = self.main("--hybrid=mine:combine", "--source=transcript", "--to=3")
-        self.assertEqual(code, 1)
-        self.assertIn("error: NotImplementedError: hybrid sources are not made yet", out)
-        self.assertIn("failed in", out)
-
     def test_probe_answers_the_tracks_and_the_site_s_choice(self):
         self.serve()
         status, _, body = self.request("POST", "/probe", {"film": str(self.film), "originals": ["ja"]})
@@ -246,27 +307,39 @@ class FilmTest(Served):
         self.assertEqual(set(got), {"tracks", "decisions"})
         self.assertEqual(got["decisions"]["srcSubs"]["value"], 0)
 
-    def test_a_run_while_one_is_going_is_409(self):
+    def test_a_run_while_one_is_going_is_409_and_one_that_stopped_says_why(self):
         self.serve()
+        (self.runs / "film" / "inputs").mkdir(parents=True)
+        (self.runs / "film" / "inputs" / "audio.opus").write_bytes(b"an earlier run's")
         release, entered = threading.Event(), threading.Event()
 
-        def held(run_dir, options, **kw):
+        def extract(*args, **kw):
             entered.set()
             release.wait(30)
-            return run_dir / "job.1"
+            raise ValueError("ffmpeg says no")
 
-        with patch.object(launch.run, "run", held), quiet():
+        def manifest():
+            return json.loads(self.request("GET", "/runs/film/bundle/manifest.json")[2])
+
+        with patch.object(launch.inputs, "extract", extract), quiet():
             status, _, body = self.request("POST", "/runs", {"film": str(self.film), "source": "transcript",
                                                              "from": 0, "to": 3})
             self.assertEqual((status, json.loads(body)), (202, {"run": "film", "n": 1}))
             self.assertTrue(entered.wait(30))
-            self.assertEqual([(r["run"], r["state"]) for r in json.loads(self.request("GET", "/runs")[2])],
-                             [("film", "running")])
+            self.assertEqual(json.loads(self.request("GET", "/runs")[2]),
+                             [{"run": "film", "n": 1, "state": "running", "created": manifest()["created"]}])
+            m = manifest()  # extracting: nothing of an earlier run's inputs is this run's
+            self.assertEqual((m["launch"]["phase"], m["audio"], m["film"]["duration_ms"]), ("extracting", None, None))
+            self.assertEqual([(s["state"], s["file"]) for s in m["stages"] if s["id"] == "inputs"], [("active", None)])
             status, _, body = self.request("POST", "/runs", {"film": str(self.film), "run": "other"})
             self.assertEqual((status, json.loads(body)), (409, {"error": "a run is going"}))
             release.set()
             self.server.debugger.watcher.join(30)
-        self.assertEqual(json.loads(self.request("GET", "/runs")[2])[0]["state"], "failed")  # held made no job
+        [listed] = json.loads(self.request("GET", "/runs")[2])
+        self.assertEqual((listed["state"], listed["error"]), ("failed", "ValueError: ffmpeg says no"))
+        self.assertEqual([(s["state"], s["error"]) for s in manifest()["stages"] if s["id"] == "inputs"],
+                         [("failed", "ValueError: ffmpeg says no")])
+        self.assertEqual(bundle.validate(self.runs / "film" / "bundle"), [])
         status, _, body = self.request("POST", "/runs", {"film": str(self.film), "lang": "la"})
         self.assertEqual(status, 400)
         self.assertIn("isn't a language the pipeline supports", json.loads(body)["error"])

@@ -55,10 +55,11 @@ class FileReporter(Reporter):
         return {"source": None, "translations": []}
 
 
-def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align: bool = True) -> Path:
+def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align: bool = True,
+        n: int | None = None) -> Path:
     """Runs the job on run_dir/inputs once for each source variant `options["source"]` asks for ("subtitles",
     "transcript" or "both", subtitles first), each in run_dir/job.<n>/<variant>, n one more than the last run's, and
-    returns run_dir/job.<n>. options: also "lang", and "target" and "trLanguage" as a job takes them.
+    returns run_dir/job.<n> (n: given, as the launcher that named it says, else next_job's). options: also "lang", and "target" and "trLanguage" as a job takes them.
 
     A job that fails ends its events with `failed`, as job.report_job reports it, and the next variant runs: run raises
     only for a run that can't start (a variant's inputs missing). The supplied subtitles are aligned by `aligner`, or
@@ -81,7 +82,7 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     paid = run_dir / "paid"
     paid.mkdir(exist_ok=True)
     emissions = paid / "emissions" / audio_id(inputs / "audio.wav")
-    n = next_job(run_dir)
+    n = next_job(run_dir) if n is None else n
     out = run_dir / f"job.{n}"
     out.mkdir()
     allowed, job.LOCAL_FILES = job.LOCAL_FILES, True

@@ -331,14 +331,19 @@ class FailingGlossTest(Temp):
     def test_what_the_command_line_knew(self):
         given = self.temp() / "run"
         shutil.copytree(self.run_dir, given, ignore=shutil.ignore_patterns("bundle*"))
-        about = {"film": {"path": "/films/a.mkv", "duration_ms": 1_200_000, "clip": [60_000, 80_000]},
+        about = {"film": {"path": "/films/a.mkv", "length_ms": 1_200_000, "clip": [60_000, 80_000]},
                  "options": {**OPTIONS, "source": "transcript", "hybrid": None, "relay": False},
                  "select": {"tracks": {"audio": []}, "decisions": {}, "overrides": {}, "chosen": {}},
                  "git": {"commit": "a" * 40, "dirty": False}, "engines": {"pair": "overlap-0"}}
         (given / "run.json").write_text(json.dumps(about))
         b = bundle.build(given, 1, state="done")
         manifest = load(b / "manifest.json")
-        self.assertEqual((manifest["film"], manifest["options"]), (about["film"], about["options"]))
+        # duration_ms: the audio's, whose timeline everything is on; length_ms: the whole film's
+        self.assertEqual((manifest["film"], manifest["options"]),
+                         ({**about["film"], "duration_ms": bundle.wav_ms(given / "inputs" / "audio.wav")},
+                          about["options"]))
+        self.assertGreater(manifest["film"]["duration_ms"], 10_000)
+        self.assertIsNone(manifest["launch"])
         self.assertEqual(load(b / stage(b, "select")["file"])["data"], about["select"])
         self.assertEqual((manifest["git"], manifest["engines"]), (about["git"], about["engines"]))  # what made the run
         self.assertEqual(bundle.validate(b), [])
@@ -462,6 +467,12 @@ class HalfWrittenTest(unittest.TestCase):
             self.assertEqual(tracks.translation_lines(td / "tr.srt"), [])
             # place reads tr.srt before it looks at the variant (none here): nothing placed yet
             self.assertEqual(tracks.Variant.place(None, {}, "gloss", td), {"items": []})
+
+    def test_a_jsonl_line_cut_mid_character_is_left_out(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events = Path(temp) / "events.jsonl"
+            events.write_bytes('{"a": 1}\n{"text": "吸い殻"}'.encode()[:-4])  # 殻 cut after its first byte
+            self.assertEqual(bundle.read_jsonl(events), [{"a": 1}])
 
 
 if __name__ == "__main__":
