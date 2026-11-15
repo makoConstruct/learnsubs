@@ -65,4 +65,15 @@ describe('watch', () => {
 		await vi.advanceTimersByTimeAsync(5000);
 		expect(reads.length).toBe(2);
 	});
+
+	it('stops at a run that isn’t there', async () => {
+		vi.useFakeTimers();
+		let reads = 0;
+		vi.stubGlobal('fetch', vi.fn(async () => { reads++; return new Response('', { status: 404 }); }));
+		const errors: unknown[] = [];
+		watch('gone', () => {}, (e) => errors.push(e));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(reads).toBe(1);
+		expect(errors.length).toBe(1);
+	});
 });

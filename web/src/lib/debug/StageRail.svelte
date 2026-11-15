@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { stageKey, usd, type Check, type Shareable, type Stage } from './bundle';
+	import { num, seconds } from './format';
 
 	// The run's stages, grouped by variant and translation in the manifest's order, each with its state, time and
 	// spend; under them the selected stage's error, log and checks. A value marked as shared is the job's for all its
@@ -16,8 +17,6 @@
 	const current = $derived(stages.find((s) => stageKey(s) === selected));
 	const start = $derived(Math.min(...stages.map((s) => s.started ?? Infinity)));
 
-	const seconds = (ms: number) => ms < 10_000 ? `${(ms / 1000).toFixed(1)}s` : ms < 120_000 ? `${Math.round(ms / 1000)}s` : `${Math.floor(ms / 60_000)}m${String(Math.round(ms / 1000) % 60).padStart(2, '0')}s`;
-	const num = (v: number | null) => v === null ? '—' : Number.isInteger(v) ? String(v) : v.toPrecision(3).replace(/\.?0+$/, '');
 	const extra = (c: Check) => Object.entries(c).filter(([k]) => !['name', 'value', 'op', 'threshold', 'pass'].includes(k)).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' ');
 	const shared = (s: Stage, ...fields: Shareable[]) => fields.some((f) => s.shared.includes(f));
 </script>

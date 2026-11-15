@@ -27,7 +27,12 @@ export type Manifest = {
 	/** duration_ms: the run's audio's (the clip's), the timeline; length_ms: the whole film's. clip: [from, to] ms. */
 	film: { path: string | null; duration_ms: number | null; length_ms?: number | null; clip: [number, number] | null };
 	git: { commit: string | null; dirty: boolean | null };
-	options: { lang?: string; target?: string; trLanguage?: string; source?: string; hybrid?: string | null; relay?: boolean } & Record<string, unknown>;
+	/** align: where the supplied subtitles were aligned; relay: paid calls went through the deployed key's relay, under
+	 * a grant of capUsd dollars that expires (ISO). */
+	options: {
+		lang?: string; target?: string; trLanguage?: string; source?: string; hybrid?: string | null; native?: string;
+		learning?: string | null; originals?: string[] | null; align?: 'local' | 'relay' | null; relay?: boolean; capUsd?: number; expires?: string;
+	} & Record<string, unknown>;
 	engines: Record<string, string>; audio: string | null; variants: string[]; stages: Stage[];
 	relations: Record<string, Relation[]>;
 	/** How the launcher that made the run is going (null for a run it didn't make); `error`: what stopped the run
@@ -99,7 +104,7 @@ export function resolve(stages: StageFile[], ref: string): Item | undefined {
 }
 
 /** Reads the run's newest manifest, then again a second after each answer while its state is "running" (and after a
- * failed read, which `onError` is told of). `onManifest` may return a promise: the next read waits for it, so reads
+ * failed read other than a 404, which `onError` is told of, as of the 404). `onManifest` may return a promise: the next read waits for it, so reads
  * never overlap. The returned function stops it, cancelling a read in flight. */
 export function watch(run: string, onManifest: (m: Manifest) => void | Promise<void>, onError?: (e: unknown) => void): () => void {
 	let stopped = false, timer: ReturnType<typeof setTimeout> | undefined;
@@ -114,6 +119,7 @@ export function watch(run: string, onManifest: (m: Manifest) => void | Promise<v
 		} catch (e) {
 			if (stopped) return;
 			onError?.(e);
+			again = !(e instanceof ServerError && e.status === 404); // no such run: nothing to wait for
 		}
 		if (again && !stopped) timer = setTimeout(read, 1000);
 	};

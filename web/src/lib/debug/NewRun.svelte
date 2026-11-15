@@ -12,6 +12,10 @@
 	// A subtitle choice: a track's number, 'none' or 'file' (the path in its own field).
 	let audio = $state<number | null>(null), src = $state('none'), tr = $state('none'), srcFile = $state(''), trFile = $state('');
 	let source = $state<string | null>(null), from = $state<number | null>(null), to = $state<number | null>(null), name = $state(''), starting = $state(false);
+	// Paid calls through the deployed key's relay, under a grant of `cap` dollars (at most MAX_CAP, as Convex's grant);
+	// with the relay the supplied subtitles are aligned there too, unless `localAlign`. Without it, all is local.
+	const MAX_CAP = 50;
+	let relay = $state(false), cap = $state<number | null>(5), localAlign = $state(false);
 
 	const codes = () => originals.split(/[\s,]+/).filter(Boolean);
 	let asked = 0;
@@ -39,7 +43,9 @@
 	// Spoken-language subtitles make the subtitles source possible, and the default (source: null until one is picked).
 	const sourced = $derived(srcSubs === null ? 'transcript' : source ?? 'subtitles');
 	const slug = (path: string) => (path.split('/').at(-1) ?? '').replace(/\.[^.]*$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'film';
-	const ready = $derived(!!probed && probed.film === film.trim() && !probing && !starting);
+	const capOk = $derived(!relay || (cap !== null && cap > 0 && cap <= MAX_CAP));
+	const ready = $derived(!!probed && probed.film === film.trim() && !probing && !starting && capOk
+		&& !(src === 'file' && !srcFile.trim()) && !(tr === 'file' && !trFile.trim()));
 
 	async function start() {
 		if (!probed) return;
@@ -53,6 +59,7 @@
 		if (from !== null) body.from = from;
 		if (to !== null) body.to = to;
 		if (name.trim()) body.run = name.trim();
+		if (relay) Object.assign(body, { relay: true, cap, ...(localAlign && { localAlign: true }) });
 		starting = true; error = '';
 		try { onstarted((await startRun(body)).run); } catch (e) { error = e instanceof Error ? e.message : String(e); } finally { starting = false; }
 	}
@@ -130,7 +137,8 @@
 	{@render subtitleList('spoken-language subtitles', 'srcSubs', 'trSubs', src, (v) => (src = v), srcFile, (v) => (srcFile = v))}
 	{@render subtitleList('translation subtitles', 'trSubs', 'srcSubs', tr, (v) => (tr = v), trFile, (v) => (trFile = v))}
 
-	<form class="go" onsubmit={(e) => { e.preventDefault(); void start(); }}>
+	<!-- Not a form: Enter in a field doesn't start a paid run; the button does. -->
+	<div class="go">
 		<span>source
 			{#each ['subtitles', 'transcript', 'both'] as m (m)}
 				<label><input type="radio" name="source" checked={sourced === m} disabled={m !== 'transcript' && srcSubs === null} onchange={() => (source = m)} /> {m}</label>
@@ -139,8 +147,13 @@
 		<label>clip from <input type="number" min="0" step="any" bind:value={from} placeholder="0" /></label>
 		<label>to <input type="number" min="0" step="any" bind:value={to} placeholder={String(p.tracks.duration_ms / 1000)} /> s</label>
 		<label>run <input type="text" bind:value={name} placeholder={slug(probed.film)} spellcheck="false" /></label>
-		<button type="submit" disabled={!ready}>{starting ? 'starting…' : 'start'}</button>
-	</form>
+		<label><input type="checkbox" bind:checked={relay} /> pay with the deployed key (relay)</label>
+		{#if relay}
+			<label>cap $<input type="number" min="0.01" max={MAX_CAP} step="any" bind:value={cap} /></label>
+			<label><input type="checkbox" bind:checked={localAlign} /> align on this machine</label>
+		{/if}
+		<button type="button" disabled={!ready} onclick={() => void start()}>{starting ? 'starting…' : 'start'}</button>
+	</div>
 {/if}
 
 <style>
@@ -167,6 +180,7 @@
 	.said { margin-right: 12px; white-space: nowrap; }
 	.said.other { color: var(--dim); }
 	.path { width: 100%; }
+	.go { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; }
 	.go label { display: inline-flex; gap: 4px; align-items: center; }
 	.go > span { display: inline-flex; gap: 10px; align-items: center; }
 	.error { color: var(--warn); white-space: pre-wrap; }

@@ -234,3 +234,43 @@ def make_run(root: Path, source="both", *, aligner=None, **options) -> Path:
     with stubbed_providers(), quiet():
         run.run(run_dir, options, aligner=aligner or FakeAligner())
     return run_dir
+
+
+FIXTURES = {"fixture-both": ("both", ()), "fixture-gloss-fails": ("transcript", ("gloss",))}
+
+
+def fixture_runs(runs: Path) -> list[Path]:
+    """The /debug page's fixture runs in `runs`, made again from nothing, as the launcher would make them (run.json
+    with the selection, its launch ended) with every provider stubbed and a FakeAligner: fixture-both (a done run of
+    both sources) and fixture-gloss-fails (transcript only, the gloss refusing, so its text stage fails). Returns their
+    bundles."""
+    from learnsubs.debug import bundle, inputs, launch, run
+
+    runs = Path(runs).resolve()
+    film = make_film(runs / "fixture-film.mkv")
+    out = []
+    for name, (source, failing) in FIXTURES.items():
+        run_dir = runs / name
+        shutil.rmtree(run_dir, ignore_errors=True)
+        asked = {"source": source, "run": name, "lang": "ja", **({} if source == "both" else {"srcSubs": None})}
+        planned = launch.plan(str(film), asked, runs)
+        run_dir.mkdir(parents=True)
+        about = launch.run_json(planned) | {"launch": {"phase": "ended", "error": None, "failed_at": None}}
+        bundle.write_json(run_dir / "run.json", about)
+        chosen = planned["select"]["chosen"]
+        inputs.extract(film, run_dir / "inputs", audio_track=chosen["audioTrack"], src_subs=chosen["srcSubs"],
+                       tr_subs=chosen["trSubs"], clip=None)
+        bundle.write_json(run_dir / "inputs" / "tracks.json", planned["select"]["tracks"])
+        with stubbed_providers(failing=failing), quiet():
+            run.run(run_dir, planned["options"], aligner=FakeAligner(), n=1)
+        out.append(bundle.build(run_dir, 1, state=launch.run_state(run_dir / "job.1")))
+    return out
+
+
+if __name__ == "__main__":  # python -m tests.debug_stubs [RUNS_DIR]: the fixture runs, by default in the debugger's runs
+    import sys
+
+    from learnsubs.debug import bundle as _bundle, launch as _launch
+
+    for b in fixture_runs(Path(sys.argv[1]) if len(sys.argv) > 1 else _launch.default_runs()):
+        print(b, "valid" if not (problems := _bundle.validate(b)) else problems)

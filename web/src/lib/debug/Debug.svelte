@@ -16,6 +16,9 @@
 	let shown = $state<{ run: string; k: number } | null>(null);
 	let manifest = $state<Manifest | null>(null), files = $state.raw<Record<string, StageFile>>({}), readError = $state('');
 	let selected = $state<string | null>(null), making = $state(false);
+	// Stage files that couldn't be read, by file: said under the header. `picked`: the user chose (or cleared) the
+	// selected stage, so a failed or active one is no longer selected for them.
+	let unread = $state<Record<string, string>>({}), picked = false;
 	// The timeline's: what part of the run it shows, the selected item's reference, the cursor (ms) and its boundary lanes.
 	let view = $state.raw<View>(), item = $state<string | null>(null), cursor = $state(0), boundaries = $state(true);
 
@@ -54,37 +57,49 @@
 	$effect(() => {
 		if (!shown) return;
 		const run = shown.run, abort = new AbortController();
-		manifest = null; files = {}; selected = null; readError = '';
+		manifest = null; files = {}; unread = {}; selected = null; picked = false; readError = '';
 		view = undefined; item = null; cursor = 0;
 		const changed = (before: Manifest | null, s: Stage) =>
 			JSON.stringify(before?.stages.find((b) => stageKey(b) === stageKey(s))) !== JSON.stringify(s);
 		const stop = watch(run, async (m) => {
 			const before = manifest, same = before?.n === m.n;
 			const want = m.stages.filter((s) => s.file && (!same || !(s.file in files) || s.state === 'active' || changed(before, s)));
-			const read = await Promise.all(want.map((s) => loadStage(run, m.n, s.file!, abort.signal).then((f) => [s.file!, f] as const, () => null)));
+			const read = await Promise.all(want.map((s) => loadStage(run, m.n, s.file!, abort.signal)
+				.then((f) => ({ file: s.file!, f }), (e: unknown) => ({ file: s.file!, error: e instanceof Error ? e.message : String(e) }))));
 			if (abort.signal.aborted) return;
-			const kept = same ? Object.fromEntries(Object.entries(files).filter(([f]) => m.stages.some((s) => s.file === f))) : {};
-			files = { ...kept, ...Object.fromEntries(read.filter((r) => r !== null)) };
+			const named = (f: string) => m.stages.some((s) => s.file === f);
+			const kept = same ? Object.fromEntries(Object.entries(files).filter(([f]) => named(f))) : {};
+			files = { ...kept, ...Object.fromEntries(read.flatMap((r) => ('f' in r ? [[r.file, r.f]] : []))) };
+			unread = Object.fromEntries([...Object.entries(same ? unread : {}).filter(([f]) => named(f) && !(f in files)),
+				...read.flatMap((r) => ('error' in r ? [[r.file, r.error]] : []))]);
 			manifest = m; readError = '';
 			if (before?.state !== m.state && m.state !== 'running') void refreshRuns();
-			// A failed stage first, else the one going.
-			selected ??= [...m.stages.filter((s) => s.state === 'failed'), ...m.stages.filter((s) => s.state === 'active')].map(stageKey)[0] ?? null;
+			// A failed stage first, else the one going, until the user picks one.
+			if (!picked) selected = [...m.stages.filter((s) => s.state === 'failed'), ...m.stages.filter((s) => s.state === 'active')].map(stageKey)[0] ?? selected;
 		}, (e) => { readError = e instanceof Error ? e.message : String(e); });
 		return () => { stop(); abort.abort(); };
 	});
 
-	// The run again, under its name: its film, its tracks and options as chosen (the server keeps inputs and paid answers).
+	// The run again, under its name: its film, the tracks it chose and the decisions it was given (the select stage's
+	// `chosen` and `overrides`), and the options it recorded (the server keeps inputs and paid answers). A run with no
+	// recorded choice isn't run again: the site might choose other tracks.
 	let againError = $state('');
+	const selectFile = $derived(manifest?.stages.find((s) => s.id === 'select')?.file ?? null);
+	const selection = $derived(selectFile ? (files[selectFile]?.data as Selection | undefined) : undefined);
+	const cannotAgain = $derived(!manifest ? 'no run' : !manifest.film.path ? 'the run records no film'
+		: manifest.state === 'running' ? 'the run is going'
+		: !selectFile ? 'this run records no choice of tracks (it was made before the launcher): start it as a new run'
+		: !selection?.chosen ? 'its choice of tracks hasn’t been read' : null);
 	async function runAgain() {
-		if (!manifest?.film.path) return;
-		const o = manifest.options, chosen = (files['stages/select.json']?.data as Selection | undefined)?.chosen;
-		const clip = manifest.film.clip;
+		if (!manifest || !selection || cannotAgain) return;
+		const o = manifest.options, clip = manifest.film.clip, { chosen } = selection;
 		const body: Record<string, unknown> = Object.fromEntries(Object.entries({
-			film: manifest.film.path, run: manifest.run, lang: o.lang, target: o.target, trLanguage: o.trLanguage, source: o.source,
-			native: o.native, learning: o.learning, originals: o.originals, localAlign: o.localAlign,
-			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 })
+			target: o.target, trLanguage: o.trLanguage, native: o.native, learning: o.learning, originals: o.originals,
+			...(o.align === 'local' && { localAlign: true }), ...(o.relay && { relay: true, cap: o.capUsd }),
+			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), ...selection.overrides
 		}).filter(([, v]) => v !== null && v !== undefined));
-		if (chosen) Object.assign(body, { audioTrack: chosen.audioTrack, srcSubs: chosen.srcSubs, trSubs: chosen.trSubs });
+		Object.assign(body, { film: manifest.film.path, run: manifest.run, audioTrack: chosen.audioTrack, srcSubs: chosen.srcSubs,
+			trSubs: chosen.trSubs, source: chosen.source });
 		againError = '';
 		try { show((await startRun(body)).run); void refreshRuns(); } catch (e) { againError = e instanceof Error ? e.message : String(e); }
 	}
@@ -110,18 +125,20 @@
 			<span>{m.options.source}</span>
 			<code title={m.git.commit ?? ''}>{m.git.commit?.slice(0, 7) ?? 'no commit'}{m.git.dirty ? ' (dirty)' : ''}</code>
 			<span>{usd(spent)}</span>
+			{#if m.options.relay}<span title={m.options.expires ? `grant expires ${m.options.expires}` : ''}>relayed, cap ${m.options.capUsd ?? '?'}</span>{/if}
 			<span class="state {m.state}">job {m.n} {m.state}</span>
 		{/if}
 		<span class="end">
-			{#if manifest}<button type="button" disabled={!manifest.film.path || manifest.state === 'running'} onclick={runAgain}>run again</button>{/if}
+			{#if manifest}<button type="button" disabled={!!cannotAgain} title={cannotAgain ?? 'the same film, tracks and options, under the same name'} onclick={runAgain}>run again</button>{/if}
 			<button type="button" aria-pressed={making} onclick={() => (making = !making)}>new run</button>
 		</span>
 	</header>
-	<div class="errors">{#each [runsError, readError && `reading ${shown?.run}: ${readError}`, manifest?.launch?.error ?? entry?.error, againError].filter(Boolean) as e (e)}<p class="error">{e}</p>{/each}</div>
+	<div class="errors">{#each [runsError, readError && `reading ${shown?.run}: ${readError}`, manifest?.launch?.error ?? entry?.error, againError,
+		...Object.entries(unread).map(([f, e]) => `couldn’t read ${f}: ${e}`)].filter(Boolean) as e, i (i)}<p class="error">{e}</p>{/each}</div>
 
 	<div class="body">
 		<aside>
-			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => (selected = k)} />{/if}
+			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => { selected = k; picked = true; }} />{/if}
 		</aside>
 		<section class="main" class:split={!making && !!manifest}>
 			{#if making}
