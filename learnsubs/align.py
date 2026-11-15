@@ -8,6 +8,7 @@ The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus pad
 at both ends to absorb neighbouring speech.
 """
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict, replace
@@ -26,8 +27,13 @@ from .text import load_cues
 
 
 def make_aligner(lang, remote: bool = True, force: str | None = None) -> CtcAligner:
-    """The aligner for `lang`'s routed spec; remote=False loads the model in-process for the CPU."""
+    """The aligner for `lang`'s routed spec; remote=False loads the model in-process for the CPU. Remote, it calls the
+    CTC app with this machine's Modal client, or through the debugger's relay when a run has one (LEARNSUBS_RELAY_URL
+    and LEARNSUBS_RELAY_TOKEN, as credentials.provider() takes them)."""
     spec = models.for_language(lang.code, force)
+    if remote and os.environ.get("LEARNSUBS_RELAY_URL") and os.environ.get("LEARNSUBS_RELAY_TOKEN"):
+        from .debug.relay_client import RelayedAligner
+        return RelayedAligner(spec, streams.load_vocab(spec))
     return CtcAligner(spec, streams.load_vocab(spec), remote=remote)
 
 

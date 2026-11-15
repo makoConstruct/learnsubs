@@ -9,13 +9,19 @@ grows, at most once a second, and once at the end with the run's state.
 What a run is asked (the command line's flags, the fields of the server's POST /runs) is a dict of these, each only when
 given: lang, native, learning, originals (a list of codes), audioTrack, srcSubs and trSubs (a track's number among the
 film's subtitles, a file's path, or None for none), trLanguage, target, source, from and to (seconds), run (its name),
-localAlign, hybrid ("module:function"), relay and cap."""
+localAlign, hybrid ("module:function"), relay, and cap (dollars) and minutes, the relay's grant's.
+
+With relay, Launch mints the grant as it starts (relay_client.grant) and the run's paid calls go through the relay
+(relay_client.relayed), its alignment too unless localAlign; the options record the grant's cap and expiry, never its
+token."""
+import contextlib
 import re
 import shutil
 import subprocess
 import threading
 import time
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import langs
@@ -27,7 +33,7 @@ DECISIONS = ("lang", "audioTrack", "srcSubs", "trSubs", "source")  # what select
 NUMBER, SUBS = (int, float), (int, str, type(None))
 TYPES = {"lang": str, "native": str, "learning": str, "originals": list, "audioTrack": int, "srcSubs": SUBS,
          "trSubs": SUBS, "trLanguage": str, "target": str, "source": str, "from": NUMBER, "to": NUMBER, "run": str,
-         "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER}
+         "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a run's name: a directory of the runs root
 BUILD_EVERY_S = 1.0
 
@@ -41,15 +47,20 @@ class Refused(ValueError):
         self.select = select
 
 
-def default_runs() -> Path:
-    """work/debug of the repository's main checkout (a worktree's runs go there too) when it has a work/, else of this
-    one."""
+def main_checkout() -> Path:
+    """The repository's main checkout, which a worktree shares (this one when git can't say)."""
     try:
         common = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                 capture_output=True, text=True, timeout=10, check=True).stdout.strip()
-        main = Path(common).parent
+        return Path(common).parent
     except (OSError, subprocess.SubprocessError):
-        main = REPO
+        return REPO
+
+
+def default_runs() -> Path:
+    """work/debug of the repository's main checkout (a worktree's runs go there too) when it has a work/, else of this
+    one."""
+    main = main_checkout()
     return (main if (main / "work").is_dir() else REPO) / "work" / "debug"
 
 
@@ -91,7 +102,8 @@ def plan(film, asked: dict, runs: Path) -> dict:
     """A run of `film` as `asked`: {"name", "run_dir", "film", "select", "options", "clip"} (clip: (from, to) seconds,
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
-    translation language it can't name, a clip that isn't one, --relay, --cap and --hybrid (not built yet)."""
+    translation language it can't name, a clip that isn't one, a grant's cap or minutes past Convex's maxima or without
+    relay, and --hybrid (not built yet)."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -100,9 +112,15 @@ def plan(film, asked: dict, runs: Path) -> dict:
             raise Refused(f"{k} can't be {v!r}")
     asked = {**asked, **{k: str(Path(v).expanduser().resolve()) for k, v in asked.items()
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
-    for k in ("relay", "cap", "hybrid"):
-        if asked.get(k) not in (None, False):
-            raise Refused(f"--{k} is not built yet")
+    if asked.get("hybrid") is not None:
+        raise Refused("--hybrid is not built yet")
+    from .relay_client import MAX_CAP_USD, MAX_MINUTES
+    if not asked.get("relay") and any(asked.get(k) is not None for k in ("cap", "minutes")):
+        raise Refused("--cap and --minutes are the relay's grant's: give --relay too")
+    if asked.get("cap") is not None and not 0 < asked["cap"] <= MAX_CAP_USD:
+        raise Refused(f"--cap is more than $0 and at most ${MAX_CAP_USD}, not {asked['cap']}")
+    if asked.get("minutes") is not None and not 0 < asked["minutes"] <= MAX_MINUTES:
+        raise Refused(f"--minutes is more than 0 and at most {MAX_MINUTES}, not {asked['minutes']}")
     film = Path(film).expanduser().resolve()
     if not film.is_file():
         raise Refused(f"no film at {film}")
@@ -158,11 +176,15 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
             raise Refused(f"the clip from {clip[0]} s to {clip[1]} s is empty")
         if clip[0] * 1000 >= tracks["duration_ms"]:
             raise Refused(f"the clip starts at {clip[0]} s, after the film's end ({tracks['duration_ms'] / 1000} s)")
+    relay = bool(asked.get("relay"))
+    # Alignment is relayed with the rest, or else on this machine's CPU: there is no Modal token here.
     options = {"lang": lang, "target": target, "trLanguage": tr_language, "source": source,
-               "hybrid": asked.get("hybrid"), "relay": False, "native": native,
+               "hybrid": asked.get("hybrid"), "relay": relay, "native": native,
                "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
-               "localAlign": True}  # what is done for now, asked or not (no Modal token here, no relayed aligner yet)
-    return {"name": name, "run_dir": Path(runs) / name, "film": film, "select": sel, "options": options, "clip": clip}
+               "align": "relay" if relay and not asked.get("localAlign") else "local"}
+    grant = {"cap_usd": asked.get("cap", 5), "minutes": asked.get("minutes", 60)} if relay else None
+    return {"name": name, "run_dir": Path(runs) / name, "film": film, "select": sel, "options": options, "clip": clip,
+            "grant": grant}
 
 
 def run_json(planned: dict) -> dict:
@@ -196,19 +218,30 @@ def run_state(job_dir: Path) -> str:
 
 
 class Launch:
-    """A run going: start() writes run.json and the first bundle and starts the job; watch() rebuilds the bundle while
-    the job's files grow and once when it ends, calling on_build with each manifest. After watch: `state` is the run's
-    ("done" or "failed"), `error` what stopped it before or outside its jobs (None if nothing did) and `bundle` the
-    bundle's directory."""
+    """A run going: start() mints the relay's grant if the run is relayed (Refused, saying why, if it can't), writes
+    run.json and the first bundle and starts the job; watch() rebuilds the bundle while the job's files grow and once
+    when it ends, calling on_build with each manifest. After watch: `state` is the run's ("done" or "failed"), `error`
+    what stopped it before or outside its jobs, or the relay's refusal of its grant (None if nothing did), and `bundle`
+    the bundle's directory."""
 
     def __init__(self, planned: dict, *, aligner=None, on_build=None):
         self.planned, self.aligner, self.on_build = planned, aligner, on_build
         self.run_dir: Path = planned["run_dir"]
         self.name, self.n = planned["name"], None
         self.state, self.error, self.failed_at, self.bundle, self.reuse = None, None, None, None, False
+        self.grant = None  # the relay's grant, with its token: kept here only
         self.job = threading.Thread(target=self.work, name=f"debug-run-{self.name}", daemon=True)
 
     def start(self) -> "Launch":
+        if self.planned.get("grant"):
+            from . import relay_client
+            try:
+                self.grant = relay_client.grant(**self.planned["grant"])
+            except relay_client.GrantError as e:
+                raise Refused(str(e)) from None
+            expires = datetime.fromtimestamp(self.grant["expires"] / 1000, timezone.utc)
+            self.planned["options"] |= {"capUsd": self.grant["capUsd"],
+                                        "expires": expires.isoformat(timespec="seconds")}
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.about = run_json(self.planned)
         self.reuse = same_inputs(self.run_dir, self.about)
@@ -240,13 +273,24 @@ class Launch:
             traceback.print_exc()
             self.error, self.failed_at = f"{type(e).__name__}: {e}", "inputs"
             return
+        relay = None
         try:
-            run.run(self.run_dir, p["options"], aligner=self.aligner, hybrid=p["options"]["hybrid"], local_align=True,
-                    n=self.n)
+            with self.relayed() as relay:
+                run.run(self.run_dir, p["options"], aligner=self.aligner, hybrid=p["options"]["hybrid"],
+                        local_align=p["options"]["align"] == "local", n=self.n)
         except Exception as e:
             traceback.print_exc()
             self.error = f"{type(e).__name__}: {e}"
             self.failed_at = "hybrid" if p["options"]["hybrid"] else None
+        if relay is not None and relay.refused and not self.error:
+            self.error = relay.refused
+
+    def relayed(self):
+        """The run's paid calls through the relay under its grant while it lasts (relay_client.relayed), if it has one."""
+        if self.grant is None:
+            return contextlib.nullcontext()
+        from . import relay_client
+        return relay_client.relayed(self.grant)
 
     def going(self) -> bool:
         return self.state is None

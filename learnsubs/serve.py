@@ -117,7 +117,7 @@ def web():
 # its peak (the body, its JSON's strings, the decoded FLAC and Modal's copy of them for the call), a transcription about
 # 200 MB (the body, the clip read back from its parsed form, and the body rebuilt from that), a text request a few:
 # 32 x 230 MB and the process's own half a GB. At most 2 containers bound what a token can have in flight (64 calls):
-# one's 32 inputs hold a debugging run's calls at once, and the second takes the rest if all its stages' overlapped.
+# one's 32 inputs hold a debugging run's calls at once, and the second takes the rest if all its stages overlapped.
 @app.function(image=image, secrets=[secret], timeout=600, memory=8192, max_containers=2)
 @modal.concurrent(max_inputs=32)
 @modal.asgi_app()
@@ -125,7 +125,7 @@ def relay():
     from fastapi import FastAPI
 
     from . import relay as routes
-    api = FastAPI()
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)  # nothing but the routes
     pipeline_secret = os.environ["PIPELINE_SECRET"]
     api.include_router(routes.router(pipeline_secret, os.environ["OPENROUTER_API_KEY"], post=routes.http_post,
                                      report=routes.convex_report(pipeline_secret), spawn=routes.spawn_ctc,

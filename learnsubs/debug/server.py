@@ -7,8 +7,10 @@ tracks, a new run, and a translation's pages made again with other limits.
     GET  /runs/<run>/audio                its audio (inputs/audio.opus), with Range requests
     POST /probe {"film", "native"?, "learning"?, "lang"?, "originals"?}
                                           {"tracks", "decisions"}: the film's tracks and the site's choice among them
-    POST /runs {"film", "run"?, ...}      starts a run (the fields are launch.py's; srcSubs and trSubs null for none):
-                                          202 {"run", "n"}, 400 {"error"} when it is refused, 409 while one is going
+    POST /runs {"film", "run"?, ...}      starts a run (the fields are launch.py's; srcSubs and trSubs null for none;
+                                          relay, cap and minutes for the relay's grant, minted before it answers):
+                                          202 {"run", "n"}, 400 {"error"} when it is refused (a grant that can't be
+                                          minted too), 409 while one is going
     POST /runs/<run>/pages {"variant", "translation", "limits"?, "n"?}
                                           pages.paginate's result on that job's layers (n: the newest bundle's)
 

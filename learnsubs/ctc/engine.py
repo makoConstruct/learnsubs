@@ -95,21 +95,16 @@ class CtcAligner:
         t = time.time()
         ps = pieces(len(audio), self.spec.chunk_s, self.spec.context_s)
         if self.remote:
-            from learnsubs.ctc.remote import _remote_fn
             batches = [[(flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + BATCH]]
                        for i in range(0, len(ps), BATCH)]
             calls = []
 
             def remote():
-                for res in _remote_fn(self.spec).map(batches, [columns] * len(batches)):
+                for res in self.remote_results(batches, columns):
                     calls.append({k: v for k, v in res.items() if k != "pieces"})
                     yield from map(decode, res["pieces"])
             em = _table(remote(), ps, self.spec.star_lp)
-            run, startup, idle = billed(calls, self.spec.scaledown_s)
-            gpu = run + startup + idle
-            self.gpu_seconds += gpu
-            cost = (f"; {gpu:.0f} s of GPU billed ({startup:.0f} s startup, {idle:.0f} s idle), "
-                    f"${gpu * self.usd_per_s:.4f}")
+            cost = self.bill(calls)
         else:
             def local():
                 for a, b, pre, keep in ps:
@@ -122,6 +117,19 @@ class CtcAligner:
               f"{time.time() - t:.1f} s{cost}", flush=True)
         frame_s = len(audio) / SR / em.shape[0]
         return em, frame_s
+
+    def remote_results(self, batches: list, columns: list[int] | None):
+        """The CTC app's answer to each batch of pieces, in order (remote._call's: pieces, container, seconds,
+        startup), called with this machine's Modal client."""
+        from learnsubs.ctc.remote import _remote_fn
+        return _remote_fn(self.spec).map(batches, [columns] * len(batches))
+
+    def bill(self, calls: list[dict]) -> str:
+        """Adds what Modal bills for the remote calls (billed) to gpu_seconds; how emissions' line says it."""
+        run, startup, idle = billed(calls, self.spec.scaledown_s)
+        gpu = run + startup + idle
+        self.gpu_seconds += gpu
+        return f"; {gpu:.0f} s of GPU billed ({startup:.0f} s startup, {idle:.0f} s idle), ${gpu * self.usd_per_s:.4f}"
 
     def targets(self, words) -> tuple[list[int], list[int], dict[int, int]]:
         """Column indices with the <star> at both ends, each token's word (-1 for the stars), and the borrowing words."""

@@ -32,7 +32,13 @@
      "required": ["commit", "dirty"],
      "properties": {"commit": {"type": ["string", "null"]}, "dirty": {"type": ["boolean", "null"]}}
     },
-    "options": {"type": "object"},
+    "options": {
+     "type": "object",
+     "description": "what the run was asked (launch.py's options). relay: whether its paid calls went through the relay, under a grant of capUsd until expires (never its token); align: where the supplied subtitles were aligned, on this machine's CPU or on the CTC app through the relay (null for a run no launcher made)",
+     "required": ["relay"],
+     "properties": {"relay": {"type": "boolean"}, "align": {"enum": ["local", "relay", null]},
+                    "capUsd": {"type": "number", "minimum": 0}, "expires": {"type": "string", "description": "ISO 8601"}}
+    },
     "engines": {"type": "object"},
     "audio": {"type": ["string", "null"], "description": "the run's audio, in its inputs"},
     "variants": {"type": "array", "items": {"type": "string"}},

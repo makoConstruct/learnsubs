@@ -332,6 +332,25 @@ Latin would need a switch of its own. Chinese is not decided: traditional to sim
 (`langs/zh.py` already reads traditional text that way), but simplified to traditional is one to many (发 is 發 or 髮)
 and the two also differ in vocabulary.
 
+## Debugger
+
+`python -m learnsubs.debug` runs a job's own code on a local film and keeps every stage's output as a bundle the
+admin-only /debug page reads (`docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md`). With `--relay` its paid
+calls are made with the deployed site's provider key, through the relay (`learnsubs/relay.py`, `serve.relay`), as built:
+
+- The provider key never leaves Modal: the relay adds it to what it forwards, and the local run holds only a grant's
+  token, which isn't written to its environment, files or logs.
+- A grant can be minted only with the deployment's admin key (`internal.debug.grant`, from `web/scripts/debug-grant.ts`).
+- Its token is signed, short-lived (60 minutes by default, at most 240) and capped ($5 by default, at most $50). Only
+  three provider paths (`chat/completions`, `audio/transcriptions`, `systemone`) and the CTC aligner can be called
+  with it, and every request is checked field by field where it could change what is charged: no streaming, a
+  transcription only in the form the pipeline sends (rebuilt from the fields checked), a CTC call's pieces and columns
+  within the model's bounds.
+- Relayed spend is recorded as the site's (a spend row with no job), so it counts toward the hourly cap and its alerts,
+  and the grant stops at the site's locks as jobs do.
+- An answer that comes without its cost locks the grant, so a call that can't be counted can't be repeated.
+- The relay is a Modal function of its own, apart from the site's endpoint, so its calls can't delay real jobs.
+
 ## Not built yet
 
 - Accounts (Convex Auth), and per-viewer themes stored in Convex.

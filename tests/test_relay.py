@@ -501,6 +501,15 @@ class RoutesTest(unittest.TestCase):
             self.assertEqual(fake.reports[-1], (PAYLOAD["u"], PAYLOAD["g"], relay.kind(path), 0.0))
             self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s {path} answer is an error in a 200\n")
 
+    def test_an_answer_whose_error_is_null_or_empty_without_its_cost_locks_the_grant(self):
+        for answer in (b'{"error": null, "choices": []}', b'{"error": "", "choices": []}', b'{"error": {}}'):
+            fake, out = Fake(answer=(200, "application/json", answer)), io.StringIO()
+            with self.subTest(answer=answer), redirect_stdout(out):
+                r = self.relayed_on(fake, "chat/completions")
+                self.assertEqual((r.status_code, r.content), (200, answer))
+            self.assertEqual(fake.reports[-1], (PAYLOAD["u"], PAYLOAD["g"], "gloss", 0, "lock"))
+            self.assertIn("has no usage.cost, so the grant is locked", out.getvalue())
+
     def test_a_client_gone_mid_call_still_has_its_spend_reported(self):
         # Through the ASGI app, as Modal runs it: the request's task is cancelled while the provider is answering.
         import httpx

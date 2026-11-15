@@ -254,8 +254,10 @@ class FilmTest(Served):
                            (["--tr-language=xx"], "unsupported translation language 'xx'"),
                            (["--from=30", "--to=40"], "after the film's end"),
                            (["--from=5", "--to=5"], "is empty"),
-                           (["--relay"], "--relay is not built yet"),
-                           (["--cap=2"], "--cap is not built yet"),
+                           (["--cap=2"], "--cap and --minutes are the relay's grant's: give --relay too"),
+                           (["--relay", "--cap=60"], "--cap is more than $0 and at most $50, not 60.0"),
+                           (["--relay", "--cap=0"], "--cap is more than $0 and at most $50"),
+                           (["--relay", "--minutes=241"], "--minutes is more than 0 and at most 240"),
                            (["--hybrid=mine:combine", "--source=both"], "--hybrid is not built yet")):
             with self.subTest(args):
                 code, out, err = self.main(*args)
@@ -282,7 +284,8 @@ class FilmTest(Served):
         self.assertAlmostEqual(manifest["film"]["duration_ms"], 12000, delta=50)  # the audio's: the clip's
         self.assertAlmostEqual(manifest["film"]["length_ms"], 20000, delta=100)  # the film's
         self.assertEqual(manifest["launch"], {"phase": "ended", "error": None, "failed_at": None})
-        self.assertIs(manifest["options"]["localAlign"], True)
+        self.assertEqual((manifest["options"]["relay"], manifest["options"]["align"]), (False, "local"))
+        self.assertNotIn("capUsd", manifest["options"])
         self.assertEqual(set(manifest["git"]), {"commit", "dirty"})
         select = json.loads((b / "stages" / "select.json").read_text())["data"]
         self.assertEqual(select["chosen"]["source"], "transcript")

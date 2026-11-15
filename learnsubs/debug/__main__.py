@@ -8,8 +8,10 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
 0 when it ended done and its bundle is sound, else 1. The paid calls use OPENROUTER_API_KEY from the environment
-(uv run --env-file .env python -m learnsubs.debug ...). Runs are kept in work/debug/<run>/; --run=NAME on a run that is
-there runs it again, paying only for requests that changed."""
+(uv run --env-file .env python -m learnsubs.debug ...), or with --relay the deployed site's key, through the relay on
+the pipeline's Modal app, under a grant minted with the deploy key in the main checkout's env file (relay_client.py).
+Runs are kept in work/debug/<run>/; --run=NAME on a run that is there runs it again, paying only for requests that
+changed."""
 import argparse
 import json
 import sys
@@ -60,14 +62,18 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--confirm", action="store_true", help="print the choice of tracks as JSON and stop")
     p.add_argument("--yes", action="store_true", help="start without asking (it never asks when stdin isn't a terminal)")
     p.add_argument("--local-align", dest="localAlign", action="store_true",
-                   help="align the supplied subtitles on this machine's CPU (about half the audio's length). For now "
-                        "this is also what happens without it: there is no Modal token here and the relayed aligner "
-                        "isn't built yet")
+                   help="with --relay, align the supplied subtitles on this machine's CPU (about half the audio's "
+                        "length) rather than on the CTC app through the relay; without --relay they always are, as "
+                        "there is no Modal token here")
     p.add_argument("--hybrid", metavar="module:function", help="a function making a third source from both (not "
                                                                   "built yet: refused)")
-    p.add_argument("--relay", action="store_true", help="make the paid calls through prod's relay (not built yet: "
-                                                        "refused)")
-    p.add_argument("--cap", type=float, metavar="USD", help="the relay grant's cap (with --relay; refused for now)")
+    p.add_argument("--relay", action="store_true",
+                   help="make the paid calls with the deployed site's key, through the relay on the pipeline's Modal "
+                        "app, under a grant minted with the deploy key in the main checkout's env file; its spend "
+                        "counts toward the site's hourly cap")
+    p.add_argument("--cap", type=float, metavar="USD", help="with --relay: the grant's cap (default 5, at most 50)")
+    p.add_argument("--minutes", type=float, metavar="N",
+                   help="with --relay: how long the grant lasts (default 60, at most 240)")
     return p
 
 
@@ -172,7 +178,15 @@ def main(argv=None) -> int:
         print("not started", file=out)
         return 1
     started = time.monotonic()
-    run = launch.Launch(planned, on_build=Progress(out, planned["run_dir"])).start()
+    try:
+        run = launch.Launch(planned, on_build=Progress(out, planned["run_dir"])).start()
+    except launch.Refused as e:  # the relay's grant could not be minted
+        print(f"refused: {e}", file=sys.stderr)
+        return 1
+    if planned["options"]["relay"]:
+        o = planned["options"]
+        print(f"relayed, under a grant of ${o['capUsd']:g} until {o['expires']}; alignment {o['align']}", file=out,
+              flush=True)
     try:
         run.watch()
     except KeyboardInterrupt:  # watch has ended the bundle as failed

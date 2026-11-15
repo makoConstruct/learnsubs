@@ -80,15 +80,23 @@ Runs a job's own code on a local film with the working tree's code and keeps eve
 uv run --env-file .env python -m learnsubs.debug FILM --confirm          # the tracks chosen as the Get page would, and why
 uv run --env-file .env python -m learnsubs.debug FILM --from=60 --to=120 --source=transcript
 uv run --env-file .env python -m learnsubs.debug FILM --run=NAME         # again, paying only for requests that changed
+uv run python -m learnsubs.debug FILM --relay --cap=2 --from=60 --to=120 # paid with the deployed site's key, at most $2
 uv run --env-file .env python -m learnsubs.debug serve [--port=3298]     # for the /debug page, on 127.0.0.1
 ```
 
 The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
 `--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and `--originals=ja,en`
 (the languages the work was made in: without them a film with audio in two languages may be a dub, and no
-spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (`--local-align`, about half the
-audio's length). A run prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints
-its stages as they change, its bundle, whether it is sound and what it spent.
+spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (about half the audio's length). A run
+prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints its stages as they
+change, its bundle, whether it is sound and what it spent.
+
+`--relay` needs no provider key here: the run's paid calls go through the relay on the pipeline's Modal app
+(`learnsubs/relay.py`) with the deployed site's key, under a grant minted with the deploy key in the main checkout's
+`env` (`web/scripts/debug-grant.ts`): `--cap=USD` (default 5, at most 50) for `--minutes=N` (default 60, at most 240).
+Supplied subtitles are then aligned on the CTC app through the relay too, unless `--local-align`. The relayed spend is
+the site's: it counts toward the hourly cap and the alerts, shows on /console with no job, and stops at the site's
+locks. When the relay refuses the grant (spent, locked, expired, or the site locked) the run ends with that error.
 
 ## Theme
 

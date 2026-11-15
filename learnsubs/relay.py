@@ -18,8 +18,9 @@ CTC batches: 36 if all four overlapped.
 
 What is reported: a provider call's usage.cost once it answers. A 2xx answer without one locks the grant (Convex records
 no spend for it, and refuses the grant's next call), unless it is the provider's error in a 200 (a JSON object with an
-`error`), which did no paid work and is reported as nothing; the pipeline's own requests always get usage.cost, and
-requests that would not, asking to stream or for another format, are refused before they are sent. A CTC call's
+`error` that isn't null or empty), which did no paid work and is reported as nothing; the pipeline's own requests
+always get usage.cost, and requests that would not, asking to stream or for another format, are refused before they
+are sent. A CTC call's
 estimate is reported when it is spawned. What is not reported: a provider call that got no answer (a transport error or
 timeout, which the provider may still bill), and a report still undelivered after its retries, which is logged with the
 grant's id.
@@ -345,7 +346,7 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         except ValueError:
             answer = None
         if 200 <= status < 300 and _usage_cost(answer) is None:
-            if isinstance(answer, dict) and "error" in answer:
+            if isinstance(answer, dict) and answer.get("error"):
                 print(f"relay: grant {g}'s {path} answer is an error in a 200", flush=True)
             else:
                 print(f"relay: grant {g}'s {path} answer has no usage.cost, so the grant is locked", flush=True)
