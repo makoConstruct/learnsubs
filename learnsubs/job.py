@@ -164,14 +164,24 @@ def check_coverage(srt: Path, source: dict) -> None:
                       f"{MIN_SOURCE_OVERLAP:.0%}")
 
 
-def check_alignment(result: dict) -> None:
+# Words aligned with a score under UNHEARD (the aligner all but found nothing of them there) whose share of a source's
+# words is past MAX_UNHEARD get a warning: their times are guesses. Subtitles that fit their audio had 8-21% (Chinese
+# and Japanese episodes, 2026-11), one for another cut 46%; the Japanese SDH track of an action episode 37% once its
+# labels, readings and sounds were out (41% before), 137 of its 341 lines heard in none of their words.
+UNHEARD, MAX_UNHEARD = 0.1, 0.3
+
+
+def check_alignment(result: dict) -> str | None:
     """Fail a job whose supplied subtitles don't fit the audio (align_section's result): few cues near where their
-    speech was found, and its words poorly recognised. A dub against subtitles translated from the original passes."""
+    speech was found, and its words poorly recognised. A dub against subtitles translated from the original passes.
+    Returns a warning for the job's log when much of the source's words were all but unheard (MAX_UNHEARD), which
+    never fails it."""
     stats = result.get("offset_stats") or {}
     scores = [w["score"] for c in result.get("cues", []) for w in c["words"] if w.get("score") is not None]
     if not scores or "within_0.3s" not in stats:
-        return
+        return None
     fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
+    unheard = sum(s < UNHEARD for s in scores) / len(scores)
     min_fit, min_confidence = 0.25, 0.30
     applies = stats.get("cues_used", 0) >= ENOUGH_LINES
     # Each beside its own threshold; they apply with ENOUGH_LINES lines or more used, and fail the job when both fail.
@@ -179,10 +189,16 @@ def check_alignment(result: dict) -> None:
                                     ("alignment.confidence", confidence, min_confidence)):
         trace.note("check", name=check, value=value, op=">=", threshold=threshold, applies=applies,
                    **{"pass": value >= threshold})
+    trace.note("check", name="alignment.unheard", value=unheard, op="<=", threshold=MAX_UNHEARD, applies=applies,
+               **{"pass": unheard <= MAX_UNHEARD})
     if applies and fit < min_fit and confidence < min_confidence:
         raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")
+    if applies and unheard > MAX_UNHEARD:
+        return (f"{unheard:.0%} of the subtitles' words scored under {UNHEARD} in alignment, more than "
+                f"{MAX_UNHEARD:.0%}: their times are guesses")
+    return None
 
 
 def job_languages(job: dict) -> tuple[str, str]:
@@ -430,8 +446,8 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
             finally:
                 rep.spend("align", aligner.gpu_seconds * aligner.usd_per_s)  # the CTC app's GPU, for the remote calls
         result = json.loads((d / "src_aligned.json").read_text())
-        if not transcribed:
-            check_alignment(result)  # before the translations: pairing and influence are most of the cost
+        if not transcribed and (warning := check_alignment(result)):  # before the translations: pairing and
+            rep.log(stage[0], warning, "warn")  # influence are most of the cost
         source = publish_source(job, rep, d, lang, result, "transcript" if transcribed else "subtitles",
                                 source_engine(lang, transcribed))
     return source
