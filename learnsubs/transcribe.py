@@ -415,10 +415,14 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     it opens isn't made: a piece of up to SNAP letters that ends at a clause's mark ("石川、", "Oh,"), when the speech
     goes on within OPENER_GAP_S. Nor one that would cut a phrase in two while it is being said: at no mark, the next
     word within RUN_ON_S, when the pieces either side fit in max_s together. Each cut not made is noted
-    (transcribe.declined: where, the text either side, why, the cut).
+    (transcribe.declined: where, the text either side, why, the cut, and `measured` beside `limits`: what the rule
+    measured and what it was held to, by the same names).
     `whys`, a list, is given why each cue starts where it does, as the trace's transcribe.boundary has it: "segment"
     (the transcriber's own), "translation" (a cut), "pause" (the speech stopped before it, and no line of the
-    translation starts there) or "punctuation" (a split at a sentence's or clause's end)."""
+    translation starts there) or "punctuation" (a split at a sentence's or clause's end). The trace's boundary at a
+    pause, the speech's own or a cut that fell in it, has `pause` too: {"s": the silence measured, "after": what the
+    speech had reached ("sentence", "clause" or "word"), "limit": PAUSE_S or LONG_PAUSE_S, whichever that is held
+    to}."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
     # The place in `cuts` as given of each cut inside the segment, which its boundary names
     places = [k for k, t in enumerate(cuts) if a < t < b]
@@ -511,9 +515,16 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             why = (f"runs on: at no mark, the next word {gap(k):.2f} s later, the two pieces "
                    f"{at(k1 - 1, True) - at(k0, False):.2f} s together")
         if why:
-            trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
-                       next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
-                       cut={"index": place, "t": _ms(t)})
+            if trace.active():  # with what was measured and the limits it was held to, by the same names
+                if why.startswith("opener"):
+                    measured = {"letters": k - k0, "gap_s": round(on, 3)}
+                    limits = {"letters": SNAP, "gap_s": OPENER_GAP_S}
+                else:
+                    measured = {"gap_s": round(gap(k), 3), "together_s": round(at(k1 - 1, True) - at(k0, False), 3)}
+                    limits = {"gap_s": RUN_ON_S, "together_s": max_s}
+                trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
+                           next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
+                           cut={"index": place, "t": _ms(t)}, measured=measured, limits=limits)
             continue
         made[k] = (place, t)
     ks = sorted(made)
@@ -521,7 +532,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
-    cues, cut_at = [], []  # each cue, and for the trace the translation's cut it starts at
+    cues, cut_at, paused_at = [], [], []  # each cue, and for the trace the translation's cut and the pause it starts at
     given, whys = whys, []  # why each cue starts where it does (the trace's transcribe.boundary)
     for i, part in enumerate(parts):
         n = len(cues)
@@ -534,14 +545,21 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             cut = made[part[3]] if i else None
             whys += ["segment" if not i else "translation" if cut else "pause"] + ["punctuation"] * (len(cues) - n - 1)
             cut_at += [cut] + [None] * (len(cues) - n - 1)
+            paused_at += [part[3] if i and part[3] in pauses else None] + [None] * (len(cues) - n - 1)
     out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
     if given is not None:
         given += whys
     for k, ((start, _, _), why) in enumerate(zip(out, whys) if trace.active() else ()):
         # A translation boundary names the cut it was made at: its place in `cuts` as given, and its time unsnapped.
+        # One at a pause (the speech's own, or a cut that fell in it) says how long the pause was measured, what the
+        # speech had reached and the limit that is for.
         cut = cut_at[k] if k < len(cut_at) else None
+        paused = paused_at[k] if k < len(paused_at) else None
+        end = ends(text[:pos[paused]]) if paused is not None else None
         trace.note("transcribe.boundary", t=_ms(start), why=why,
-                   **({"cut": {"index": cut[0], "t": _ms(cut[1])}} if cut is not None else {}))
+                   **({"cut": {"index": cut[0], "t": _ms(cut[1])}} if cut is not None else {}),
+                   **({"pause": {"s": round(pauses[paused], 3), "after": end or "word",
+                                 "limit": PAUSE_S if end == "sentence" else LONG_PAUSE_S}} if paused is not None else {}))
     return out
 
 

@@ -640,6 +640,33 @@ class PauseTest(unittest.TestCase):
         self.assertEqual(self.cut(heard, cuts=[685.246]), (["文字多すぎるにゃ。", "にゃっと、", "うん。", "たくさんあればよく聞くにゃ。"],
                                                           ["segment", "pause", "translation", "pause"]))
 
+    def test_a_boundary_at_a_pause_says_how_long_the_pause_was_measured_and_which_limit_it_met(self):
+        """The trace's transcribe.boundary: `pause`, the seconds of silence the rule measured before the line, what
+        the speech had reached ("sentence", "clause" or "word") and the limit that is for; on a translation's cut
+        that fell in a pause too, and on no other boundary."""
+        ja = langs.get("ja").tokenize
+
+        def boundaries(heard, **kw):
+            seg, rows = heard
+            lines, notes = noted("transcribe.boundary", lambda: transcribe.sentence_cues(seg, words(rows), tokenize=ja, **kw))
+            self.assertEqual(lines, transcribe.sentence_cues(seg, words(rows), tokenize=ja, **kw))  # the same unrecorded
+            return [(n["why"], n.get("pause")) for n in notes]
+
+        after_sentence = {"after": "sentence", "limit": transcribe.PAUSE_S}
+        self.assertEqual(boundaries(KONNA), [("segment", None), ("pause", {"s": 4.36, **after_sentence}),
+                                             ("pause", {"s": 1.041, **after_sentence})])
+        self.assertEqual(boundaries(KONNA, cuts=[985.0]), [("segment", None), ("translation", {"s": 4.36, **after_sentence}),
+                                                           ("pause", {"s": 1.041, **after_sentence})])
+        sigh, sentence = boundaries(FUU)[1:]  # "ふう、" and 1.84 s; then a sentence's end and 1.44 s
+        self.assertEqual(sigh, ("pause", {"s": 1.84, "after": "clause", "limit": transcribe.LONG_PAUSE_S}))
+        self.assertEqual(sentence, ("pause", {"s": 1.439, **after_sentence}))
+        seg, rows = HYAKU  # 2 s between two words, at no mark
+        apart = ({**seg, "end": 1173.4}, [rows[0], ["猫", 1173.29, 1173.37], ["？", 1173.38, 1173.40]])
+        (_, pause), = boundaries(apart)[1:]
+        self.assertEqual((pause["after"], pause["limit"]), ("word", transcribe.LONG_PAUSE_S))
+        self.assertGreaterEqual(pause["s"], transcribe.LONG_PAUSE_S)
+        self.assertEqual(boundaries(BAKAME, cuts=[154.025]), [("segment", None), ("translation", None)])  # no pause there
+
     def test_a_piece_cut_off_at_a_pause_is_not_joined_back(self):
         res = {"segments": [FUU[0]], "words": words(FUU[1]), "sound": [{"start": 480.0, "end": 500.0}],
                "subtitle_support": []}
@@ -712,6 +739,28 @@ class RunOnTest(unittest.TestCase):
             [n] = notes
             self.assertEqual((n["text"], n["next"], n["cut"]), (text, after, {"index": 0, "t": transcribe._ms(at)}))
             self.assertTrue(n["why"].startswith(why), n["why"])
+
+    def test_a_cut_not_made_is_noted_with_what_was_measured_and_the_limits_it_was_held_to(self):
+        """Beside the `why` text: `measured` and `limits`, by the same names. An opener: its letters and how soon the
+        speech goes on, against SNAP and OPENER_GAP_S; a phrase running on: how soon the next word comes and how
+        long the two pieces are together, against RUN_ON_S and the longest a line may be."""
+        ja = langs.get("ja").tokenize
+
+        def declined(heard, at):
+            seg, rows = heard
+            cut = lambda: transcribe.sentence_cues(seg, words(rows), cuts=[at, seg["start"] + 4.75], tokenize=ja)
+            lines, notes = noted("transcribe.declined", cut)
+            self.assertEqual(lines, cut())  # the same unrecorded
+            [n] = notes
+            return n["measured"], n["limits"]
+
+        measured, limits = declined(YOSAN, 83.9585)  # "... the council [object] | passed, I told you", 0.08 s apart
+        self.assertEqual(limits, {"gap_s": transcribe.RUN_ON_S, "together_s": transcribe.MAX_CUE_S})
+        self.assertEqual((measured["gap_s"], sorted(measured)), (0.08, ["gap_s", "together_s"]))
+        self.assertLess(measured["together_s"], transcribe.MAX_CUE_S)
+        measured, limits = declined(ISHIKAWA, 768.10)  # "石川、" (two letters), and 俺 0.92 s after 川 ends
+        self.assertEqual((measured, limits), ({"letters": 2, "gap_s": 0.92},
+                                              {"letters": transcribe.SNAP, "gap_s": transcribe.OPENER_GAP_S}))
 
 
 # Chainsmoker Cat S01E01: "I guess if it's just a little messy, I'm willing to overlook it." under a text message

@@ -35,6 +35,8 @@ RULES = {
     "direction-marks": "invisible direction marks taken out of a file's text (ingest.as_srt)",
     "repeat": "a line whose rows are shown on from the line before, joined to it (ingest.shown_on)",
     "sound-line": "a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
+    "sound-kept": "a supplied line of sounds alone that was kept: a translation line is its own, or the translation "
+                  "covers too little to tell (ingest.sounds_alone)",
     "label": "a speaker label taken out of a supplied line (Lang.shown)",
     "reading": "a reading the file gave for a word, taken out of the shown text (Lang.shown)",
     "split": "a supplied line's rows above the ones shown on, made a line of their own (ingest.shown_on)",
@@ -184,6 +186,22 @@ def _reader(r: Reading, v: str) -> list[dict]:
             d["english"] = [d["text"]] if side == "tr" else english_at(r, v, i["t0"], i["t1"])
             out.append(d)
     shown = {ref: i for i in r.items(f"{v}.src.lines") for ref in i["from"]}
+    raw = {}  # the file's lines by their own times, as the reader's notes name them
+    for i in r.items(f"{v}.src.raw"):
+        raw.setdefault((i["t0"], i["t1"]), []).append(i)
+    for k in (reads.get("src") or {}).get("kept") or []:
+        # A line of sounds that stayed, with the translation line that is its own (and by which condition), or with
+        # how little of the source the translation covers. It is the source's line that the file's line was read as.
+        cue = next((i for i in raw.get((k.get("t0"), k.get("t1")), []) if flat(i["text"]) == flat(k.get("text"))), None)
+        line = shown.get(f"{v}.src.raw/{cue['id']}") if cue else None
+        tr = k.get("tr") or {}
+        d = decision("sound-kept", v, reason=k.get("by"), t0=line["t0"] if line else k.get("t0"),
+                     t1=line["t1"] if line else k.get("t1"), text=k.get("text", ""),
+                     values={"share": k.get("share"), **({"translation_at": [tr.get("t0"), tr.get("t1")]} if tr else {})},
+                     threshold=k.get("limit"), line=int(line["id"]) if line else None,
+                     timeline=None if line else "file")
+        d["english"] = [flat(tr["text"])] if tr.get("text") else english_of(r, v, d.get("line"), d["t0"], d["t1"])
+        out.append(d)
     for i in r.items(f"{v}.src.raw"):
         for what in [w.strip() for w in (i["attrs"].get("why") or "").split(",") if w.strip()]:
             line = shown.get(f"{v}.src.raw/{i['id']}")
@@ -238,7 +256,8 @@ def _transcript(r: Reading, v: str) -> list[dict]:
     for j in data.get("declined") or []:
         why, cut = j.get("why") or "", cut_of(j)
         d = decision("declined", v, reason=why.split(":")[0], t0=j.get("t"), text=j.get("text", ""),
-                     next=flat(j.get("next")), why=why, values=cut)
+                     next=flat(j.get("next")), why=why, values={**cut, **(j.get("measured") or {})},
+                     threshold=j.get("limits"))
         d["english"] = [cut["cue"]] if cut.get("cue") else english_at(r, v, j.get("t"), j.get("t"))
         out.append(d)
     starts = sorted((i["attrs"].get("own", [i["t0"]])[0], k) for k, i in enumerate(lines))
@@ -253,10 +272,13 @@ def _transcript(r: Reading, v: str) -> list[dict]:
         t = note.get("t")
         near = min(starts, key=lambda s: abs(s[0] - t), default=None)
         k = near[1] if near and abs(near[0] - t) <= NEAR_MS else None
-        values = {"boundary_ms": t, **cut_of(note)}
+        values, paused = {"boundary_ms": t, **cut_of(note)}, note.get("pause") or {}
+        if paused:  # the rule's own measure, and the limit it met
+            values |= {"pause_s": paused.get("s"), "after": paused.get("after")}
         if k is not None:
             text, after, gone = (lines[k - 1]["text"] if k else ""), lines[k]["text"], None
-            if k and k in said and k - 1 in said:  # by the words' times in the source, not the rule's own measure
+            if not paused and k and k in said and k - 1 in said:  # a job from before the pause was noted: by the
+                # words' times in the source, which is not the rule's own measure
                 values["silence_before_s"] = round((said[k][0] - said[k - 1][1]) / 1000, 2)
         else:  # the line it started isn't in the source: left out after it was cut (a song's), or joined
             was = next((i for i in r.items(f"{v}.dropped") if abs(i["t0"] - t) <= NEAR_MS), None)
@@ -264,7 +286,8 @@ def _transcript(r: Reading, v: str) -> list[dict]:
             gone = "the line it started was left out of the source" + \
                 (f" ({(was['attrs'].get('why') or '').split(':')[0]})" if was else " or joined to the line before")
         d = decision("translation-cut" if why == "translation" else why, v, t0=lines[k]["t0"] if k is not None else t,
-                     text=text, next=flat(after) if after else None, why=gone, values=values, line=k)
+                     text=text, next=flat(after) if after else None, why=gone, values=values, line=k,
+                     threshold={"pause_s": paused["limit"]} if paused.get("limit") is not None else None)
         d["english"] = english_of(r, v, k, t, t)
         out.append(d)
     return out
@@ -657,13 +680,14 @@ def values_text(d: dict) -> str:
 
 
 TIMES = ("boundary_ms", "cut_ms", "cue_start_ms")  # values that are times on the audio's timeline (ms)
+SPANS = ("first_found", "own", "translation_at")  # and those that are spans of it ([start, end], ms)
 
 
 def value_text(key: str, x) -> str:
     """A decision's value for a reader: a time as a clock, a span as two, a number to three places."""
     if key in TIMES and isinstance(x, (int, float)):
         return clock(x, 2)
-    if key in ("first_found", "own") and isinstance(x, list) and len(x) == 2:
+    if key in SPANS and isinstance(x, list) and len(x) == 2 and None not in x:
         return f"{clock(x[0], 2)}-{clock(x[1], 2)}"
     rounded = lambda v: round(v, 3) if isinstance(v, float) else [rounded(i) for i in v] if isinstance(v, list) else \
         {k: rounded(i) for k, i in v.items()} if isinstance(v, dict) else v

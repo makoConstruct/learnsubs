@@ -125,7 +125,7 @@
     "translation": {"type": ["string", "null"]},
     "tracks": {"type": "array", "items": {"$ref": "#/$defs/track"}},
     "matchings": {"type": "array", "items": {"$ref": "#/$defs/matching"}},
-    "data": {"type": "object", "description": "what the stage knows that is neither a track nor a matching"}
+    "data": {"type": "object", "description": "what the stage knows that is neither a track nor a matching. Of the decisions the round's commands read from it (learnsubs/debug/query.py): read's `read` is each ingest.read note without its dropped and changed lines, and a source's has `kept`, the lines of sounds alone that stayed (t0, t1 and text as the file's line is shown; by: uncovered or timed, the condition by which a translation line is its own, or not lined up; share; limit; tr, that translation line); transcribe's `declined` is each cut not made, with `measured` and `limits` (what the rule measured and what it was held to, by the same names). A job recorded before these were noted has none of them"}
    }
   },
   "track": {

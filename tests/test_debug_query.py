@@ -230,6 +230,44 @@ class DecisionsTest(Temp):
             ["translation-cut", "1"], ["declined", "2"], ["pause", "1"], ["punctuation", "1"], ["said", "1"],
             ["guard", "1"], ["frame", "1"], ["merge", "1"], ["merge-refused", "1"], ["merge-gap", "1"], ["check", "1"]])
 
+    def test_what_a_rule_measured_and_the_limit_it_met_are_listed_where_the_trace_has_them(self):
+        """A line of sounds kept with the translation line that is its own; a pause's own measure; an opener's."""
+        job = rich(self.run, 2)
+        job.put("read", "subtitles")["data"]["read"] = [{"side": "tr", "lines": 4, "kept": []}, {"side": "src", "lines": 5, "kept": [
+            {"t0": 6000, "t1": 6300, "text": "はい", "by": "uncovered", "share": 0.4, "limit": {"share": 0.5},
+             "tr": {"t0": 5900, "t1": 6400, "text": "- Go!\n- Yes."}},
+            {"t0": 50000, "t1": 51000, "text": "ああ", "by": "not lined up", "share": 0.31, "limit": {"share": 0.5}}]}]
+        next(n for n in job.traces["transcript"] if n.get("why") == "pause")["pause"] = {
+            "s": 1.2, "after": "sentence", "limit": 1.0}
+        job.put("transcribe", "transcript")["data"]["declined"][0].update(
+            measured={"letters": 3, "gap_s": 0.4}, limits={"letters": 3, "gap_s": 1.0})
+        job.write()
+        found = query.decisions(self.read())
+        own, apart = [d for d in found if d["rule"] == "sound-kept"]
+        self.assertEqual(own, {
+            "rule": "sound-kept", "reason": "uncovered", "variant": "subtitles", "translation": None, "t0": 6000,
+            "t1": 6300, "text": "はい", "why": None, "values": {"share": 0.4, "translation_at": [5900, 6400]},
+            "english": ["- Go! / - Yes."], "threshold": {"share": 0.5}, "line": 2})
+        # one that is no line of the source as it is shown has the file's times, and the English over them
+        self.assertEqual((apart["reason"], apart["t0"], apart["values"], apart["threshold"], apart["timeline"], apart["english"]),
+                         ("not lined up", 50000, {"share": 0.31}, {"share": 0.5}, "file", []))
+        (pause,) = [d for d in found if d["rule"] == "pause"]
+        self.assertEqual((pause["values"], pause["threshold"]),
+                         ({"boundary_ms": 3600, "pause_s": 1.2, "after": "sentence"}, {"pause_s": 1.0}))
+        opener = next(d for d in found if d["rule"] == "declined")
+        self.assertEqual((opener["values"]["letters"], opener["values"]["gap_s"], opener["threshold"]),
+                         (3, 0.4, {"letters": 3, "gap_s": 1.0}))
+        code, out, _ = self.main("decisions")
+        self.assertIn("\n== sound-kept, subtitles: 2 (uncovered 1, not lined up 1)\n"
+                      "   a supplied line of sounds alone that was kept: a translation line is its own, or the "
+                      "translation covers too little to tell (ingest.sounds_alone)\n"
+                      "  0:06.0-0:06.3       [uncovered] はい\n"
+                      "      en: - Go! / - Yes.\n"
+                      '      on: share 0.4; translation_at 0:05.90-0:06.40; threshold {"share": 0.5}\n', out)
+        self.assertIn('      on: boundary 0:03.60; pause_s 1.2; after "sentence"; threshold {"pause_s": 1.0}\n', out)
+        self.assertIn('      on: cut 0:07.40; cue "I walk there. / Thank you."; cue_start 0:07.00; letters 3; gap_s 0.4; '
+                      'threshold {"letters": 3, "gap_s": 1.0}\n', out)
+
     def test_a_note_of_a_kind_no_rule_reads_is_listed_under_its_kind(self):
         job = rich(self.run, 2)
         job.note("transcript", "transcribe.inside", t0=3600, t1=5000, text="どこへ", next="行きますか？",
