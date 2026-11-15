@@ -1,0 +1,160 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import NewRun from './NewRun.svelte';
+	import StageRail from './StageRail.svelte';
+	import { listRuns, loadStage, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
+
+	// The learnsub debugger (only under `npm run debug`): the runs `python -m learnsubs.debug serve` keeps, one run's
+	// stages and their files, and a form for a new run. It owns the run shown, its stage files and the selection.
+	let runs = $state<RunEntry[]>([]), runsError = $state('');
+	// The run shown; `k` starts its watch again when the same run is started again.
+	let shown = $state<{ run: string; k: number } | null>(null);
+	let manifest = $state<Manifest | null>(null), files = $state<Record<string, StageFile>>({}), readError = $state('');
+	let selected = $state<string | null>(null), making = $state(false);
+
+	const entry = $derived(runs.find((r) => r.run === manifest?.run));
+	const spent = $derived(manifest ? manifest.stages.reduce((sum, s) => sum + s.usd, 0) : 0);
+
+	async function refreshRuns() {
+		try { runs = await listRuns(); runsError = ''; } catch (e) { runsError = `the debugger's server doesn't answer (${e instanceof Error ? e.message : e}): npm run debug starts it`; }
+	}
+	function show(run: string) {
+		shown = { run, k: (shown?.k ?? 0) + 1 };
+		making = false;
+		const url = new URL(page.url.href);
+		url.searchParams.set('run', run);
+		void goto(url, { shallow: true, replace: true });
+	}
+
+	onMount(() => {
+		// The server may still be starting: ask until it answers.
+		let timer: ReturnType<typeof setTimeout>, gone = false;
+		const first = async () => {
+			await refreshRuns();
+			if (gone) return;
+			if (runsError) return void (timer = setTimeout(first, 1000));
+			const asked = page.url.searchParams.get('run');
+			if (asked) show(asked);
+			else if (runs[0]) show(runs[0].run);
+			else making = true;
+		};
+		void first();
+		return () => { gone = true; clearTimeout(timer); };
+	});
+
+	// The shown run's manifest, read again each second while it runs, and the stage files that changed with it: all of
+	// them for a new bundle, else those whose entry changed or that are still being written.
+	$effect(() => {
+		if (!shown) return;
+		const run = shown.run, abort = new AbortController();
+		manifest = null; files = {}; selected = null; readError = '';
+		const changed = (before: Manifest | null, s: Stage) =>
+			JSON.stringify(before?.stages.find((b) => stageKey(b) === stageKey(s))) !== JSON.stringify(s);
+		const stop = watch(run, async (m) => {
+			const before = manifest, same = before?.n === m.n;
+			const want = m.stages.filter((s) => s.file && (!same || !(s.file in files) || s.state === 'active' || changed(before, s)));
+			const read = await Promise.all(want.map((s) => loadStage(run, m.n, s.file!, abort.signal).then((f) => [s.file!, f] as const, () => null)));
+			if (abort.signal.aborted) return;
+			const kept = same ? Object.fromEntries(Object.entries(files).filter(([f]) => m.stages.some((s) => s.file === f))) : {};
+			files = { ...kept, ...Object.fromEntries(read.filter((r) => r !== null)) };
+			manifest = m; readError = '';
+			if (before?.state !== m.state && m.state !== 'running') void refreshRuns();
+			// A failed stage first, else the one going.
+			selected ??= [...m.stages.filter((s) => s.state === 'failed'), ...m.stages.filter((s) => s.state === 'active')].map(stageKey)[0] ?? null;
+		}, (e) => { readError = e instanceof Error ? e.message : String(e); });
+		return () => { stop(); abort.abort(); };
+	});
+
+	// The run again, under its name: its film, its tracks and options as chosen (the server keeps inputs and paid answers).
+	let againError = $state('');
+	async function runAgain() {
+		if (!manifest?.film.path) return;
+		const o = manifest.options, chosen = (files['stages/select.json']?.data as Selection | undefined)?.chosen;
+		const clip = manifest.film.clip;
+		const body: Record<string, unknown> = Object.fromEntries(Object.entries({
+			film: manifest.film.path, run: manifest.run, lang: o.lang, target: o.target, trLanguage: o.trLanguage, source: o.source,
+			native: o.native, learning: o.learning, originals: o.originals, localAlign: o.localAlign,
+			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 })
+		}).filter(([, v]) => v !== null && v !== undefined));
+		if (chosen) Object.assign(body, { audioTrack: chosen.audioTrack, srcSubs: chosen.srcSubs, trSubs: chosen.trSubs });
+		againError = '';
+		try { show((await startRun(body)).run); void refreshRuns(); } catch (e) { againError = e instanceof Error ? e.message : String(e); }
+	}
+	const started = (run: string) => { show(run); void refreshRuns(); };
+	const current = $derived(manifest?.stages.find((s) => stageKey(s) === selected));
+	const currentFile = $derived(current?.file ? files[current.file] : undefined);
+</script>
+
+<div class="debugger">
+	<header>
+		<select aria-label="run" value={shown?.run ?? ''} onchange={(e) => show(e.currentTarget.value)}>
+			{#if !shown}<option value="">runs</option>{/if}
+			{#if shown && !runs.some((r) => r.run === shown?.run)}<option value={shown.run}>{shown.run}</option>{/if}
+			{#each runs as r (r.run)}<option value={r.run}>{r.run} · {r.state}</option>{/each}
+		</select>
+		{#if manifest}
+			{@const m = manifest}
+			<span title={m.film.path ?? ''}>{m.film.path?.split('/').at(-1) ?? 'no film'}{#if m.film.clip} · {m.film.clip[0] / 1000}–{m.film.clip[1] / 1000} s{/if}</span>
+			<b>{m.options.lang ?? '?'} → {m.options.target ?? '?'}</b>
+			{#if m.options.trLanguage && m.options.trLanguage !== m.options.target}<span>tr {m.options.trLanguage}</span>{/if}
+			<span>{m.options.source}</span>
+			<code title={m.git.commit ?? ''}>{m.git.commit?.slice(0, 7) ?? 'no commit'}{m.git.dirty ? ' (dirty)' : ''}</code>
+			<span>{usd(spent)}</span>
+			<span class="state {m.state}">job {m.n} {m.state}</span>
+		{/if}
+		<span class="end">
+			{#if manifest}<button type="button" disabled={!manifest.film.path || manifest.state === 'running'} onclick={runAgain}>run again</button>{/if}
+			<button type="button" aria-pressed={making} onclick={() => (making = !making)}>new run</button>
+		</span>
+	</header>
+	<div class="errors">{#each [runsError, readError && `reading ${shown?.run}: ${readError}`, manifest?.launch?.error ?? entry?.error, againError].filter(Boolean) as e (e)}<p class="error">{e}</p>{/each}</div>
+
+	<div class="body">
+		<aside>
+			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => (selected = k)} />{/if}
+		</aside>
+		<section class="main">
+			{#if making}
+				<NewRun onstarted={started} />
+			{:else if current}
+				<h2>{stageKey(current)} <span class="dim">{current.file ?? 'no file'}</span></h2>
+				{#if currentFile}
+					<ul class="tracks">
+						{#each currentFile.tracks as t (t.id)}<li><code>{t.id}</code> <span class="dim">{t.kind}, {t.kind === 'level' ? `${t.values?.length ?? 0} values every ${t.step_ms} ms` : `${t.items?.length ?? 0} items`}</span></li>{/each}
+						{#if currentFile.matchings.length}<li><span class="dim">{currentFile.matchings.length} matchings</span></li>{/if}
+					</ul>
+					{#if Object.keys(currentFile.data).length}<details><summary>data</summary><pre>{JSON.stringify(currentFile.data, null, 1)}</pre></details>{/if}
+				{/if}
+			{/if}
+		</section>
+	</div>
+</div>
+
+<style>
+	/* The debugger is a tool: the whole window, the system font, no site header or footer. */
+	:global(body:has(.debugger) .site-head), :global(body:has(.debugger) .site-foot) { display: none; }
+	:global(main.wrap:has(.debugger)) { max-width: none; padding: 0; }
+	.debugger {
+		--ok: #2e7d32; --going: #1f5fbf;
+		display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; font: 13px/1.4 system-ui, sans-serif;
+	}
+	@media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .debugger { --ok: #7bc47f; --going: #8fb0ff; } }
+	:global(:root[data-theme='dark']) .debugger { --ok: #7bc47f; --going: #8fb0ff; }
+	header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+	header select, header button { font: inherit; }
+	header select { max-width: 280px; }
+	header > span:not(.end) { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.end { margin-left: auto; display: flex; gap: 6px; }
+	.state.running { color: var(--going); }
+	.state.failed, .error { color: var(--warn); }
+	.error { margin: 0; padding: 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0; }
+	aside { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; padding: 6px 4px 0; }
+	.main { overflow: auto; padding: 8px 12px; min-width: 0; }
+	h2 { font-size: 13px; margin: 0 0 6px; }
+	.dim { color: var(--dim); font-weight: normal; }
+	.tracks { margin: 0 0 6px; padding-left: 18px; }
+	pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
