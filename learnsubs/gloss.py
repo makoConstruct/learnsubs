@@ -17,7 +17,7 @@ import pysubs2
 
 from . import langs
 from .text import load_cues
-from .credentials import provider, sending
+from .credentials import is_offline, provider, sending
 
 MODEL = "deepseek/deepseek-v4-flash"
 EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
@@ -80,12 +80,20 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
+    unkept = False  # in an offline run (the debugger's): a request of this batch's wasn't in the cache
     for attempt in range(ANSWERS):
         path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
         if path.exists():
             res = json.loads(path.read_text())
+        elif is_offline():
+            # Not asked. An answer that couldn't be used was never kept, so the run that paid for this batch asked
+            # again, and kept the answer it could use under that request (the next seed's), or under those for the
+            # lines in smaller batches: they are looked for there, as that run went.
+            unkept = True
+            body["seed"] = attempt + 1
+            continue
         else:
-            sending("gloss")  # an offline run (the debugger's) stops here: the batch is counted, not asked
+            sending("gloss")
             res = await post(client, sem, body, "gloss")
             tally.add(res)
         try:
@@ -107,6 +115,8 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
         h = len(cues) // 2
         return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally)
                 + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally))
+    if unkept:
+        sending("gloss")  # offline, and no answer for this line is in the cache: counted, and Offline raised
     raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
 
 

@@ -15,7 +15,7 @@ import httpx
 
 from .gloss import EXTRA, MODEL, Tally, post
 from .langs import spaced
-from .credentials import provider, sending
+from .credentials import is_offline, provider, sending
 
 CACHE = Path("work/cache/readings")
 BATCH = 25  # cues per request
@@ -80,8 +80,13 @@ async def _batch(client, sem, lang, cues_words, tally):
         path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
         if path.exists():
             res = json.loads(path.read_text())
+        elif is_offline() and attempt < 2:
+            # An offline run (the debugger's): an answer that couldn't be used was never kept, so the run that paid
+            # asked again, and kept that answer under the next seed's request (as gloss.gloss_batch looks for it).
+            body["seed"] = attempt + 1
+            continue
         else:
-            sending("readings")  # an offline run (the debugger's) stops here: the batch is counted, not asked
+            sending("readings")  # an offline run stops here: the batch is counted, not asked
             res = await post(client, sem, body, "readings")
             tally.add(res)
         try:

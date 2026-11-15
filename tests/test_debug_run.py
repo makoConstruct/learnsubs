@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -238,6 +239,45 @@ class OfflineTest(Temp):
             asyncio.run(gloss.gloss_srt(d, langs.get("ja")))
         self.assertEqual((unsent, self.attempted), ({"gloss": 3}, []))
         self.assertFalse((d / "gloss.srt").exists())
+
+    def gloss_twice(self, usable, lines=3) -> tuple[list, str, str, dict]:
+        """A gloss of `lines` lines made paying, by a model whose answer to a request can be used only when
+        usable(how many lines it asks for, its seed), and then again offline: the seeds of the requests paid for, both
+        gloss.srt files, and the requests the offline one didn't send."""
+        from learnsubs import gloss, langs
+        d, asked = self.root / "section", []
+        d.mkdir()
+        (d / "src.srt").write_text(srt([(k * 1000, k * 1000 + 900, f"これは{k}番目です。") for k in range(lines)]),
+                                   encoding="utf-8")
+
+        async def post(client, sem, body, what):
+            n = int(re.search(r"\.\.\.(\d+) strings", body["messages"][0]["content"]).group(1))
+            asked.append((n, body.get("seed")))
+            answer = [f"line of {n}"] * (n if usable(n, body.get("seed")) else n + 1)  # or one line too many
+            return {"choices": [{"message": {"content": json.dumps({"lines": answer})}}], "usage": {"cost": 0.0001}}
+
+        with patch.object(gloss, "post", post), quiet():
+            asyncio.run(gloss.gloss_srt(d, langs.get("ja")))
+        paid = (d / "gloss.srt").read_text()
+        (d / "gloss.srt").unlink()
+        with credentials.offline() as unsent, quiet():
+            asyncio.run(gloss.gloss_srt(d, langs.get("ja")))
+        return asked, paid, (d / "gloss.srt").read_text(), unsent
+
+    def test_offline_a_gloss_the_paying_run_had_to_ask_for_again_is_found_under_the_request_that_was_kept(self):
+        """An answer that can't be used (a line too many) isn't kept, so the run that paid asked again, with a seed,
+        and kept that answer: offline, the first request isn't in the cache and the second is."""
+        asked, paid, offline, unsent = self.gloss_twice(lambda n, seed: seed is not None)
+        self.assertEqual(asked, [(3, None), (3, 1)])
+        self.assertEqual((offline, unsent, self.attempted), (paid, {}, []))
+        self.assertIn("line of 3", paid)
+
+    def test_offline_a_gloss_the_paying_run_split_up_is_found_under_its_pieces(self):
+        """No answer for the lines together could be used, four times: they were asked for one by one."""
+        asked, paid, offline, unsent = self.gloss_twice(lambda n, seed: n == 1, lines=2)
+        self.assertEqual(asked, [(2, None), (2, 1), (2, 2), (2, 3), (1, None), (1, None)])
+        self.assertEqual((offline, unsent, self.attempted), (paid, {}, []))
+        self.assertIn("line of 1", paid)
 
     def test_offline_every_batch_of_reading_aids_is_counted_and_none_is_sent(self):
         from learnsubs import readings
