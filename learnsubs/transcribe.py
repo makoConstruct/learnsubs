@@ -302,8 +302,9 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     cue and neighbouring lines, often different speakers, stay apart), then each piece longer than max_s as
     whole sentences, each <= max_s where possible, a sentence longer than that cut at commas.
 
-    Split times come from the word timestamps, matched by letter count since word tokens needn't
-    follow the text's spaces (" C", "'est"); proportional to letters when the words don't cover the segment.
+    Split times come from the segment's own words' timestamps (those centred inside it: a neighbouring segment's word
+    would shift every letter by one word), matched by letter count since word tokens needn't follow the text's spaces
+    (" C", "'est"); proportional to letters when the words don't cover the segment.
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
@@ -312,7 +313,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None):
     if b - a <= max_s and not cuts or not total:
         trace.note("transcribe.boundary", t=_ms(a), why="segment")
         return [(a, b, text)]
-    ws = [w for w in words if a - 0.3 <= w["start"] < b + 0.3]
+    ws = [w for w in words if a <= (w["start"] + w["end"]) / 2 <= b]  # as filter_silence keeps them
     marks, n = [], 0  # (letters before this word, word start, word end)
     for w in ws:
         marks.append((n, w["start"], w["end"]))

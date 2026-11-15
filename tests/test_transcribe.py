@@ -31,6 +31,24 @@ class CueSplitTest(unittest.TestCase):
                          [self.text])
 
 
+class OwnWordsTest(unittest.TestCase):
+    """A segment's cuts are placed by its own words (midpoint inside it), not a neighbouring segment's."""
+    names = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima".split()
+    words = [{"word": w, "start": 10.0 + i * 0.5, "end": 10.5 + i * 0.5} for i, w in enumerate(names)]
+    seg = {"text": " ".join(names), "start": 10.0, "end": 16.0}
+
+    def test_a_neighbouring_segments_word_in_the_margin_does_not_move_a_cut(self):
+        okay = {"word": "okay", "start": 9.8, "end": 10.0}  # the previous segment's last word
+        expected = [(10.0, 13.0, "alpha bravo charlie delta echo foxtrot"), (13.0, 16.0, "golf hotel india juliet kilo lima")]
+        self.assertEqual(transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]), expected)
+        self.assertEqual(transcribe.sentence_cues(self.seg, [okay, *self.words], cuts=[13.0]), expected)
+
+    def test_a_following_segments_word_in_the_margin_does_not_move_a_cut(self):
+        next_word = {"word": "right", "start": 16.1, "end": 16.4}
+        self.assertEqual(transcribe.sentence_cues(self.seg, [*self.words, next_word], cuts=[13.0]),
+                         transcribe.sentence_cues(self.seg, self.words, cuts=[13.0]))
+
+
 class SpeechTranscriptionTest(unittest.TestCase):
     def test_everything_louder_than_silence_is_sent_and_short_pauses_are_bridged(self):
         x = np.zeros(60 * 16000, np.float32)
