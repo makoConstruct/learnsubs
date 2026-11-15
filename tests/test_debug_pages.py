@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from learnsubs.debug import bundle, pages
+from learnsubs.debug import bundle, pages, server
 
 from debug_stubs import HAS_FFMPEG, make_run
 
@@ -79,10 +79,35 @@ class PaginateTest(unittest.TestCase):
         self.assertEqual(r["sharp"][0][2], [0] * 8)
         self.assertEqual(r["sharp"][0][3], [0, 0, 0, 1.0, 0, 0, 0, 0])
         self.assertEqual([i for p in r["pages"] for i in p["translation_words"]], [0, 1, 3, 4, 5, 6, 7])
+        self.assertEqual(pages.not_shown(unit), {"rows": [], "cols": [2]})
 
     def test_limits_the_site_refuses_fail(self):
         with self.assertRaisesRegex(RuntimeError, "maxLines must be positive"):
             pages.paginate(*layers(), {"maxLines": 0})
+
+
+class PlacementTest(unittest.TestCase):
+    """pages.placement: which merged unit each layer unit of a paginate result is."""
+
+    def unit(self, src, tr, kept_tr=None):
+        kept_tr = list(range(len(tr))) if kept_tr is None else kept_tr
+        return {"words": {"src": len(src), "tr": len(tr)}, "kept": {"src": list(range(len(src))), "tr": kept_tr},
+                "src_text": src, "tr_text": [tr[i] for i in kept_tr]}
+
+    def matching(self, id, src, tr):
+        return {"id": f"v.gloss.unit.{id}", "rows": [{"ref": "", "text": x} for x in src],
+                "cols": [{"ref": "", "text": x} for x in tr]}
+
+    def test_each_layer_unit_is_the_merged_unit_at_its_place_with_its_words(self):
+        merged = [{"id": "0"}, {"id": "1"}, {"id": "2"}]
+        matchings = {m["id"]: m for m in (self.matching(0, ["今日"], ["Hi", "-"]), self.matching(1, ["駅"], ["Station"]))}
+        units = [self.unit(["今日"], ["Hi", "-"], kept_tr=[0]), self.unit(["猫"], ["Cat"]), self.unit(["x"], ["y"])]
+        self.assertEqual(pages.placement(merged, matchings, units, "v", "gloss"), [
+            {"merged": "0", "reason": None},
+            {"merged": None, "reason": "layer unit 1 isn't v.gloss.merged/1 (its words differ)"},
+            {"merged": None, "reason": "v.gloss.merged/2 has no matching"}])
+        self.assertEqual(pages.placement(merged[:2], matchings, units, "v", "gloss"),
+                         [{"merged": None, "reason": "the layer has 3 units and v.gloss.merged 2"}] * 3)
 
 
 class WithoutNodeTest(unittest.TestCase):
@@ -241,6 +266,20 @@ class BundlePagesTest(unittest.TestCase):
                             for p in problems), problems)
         paged = load(b / stage(b, "pages", "transcript", "subtitles")["file"])["tracks"][0]["items"]
         self.assertNotIn("0", {p["attrs"]["unit"] for p in paged})
+        # Made again through the server, its pages say the same: units 0 and 1 aren't comparable, the rest are placed.
+        answer = server.Debugger(run_dir.parent).pages("run", {"variant": "transcript", "translation": "subtitles",
+                                                                "limits": {"maxSeconds": 4}})
+        placed = answer["placed"]
+        self.assertEqual([p["merged"] for p in placed[:2]], [None, None])
+        self.assertIn("isn't transcript.subtitles.merged/0 (its words differ)", placed[0]["reason"])
+        self.assertEqual([p["merged"] for p in placed[2:]], [str(k) for k in range(2, len(placed))])
+
+    def test_each_placed_unit_says_which_words_the_player_does_not_show(self):
+        for v in ("subtitles", "transcript"):
+            for m in load(self.bundle / stage(self.bundle, "influence", v, "subtitles")["file"])["matchings"]:
+                shown = m["attrs"]["not_shown"]
+                self.assertEqual(set(shown), {"rows", "cols"})
+                self.assertTrue(all(0 <= i < len(m["cols"]) for i in shown["cols"]))
 
 
 if __name__ == "__main__":

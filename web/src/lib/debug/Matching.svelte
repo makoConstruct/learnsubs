@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { resolve, type Matching, type StageFile } from './bundle';
-	import { difference, dropped, findTrack, mergedRef, overlapping, translationOf, translationsOf } from './matching';
+	import { bands, difference, findTrack, mergedRef, notShown, overlapping, translationOf, translationsOf, unlinked } from './matching';
 	import { clock } from './view';
 
 	// A merged unit's word matching: its source words in a row, its translation words below, a line per pair weighted
 	// by the chosen matrix (allowed, raw, sharp: [translation word][source word]) or by sharp − raw, and the same matrix
-	// as a heatmap. Hovering or clicking a word keeps only its lines and shows its numbers; clicking also selects it on
-	// the timeline (onpick). The other translation's units on the same source words can be shown above.
+	// as a heatmap. A unit with more words than fit across is laid in bands, the rows cut together. Hovering or clicking a
+	// word keeps only its lines and shows its numbers; clicking a source or translation word also selects it on the
+	// timeline (onpick). The other translation's units on the same source words can be shown above.
 	let { stages, matching: m, selected = null, onpick }: {
 		stages: StageFile[]; matching: Matching; selected?: string | null; onpick: (ref: string) => void;
 	} = $props();
@@ -24,7 +25,7 @@
 	const shown = $derived(modes.includes(mode) ? mode : (modes.includes('raw') ? 'raw' : modes[0]));
 	const matrixOf = (x: Matching) => (shown === 'difference' ? difference(x) : x.matrices[shown]) ?? null;
 	const values = $derived(matrixOf(m));
-	const drop = $derived(dropped(m));
+	const hidden = $derived(notShown(m)), loose = $derived(unlinked(m));
 	const prefix = $derived(translationOf(m.id));
 	const variant = $derived(prefix.slice(0, prefix.lastIndexOf('.')));
 	const canOther = $derived(translationsOf(stages, variant).length > 1);
@@ -36,25 +37,53 @@
 	const why = $derived(merged?.attrs.why);
 	const kept = $derived(findTrack(stages, `${prefix}.boundaries.merged`)?.items?.find((i) => String(i.attrs.unit) === merged?.id)?.attrs.reason);
 
+	// The words in bands as wide as the diagram: each word's width measured in the words' font, its place along the unit
+	// (a source word's place; a translation word's in proportion; another translation's word in proportion over the
+	// source words its unit shares).
+	type Word = { side: 'row' | 'col' | 'other'; k: number; unit?: number; text: string; ref: string; pos: number; width: number; first?: boolean };
+	let box = $state<HTMLDivElement>(), room = $state(0), font = $state('13px system-ui, sans-serif');
+	let measurer: CanvasRenderingContext2D | null = null;
+	const widthOf = (text: string) => {
+		measurer ??= document.createElement('canvas').getContext('2d');
+		if (!measurer) return text.length * 8 + 12;
+		measurer.font = font;
+		return Math.ceil(measurer.measureText(text).width) + 12; // its padding and border
+	};
+	const laid = $derived.by(() => {
+		if (!room) return [];
+		const R = Math.max(1, m.rows.length), C = Math.max(1, m.cols.length);
+		const src: Word[] = m.rows.map((r, k) => ({ side: 'row', k, text: r.text, ref: r.ref, pos: k + 0.5, width: widthOf(r.text) }));
+		const tr: Word[] = m.cols.map((c, k) => ({ side: 'col', k, text: c.text, ref: c.ref, pos: ((k + 0.5) / C) * R, width: widthOf(c.text) }));
+		const other: Word[] = others.flatMap((o, unit) => {
+			const js = o.rows.map((r) => m.rows.findIndex((x) => x.ref === r.ref)).filter((j) => j >= 0);
+			const lo = Math.min(...js), span = Math.max(...js) + 1 - lo;
+			return o.cols.map((c, k): Word => ({ side: 'other', k, unit, text: c.text, ref: c.ref, pos: lo + ((k + 0.5) / Math.max(1, o.cols.length)) * span,
+				width: widthOf(c.text) + (k === 0 && unit > 0 ? 13 : 0), first: k === 0 && unit > 0 }));
+		});
+		return bands([src, tr, other], room);
+	});
+
 	// The words' boxes, measured once laid out: their middles across and their top and bottom, in the diagram's px.
-	let box = $state<HTMLDivElement>(), size = $state({ w: 0, h: 0 });
 	type Spot = { x: number; top: number; bottom: number };
-	let spots = $state<{ rows: Spot[]; cols: Spot[]; other: Spot[][] }>({ rows: [], cols: [], other: [] });
+	let spots = $state<Map<string, Spot>>(new Map()), size = $state({ w: 0, h: 0 });
+	const spotKey = (side: string, k: number, unit?: number) => `${side} ${unit ?? ''} ${k}`;
 	async function measure() {
 		await tick();
 		if (!box) return;
-		const origin = box.getBoundingClientRect();
-		const read = (sel: string) => [...box!.querySelectorAll<HTMLElement>(sel)].map((el) => {
+		const origin = box.getBoundingClientRect(), found = new Map<string, Spot>();
+		for (const el of box.querySelectorAll<HTMLElement>('.word')) {
 			const r = el.getBoundingClientRect();
-			return { x: r.left - origin.left + r.width / 2 + box!.scrollLeft, top: r.top - origin.top, bottom: r.bottom - origin.top };
-		});
-		spots = { rows: read('.src .word'), cols: read('.tr .word'), other: others.map((_, u) => read(`.other .word[data-unit="${u}"]`)) };
-		size = { w: box.scrollWidth, h: box.scrollHeight };
+			found.set(el.dataset.spot!, { x: r.left - origin.left + r.width / 2, top: r.top - origin.top, bottom: r.bottom - origin.top });
+		}
+		spots = found;
+		size = { w: box.clientWidth, h: box.scrollHeight };
 	}
-	$effect(() => { void m; void others; void measure(); });
+	$effect(() => { void laid; void measure(); });
 	$effect(() => {
 		if (!box) return;
-		const seen = new ResizeObserver(() => void measure());
+		const css = getComputedStyle(box);
+		font = `13px system-ui, ${css.getPropertyValue('--jp').trim() || 'sans-serif'}`;
+		const seen = new ResizeObserver(() => { room = Math.max(120, box!.clientWidth); void measure(); });
 		seen.observe(box);
 		return () => seen.disconnect();
 	});
@@ -62,30 +91,39 @@
 
 	type Line = { x0: number; y0: number; x1: number; y1: number; v: number; key: string };
 	const valueAt = (x: (number | null)[][] | null, i: number, j: number) => { const v = x?.[i]?.[j]; return typeof v === 'number' ? v : null; };
-	const lit = (v: number | null) => v !== null && Math.abs(v) >= 0.005;
+	const lit = (v: number | null) => v !== null && v !== 0;
 	const lines = $derived.by(() => {
 		const out: Line[] = [];
-		const { rows, cols, other } = spots;
-		if (rows.length !== m.rows.length || cols.length !== m.cols.length) return out;
+		const at = (side: string, k: number, unit?: number) => spots.get(spotKey(side, k, unit));
 		m.cols.forEach((_, i) => m.rows.forEach((_, j) => {
-			const v = valueAt(values, i, j);
-			if (!lit(v)) return;
+			const v = valueAt(values, i, j), a = at('row', j), b = at('col', i);
+			if (!lit(v) || !a || !b) return;
 			if (focus && !((focus.side === 'row' && focus.at === j) || (focus.side === 'col' && focus.at === i))) return;
-			out.push({ x0: rows[j].x, y0: rows[j].bottom, x1: cols[i].x, y1: cols[i].top, v: v!, key: `${i} ${j}` });
+			out.push({ x0: a.x, y0: a.bottom, x1: b.x, y1: b.top, v: v!, key: `${i} ${j}` });
 		}));
 		others.forEach((o, u) => {
-			const x = matrixOf(o), at = other[u] ?? [];
+			const x = matrixOf(o);
 			o.cols.forEach((_, i) => o.rows.forEach((r, jo) => {
-				const j = m.rows.findIndex((c) => c.ref === r.ref), v = valueAt(x, i, jo);
-				if (j < 0 || !lit(v) || !at[i]) return;
+				const j = m.rows.findIndex((c) => c.ref === r.ref), v = valueAt(x, i, jo), a = at('other', i, u), b = at('row', j);
+				if (j < 0 || !lit(v) || !a || !b) return;
 				if (focus && !((focus.side === 'row' && focus.at === j) || (focus.side === 'other' && focus.unit === u && focus.at === i))) return;
-				out.push({ x0: at[i].x, y0: at[i].bottom, x1: rows[j].x, y1: rows[j].top, v: v!, key: `o${u} ${i} ${jo}` });
+				out.push({ x0: a.x, y0: a.bottom, x1: b.x, y1: b.top, v: v!, key: `o${u} ${i} ${jo}` });
 			}));
 		});
 		return out;
 	});
+	// allowed is 0 or 1: a thin line for each pair allowed. A score's line is as wide and as strong as its value.
+	const binary = $derived(shown === 'allowed');
 	const stroke = (v: number) => shown === 'difference' ? (v > 0 ? 'var(--m-gain)' : 'var(--m-loss)') : 'var(--ink)';
-	const fmt = (v: number | null) => v === null ? '—' : shown === 'difference' && v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2);
+	const weight = (v: number) => binary ? 1 : 0.5 + 3.5 * Math.min(1, Math.abs(v));
+	const strength = (v: number) => binary ? 0.55 : 0.15 + 0.85 * Math.min(1, Math.abs(v));
+	/** A value to two places, a small one to two significant digits (never "-0.00"). */
+	const fmt = (v: number | null) => {
+		if (v === null) return '—';
+		if (v === 0) return '0';
+		const said = Math.abs(v) < 0.01 ? v.toPrecision(2) : v.toFixed(2);
+		return shown === 'difference' && v > 0 ? `+${said}` : said;
+	};
 
 	// The focused word's numbers: a source word's against each translation word (and the other's), a translation word's
 	// against each source word.
@@ -101,11 +139,19 @@
 				return jo < 0 ? [] : o.cols.map((c, i) => ({ text: `${c.text}*`, v: valueAt(x, i, jo) })); })] };
 	});
 
-	function click(f: NonNullable<Focus>, ref: string) {
+	/** A word clicked: pinned (or unpinned); a source or translation word is also selected on the timeline. The other
+	 * translation's word is only pinned: selecting it would show its own unit, away from this comparison. */
+	function click(w: Word) {
+		const f: NonNullable<Focus> = { side: w.side, at: w.k, unit: w.unit };
 		const same = pinned && pinned.side === f.side && pinned.at === f.at && pinned.unit === f.unit;
 		pinned = same ? null : f;
-		if (!same) onpick(ref);
+		if (!same && w.side !== 'other') onpick(w.ref);
 	}
+	const isOn = (w: Word) => focus?.side === w.side && focus.at === w.k && focus.unit === w.unit;
+	const markOf = (w: Word) => w.side === 'other' ? '' : (w.side === 'row' ? hidden.rows : hidden.cols).has(w.k) ? 'hidden'
+		: (w.side === 'row' ? loose.rows : loose.cols).has(w.k) ? 'loose' : '';
+	const titleOf = (w: Word) => `${w.side === 'other' ? `${others[w.unit!]?.id}: ` : ''}${w.ref}${markOf(w) === 'hidden' ? ': not shown by the player'
+		: markOf(w) === 'loose' ? ': no link after sharpening' : ''}`;
 	const cellColour = (v: number | null) => v === null ? 'transparent' : shown === 'difference'
 		? `color-mix(in srgb, ${v > 0 ? 'var(--m-gain)' : 'var(--m-loss)'} ${Math.round(Math.min(1, Math.abs(v)) * 100)}%, transparent)`
 		: `color-mix(in srgb, var(--ink) ${Math.round(Math.max(0, Math.min(1, v)) * 85)}%, transparent)`;
@@ -120,7 +166,8 @@
 		</span>
 		{#if canOther}<label><input type="checkbox" bind:checked={withOther} /> other translation</label>{/if}
 		{#if shown === 'difference'}<span class="dim"><span class="gain">gained</span> and <span class="loss">lost</span> by sharpening</span>{/if}
-		{#if drop.rows.size || drop.cols.size}<span class="dim"><s class="drop">struck</s>: dropped by the player (sharp all 0, raw not)</span>{/if}
+		{#if hidden.rows.size || hidden.cols.size}<span class="dim"><s class="hidden">struck</s>: not shown by the player</span>{/if}
+		{#if loose.rows.size || loose.cols.size}<span class="dim"><span class="loose">dotted</span>: no link after sharpening</span>{/if}
 	</div>
 	{#if units.length}
 		<ul class="from">
@@ -128,43 +175,42 @@
 			{#each units as u (u.ref)}
 				<li><button type="button" class="ref" onclick={() => onpick(u.ref)}>{short(u.ref)}</button>{#if u.item?.from.length}<span class="dim arrow">←</span>{#each u.item.from as f (f)}<button type="button" class="ref dim" title={resolve(stages, f)?.text ?? ''} onclick={() => onpick(f)}>{short(f)}</button>{/each}{/if}</li>
 			{/each}
-			{#if kept}<li class="dim">its start: {kept}</li>{/if}
+			{#if kept}<li class="dim">boundary at its start: {kept}</li>{/if}
 		</ul>
 	{/if}
 	<p class="readout">{#if readout}<b>{readout.word}</b>{#each readout.against as a, k (k)}<span class:dim={!lit(a.v)}>{a.text} {fmt(a.v)}</span>{/each}{#if others.length && focus?.side === 'row'}<span class="dim">(* the other translation)</span>{/if}{:else}<span class="dim">hover or click a word for its numbers</span>{/if}</p>
 	<div class="body">
 		<div class="diagram" bind:this={box} onpointerleave={() => (hovered = null)} role="presentation">
-			{#if others.length}
-				<div class="row other">
-					{#each others as o, u (o.id)}
-						{#if u}<span class="divider" title="a unit boundary of the other translation"></span>{/if}
-						{#each o.cols as c, i (i)}
-							<button type="button" class="word" data-unit={u} class:on={focus?.side === 'other' && focus.unit === u && focus.at === i} title="{o.id}: {c.ref}"
-								onpointerenter={() => (hovered = { side: 'other', at: i, unit: u })} onclick={() => click({ side: 'other', at: i, unit: u }, c.ref)}>{c.text}</button>
-						{/each}
+			{#each laid as band, b (b)}
+				<div class="band">
+					{#if others.length}
+						<div class="row other">
+							{#each band[2] as w (spotKey(w.side, w.k, w.unit))}
+								{#if w.first}<span class="divider" title="a unit boundary of the other translation"></span>{/if}
+								<button type="button" class="word" data-spot={spotKey(w.side, w.k, w.unit)} class:on={isOn(w)} title={titleOf(w)}
+									onpointerenter={() => (hovered = { side: w.side, at: w.k, unit: w.unit })} onclick={() => click(w)}>{w.text}</button>
+							{/each}
+						</div>
+					{/if}
+					{#each [band[0], band[1]] as row, r (r)}
+						<div class="row" class:src={r === 0} class:tr={r === 1}>
+							{#each row as w (spotKey(w.side, w.k))}
+								<button type="button" class="word {markOf(w)}" data-spot={spotKey(w.side, w.k)} class:on={isOn(w)} class:sel={selected === w.ref} title={titleOf(w)}
+									onpointerenter={() => (hovered = { side: w.side, at: w.k })} onclick={() => click(w)}>{w.text}</button>
+							{/each}
+						</div>
 					{/each}
 				</div>
-			{/if}
-			<div class="row src">
-				{#each m.rows as r, j (j)}
-					<button type="button" class="word" class:drop={drop.rows.has(j)} class:on={focus?.side === 'row' && focus.at === j} class:sel={selected === r.ref}
-						title="{r.ref}{drop.rows.has(j) ? ': dropped by the player' : ''}" onpointerenter={() => (hovered = { side: 'row', at: j })} onclick={() => click({ side: 'row', at: j }, r.ref)}>{r.text}</button>
-				{/each}
-			</div>
-			<div class="row tr">
-				{#each m.cols as c, i (i)}
-					<button type="button" class="word" class:drop={drop.cols.has(i)} class:on={focus?.side === 'col' && focus.at === i} class:sel={selected === c.ref}
-						title="{c.ref}{drop.cols.has(i) ? ': dropped by the player' : ''}" onpointerenter={() => (hovered = { side: 'col', at: i })} onclick={() => click({ side: 'col', at: i }, c.ref)}>{c.text}</button>
-				{/each}
-			</div>
+			{/each}
 			<svg width={size.w} height={size.h} aria-hidden="true">
 				{#each lines as l (l.key)}
-					<line x1={l.x0} y1={l.y0} x2={l.x1} y2={l.y1} stroke={stroke(l.v)} stroke-width={0.5 + 3.5 * Math.min(1, Math.abs(l.v))} stroke-opacity={0.15 + 0.85 * Math.min(1, Math.abs(l.v))} />
+					<line x1={l.x0} y1={l.y0} x2={l.x1} y2={l.y1} stroke={stroke(l.v)} stroke-width={weight(l.v)} stroke-opacity={strength(l.v)} />
 				{/each}
 			</svg>
 		</div>
 		{#if values}
 			<div class="heat">
+				<p class="dim cell">{#if cell}{m.rows[cell.j]?.text} → {m.cols[cell.i]?.text}: <b>{fmt(valueAt(values, cell.i, cell.j))}</b>{:else}hover a cell for its value{/if}</p>
 				<table onpointerleave={() => (cell = null)}>
 					<thead><tr><th></th>{#each m.rows as r, j (j)}<th class="v" class:on={focus?.side === 'row' && focus.at === j} title={r.ref}>{r.text}</th>{/each}</tr></thead>
 					<tbody>
@@ -180,7 +226,6 @@
 						{/each}
 					</tbody>
 				</table>
-				<p class="dim cell">{#if cell}{m.rows[cell.j]?.text} → {m.cols[cell.i]?.text}: <b>{fmt(valueAt(values, cell.i, cell.j))}</b>{:else}hover a cell for its value{/if}</p>
 			</div>
 		{/if}
 	</div>
@@ -201,17 +246,19 @@
 	.ref { font: inherit; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; text-decoration: underline; text-decoration-color: var(--rule); }
 	.ref.dim { color: var(--dim); }
 	.body { display: flex; gap: 12px 16px; align-items: flex-start; margin-top: 6px; }
-	.diagram { position: relative; overflow-x: auto; min-width: 0; flex: 0 1 auto; padding-bottom: 4px; }
+	.diagram { position: relative; min-width: 0; flex: 1 1 0; padding-bottom: 4px; }
+	.band + .band { margin-top: 18px; padding-top: 10px; border-top: 1px dashed var(--rule); }
 	.heat { flex: none; }
-	.row { display: flex; gap: 4px; width: max-content; position: relative; z-index: 1; }
-	.row + .row { margin-top: 64px; }
+	.row { display: flex; gap: 4px; min-height: 22px; position: relative; z-index: 1; }
+	.row + .row { margin-top: 56px; }
 	.divider { width: 0; border-left: 1px solid var(--dim); margin: 0 6px; align-self: stretch; }
 	.word { font: 13px/1.2 system-ui, var(--jp, sans-serif); padding: 2px 5px; border: 1px solid var(--rule); border-radius: 3px; background: var(--bg); color: var(--ink); cursor: pointer; white-space: nowrap; }
 	.other .word { border-style: dashed; color: var(--dim); }
 	.word.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 	.word.sel { outline: 2px solid var(--tl-pick, #d9730d); outline-offset: 1px; }
-	.word.drop, s.drop { text-decoration: line-through; text-decoration-color: var(--m-loss); }
-	.word.drop { border-style: dashed; border-color: var(--m-loss); }
+	.word.hidden, s.hidden { text-decoration: line-through; text-decoration-color: var(--m-loss); }
+	.word.hidden { border-style: dashed; border-color: var(--m-loss); color: var(--dim); }
+	.word.loose, span.loose { text-decoration: underline dotted var(--m-loss); text-underline-offset: 3px; }
 	svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 	.heat table { border-collapse: collapse; font-size: 11px; }
 	.heat th { font-weight: normal; color: var(--dim); text-align: right; padding: 0 4px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -219,7 +266,7 @@
 	.heat th.on { color: var(--ink); font-weight: 600; }
 	.heat td { width: 13px; height: 13px; min-width: 13px; border: 1px solid var(--rule); padding: 0; }
 	.heat td.on { border-color: var(--dim); }
-	.cell { margin: 4px 0 0; font-size: 12px; }
+	.cell { margin: 0 0 4px; font-size: 12px; min-height: 1.4em; }
 	.gain { color: var(--m-gain); }
 	.loss { color: var(--m-loss); }
 	.readout { margin: 4px 0 0; font-size: 12px; display: flex; flex-wrap: wrap; gap: 0 10px; min-height: 1.4em; }

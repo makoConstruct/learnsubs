@@ -27,7 +27,9 @@ describe('guides', () => {
 	});
 	it('joins a line cut for the translation to the translation\'s line, start to start', () => {
 		const [g] = guides(laid, ['v']);
-		expect(joins(laid, g, view)).toEqual([{ a: 180, ya: 120 + 2 + 7, b: 200, yb: 38, reason: 'translation' }]);
+		expect(joins(laid, g, view)).toEqual([{ a: 180, ya: 120 + 2 + 7, b: 200, yb: 38, reason: 'translation', inferred: false }]);
+		const guessed = { ...laid[1], track: { ...laid[1].track, items: [{ ...cut, attrs: { ...cut.attrs, inferred: true } }] } };
+		expect(joins([laid[0], guessed, ...laid.slice(2)], g, view)[0].inferred).toBe(true);
 		expect(joins(laid, g, { t0: 3500, t1: 4000, width: 100 })).toEqual([]);
 	});
 	it('withholds the lines past one every 4 px', () => {

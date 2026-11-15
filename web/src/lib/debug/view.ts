@@ -226,11 +226,29 @@ export function index(laid: Laid[]): Map<string, { lane: number; at: number; ite
 	return out;
 }
 
-/** The from links of the items in or near the view (a view's width either side) whose target is in a lane above and
- * that reach the view across, of those passing between y top and bottom (px in the lanes' area), into `out`; with
- * every lane's counted in out.moved and out.still. */
+const reaches = new WeakMap<Laid[], Float64Array>();
+/** For each lane, the longest of its from links (ms between its item's start and its target's): how far from the view
+ * an item may be with its link still reaching into it. */
+function reach(laid: Laid[]): Float64Array {
+	let out = reaches.get(laid);
+	if (!out) {
+		const refs = index(laid), found = new Float64Array(laid.length);
+		laid.forEach((l, lane) => {
+			for (const i of l.track.items ?? []) for (const ref of i.from) {
+				const t = refs.get(ref);
+				if (t && t.lane < lane) found[lane] = Math.max(found[lane], Math.abs(i.t0 - t.item.t0));
+			}
+		});
+		reaches.set(laid, (out = found));
+	}
+	return out;
+}
+
+/** The from links whose target is in a lane above and that reach the view across (an item as far from the view as its
+ * lane's longest link is looked at), of those passing between y top and bottom (px in the lanes' area), into `out`;
+ * with every lane's counted in out.moved and out.still. */
 export function links(laid: Laid[], view: View, selected: string | null = null, ys = { top: -Infinity, bottom: Infinity }, out = new Links()): Links {
-	const refs = index(laid), span = view.t1 - view.t0, near = { t0: view.t0 - span, t1: view.t1 + span };
+	const refs = index(laid), far = reach(laid);
 	const picked = selected ? refs.get(selected) : undefined;
 	const intervals = new Int32Array(laid.length + 1); // interval lanes above each lane
 	laid.forEach((l, k) => { intervals[k + 1] = intervals[k] + (l.track.kind === 'interval' ? 1 : 0); });
@@ -238,7 +256,7 @@ export function links(laid: Laid[], view: View, selected: string | null = null, 
 	laid.forEach((l, lane) => {
 		const items = l.track.items;
 		if (!items) return;
-		const [from, to] = range(items, near);
+		const near = { t0: view.t0 - far[lane], t1: view.t1 + far[lane] }, [from, to] = range(items, near);
 		for (let k = from; k < to; k++) {
 			const i = items[k];
 			if (i.t1 < near.t0) continue;
@@ -259,8 +277,9 @@ export function links(laid: Laid[], view: View, selected: string | null = null, 
 	return out;
 }
 
-/** The most links drawn: one for every this many px across. */
-export const LINK_PX = 4;
+/** The most links drawn: one for every this many px across (2: a one-minute run's few hundred links across a laptop's
+ * lanes all show; a film's tens of thousands don't). */
+export const LINK_PX = 2;
 /** Which links are drawn over lanes `width` px across: all while there are at most one per LINK_PX; past that the moved
  * ones and the selected item's while the moved alone are under it (the still ones would be a wash over the lanes);
  * else only the selected item's. hidden: how many links are not drawn. */

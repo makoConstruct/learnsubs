@@ -65,13 +65,21 @@ export function matchingFor(stages: StageFile[], ref: string, prefer?: string | 
 
 const nonzero = (v: number | null | undefined) => typeof v === 'number' && v !== 0;
 
-/** The words the site's player drops: the rows (source words) and columns (translation words) all zero in `sharp`
- * while not all zero in `raw` (none without both). */
-export function dropped(m: Matching): { rows: Set<number>; cols: Set<number> } {
-	const rows = new Set<number>(), cols = new Set<number>(), { raw, sharp } = m.matrices;
-	if (!raw || !sharp) return { rows, cols };
-	m.cols.forEach((_, i) => { if (!sharp[i]?.some(nonzero) && raw[i]?.some(nonzero)) cols.add(i); });
-	m.rows.forEach((_, j) => { if (!sharp.some((r) => nonzero(r?.[j])) && raw.some((r) => nonzero(r?.[j]))) rows.add(j); });
+type Places = { rows: Set<number>; cols: Set<number> };
+/** The words the site's player doesn't show (no text: rebuild drops them), as the pages stage wrote them on the
+ * matching (attrs.not_shown); none before it has. */
+export function notShown(m: Matching): Places {
+	const said = m.attrs.not_shown as { rows?: number[]; cols?: number[] } | undefined;
+	return { rows: new Set(said?.rows ?? []), cols: new Set(said?.cols ?? []) };
+}
+
+/** The words the player shows that have no link after sharpening: their row (a source word) or column (a translation
+ * word) all zero in `sharp`, the words not shown left out. None without `sharp`. */
+export function unlinked(m: Matching): Places {
+	const rows = new Set<number>(), cols = new Set<number>(), { sharp } = m.matrices, hidden = notShown(m);
+	if (!sharp) return { rows, cols };
+	m.cols.forEach((_, i) => { if (!hidden.cols.has(i) && !sharp[i]?.some(nonzero)) cols.add(i); });
+	m.rows.forEach((_, j) => { if (!hidden.rows.has(j) && !sharp.some((r) => nonzero(r?.[j]))) rows.add(j); });
 	return { rows, cols };
 }
 
@@ -111,7 +119,9 @@ export type TriedPage = {
 	ending: string; warnings: string[]; lines: number; height: number;
 };
 export type Limits = { maxSeconds: number; maxHeight: number; maxLines: number; boundary: 'natural' | 'word' };
-export type PagesAnswer = { limits: Limits; base_limits: Limits; pages: TriedPage[]; units: unknown[] } & Record<string, unknown>;
+/** Each layer unit's merged unit in the bundle (pages.placement): its id, or null and why it isn't one. */
+export type Placed = { merged: string | null; reason: string | null };
+export type PagesAnswer = { limits: Limits; base_limits: Limits; pages: TriedPage[]; units: unknown[]; placed: Placed[] } & Record<string, unknown>;
 
 /** A page as both lists are compared: its merged unit's id and its span. */
 export type Span = { unit: string; t0: number; t1: number };
@@ -120,20 +130,24 @@ const key = (p: Span) => `${p.unit} ${p.t0} ${p.t1}`;
 /** The bundle's pages (V.T.pages) as spans. */
 export const bundleSpans = (pages: Item[]): Span[] => pages.map((p) => ({ unit: String(p.attrs.unit), t0: p.t0, t1: p.t1 }));
 
-/** The pages made again as the bundle's items: each from the merged unit at its layer unit's place in V.T.merged (as
- * pages.py places them), `differs` where no bundle page has its unit and span; the track V.T.pages (tried). Pages of a
- * layer unit with no merged unit at its place are left out. */
-export function triedTrack(prefix: string, answer: PagesAnswer, merged: Item[], bundle: Span[]): Track {
+/** The pages made again as the bundle's items: each from the merged unit the server placed its layer unit on
+ * (answer.placed, as the pages stage places them), `differs` where no bundle page has its unit and span; the track
+ * V.T.pages (tried). The pages of a layer unit not placed are left out: they are `unplaced`. */
+export function triedTrack(prefix: string, answer: PagesAnswer, bundle: Span[]): Track {
 	const had = new Set(bundle.map(key)), items: Item[] = [];
 	answer.pages.forEach((p, n) => {
-		const unit = merged[p.unit];
-		if (!unit) return;
-		items.push({ id: String(n), t0: p.t0, t1: p.t1, text: p.text, from: [`${prefix}.merged/${unit.id}`],
-			attrs: { unit: unit.id, part: p.part, ending: p.ending, warnings: p.warnings, lines: p.lines, height: p.height,
-				source_words: p.source_words, translation_words: p.translation_words, differs: !had.has(key({ unit: unit.id, t0: p.t0, t1: p.t1 })) } });
+		const unit = answer.placed[p.unit]?.merged;
+		if (unit == null) return;
+		items.push({ id: String(n), t0: p.t0, t1: p.t1, text: p.text, from: [`${prefix}.merged/${unit}`],
+			attrs: { unit, part: p.part, ending: p.ending, warnings: p.warnings, lines: p.lines, height: p.height,
+				source_words: p.source_words, translation_words: p.translation_words, differs: !had.has(key({ unit, t0: p.t0, t1: p.t1 })) } });
 	});
 	return { id: `${prefix}.pages (tried)`, name: 'pages (tried)', kind: 'interval', items };
 }
+
+/** The layer units the server couldn't place on a merged unit, with why, and how many pages each was given. */
+export const unplaced = (answer: PagesAnswer) => answer.placed.flatMap((p, unit) => p.merged === null
+	? [{ unit, reason: p.reason ?? 'not placed', pages: answer.pages.filter((x) => x.unit === unit).length }] : []);
 
 /** Two lists of pages compared: how many each has, how many of the second aren't in the first (by unit and span) and
  * the reverse, and the units whose pages differ. */
@@ -159,4 +173,29 @@ export function placesOf(m: Matching, page: Item): { src: number[]; tr: number[]
 	const at = (cells: { ref: string }[], refs: unknown) => (Array.isArray(refs) ? refs : [])
 		.map((r) => cells.findIndex((c) => c.ref === r)).filter((k) => k >= 0);
 	return { src: at(m.rows, page.attrs.source_words), tr: at(m.cols, page.attrs.translation_words) };
+}
+
+// The diagram's layout.
+
+/** Words of a matching's rows laid in bands no wider than `room` px: each list (a row's words, in their order, `pos`
+ * where along the unit each falls) taken in order of pos, its own order kept; a word that would overflow its row starts
+ * the next band, all rows together. Returns each band's words by list. A word wider than room is a row on its own. */
+export function bands<T extends { pos: number; width: number }>(lists: T[][], room: number, gap = 4): T[][][] {
+	const out: T[][][] = [], at = lists.map(() => 0), used = lists.map(() => 0);
+	let band = lists.map(() => [] as T[]);
+	for (;;) {
+		let pick = -1;
+		lists.forEach((l, k) => { if (at[k] < l.length && (pick < 0 || l[at[k]].pos < lists[pick][at[pick]].pos)) pick = k; });
+		if (pick < 0) break;
+		const word = lists[pick][at[pick]++];
+		if (band[pick].length && used[pick] + gap + word.width > room) {
+			out.push(band);
+			band = lists.map(() => []);
+			used.fill(0);
+		}
+		used[pick] += (band[pick].length ? gap : 0) + word.width;
+		band[pick].push(word);
+	}
+	if (band.some((r) => r.length)) out.push(band);
+	return out;
 }

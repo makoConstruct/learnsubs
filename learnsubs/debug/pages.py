@@ -126,32 +126,56 @@ def squeezed(text: str) -> str:
     return "".join(text.split())
 
 
+def placement(merged: list[dict], matchings: dict, units: list[dict], v: str, t: str) -> list[dict]:
+    """For each layer unit of a paginate result (`units`), the merged unit it is: {"merged": its id, "reason": None}, the
+    merged unit at its place in V.T.merged (`merged`, its items in order) when that unit's matching (`matchings`, by id)
+    has the same words, else {"merged": None, "reason": why not}."""
+    if len(merged) != len(units):
+        why = f"the layer has {len(units)} units and {v}.{t}.merged {len(merged)}"
+        return [{"merged": None, "reason": why} for _ in units]
+    out = []
+    for k, (u, it) in enumerate(zip(units, merged)):
+        m = matchings.get(f"{v}.{t}.unit.{it['id']}")
+        sizes = (m and (len(m["rows"]), len(m["cols"])), (u["words"]["src"], u["words"]["tr"]))
+        texts = ([squeezed(m["rows"][j]["text"]) for j in u["kept"]["src"]],
+                 [squeezed(m["cols"][i]["text"]) for i in u["kept"]["tr"]]) if m and sizes[0] == sizes[1] else None
+        if m is None:
+            out.append({"merged": None, "reason": f"{v}.{t}.merged/{it['id']} has no matching"})
+        elif texts != ([squeezed(x) for x in u["src_text"]], [squeezed(x) for x in u["tr_text"]]):
+            out.append({"merged": None, "reason": f"layer unit {k} isn't {v}.{t}.merged/{it['id']} (its words differ)"})
+        else:
+            out.append({"merged": it["id"], "reason": None})
+    return out
+
+
+def not_shown(unit: dict) -> dict:
+    """The places of a layer unit's words the site doesn't show (no text: rebuild drops them), by side as a matching
+    names them: rows (source words) and cols (translation words)."""
+    kept = {side: set(unit["kept"][side]) for side in ("src", "tr")}
+    return {"rows": [j for j in range(unit["words"]["src"]) if j not in kept["src"]],
+            "cols": [i for i in range(unit["words"]["tr"]) if i not in kept["tr"]]}
+
+
 def place(made, contents: dict, c: dict, t: str, result: dict) -> None:
     """The pages as tracks of the bundle's items: V.T.pages, each from its merged unit with its words as the unit's
     matching's rows and columns, and V.T.boundaries.pages, why each starts where it does. A layer unit is the merged
-    unit at its place, when it has the same words: one that doesn't is said in data.problems and gets no pages."""
-    v, problems = made.v, []
+    unit at its place, when it has the same words (placement): one that isn't is said in data.problems and gets no
+    pages. Each placed unit's matching gets the sharpened influence and attrs.not_shown."""
+    v = made.v
     merged = (made.made.get(f"{v}.{t}.merged") or {"items": []})["items"]
     units = result["units"]
     matchings = {m["id"]: m for m in contents.get(("influence", t), {}).get("matchings", [])}
+    placed = placement(merged, matchings, units, v, t)
     if len(merged) != len(units):
-        c["data"]["problems"] = [f"the layer has {len(units)} units and {v}.{t}.merged {len(merged)}: no pages "
-                                 "placed"]
+        c["data"]["problems"] = [f"{placed[0]['reason'] if placed else 'the layer has no units'}: no pages placed"]
         return
+    problems = [f"{p['reason']}: its pages aren't placed" for p in placed if p["merged"] is None]
     found = {}  # layer unit index: (merged item, its matching)
-    for k, (u, it) in enumerate(zip(units, merged)):
-        m = matchings.get(f"{v}.{t}.unit.{it['id']}")
-        if m is None:
-            problems.append(f"{v}.{t}.merged/{it['id']} has no matching: its pages aren't placed")
+    for k, (u, it, p) in enumerate(zip(units, merged, placed)):
+        if p["merged"] is None:
             continue
-        sizes = (len(m["rows"]), len(m["cols"])), (u["words"]["src"], u["words"]["tr"])
-        texts = ([squeezed(m["rows"][j]["text"]) for j in u["kept"]["src"]],
-                 [squeezed(m["cols"][i]["text"]) for i in u["kept"]["tr"]]) if sizes[0] == sizes[1] else None
-        if texts != ([squeezed(x) for x in u["src_text"]], [squeezed(x) for x in u["tr_text"]]):
-            problems.append(f"layer unit {k} isn't {v}.{t}.merged/{it['id']} (its words differ): its pages aren't "
-                            "placed")
-            continue
-        found[k] = it, m
+        found[k] = it, (m := matchings[f"{v}.{t}.unit.{it['id']}"])
+        m["attrs"]["not_shown"] = not_shown(u)
         if k in result["sharp"]:
             m["matrices"]["sharp"] = result["sharp"][k]
     endings = {(p["unit"], p["part"]): p["ending"] for p in result["pages"]}

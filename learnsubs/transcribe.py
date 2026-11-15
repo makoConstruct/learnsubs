@@ -26,7 +26,7 @@ import pysubs2
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .langs import CLAUSE_MARKS, SENTENCE_MARKS
-from .text import clean_tr, load_cues, spoken_tr
+from .text import canon, clean_tr, load_cues, spoken_tr
 from .credentials import provider
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
@@ -312,7 +312,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
-    cuts = [t for t in cuts if a < t < b]
+    given, cuts = cuts, [t for t in cuts if a < t < b]
     total = _letters(text)
     if b - a <= max_s and not cuts or not total:
         trace.note("transcribe.boundary", t=_ms(a), why="segment")
@@ -362,18 +362,20 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     starts = set(word_starts(text, tokenize)) if tokenize else set()
     snaps = [[k for k in range(1, total) if re.search(PUNCTUATED, text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
-    ks = []
+    ks, came = [], []  # came: the cut each of ks was made at (traced only)
     for t in cuts:
         k = letters_before(t)
         k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP] for tier in snaps)
                   if c), k)
         if (ks[-1] if ks else 0) < k < total:
             ks.append(k)
+            if trace.active():
+                came.append(t)
     parts = [[at(k0, False), at(k1 - 1, True), text[pos[k0] if k0 else 0:pos[k1] if k1 < total else None].strip(), k0]
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
-    cues, whys = [], []  # whys: why each cue starts where it does (the trace's transcribe.boundary)
+    cues, whys, cut_at = [], [], []  # why each cue starts where it does (the trace's transcribe.boundary), and its cut
     for i, part in enumerate(parts):
         n = len(cues)
         if part[1] - part[0] <= max_s:
@@ -383,9 +385,14 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
                 cues += greedy(pieces(c[2], c[3], CLAUSE_END)) if c[1] - c[0] > max_s else [c]
         if len(cues) > n:
             whys += ["translation" if i else "segment"] + ["punctuation"] * (len(cues) - n - 1)
+            if came:
+                cut_at += [came[i - 1] if i else None] + [None] * (len(cues) - n - 1)
     out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
-    for (start, _, _), why in zip(out, whys) if trace.active() else ():
-        trace.note("transcribe.boundary", t=_ms(start), why=why)
+    for k, ((start, _, _), why) in enumerate(zip(out, whys) if trace.active() else ()):
+        # A translation boundary names the cut it was made at: its place in `cuts` as given, and its time unsnapped.
+        cut = cut_at[k] if k < len(cut_at) else None
+        trace.note("transcribe.boundary", t=_ms(start), why=why,
+                   **({"cut": {"index": list(given).index(cut), "t": _ms(cut)}} if cut is not None else {}))
     return out
 
 
@@ -400,7 +407,12 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=())
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
     songs = [(a / 1000, b / 1000) for a, b in songs]
     res = transcribe_section(d, lang, tr_cues, prompt, spend, songs=songs)
-    cuts = cue_cuts([c for c in tr_cues if spoken_tr(c.text)])  # not at "[music]"
+    spoken = [c for c in tr_cues if spoken_tr(c.text)]
+    cuts = cue_cuts(spoken)  # not at "[music]"
+    if trace.active():  # each cut, with the translation's cue it starts (by its place in tr.srt's cues)
+        places = [k for k, c in enumerate(tr_cues) if spoken_tr(c.text)]
+        trace.note("transcribe.cuts", cuts=[{"t": _ms(t), "cue": k, "start": c.start, "end": c.end, "text": canon(c.raw)}
+                                            for t, c, k in zip(cuts, spoken[1:], places[1:])])
     subs = pysubs2.SSAFile()
     for seg in res["segments"]:  # in time order
         if not seg["text"].strip():

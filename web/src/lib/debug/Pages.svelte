@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { paginate, resolve, type Item, type Matching, type StageFile, type Translation } from './bundle';
-	import { bundleSpans, comparePages, findTrack, mergedRef, pageWords, placesOf, translationOf, triedTrack, type Limits, type PagesAnswer } from './matching';
+	import { DEFAULT_LIMITS } from '#lib/render/pagination.ts';
+	import { bundleSpans, comparePages, findTrack, mergedRef, pageWords, placesOf, translationOf, triedTrack, unplaced, type Limits, type PagesAnswer } from './matching';
 	import { clock } from './view';
 
 	// The selected merged unit's pages, as the bundle has them and, with other limits, as the site's pagination makes
@@ -21,16 +22,18 @@
 	const mine = $derived(mergedRef(m.id));
 	const ofUnit = (items: Item[]) => items.filter((p) => p.from.includes(mine));
 
-	// The limits asked for, from the stage's base limits; a change is sent a moment after the last, one request at a time.
-	let limits = $state<Limits>({ maxSeconds: 7, maxHeight: 180, maxLines: 6, boundary: 'natural' });
-	let sending = $state(false), error = $state(''), timer: ReturnType<typeof setTimeout> | undefined, again = false;
+	// The limits asked for, from the stage's base limits (the site's defaults until they are read); a change is sent a
+	// moment after the last, one request at a time. `asked` counts what was asked: an answer to an older ask than the
+	// latest (one sent before a reset, or before the translation changed) is dropped.
+	let limits = $state<Limits>({ ...DEFAULT_LIMITS });
+	let sending = $state(false), error = $state(''), timer: ReturnType<typeof setTimeout> | undefined, again = false, asked = 0;
 	$effect(() => {
 		const base = data?.base_limits;
 		void prefix;
 		untrack(() => {
-			if (base) limits = { ...base };
+			limits = { ...(base ?? DEFAULT_LIMITS) };
 			if (tried && tried.prefix !== prefix) tried = null;
-			error = '';
+			error = ''; asked++;
 		});
 	});
 	const same = (a?: Limits, b?: Limits) => !!a && !!b && a.maxSeconds === b.maxSeconds && a.maxHeight === b.maxHeight && a.maxLines === b.maxLines && a.boundary === b.boundary;
@@ -40,15 +43,15 @@
 	}
 	async function send() {
 		if (sending) return void (again = true);
-		const asked = { ...limits }, at = prefix;
-		if (same(asked, data?.base_limits) && !tried) return;
-		if (![asked.maxSeconds, asked.maxHeight, asked.maxLines].every((v) => Number.isFinite(v) && v > 0)) return void (error = 'each limit must be a number above 0');
+		const wanted = { ...limits }, at = prefix, ask = ++asked;
+		if (same(wanted, data?.base_limits) && !tried) return;
+		if (![wanted.maxSeconds, wanted.maxHeight, wanted.maxLines].every((v) => Number.isFinite(v) && v > 0)) return void (error = 'each limit must be a number above 0');
 		sending = true; error = '';
 		try {
-			const answer = await paginate(run, { variant, translation, limits: asked, n });
-			if (at === prefix) tried = { prefix: at, answer, track: triedTrack(at, answer, merged, bundleSpans(bundlePages)) };
+			const answer = await paginate(run, { variant, translation, limits: wanted, n });
+			if (ask === asked) tried = { prefix: at, answer, track: triedTrack(at, answer, bundleSpans(bundlePages)) };
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			if (ask === asked) error = e instanceof Error ? e.message : String(e);
 		} finally {
 			sending = false;
 			if (again) { again = false; void send(); }
@@ -56,12 +59,14 @@
 	}
 	function reset() {
 		clearTimeout(timer);
-		if (data?.base_limits) limits = { ...data.base_limits };
-		tried = null; error = '';
+		limits = { ...(data?.base_limits ?? DEFAULT_LIMITS) };
+		tried = null; error = ''; again = false; asked++;
 	}
 	const shownTried = $derived(tried?.prefix === prefix ? tried : null);
 	const triedPages = $derived(shownTried?.track.items ?? []);
 	const compared = $derived(shownTried ? comparePages(bundleSpans(bundlePages), bundleSpans(triedPages)) : null);
+	// The layer units the server couldn't place on a merged unit: not compared, nor in the lane.
+	const apart = $derived(shownTried ? unplaced(shownTried.answer) : []);
 
 	type Row = { ref: string; item: Item; words: { src: number[]; tr: number[] } };
 	const rowsOf = (items: Item[], track: string, tried: boolean): Row[] => ofUnit(items).map((item) => ({ ref: `${track}/${item.id}`, item,
@@ -95,6 +100,7 @@
 	</div>
 	{#if compared}
 		<p class="dim sum">{prefix}: the bundle's {compared.before} pages, tried {compared.after}: {compared.added} new, {compared.removed} gone{#if compared.units.size}, in {compared.units.size} of {merged.length} units{/if}{#if !compared.added && !compared.removed}: the same pages{/if}</p>
+		{#each apart as u (u.unit)}<p class="warn sum">not comparable: {u.reason}; its {u.pages} tried pages aren't counted or drawn</p>{/each}
 	{:else if data?.base_limits}
 		<p class="dim sum">the bundle's pages, made with these limits{#if data.limits && !same(data.limits, data.base_limits)} (sized to {data.limits.maxSeconds} s, {data.limits.maxHeight} high, {data.limits.maxLines} lines){/if}; change one to page the translation again</p>
 	{/if}

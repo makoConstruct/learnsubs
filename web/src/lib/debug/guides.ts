@@ -1,6 +1,9 @@
 import type { Item } from './bundle';
 import { reasonColours, sized, type Palette } from './draw';
-import { BOX, LINK_PX, boxTop, index, place, range, x, type Laid, type View } from './view';
+import { BOX, boxTop, index, place, range, x, type Laid, type View } from './view';
+
+/** The most boundary lines drawn through the lanes: one for every this many px across. */
+export const GUIDE_PX = 4;
 
 // The boundaries drawn through the lanes (the timeline's boundaries toggle): each boundaries.* lane's ticks as thin
 // lines down the lanes of its own variant and translation, coloured by reason, and a transcript line cut for a line of
@@ -24,10 +27,10 @@ export function guides(laid: Laid[], variants: string[]): Guide[] {
 	return out;
 }
 
-/** Whether a lane's ticks in the view are too many to tell apart: more than one every LINK_PX px. */
+/** Whether a lane's ticks in the view are too many to tell apart: more than one every GUIDE_PX px. */
 export function crowded(items: Item[], view: View): boolean {
 	const [from, to] = range(items, view);
-	return to - from > view.width / LINK_PX;
+	return to - from > view.width / GUIDE_PX;
 }
 
 /** A boundary's reason, as the lanes and the legend name it. */
@@ -42,8 +45,9 @@ export function legend(items: Item[], pal: Palette): { reason: string; count: nu
 
 /** The joins of a boundary to the items it was cut for: for each boundary in view (or with its target in view) whose
  * from names an item of another lane than the first it names (a transcript line's cut names its line, then the
- * supplied translation's line it was cut before), from that item's start to the boundary, x and y in the lanes' area. */
-export function joins(laid: Laid[], g: Guide, view: View): { a: number; ya: number; b: number; yb: number; reason: string }[] {
+ * supplied translation's line it was cut before), from that item's start to the boundary, x and y in the lanes' area;
+ * `inferred` as the boundary's attrs say (the line was found by a text that wasn't exact and unique). */
+export function joins(laid: Laid[], g: Guide, view: View): { a: number; ya: number; b: number; yb: number; reason: string; inferred: boolean }[] {
 	const lane = laid[g.lane], items = lane.track.items ?? [], refs = index(laid), out = [];
 	const span = view.t1 - view.t0, [from, to] = range(items, { t0: view.t0 - span, t1: view.t1 + span });
 	for (let k = from; k < to; k++) {
@@ -54,21 +58,22 @@ export function joins(laid: Laid[], g: Guide, view: View): { a: number; ya: numb
 			const target = laid[t.lane], a = x(view, t.item.t0), b = x(view, i.t0);
 			if ((a < 0 && b < 0) || (a > view.width && b > view.width)) continue;
 			const ya = target.top + (target.track.kind === 'interval' ? boxTop(target.stack?.row[t.at] ?? 0) + BOX / 2 : target.height / 2);
-			out.push({ a, ya, b, yb: lane.top + lane.height / 2, reason: reasonOf(i) });
+			out.push({ a, ya, b, yb: lane.top + lane.height / 2, reason: reasonOf(i), inferred: i.attrs.inferred === true });
 		}
 	}
 	return out;
 }
 
 /** The guides on a canvas `h` high showing the lanes' area from `top` down: each lane not `crowded` (its index in
- * `withheld`) as thin lines from its group's top to its bottom, and every lane's joins. */
+ * `withheld`) as thin lines from its group's top to its bottom, where they are in sight, and its joins, wherever they
+ * run: solid where recorded, dashed where inferred. A crowded lane's joins are withheld with its lines. */
 export function drawGuides(canvas: HTMLCanvasElement, laid: Laid[], all: Guide[], withheld: Set<number>, view: View, h: number, top: number, pal: Palette) {
 	const ctx = sized(canvas, view.width, h);
 	ctx.translate(0, -top);
 	for (const g of all) {
-		if (g.bottom < top || g.top > top + h) continue;
+		if (withheld.has(g.lane)) continue;
 		const items = laid[g.lane].track.items ?? [], colours = reasonColours(items, pal);
-		if (!withheld.has(g.lane)) {
+		if (g.bottom >= top && g.top <= top + h) {
 			const [from, to] = range(items, view);
 			ctx.globalAlpha = 0.45;
 			for (let k = from; k < to; k++) {
@@ -78,8 +83,8 @@ export function drawGuides(canvas: HTMLCanvasElement, laid: Laid[], all: Guide[]
 		}
 		ctx.globalAlpha = 0.9;
 		ctx.lineWidth = 1.5;
-		ctx.setLineDash([4, 3]);
 		for (const j of joins(laid, g, view)) {
+			ctx.setLineDash(j.inferred ? [4, 3] : []);
 			ctx.strokeStyle = colours.get(j.reason) ?? pal.moved;
 			ctx.beginPath();
 			ctx.moveTo(j.a, j.ya);

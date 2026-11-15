@@ -174,10 +174,18 @@ describe('hit and links', () => {
 		const across = links(laid, { t0: 1100, t1: 1300, width: 100 }); // raw/0 to lines/0 and lines/0 to units/0
 		expect(across.moved).toBe(2);
 	});
-	it('draws every link to one per 4 px, then the moved ones, then the selected item\'s', () => {
-		expect(linksShown({ moved: 100, still: 150 }, 1000)).toEqual({ show: 'all', hidden: 0 });
-		expect(linksShown({ moved: 100, still: 151 }, 1000)).toEqual({ show: 'moved', hidden: 151 });
-		expect(linksShown({ moved: 251, still: 0 }, 1000)).toEqual({ show: 'selected', hidden: 251 });
+	it('draws every link to one per 2 px, then the moved ones, then the selected item\'s', () => {
+		expect(linksShown({ moved: 200, still: 300 }, 1000)).toEqual({ show: 'all', hidden: 0 });
+		expect(linksShown({ moved: 200, still: 301 }, 1000)).toEqual({ show: 'moved', hidden: 301 });
+		expect(linksShown({ moved: 501, still: 0 }, 1000)).toEqual({ show: 'selected', hidden: 501 });
+		// A one-minute run's 313 links across 820 px of lanes: all of them.
+		expect(linksShown({ moved: 200, still: 113 }, 820).show).toBe('all');
+	});
+	it('draws and counts a link whose item is far from the view when its target is in it', () => {
+		const late = interval('v.src.lines', [item(0, 50_000, 51_000, { from: ['v.src.raw/0'] })]);
+		const two: Laid[] = [raw, late].map((track, k) => ({ track, top: k * 40, height: 30, stack: rows(track.items!) }));
+		const l = links(two, view); // the view is 0 to 10 s: raw/0 at 1 s is in it, its line at 50 s five views away
+		expect([l.n, l.moved, l.a[0], l.b[0]]).toEqual([1, 1, 100, 5000]);
 	});
 	it('reuses its arrays, growing them past 256 links', () => {
 		const many = interval('v.src.lines', Array.from({ length: 600 }, (_, k) => item(k, k * 10, k * 10 + 5, { from: ['v.src.raw/0'] })));

@@ -71,7 +71,10 @@
 	const focused = $derived(new Set(focus?.tracks ?? []));
 	// With the boundaries on, each boundary lane's lines through its variant's or translation's lanes, and its legend.
 	const guided = $derived(boundaries ? guides(layout.laid, variants) : []);
-	const legends = $derived(pal ? guided.map((g) => ({ lane: g.lane, id: layout.laid[g.lane].track.id, entries: legend(layout.laid[g.lane].track.items ?? [], pal!) })) : []);
+	const legends = $derived(pal ? guided.map((g) => {
+		const items = layout.laid[g.lane].track.items ?? [], joined = items.filter((i) => i.from.length > 1);
+		return { lane: g.lane, id: layout.laid[g.lane].track.id, entries: legend(items, pal!), joins: joined.length, inferred: joined.filter((i) => i.attrs.inferred === true).length };
+	}) : []);
 	const label = (id: string) => place(id, variants).what;
 
 	// The view: the whole run at first, its width the lanes' own.
@@ -296,6 +299,7 @@
 			{@const where = place(g.id, variants)}
 			<span title={g.id}><b>{where.what.replace('boundaries.', '')}</b>{#if where.translation || variants.length > 1}<span class="dim tr">{[variants.length > 1 ? where.variant : null, where.translation].filter(Boolean).join(' · ')}</span>{/if}:
 				{#each g.entries as e (e.reason)}<span class="reason"><i style:background={e.colour}></i>{e.reason || '(none)'} {e.count}</span>{/each}
+				{#if g.joins}<span class="reason" title="lines from a boundary to the translation's line it was cut for: solid as the transcriber noted it, dashed where inferred (that line's text isn't the only one, or matches only loosely)">joined {g.joins}{#if g.inferred}, {g.inferred} inferred (dashed){/if}</span>{/if}
 				{#if crowdedLanes.includes(g.lane)}<span class="dim">· lines withheld, too dense: zoom in</span>{/if}</span>
 		{/each}
 	</div>
