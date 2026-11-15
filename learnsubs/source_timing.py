@@ -6,7 +6,7 @@ import unicodedata
 from bisect import bisect_left, bisect_right
 from dataclasses import asdict
 
-from . import readings
+from . import readings, trace
 from .text import load_cues
 
 
@@ -125,6 +125,8 @@ def asr_section(d, lang, spend=lambda usd: None):
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [(c, lang.tokenize(c.text)) for c in cues]
     stats = inherit_timestamps(cues_words, transcript.get("words", []))
+    if trace.active():  # the transcriber's times are kept: no line is moved
+        trace.note("align.offsets", stats=stats, offsets_s=[0] * len(cues))
     if not stats["timed_words"]:
         raise ValueError("The transcription has no usable word timestamps matching its text; cannot time this learnsub.")
     aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words], spend)

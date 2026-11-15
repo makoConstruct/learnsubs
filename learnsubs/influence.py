@@ -21,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import langs
+from . import langs, trace
 from .extract import WORK, load_config, section_lang
 from .jev import Jev, score01
 
@@ -160,6 +160,14 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
              for a, b in zip(units, units[1:]) if askable(a, b)}
     await together(crossed(a, b) for a, b in ahead.values())
 
+    def limit(p, u):
+        """Which limit keeps two bilingual neighbours apart (the trace's influence.merge), if one does."""
+        if p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]:
+            if not u["start"] - p["end"] < max_gap:
+                return "gap"
+            if not u["end"] - p["start"] < max_len:
+                return "length"
+
     out = [units[0]]
     for u in units[1:]:
         p = out[-1]
@@ -173,9 +181,13 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
                      tr_text=p["tr_text"] + joiner + u["tr_text"], src_words=p["src_words"] + u["src_words"],
                      tr_words=p["tr_words"] + u["tr_words"], merged=p.get("merged", [p["id"]]) + [u["id"]])
         else:
+            if trace.active() and (why := limit(p, u)):
+                trace.note("influence.merge", a=p.get("merged", [p["id"]])[-1], b=u["id"], why=why)
             out.append(u)
     for k, u in enumerate(out):
         u["id"] = k
+        if "merged" in u:
+            trace.note("influence.merge", into=k, **{"from": u["merged"]}, why="crossed")
     return out
 
 
@@ -265,6 +277,7 @@ async def score_units(jev: Jev, units, lang, mode, tr=None, scored=lambda unit: 
         m = await unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags, direction=direction,
                                  masked="nomask" not in flags, repeat_note="note" in flags,
                                  phrasing=next((f for f in flags if f in PHRASINGS), None))
+        trace.note("influence.raw", unit=u["id"], scores=m)
         scored(u)
         return m
 
@@ -289,6 +302,9 @@ async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambd
         print(f"  {d.name}: merged {len(merged)} unit groups")
         (d / "units_merged.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
         questions = sum(len(u["src_words"]) * len(u["tr_words"]) for u in units)
+        if max_questions is not None:
+            trace.note("check", name="questions", value=questions, op="<=", threshold=max_questions,
+                       **{"pass": questions <= max_questions})
         if max_questions is not None and questions > max_questions:
             raise ValueError(f"these subtitles make {questions} word pairs to score, more than the {max_questions} "
                              "this much dialogue may")

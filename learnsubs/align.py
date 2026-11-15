@@ -17,7 +17,7 @@ import numpy as np
 import soundfile as sf
 import torch
 
-from . import readings
+from . import readings, trace
 from .ctc import models, streams
 from .ctc.engine import PAD_S, CtcAligner
 from .ctc.pieces import SR
@@ -100,6 +100,7 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
         torch.save((em, frame_s, columns), cache)
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
     print(f"  subtitle offsets {stats}")
+    trace.note("align.offsets", stats=stats, offsets_s=offsets)
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
     for (s, e), (_, words) in zip(spans, cues_words):
         aligner.align_cue(em, frame_s, s, e, words)

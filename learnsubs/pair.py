@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .extract import WORK, load_config, section_lang
-from . import langs
+from . import langs, trace
 from .text import clean_tr, load_cues, tokenize_tr
 
 MIN_OVERLAP = 0.25  # fraction of the shorter cue
@@ -57,10 +57,11 @@ def build_units(src_cues, tr_cues, lang, tr=None):
     groups: dict[int, list] = {}
     for k in range(len(nodes)):
         groups.setdefault(find(k), []).append(nodes[k])
-    units = []
+    units, members = [], []  # members: each unit's lines (the trace's pair.units)
     for g in groups.values():
         src = sorted(i for kind, i, *_ in g if kind == "src")
         tr_ids = sorted(i for kind, i, *_ in g if kind == "tr")
+        members.append((src, tr_ids))
         words = []
         for i in src:
             cue_words = [dict(w, cue=i) for w in src_cues[i]["words"]]
@@ -76,9 +77,13 @@ def build_units(src_cues, tr_cues, lang, tr=None):
             "tr_words": tr_words,
             "allowed": allowed_mask(tr_words, words, tr_cues, src_cues),
         })
+    lines = {id(u): m for u, m in zip(units, members)}
     units.sort(key=lambda u: u["start"])
     for k, u in enumerate(units):
         u["id"] = k
+    if trace.active():
+        trace.note("pair.units", units=[{"id": u["id"], "src_cues": lines[id(u)][0], "tr_cues": lines[id(u)][1]}
+                                        for u in units])
     return units
 
 
@@ -126,8 +131,11 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose
     moved = True
     if choose and any(c["offset"] for c in aligned["cues"]):
         moved, z_moved, z_as_is = choose_placement(aligned["cues"], tr_cues)
+        trace.note("pair.placement", moved=moved, z_moved=z_moved, z_kept=z_as_is)
         print(f"placement: moved with the source (z {z_moved:.1f}, as is {z_as_is:.1f})" if moved else
               f"placement: left as it is (z {z_as_is:.1f}, moved {z_moved:.1f})")
+    elif choose:  # no line has a shift: the two placements are the same, and neither is scored
+        trace.note("pair.placement", moved=True, z_moved=None, z_kept=None)
     en = place(aligned["cues"], tr_cues, moved)
     units = build_units(aligned["cues"], en, lang, tr)
     (d / "units.json").write_text(json.dumps(units, ensure_ascii=False, indent=1))
