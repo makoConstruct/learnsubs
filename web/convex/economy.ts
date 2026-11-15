@@ -6,6 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from './settings';
 import { KINDS, fit, predict, predicted, range, type Estimator, type Kind, type Q, type Row } from './estimator';
 import { userError } from './errors';
+import { room, spending, supportOf } from './supports';
 import { lang, type jobKind } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
 import { usd } from '../src/lib/money';
@@ -60,11 +61,15 @@ export const FREE_MAX_USD = 5;
 /** Whether a job estimated on `q` gets no free slot, and goes by what it would cost. */
 const notFree = (q: Q, e: Estimator) => tooLongForFree(q) || predicted(q, e) > FREE_MAX_USD * 1e6;
 
-type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number } | { paid: true; available: number }
-	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number };
+// `support`: a supporter pays (supports.ts), and `available` is the least of their credit and the support's room. `usedUp`:
+// the caller is supported, but this would pass the month's limit, so it's theirs to pay.
+type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number }
+	| { paid: true; available: number; support?: Doc<'supports'>; usedUp?: true }
+	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number; usedUp?: true };
 
 /** Who pays for a generation whose estimate tops out at `high`: the day's allowance, then the anonymous pool, then the signed-in one (up to
- * freePerAccount of the caller's generations that didn't fail), then the caller, if their balance covers this high and
+ * freePerAccount of the caller's generations that didn't fail), then the caller's supporter, if their credit and this
+ * month's limit cover this high, then the caller, if their balance covers this high and
  * those of their other paid jobs still running. `available` is the balance less those highs; a signed-out caller is told
  * how many free generations an account would get (`account`). `paidOnly` skips the free ones. Writes nothing, and reads no jobs (the user's freeUsed and
  * held), so a running job's progress doesn't make an open offer run again. */
@@ -75,8 +80,13 @@ export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: nu
 	if (!userId) return { refuse: 'signIn', account: paidOnly ? 0 : Math.max(0, Math.min(k.freeAccount, k.freePerAccount)) };
 	const user = await ctx.db.get(userId), used = user?.freeUsed ?? 0;
 	if (!paidOnly && k.freeAccount > 0 && used < k.freePerAccount) return { free: 'account', left: Math.min(k.freeAccount, k.freePerAccount - used) };
-	const available = (user?.balance ?? 0) - (user?.held ?? 0);
-	return available >= high ? { paid: true, available } : { refuse: 'credit', available };
+	const support = user && await supportOf(ctx, user), supporter = support && await ctx.db.get(support.supporterId);
+	if (support && supporter) {
+		const theirs = Math.min((supporter.balance ?? 0) - (supporter.held ?? 0), room(support));
+		if (theirs >= high) return { paid: true, available: theirs, support };
+	}
+	const available = (user?.balance ?? 0) - (user?.held ?? 0), usedUp = !!support && room(support) < high && { usedUp: true as const };
+	return available >= high ? { paid: true, available, ...usedUp } : { refuse: 'credit', available, ...usedUp };
 }
 
 /** Admit a generation estimated on `q` as it starts, taking a slot from the pool that pays for it, or refuse it with the
@@ -91,8 +101,11 @@ export async function admit(ctx: MutationCtx, q: Q, upTo?: number): Promise<Part
 	if ('free' in d) await takeFree(ctx, d.free, 1);
 	const user = userId && await ctx.db.get(userId);
 	if (user && 'free' in d && d.free === 'account') await ctx.db.patch(user._id, { freeUsed: (user.freeUsed ?? 0) + 1 });
-	if (user && 'paid' in d) await ctx.db.patch(user._id, { held: (user.held ?? 0) + estimate.high });
-	return { q, estimate, ...(userId && { userId }), ...('free' in d ? { free: d.free } : { margin: k.margin }) };
+	const payer = 'paid' in d && (d.support ? await ctx.db.get(d.support.supporterId) : user);
+	if (payer) await ctx.db.patch(payer._id, { held: (payer.held ?? 0) + estimate.high });
+	if ('paid' in d && d.support) await ctx.db.patch(d.support._id, { held: d.support.held + estimate.high });
+	return { q, estimate, ...(userId && { userId }), ...('free' in d ? { free: d.free } : { margin: k.margin }),
+		...('paid' in d && d.support && { payer: d.support.supporterId, supportId: d.support._id }) };
 }
 
 /** A job's spend so far, in whole µUSD: by kind (every estimated kind, 0 where none) and in total, which counts every
@@ -108,21 +121,24 @@ export async function costsOf(ctx: QueryCtx, jobId: Id<'jobs'>): Promise<{ costs
 }
 
 /** A job's end (jobs.ts finish): record what it cost, give a failed free job's slot back to its pool (and its user),
- * release a paid one's held high, and debit a done paid one cost × (1 + margin), capped at its estimate's high, once.
- * Returns the job's patch. */
+ * release a paid one's held high from whoever pays (its payer, else its user, and its support), and debit a done paid
+ * one cost × (1 + margin), capped at its estimate's high, once. Returns the job's patch. */
 export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, status: 'done' | 'failed'): Promise<Partial<Doc<'jobs'>>> {
 	const { costs, cost } = await costsOf(ctx, job._id);
 	if (status === 'failed' && job.free) await takeFree(ctx, job.free, -1);
 	// A wiped account has nothing to adjust or debit; throwing here would roll back the report batch's spend rows.
 	const user = job.userId && await ctx.db.get(job.userId);
-	if (!user) return { costs, cost };
-	const freed = status === 'failed' && job.free === 'account', paid = job.margin !== undefined && !!job.estimate;
-	if (freed || paid) await ctx.db.patch(user._id, { ...(freed && { freeUsed: Math.max(0, (user.freeUsed ?? 0) - 1) }),
-		...(paid && { held: Math.max(0, (user.held ?? 0) - job.estimate!.high) }) });
-	if (status !== 'done' || job.margin === undefined || !job.estimate) return { costs, cost };
-	const charged = Math.min(Math.round(cost * (1 + job.margin)), job.estimate.high);
+	if (user && status === 'failed' && job.free === 'account') await ctx.db.patch(user._id, { freeUsed: Math.max(0, (user.freeUsed ?? 0) - 1) });
+	if (job.margin === undefined || !job.estimate) return { costs, cost };
+	const high = job.estimate.high, payerId = job.payer ?? job.userId, payer = payerId && await ctx.db.get(payerId);
+	const charged = status === 'done' ? Math.min(Math.round(cost * (1 + job.margin)), high) : 0;
+	const support = job.supportId && await ctx.db.get(job.supportId);
+	if (support) await ctx.db.patch(support._id, { held: Math.max(0, support.held - high), ...spending(support, charged) });
+	if (!payer) return { costs, cost };
+	await ctx.db.patch(payer._id, { held: Math.max(0, (payer.held ?? 0) - high) });
+	if (status !== 'done') return { costs, cost };
 	// A debit past the balance is still owed: only concurrent starts can get there (decide checks the rest).
-	await post(ctx, { userId: user._id, delta: 0 - charged, kind: 'job', key: `job:${job._id}`, jobId: job._id }, { allowNegative: true });
+	await post(ctx, { userId: payer._id, delta: 0 - charged, kind: 'job', key: `job:${job._id}`, jobId: job._id }, { allowNegative: true });
 	return { costs, cost, charged };
 }
 
@@ -152,8 +168,9 @@ export const offer = query({
 		// The day's allowance and the anonymous pool show as one number.
 		if ('free' in d) return d.free === 'account' ? { kind: 'account' as const, left: d.left } : { kind: 'anon' as const, left: pools.freeDaily + pools.freeAnon };
 		// The balance shown is what's available: the balance less the highs of the caller's paid jobs still running.
-		if ('paid' in d) return { kind: 'paid' as const, low, high, balance: d.available };
-		return d.refuse === 'signIn' ? { kind: 'signIn' as const, account: d.account } : { kind: 'credit' as const, high, balance: d.available };
+		// usedUp: a supporter's limit for the month is reached, so the caller pays.
+		if ('paid' in d) return { kind: 'paid' as const, low, high, balance: d.available, ...(d.usedUp && { usedUp: true as const }) };
+		return d.refuse === 'signIn' ? { kind: 'signIn' as const, account: d.account } : { kind: 'credit' as const, high, balance: d.available, ...(d.usedUp && { usedUp: true as const }) };
 	}
 });
 

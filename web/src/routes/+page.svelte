@@ -52,6 +52,11 @@
 	</section>
 {/if}
 
+<h2>{t('site.home.parentsTitle')}</h2>
+<div class="intro">
+	<p>{t('site.home.parents1')}</p>
+	<p>{tAround('site.home.parents2', 'support')[0]}<a href="/you#supported">{t('site.home.parentsSupport')}</a>{tAround('site.home.parents2', 'support')[1]}</p>
+</div>
 <div class="intro">
 	<p>{t('site.home.cost1')}</p>
 	<p>{t('site.home.cost2')}</p>

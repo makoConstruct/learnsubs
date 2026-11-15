@@ -77,6 +77,11 @@ export default defineSchema({
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
+	// An account paying for another's generations (supports.ts), up to `limit` a calendar month (UTC). The supported
+	// account is its email, which may not have signed up yet. `spent` is what was charged in `month` ('YYYY-MM'), `held`
+	// the estimate highs of its generations still running.
+	supports: defineTable({ supporterId: v.id('users'), email: v.string(), limit: v.number(), month: v.string(), spent: v.number(), held: v.number() })
+		.index('by_supporter', ['supporterId']).index('by_email', ['email']),
 	// Sign-in links asked for in the last day (signins.ts): the permit sendLink takes, the IP (or IPv6 /64) it counts
 	// against when the address isn't known to be a person's, and the hash of the asking browser's secret, which the code
 	// handed over to it is left beside.
@@ -225,6 +230,7 @@ export default defineSchema({
 		trChars: v.optional(v.number()),
 		// Economy (economy.ts admit and settle), in µUSD. Paid iff `margin` is set: jobs from before have neither it nor `free`.
 		userId: v.optional(v.id('users')), // who started it, when signed in
+		payer: v.optional(v.id('users')), supportId: v.optional(v.id('supports')), // who pays for it, when someone supports userId
 		free: v.optional(v.union(v.literal('daily'), v.literal('anon'), v.literal('account'))), // the pool that paid for it
 		q: v.optional(qValue), // what it was estimated on
 		estimate: v.optional(v.object({ low: v.number(), high: v.number() })), // as shown, margin included
