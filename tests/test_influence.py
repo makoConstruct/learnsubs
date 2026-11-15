@@ -27,6 +27,7 @@ class InfluenceTest(unittest.TestCase):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.posted, self.spent, self.in_flight, self.most_in_flight = [], [], 0, 0
         self.crossing = set()  # (line 1, line 2) translated texts whose merge question is answered yes
+        self.answers = {}  # (line 1, line 2) translated texts: {"e1j2": .., "e2j1": ..}, how likely each answer is
 
         async def post(_, body):
             self.posted.append(body)
@@ -35,9 +36,10 @@ class InfluenceTest(unittest.TestCase):
             await asyncio.sleep(0)  # the others asked at the same time go out meanwhile
             self.in_flight -= 1
             state, questions = body["state"], body["questions"]
-            yes = (state.get("english_line_1"), state.get("english_line_2")) in self.crossing
-            return {"answers": {k: {"noul": float(yes)} if q["type"] == "noul" else {"score": 3}
-                                for k, q in questions.items()},
+            lines = (state.get("english_line_1"), state.get("english_line_2"))
+            said = self.answers.get(lines, {})  # by question, where a test says; else yes to both or no to both
+            return {"answers": {k: {"noul": said.get(k, float(lines in self.crossing))} if q["type"] == "noul"
+                                else {"score": 3} for k, q in questions.items()},
                     "usage": {"cost": 0.001}}
 
         self.enterContext(patch.object(jev, "CACHE", self.temp / "cache"))
@@ -85,6 +87,33 @@ class InfluenceTest(unittest.TestCase):
         units = [unit(i, 1.5 * i, 1.5 * i + 1, "Oui", "Yes") for i in range(3)]
         merged, j = self.merge(units)
         self.assertEqual((len(merged), self.merge_questions(), self.spent), (3, [("Yes", "Yes")], [0.001]))
+
+    def test_one_answer_barely_yes_and_the_other_no_is_not_a_crossing(self):
+        """Ghost in the Shell S01E02's two longest units (8.9 s; 8.2 s with the gloss) were one such merge: "part of
+        line 2's English translates something said only in line 1's Japanese" 0.59, the other way 0.10, where each
+        English line translates its own ("before then" is それまでに). Crossings that are one have both answers
+        likely, or one of them surely: 0.66 and 0.47 ("tomorrow morning at 6" moved to the second line), 0.12 and
+        0.79 ("Let's do it!" shown with the next line's "Huh?")."""
+        worry = unit(0, 860.78, 866.2, "心配ないわ。HA3が彼女のゴーストに到達する前に回線は遮断する。",
+                     "Don't worry. We'll cut the line before the HA-3 can reach her Ghost.")
+        then = unit(1, 866.32, 869.7, "それまでに逆探で星を見つけとかないとね。", "We have to locate the perp before then.")
+        six = unit(2, 1000.0, 1003.0, "明朝6時、その誓約書に目を通し、", "Go over those contracts and bring them signed,")
+        sign = unit(3, 1003.0, 1004.0, "サインして持ってこい。", "tomorrow morning at 6 sharp.")
+        togusa = unit(4, 1187.94, 1190.0, "トグサ 分かった？　行くわよ", "Togusa, did you get that?")
+        huh = unit(5, 1190.0, 1191.5, "はあ？", "- Let's do it! - Huh?")
+        self.answers = {(worry["tr_text"], then["tr_text"]): {"e1j2": 0.1, "e2j1": 0.59},
+                        (six["tr_text"], sign["tr_text"]): {"e1j2": 0.66, "e2j1": 0.47},
+                        (togusa["tr_text"], huh["tr_text"]): {"e1j2": 0.12, "e2j1": 0.79}}
+        from learnsubs import trace
+        with trace.recording(self.temp):
+            merged, _ = self.merge([worry, then, six, sign, togusa, huh])
+        self.assertEqual([u.get("merged") for u in merged], [None, None, [2, 3], [4, 5]])
+        notes = [json.loads(l) for l in (self.temp / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual([{k: v for k, v in n.items() if k not in ("kind", "at", "dir")} for n in notes
+                          if n["kind"] == "influence.merge" and n["why"] != "gap"],
+                         [{"a": 0, "b": 1, "why": "one-sided", "answers": [0.1, 0.59]},
+                          {"into": 2, "from": [2, 3], "why": "crossed", "answers": [[0.66, 0.47]]},
+                          {"into": 3, "from": [4, 5], "why": "crossed", "answers": [[0.12, 0.79]]}])
 
     def test_scoring_reports_word_pairs_as_it_goes(self):
         d = self.temp / "gloss-de"

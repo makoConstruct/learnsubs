@@ -516,7 +516,8 @@ class MergedUnitTest(unittest.TestCase):
             cues = [{"start": c, "end": c + 1, "words": [word(0, "x", c)]} for c in (1.0, 2.0, 9.0)]
             (d / "src_aligned.json").write_text(json.dumps({"cues": cues}))
             notes = [{"kind": "influence.merge", "dir": "gloss-en", "a": 1, "b": 2, "why": "length"},
-                     {"kind": "influence.merge", "dir": "gloss-en", "into": 0, "from": [0, 1], "why": "crossed"},
+                     {"kind": "influence.merge", "dir": "gloss-en", "into": 0, "from": [0, 1], "why": "crossed",
+                      "answers": [[0.66, 0.47]]},
                      {"kind": "influence.raw", "dir": "gloss-en", "unit": 0, "scores": [[0.9, 0.1], [0.2, 0.8]]}]
             job = SimpleNamespace(d=d, variant="transcript", transcribed=True, events=[],
                                   records=[("influence", n) for n in notes],
@@ -525,6 +526,7 @@ class MergedUnitTest(unittest.TestCase):
         merged_track, boundaries = contents["tracks"]
         self.assertEqual(merged_track["items"][0]["from"], ["transcript.gloss.units/0", "transcript.gloss.units/1"])
         self.assertEqual(merged_track["items"][0]["attrs"]["why"], "crossed")
+        self.assertEqual(merged_track["items"][0]["attrs"]["answers"], [[0.66, 0.47]])  # how likely each way
         self.assertEqual(merged_track["items"][1]["from"], ["transcript.gloss.units/2"])
         self.assertEqual([i["attrs"]["reason"] for i in boundaries["items"]], ["uncrossed", "length"])
         m = contents["matchings"][0]

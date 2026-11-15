@@ -466,6 +466,10 @@ class Variant:
             return
         records = [r for r in self.records(kind="influence.merge") if r.get("dir") == td.name]
         stopped = {r["b"]: r["why"] for r in records if "b" in r}
+        # The answers a merge was made on (one pair of likelihoods for each unit joined on), and those a pair was
+        # kept apart on with one answer likely (reason "one-sided"), where the run noted them
+        answers = {**{("b", r["b"]): r["answers"] for r in records if "b" in r and "answers" in r},
+                   **{("into", r["into"]): r["answers"] for r in records if "into" in r and "answers" in r}}
         raw = {r["unit"]: r["scores"] for r in self.records(kind="influence.raw") if r.get("dir") == td.name}
         line_words, ids = self.line_words(), self.tr_word_ids.get(t, {})
         items, points, at = [], [], 0
@@ -476,9 +480,12 @@ class Variant:
             t0, t1 = ms(u["start"]), ms(u["end"])
             items.append(item(u["id"], t0, t1, u.get("tr_text", ""),
                               {"src_text": u.get("src_text", ""), "why": "crossed" if "merged" in u else None,
-                               "units": parts}, [f"{self.v}.{t}.units/{p}" for p in parts]))
-            points.append(item(u["id"], t0, t0, "", {"reason": stopped.get(parts[0] if parts else None, "uncrossed"),
-                                                     "unit": u["id"]}, [f"{self.v}.{t}.merged/{u['id']}"]))
+                               "units": parts, **({"answers": a} if (a := answers.get(("into", u["id"]))) else {})},
+                              [f"{self.v}.{t}.units/{p}" for p in parts]))
+            first = parts[0] if parts else None
+            points.append(item(u["id"], t0, t0, "", {"reason": stopped.get(first, "uncrossed"), "unit": u["id"],
+                                                     **({"answers": a} if (a := answers.get(("b", first))) else {})},
+                               [f"{self.v}.{t}.merged/{u['id']}"]))
             rows = [{"ref": f"{self.v}.src.words/{line_words[w['cue']][k]}", "text": w.get("surface", "")}
                     for w, k in zip(u["src_words"], places(u["src_words"]))]
             cols = [{"ref": f"{self.v}.{t}.words/{ids.get((w['cue'], k))}", "text": w.get("surface", "")}

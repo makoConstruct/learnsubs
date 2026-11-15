@@ -46,7 +46,8 @@ ENGINES = {
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",
-    "influence": "jev-latest ctx_srconly_aligned",
+    # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed)
+    "influence": "jev-latest ctx_srconly_aligned merge-2",
 }
 
 # uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it. certifi is pinned so

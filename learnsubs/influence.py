@@ -26,6 +26,12 @@ from .extract import WORK, load_config, section_lang
 from .jev import Jev, score01
 
 CTX = 3  # neighbours on each side quoted by the "ctx" reference mode
+# Two neighbouring units' translations cross (merge_crossed) when one of its two answers is likely (over 0.5) and the
+# two add up to this. Of the 36 merges four episodes made on one likely answer alone (both sources, the subtitles and
+# the gloss), 21 were crossings read by eye (the translation reorders across the boundary), and their answers add up
+# to 0.83 to 1.59; 15 were not (each line translates its own), and 14 of those add up to 0.56 to 0.74: one answer
+# barely likely, 0.51 to 0.62, and the other 0.05 to 0.21. The other adds up to 0.89, at a cut that is no longer made.
+CROSSED_SUM = 0.8
 ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
 # Question texts name the spoken language as {L} ("Japanese") and the translation's as {T} ("English").
@@ -130,7 +136,9 @@ async def together(aws) -> list:
 
 
 async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=15.0, tr=None, trace_dir=None):
-    """Merge neighbours when a translated line translates content of the other unit's src line.
+    """Merge neighbours when a translated line translates content of the other unit's src line: two questions, one
+    each way, whose answers together say so (CROSSED_SUM). The trace's influence.merge has the answers of each merge
+    made ("crossed") and of each pair kept apart on one likely answer alone ("one-sided").
     tr: the translation's langs.TrLang (None: English). trace_dir: the directory's name its trace notes give (dir):
     a job scores its translations at once.
 
@@ -150,7 +158,12 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
             "e2j1": {"type": "noul", "instructions":
                      f"Part of {T} line 2 is a translation of something said only in {L} line 1."},
         })
-        return max(ans["e1j2"]["noul"], ans["e2j1"]["noul"])
+        return ans["e1j2"]["noul"], ans["e2j1"]["noul"]
+
+    def yes(answers):
+        """Whether the two answers (how likely each way is, 0 to 1) say the lines cross: one of them likely, and
+        the two together CROSSED_SUM: both likely enough, or one of them surely."""
+        return max(answers) > 0.5 and sum(answers) >= CROSSED_SUM
 
     def askable(p, u):
         bilingual = p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]
@@ -169,10 +182,12 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
             if not u["end"] - p["start"] < max_len:
                 return "length"
 
-    out = [units[0]]
+    out, said = [units[0]], {}  # said: the answers each merged unit was made on, by the unit (the trace's)
     for u in units[1:]:
         p = out[-1]
-        if askable(p, u) and await crossed(p, u) > 0.5:
+        answers = await crossed(p, u) if askable(p, u) else None
+        if answers and yes(answers):
+            said.setdefault(id(p), []).append(list(answers))
             p["src_words"][-1]["surface"] = p["src_words"][-1]["surface"].rstrip() + lang.cue_sep
             # Crossed translations: every translated word may draw on every src word of the other unit.
             nsrc_p, nsrc_u = len(p["src_words"]), len(u["src_words"])
@@ -184,11 +199,15 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
         else:
             if trace.active() and (why := limit(p, u)):
                 trace.note("influence.merge", dir=trace_dir, a=p.get("merged", [p["id"]])[-1], b=u["id"], why=why)
+            elif answers and max(answers) > 0.5:  # one answer likely, and not enough with the other: kept apart
+                trace.note("influence.merge", dir=trace_dir, a=p.get("merged", [p["id"]])[-1], b=u["id"],
+                           why="one-sided", answers=list(answers))
             out.append(u)
     for k, u in enumerate(out):
         u["id"] = k
         if "merged" in u:
-            trace.note("influence.merge", dir=trace_dir, into=k, **{"from": u["merged"]}, why="crossed")
+            trace.note("influence.merge", dir=trace_dir, into=k, **{"from": u["merged"]}, why="crossed",
+                       answers=said[id(u)])
     return out
 
 
