@@ -50,13 +50,13 @@
 	// Stacked rows by items array: the same array, kept across reads of a running job's files, is stacked once.
 	const stacks = new WeakMap<object, Rows>();
 	const layout = $derived.by(() => {
-		const heads: { label: string; top: number; translation: boolean }[] = [], laid: Laid[] = [];
+		const heads: { kind: string; label: string; top: number; translation: boolean }[] = [], laid: Laid[] = [];
 		let top = 0;
 		const shown = all.filter((t) => !hidden.has(t.id) && (boundaries || t.kind !== 'point'));
 		let variant: string | null | undefined;
 		for (const g of groups(shown, variants)) {
 			if (g.variant !== variant || g.translation) {
-				heads.push({ label: heading(g), top, translation: !!g.translation });
+				heads.push({ ...headOf(g), top, translation: !!g.translation });
 				top += HEAD_H;
 			}
 			variant = g.variant;
@@ -84,6 +84,15 @@
 	/** A group's heading: its variant (and translation), "compare" for the compare stage's, else "run". */
 	const heading = (g: Pick<Group, 'variant' | 'translation' | 'tracks'>) => g.translation ? `${g.variant} · ${g.translation}`
 		: g.variant ?? (g.tracks[0]?.id.startsWith('compare.') ? 'compare' : 'run');
+
+	/** What a group is, said before its name: the film's audio, a source (the spoken words, timed) and how it was made,
+	 * a translation of that source and where its text came from, or the two sources compared. */
+	const MADE: Record<string, string> = { transcript: 'transcribed from the audio', subtitles: 'supplied subtitles, aligned to the audio', hybrid: 'made from both by a function' };
+	const FROM: Record<string, string> = { subtitles: 'supplied subtitles', gloss: 'written by the model' };
+	const headOf = (g: Pick<Group, 'variant' | 'translation' | 'tracks'>) => g.translation ? { kind: 'translation', label: `${g.translation} · ${FROM[g.translation] ?? ''}${variants.length > 1 ? ` · of the ${g.variant} source` : ''}` }
+		: g.variant ? { kind: 'source', label: `${g.variant} · ${MADE[g.variant] ?? ''}` }
+		: g.tracks[0]?.id.startsWith('compare.') ? { kind: 'comparison', label: 'the two sources, word by word' } : { kind: 'film', label: 'audio' };
+	const isWhy = (id: string) => place(id, variants).what.startsWith('boundaries.');
 
 	// The view: the whole run at first, its width the lanes' own.
 	$effect(() => {
@@ -335,12 +344,12 @@
 			<canvas bind:this={ruler} style:width="{width}px" style:height="{RULER_H}px" onclick={setCursor}></canvas>
 		</div>
 		<div class="content" bind:this={content} style:height="{layout.height}px">
-			{#each layout.heads as h (h.top)}<div class="head" class:tr={h.translation} style:top="{h.top}px">{h.label}</div>{/each}
+			{#each layout.heads as h (h.top)}<div class="head {h.kind}" style:top="{h.top}px"><b>{h.kind}</b> {h.label}</div>{/each}
 			{#each layout.laid as l (l.track.id)}
 				{@const file = l.track.items ? fileTimes(l.track.items) : null}
-				<div class="label" class:focused={focused.has(l.track.id)} style:top="{l.top}px" style:height="{l.height}px"
+				<div class="label" class:why={isWhy(l.track.id)} class:focused={focused.has(l.track.id)} style:top="{l.top}px" style:height="{l.height}px"
 					title="{l.track.id}: {l.track.kind === 'level' ? `${l.track.values?.length} values` : `${l.track.items?.length} items`}{file === 'file' ? ", on its file's own times" : file === 'mixed' ? ", some on their file's own times" : ''}{failed[l.track.id] ? `; not drawn: ${failed[l.track.id]}` : ''}">
-					{#if failed[l.track.id]}<span class="error">⚠ </span>{/if}{label(l.track.id)}{#if file}<span class="dim"> · {file}</span>{/if}
+					{#if failed[l.track.id]}<span class="error">⚠ </span>{/if}{isWhy(l.track.id) ? `↳ why ${label(l.track.id).replace('boundaries.', '')} start` : label(l.track.id)}{#if file}<span class="dim"> · {file}</span>{/if}
 				</div>
 			{/each}
 			<div class="area" bind:this={area} style:width="{width}px" onpointerdown={down} onpointermove={drag} onpointerup={up} onpointercancel={() => (press = null)} onlostpointercapture={() => (press = null)} role="presentation">
@@ -395,9 +404,14 @@
 	.ruler { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--label) 1fr; background: var(--bg); border-bottom: 1px solid var(--rule); }
 	.ruler canvas { display: block; cursor: text; }
 	.content { position: relative; }
-	.head { position: absolute; left: 0; right: 0; height: 18px; padding-left: 6px; font-weight: 600; background: var(--bg); line-height: 18px; }
-	.head.tr { padding-left: 16px; font-weight: 500; color: var(--dim); }
+	.head { position: absolute; left: 0; right: 0; height: 18px; padding-left: 6px; line-height: 18px; font-size: 12px; color: var(--dim); background: var(--soft); border-left: 3px solid var(--dim);
+		overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.head b { color: var(--ink); text-transform: uppercase; letter-spacing: .05em; font-size: 11px; margin-right: 6px; }
+	.head.source { border-left-color: var(--tl-reason-1); }
+	.head.translation { border-left-color: var(--tl-reason-2); }
+	.head.comparison { border-left-color: var(--tl-differ); }
 	.label { position: absolute; left: 0; width: var(--label); padding: 0 6px 0 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; border-left: 3px solid transparent; }
+	.label.why { color: var(--dim); font-style: italic; }
 	.label.focused { border-left-color: var(--tl-moved); background: var(--soft); }
 	.area { position: absolute; left: var(--label); top: 0; bottom: 0; cursor: grab; touch-action: none; }
 	.area canvas { position: absolute; left: 0; display: block; }

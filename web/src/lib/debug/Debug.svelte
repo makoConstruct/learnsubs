@@ -156,10 +156,29 @@
 		if (found) cursor = found.t0;
 	}
 
-	// The panel's height, dragged at its top edge and kept.
-	const SPLIT_KEY = 'learnsubs.debug.panel';
+	// The panel's height, dragged at its top edge and kept: 45% of the window until then.
+	const SPLIT_KEY = 'learnsubs.debug.panel', RAIL_KEY = 'learnsubs.debug.stages';
 	let panel = $state(340), mainEl = $state<HTMLElement>();
-	onMount(() => { try { const kept = Number(localStorage.getItem(SPLIT_KEY)); if (kept > 0) panel = kept; } catch { /* none kept */ } });
+	// The stages (their times, spend, logs and checks) are the run's record, not what is being looked at: behind a
+	// button of the header that says how they stand, shown when the user opens them (kept), and for a run that is
+	// going or has a stage that failed.
+	let rail = $state<boolean | null>(null);
+	onMount(() => {
+		panel = Math.round(Math.max(260, window.innerHeight * 0.45));
+		try {
+			const kept = Number(localStorage.getItem(SPLIT_KEY)); if (kept > 0) panel = kept;
+			const open = localStorage.getItem(RAIL_KEY); if (open !== null) rail = open === '1';
+		} catch { /* none kept */ }
+	});
+	const counted = $derived.by(() => {
+		const ran = (manifest?.stages ?? []).filter((s) => s.state !== 'skipped');
+		return { failed: ran.filter((s) => s.state === 'failed'), going: ran.find((s) => s.state === 'active'), done: ran.filter((s) => s.state === 'done').length, of: ran.length };
+	});
+	const railOpen = $derived(rail ?? (counted.failed.length > 0 || manifest?.state === 'running'));
+	function toggleRail() {
+		rail = !railOpen;
+		try { localStorage.setItem(RAIL_KEY, rail ? '1' : '0'); } catch { /* not kept */ }
+	}
 	function resize(e: PointerEvent) {
 		if (e.button !== 0 || !mainEl) return;
 		const handle = e.currentTarget as HTMLElement, bottom = mainEl.getBoundingClientRect().bottom, most = mainEl.clientHeight - 120;
@@ -190,6 +209,9 @@
 			<span>{usd(spent)}</span>
 			{#if m.options.relay}<span title={m.options.expires ? `grant expires ${m.options.expires}` : ''}>relayed, cap ${m.options.capUsd ?? '?'}</span>{/if}
 			<span class="state {m.state}">job {m.n} {m.state}</span>
+			<button type="button" class="stagesToggle" class:failed={counted.failed.length > 0} aria-pressed={railOpen} onclick={toggleRail}
+				title="the run's stages: their times, spend, logs and checks">stages
+				{#if counted.failed.length}✗ {counted.failed[0].id} failed{:else if counted.going}● {counted.going.id}{:else}✓ {counted.done}/{counted.of}{/if}</button>
 		{/if}
 		<span class="end">
 			{#if manifest}<button type="button" disabled={!!cannotAgain} title={cannotAgain ?? 'the same film, tracks and options, under the same name'} onclick={runAgain}>run again</button>{/if}
@@ -199,10 +221,12 @@
 	<div class="errors">{#each [runsError, readError && `reading ${shown?.run}: ${readError}`, manifest?.launch?.error ?? entry?.error, againError,
 		...Object.entries(unread).map(([f, e]) => `couldn’t read ${f}: ${e}`)].filter(Boolean) as e, i (i)}<p class="error">{e}</p>{/each}</div>
 
-	<div class="body">
-		<aside>
-			{#if manifest}<StageRail stages={manifest.stages} {selected} data={currentFile?.data} onselect={(k) => { selected = k; picked = true; }} />{/if}
-		</aside>
+	<div class="body" class:rail={railOpen && !!manifest}>
+		{#if railOpen && manifest}
+			<aside>
+				<StageRail stages={manifest.stages} {selected} data={currentFile?.data} onselect={(k) => { selected = k; picked = true; }} />
+			</aside>
+		{/if}
 		<section class="main" class:split={!making && !!manifest} bind:this={mainEl} style:--panel="{panel}px">
 			{#if making}
 				<NewRun onstarted={started} />
@@ -251,10 +275,14 @@
 	.state.running { color: var(--going); }
 	.state.failed, .error { color: var(--warn); }
 	.error { margin: 0; padding: 2px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-	.body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0; }
+	.body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+	.body.rail { grid-template-columns: 300px minmax(0, 1fr); }
+	.stagesToggle { color: var(--dim); background: none; border: 1px solid var(--rule); border-radius: 3px; padding: 0 8px; cursor: pointer; }
+	.stagesToggle[aria-pressed='true'] { color: var(--ink); background: var(--soft); }
+	.stagesToggle.failed { color: var(--warn); }
 	aside { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; padding: 6px 4px 0; }
 	.main { overflow: auto; padding: 8px 12px; min-width: 0; }
-	.main.split { display: grid; grid-template-rows: minmax(120px, 1fr) 5px var(--panel); grid-template-columns: minmax(0, 1fr); overflow: hidden; padding: 0; }
+	.main.split { display: grid; grid-template-rows: minmax(120px, 1fr) 5px min(var(--panel), max(120px, 100% - 240px)); grid-template-columns: minmax(0, 1fr); overflow: hidden; padding: 0; }
 	.handle { cursor: row-resize; border-top: 1px solid var(--rule); background: var(--bg); touch-action: none; }
 	.handle:hover { background: var(--soft); }
 	.panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
