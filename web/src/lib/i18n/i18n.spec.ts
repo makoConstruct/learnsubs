@@ -56,6 +56,16 @@ describe('tAround', () => {
 	});
 });
 
+describe('tSlots', () => {
+	it('splits a message around each of its slots, where the message puts them', async () => {
+		const { tSlots } = await import('./index.svelte');
+		expect(tSlots('site.ai.help', ['count'], { languages: 2, spoken: 1 })[0]).toEqual({ text: 'We support ' });
+		expect(tSlots('site.ai.help', ['count'], { languages: 2, spoken: 1 })[1]).toEqual({ slot: 'count' });
+		expect(tSlots('site.ai.boycott', ['examples', 'note', 'selectively', 'index']).filter((p) => 'slot' in p))
+			.toEqual([{ slot: 'examples' }, { slot: 'note' }, { slot: 'selectively' }, { slot: 'index' }]);
+	});
+});
+
 describe('one message in several languages', () => {
 	const more = {
 		'./messages/fr.json': async () => ({ 'nav.player': 'Lecteur', 'nav.you': 'Vous' }),
