@@ -32,7 +32,10 @@ It returns a source of the same shape, {"lang" (the run's, or left out), "cues":
   src_aligned.json and not in the layer.
 
 What it prints goes to the hybrid stage's log (its stdout is the stderr of its process, whose stdout carries the
-answer); a function that raises, exits, writes anything else to that stdout or runs past TIMEOUT_S fails the hybrid.
+answer; the last LOG_LINES lines, LOG_BYTES at most, are kept); a function that raises, exits, writes anything else to
+that stdout (or an answer over MAX_ANSWER_BYTES) or runs past TIMEOUT_S fails the hybrid, and its process group is
+killed when it ends. Its environment is this process's without the secrets in SECRETS: the relay's forwarder and
+bearer secret, the provider's key, the deployment's keys; a hybrid has no paid or deployed service to call.
 
 The runner writes the hybrid variant's src.srt and src_aligned.json from it (in job.<n>/hybrid/, a job directory like
 the other variants'), publishes it as a job publishes a source (job.publish_source: the layer, its rebuild for step 2,
@@ -45,12 +48,19 @@ import hashlib
 import importlib
 import json
 import os
+import signal
 import subprocess
 import sys
+import tempfile
 
 TIMEOUT_S = 600  # a hybrid's call
 CHECK_TIMEOUT_S = 60  # importing it, to check its name
-LOG_LINES = 200  # the most of what it printed kept in the log (the last)
+LOG_LINES, LOG_BYTES = 200, 64 << 10  # the most of what it printed kept in the log (the last)
+MAX_ANSWER_BYTES = 64 << 20  # its answer on stdout
+# What a hybrid's process doesn't get of this one's environment: the relay's forwarder and its bearer secret
+# (relay_client.URL_VAR, TOKEN_VAR: they can spend the grant), the provider's key and the deployment's secrets.
+SECRETS = ("LEARNSUBS_RELAY_URL", "LEARNSUBS_RELAY_TOKEN", "OPENROUTER_API_KEY", "PIPELINE_SECRET", "CONVEX_DEPLOY_KEY",
+           "CONVEX_OVERRIDE_ACCESS_TOKEN")
 
 
 class Unavailable(ValueError):
@@ -77,18 +87,44 @@ def load(name: str):
     return f
 
 
-def _process(args: list[str], stdin: str, timeout: float) -> tuple[int | None, str, list[str]]:
+def environment() -> dict:
+    """The hybrid process's environment: this one's, without the secrets nothing in the contract needs (SECRETS)."""
+    return {**{k: v for k, v in os.environ.items() if k not in SECRETS},
+            "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def _tail(f) -> list[str]:
+    """The last LOG_LINES lines of the file f, from at most its last LOG_BYTES (a line cut there left out)."""
+    size = f.seek(0, os.SEEK_END)
+    f.seek(max(0, size - LOG_BYTES))
+    lines = f.read().decode(errors="replace").splitlines()
+    return (lines[1:] if size > LOG_BYTES else lines)[-LOG_LINES:]
+
+
+def _process(args: list[str], stdin: str, timeout: float) -> tuple[int | None, str | None, list[str]]:
     """This module run as `python -m learnsubs.debug.hybrids ARGS` with this interpreter, working directory and module
-    path (sys.path, as PYTHONPATH), writing no bytecode beside the user's files: (its exit code, None when it ran past
-    `timeout` s and was killed; its stdout; the last LOG_LINES lines of its stderr)."""
-    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in sys.path if p), "PYTHONDONTWRITEBYTECODE": "1"}
-    try:
-        done = subprocess.run([sys.executable, "-m", "learnsubs.debug.hybrids", *args], input=stdin.encode(),
-                              capture_output=True, timeout=timeout, env=env)
-        code, out, err = done.returncode, done.stdout, done.stderr
-    except subprocess.TimeoutExpired as e:
-        code, out, err = None, e.stdout or b"", e.stderr or b""
-    return code, out.decode(errors="replace"), err.decode(errors="replace").splitlines()[-LOG_LINES:]
+    path (sys.path, as PYTHONPATH), the environment() and no bytecode written beside the user's files, in a session of
+    its own, its output in temporary files: (its exit code, None when it ran past `timeout` s; its stdout, None when it
+    is more than MAX_ANSWER_BYTES; the tail of its stderr, _tail). Whatever is left of its process group when it ends
+    or is stopped is killed."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        child = subprocess.Popen([sys.executable, "-m", "learnsubs.debug.hybrids", *args], stdin=subprocess.PIPE,
+                                 stdout=out, stderr=err, env=environment(), start_new_session=True)
+        try:
+            child.communicate(stdin.encode(), timeout=timeout)
+            code = child.returncode
+        except subprocess.TimeoutExpired:
+            code = None
+        finally:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            child.wait()
+        size = out.seek(0, os.SEEK_END)
+        out.seek(0)
+        answer = out.read().decode(errors="replace") if size <= MAX_ANSWER_BYTES else None
+        return code, answer, _tail(err)
 
 
 def check(name: str) -> None:
@@ -120,6 +156,10 @@ def call(name: str, subtitles: dict, transcript: dict, comparison: dict, lang_co
     if code != 0:
         last = next((line for line in reversed(err) if line.strip()), "")
         raise failed(f"exited with code {code} without a source{': ' + last if last else ''}")
+    if out is None:
+        raise failed(f"wrote more than {MAX_ANSWER_BYTES:,} bytes to stdout, more than an answer may be")
+    if not out.strip():
+        raise failed("exited without an answer")
     try:
         answer = json.loads(out)
     except ValueError:

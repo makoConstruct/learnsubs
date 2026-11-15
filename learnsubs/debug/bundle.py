@@ -344,12 +344,14 @@ def hybrid_stage(job: Job | None, name: str | None, ended: bool, compare_record:
     before then, active while it is made; skipped for a run without one. Its data: the function and the file and
     SHA-256 of its module as the hybrid's process loaded it (the trace's hybrid.code), the code that made it. A run
     that asked for one and ended without its job: skipped with why when the sources weren't compared (compare.json's
-    skipped), else failed with what stopped the run (launch_error)."""
+    skipped, or its error), else failed with what stopped the run (launch_error)."""
     if job is None:
         if not name or not ended:
             return entry("hybrid", state="pending" if name else "skipped"), None
         if why := (compare_record or {}).get("skipped"):
             return entry("hybrid", state="skipped", error=f"not made: {why}"), None
+        if error := (compare_record or {}).get("error"):
+            return entry("hybrid", state="skipped", error=f"not made: comparing failed ({error})"), None
         return entry("hybrid", state="failed", error=launch_error or "the run ended before its hybrid was made"), None
     align, source = job.stage("align"), job.stage("source")
     times = {"started": align["started"], "ended": source["ended"] or align["ended"],

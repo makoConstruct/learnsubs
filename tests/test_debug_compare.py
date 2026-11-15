@@ -4,7 +4,9 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import os
 import sys
+import time
 import tempfile
 import textwrap
 import unittest
@@ -14,7 +16,7 @@ from unittest.mock import patch
 
 from learnsubs import job, langs
 from learnsubs.debug import bundle, hybrids, launch, pages, run
-from learnsubs.debug.compare import compare, stage as compare_stage
+from learnsubs.debug.compare import compare, nearest_line, stage as compare_stage
 from learnsubs.report import Refused
 from learnsubs.layers import source_layer
 
@@ -148,6 +150,24 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((extra["heard"], extra["line"], extra["dt_ms"]), (5, 0, None))  # at its line's start, 1.3 s
 
 
+class NearestLineTest(unittest.TestCase):
+    def test_one_long_line_among_many_doesn_t_slow_every_word(self):
+        sign = (0.0, 600.0, 0, "看板", [])  # a sign shown for 10 minutes, under 2,000 dialogue lines
+        dialogue = [(0.3 * k, 0.3 * k + 0.25, 0, f"台詞{k}", []) for k in range(2000)]
+        written = source([sign, *dialogue])
+        said = [(0.12 * k, 0.12 * k + 0.05) for k in range(5000)]  # 5,000 words heard, none written
+        heard = source([(a, b, 0, "さ", [("さ", a, b, None)]) for a, b in said])
+        started = time.perf_counter()
+        c = compare(written, heard, JA)
+        self.assertLess(time.perf_counter() - started, 1.0)
+        self.assertEqual(c["summary"]["only-heard"], 5000)
+        self.assertEqual(c["summary"]["only_heard_outside"], 0)  # the sign holds them all
+        near = nearest_line(written)
+        self.assertEqual([near(t) for t in (0, 360, 275, 601_000, 603_000)], [1, 2, 0, 0, None])
+        # 0 ms: dialogue line 0 (line 1), shorter than the sign that holds it too; 360 ms: dialogue line 1; 275 ms:
+        # between dialogue lines, held by the sign; 601 s: 1 s past the sign, 1.05 s past the last dialogue line;
+        # 603 s: further than the margin from every line
+
 class TrivialTest(unittest.TestCase):
     def test_the_subtitles_text_with_transcript_times_where_words_are_equal(self):
         c = compare(SUBTITLES, TRANSCRIPT, JA)
@@ -240,6 +260,65 @@ class CallTest(Modules):
         answer, printed = self.call(self.module("def f(*a):\n    raise KeyError('x')\n"))
         self.assertEqual(answer["error"], "KeyError: 'x'")
         self.assertIn("KeyError: 'x'", printed[-1])
+
+    def test_what_it_prints_is_kept_to_its_tail_and_it_still_returns(self):
+        name = self.module("""
+            import sys
+            def f(subtitles, transcript, comparison, lang):
+                for k in range(50_000):
+                    print(f"line {k:05d} " + "x" * 90, file=sys.stderr if k % 2 else sys.stdout)
+                return subtitles
+            """)  # about 5 MB, half of it printed to stdout (which is its log too)
+        answer, printed = self.call(name)
+        self.assertEqual(answer["source"], SUBTITLES)
+        self.assertEqual(len(printed), hybrids.LOG_LINES)
+        self.assertLessEqual(sum(len(line) + 1 for line in printed), hybrids.LOG_BYTES)
+        self.assertTrue(printed[-1].startswith("line 49999 "))
+
+    def test_an_answer_too_big_or_missing_says_so(self):
+        with patch.object(hybrids, "MAX_ANSWER_BYTES", 1000), \
+                self.assertRaisesRegex(hybrids.HybridError, "wrote more than 1,000 bytes to stdout"):
+            self.call(self.module("def f(*a):\n    return a[0]\n"))
+        with self.assertRaisesRegex(hybrids.HybridError, "exited without an answer"):
+            self.call(self.module("import os\ndef f(*a):\n    os._exit(0)\n"))
+
+    def test_a_hybrid_stopped_takes_what_it_started_with_it(self):
+        pid_file = self.root / "pid"
+        name = self.module(f"""
+            import subprocess, time
+            def f(*a):
+                child = subprocess.Popen(["sleep", "60"])
+                open({str(pid_file)!r}, "w").write(str(child.pid))
+                time.sleep(60)
+            """)
+        with self.assertRaisesRegex(hybrids.HybridError, "ran past 2 s"):
+            self.call(name, timeout=2)
+        pid = int(pid_file.read_text())
+        for _ in range(50):  # reaped by init once its parent is gone
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            self.fail(f"the hybrid's child {pid} is still running")
+
+    def test_a_hybrid_gets_none_of_the_secrets(self):
+        name = self.module("""
+            import os
+            from learnsubs.debug.hybrids import SECRETS
+            def f(subtitles, *a):
+                print(sorted(k for k in os.environ if k in SECRETS), os.environ.get("LEARNSUBS_TEST_KEPT"))
+                return subtitles
+            """)
+        with patch.dict(os.environ, {**{k: "secret" for k in hybrids.SECRETS}, "LEARNSUBS_TEST_KEPT": "kept"}):
+            _, printed = self.call(name)
+        self.assertEqual(printed, ["[] kept"])
+        try:
+            from learnsubs.debug import relay_client
+        except ImportError:  # its CTC engine's packages
+            return
+        self.assertEqual(hybrids.SECRETS[:2], (relay_client.URL_VAR, relay_client.TOKEN_VAR))
 
     def test_check_loads_it_in_a_process_of_its_own(self):
         hybrids.check(self.module("def f(*a):\n    return a[0]\n"))
@@ -431,6 +510,13 @@ class NotMadeTest(unittest.TestCase):
         self.assertEqual(manifest["variants"], ["subtitles", "transcript", "hybrid"])
         hybrid = stage(manifest, "hybrid")
         self.assertEqual((hybrid["state"], hybrid["error"]), ("failed", "ValueError: ffmpeg says no"))
+
+    def test_a_hybrid_of_sources_whose_comparing_failed_says_so(self):
+        manifest = self.manifest({"phase": "ended", "error": None, "failed_at": None},
+                                 {"started": 1, "ended": 2, "error": "KeyError: 'cues'"})
+        self.assertEqual(stage(manifest, "compare")["state"], "failed")
+        hybrid = stage(manifest, "hybrid")
+        self.assertEqual((hybrid["state"], hybrid["error"]), ("skipped", "not made: comparing failed (KeyError: 'cues')"))
 
     def test_a_hybrid_of_sources_that_were_not_compared_is_skipped_saying_why(self):
         manifest = self.manifest({"phase": "ended", "error": None, "failed_at": None},

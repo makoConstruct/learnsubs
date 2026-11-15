@@ -24,6 +24,7 @@ KINDS = ("equal", "different", "only-written", "only-heard")
 # How far a word only heard may be from a subtitle line and still be counted with it, and how far apart in time two
 # words paired by position (different) may be.
 MARGIN_MS = 2000
+LONG_MS = 30_000  # a line longer than this (a sign) is looked at apart by nearest_line
 # The bundle's word tracks the comparison refers to: <variant>.src.words
 WRITTEN, HEARD = "subtitles", "transcript"
 
@@ -140,28 +141,26 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
 
 def nearest_line(aligned: dict):
     """A function of a time (ms) giving the line of `aligned` whose span (as shown) holds it, else the nearest one no
-    further than MARGIN_MS from it (the earlier at a tie), else None."""
-    order = sorted(range(len(aligned["cues"])), key=lambda i: aligned["cues"][i]["start"])
-    spans_ms = [(ms(aligned["cues"][i]["start"]), ms(aligned["cues"][i]["end"])) for i in order]
-    starts = [a for a, _ in spans_ms]
-    reach, longest = [], 0  # the latest end of the lines up to each, so a long line before still holds a time
-    for _, b in spans_ms:
-        longest = max(longest, b)
-        reach.append(longest)
+    further than MARGIN_MS from it, else None; of lines as near, the shortest, then the earlier (so a word said during
+    a sign shown for minutes goes to the dialogue line that holds it too).
+
+    Each call looks at the lines starting from MARGIN_MS plus the longest line's length before the time to MARGIN_MS
+    after it (bisected on the sorted starts), lines longer than LONG_MS aside: those few are looked at every time, so
+    one long line doesn't widen every call's look."""
+    spans_ms = sorted((ms(c["start"]), ms(c["end"]), i) for i, c in enumerate(aligned["cues"]))
+    starts = [a for a, _, _ in spans_ms]
+    long = [x for x in spans_ms if x[1] - x[0] > LONG_MS]
+    longest = max((b - a for a, b, _ in spans_ms if b - a <= LONG_MS), default=0)
 
     def near(t: int):
-        k = bisect.bisect_right(starts, t)  # lines [0, k) start at or before t
-        best, gap = None, MARGIN_MS + 1
-        j = k - 1
-        while j >= 0 and reach[j] >= t - MARGIN_MS:  # the lines before t that may hold it or end near it
-            a, b = spans_ms[j]
-            d = 0 if a <= t <= b else t - b
-            if d < gap or d == gap and best is not None and order[j] < best:
-                best, gap = order[j], d
-            j -= 1
-        if k < len(order) and (d := starts[k] - t) < gap:  # the line after it
-            best, gap = order[k], d
-        return best
+        lo = bisect.bisect_left(starts, t - MARGIN_MS - longest)
+        hi = bisect.bisect_right(starts, t + MARGIN_MS)
+        best = None
+        for a, b, i in [*(x for x in spans_ms[lo:hi] if x[1] - x[0] <= LONG_MS), *long]:
+            d = 0 if a <= t <= b else a - t if t < a else t - b
+            if d <= MARGIN_MS and (best is None or (d, b - a, i) < best):
+                best = (d, b - a, i)
+        return None if best is None else best[2]
     return near
 
 
