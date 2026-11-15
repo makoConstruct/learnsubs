@@ -187,5 +187,5 @@
 
 <style>
 
-	.lone-chat { position: relative; display: flex; height: 360px; max-width: 700px; margin-top: 28px; background: #101317; border-radius: 8px; }
+	.lone-chat { position: relative; display: flex; height: 360px; max-width: 700px; margin-top: 28px; background: #171210; border-radius: 8px; }
 </style>

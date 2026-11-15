@@ -75,5 +75,5 @@
 	li + li { border-top: 1px solid #ffffff0d; }
 	.line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-variant-numeric: tabular-nums; }
 	b { font: 600 12px var(--sans); margin-inline-start: -6px; }
-	.dim { color: #8c939c; }
+	.dim { color: #9c918c; }
 </style>

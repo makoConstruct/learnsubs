@@ -15,6 +15,8 @@
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 </script>
 
+<SpokenLanguages />
+
 <div class="screen">
 	<div class="cap">EVANGELION 3.33 · CLIP B</div>
 	<Demo />
@@ -29,7 +31,7 @@
 </div>
 
 <div class="mast row">
-	<div class="actions" style="margin-top:24px">
+	<div class="actions" style="margin-block:24px 48px">
 		<a class="btn" href="/get">{t('nav.get')} <span class="arr">→</span></a>
 		<a class="btn alt" href="/listings">{t('site.home.browse')}</a>
 	</div>
@@ -49,10 +51,6 @@
 		{/each}</tbody></table></div>
 	</section>
 {/if}
-
-<section class="section">
-	<SpokenLanguages />
-</section>
 
 <div class="intro">
 	<p>{t('site.home.cost1')}</p>

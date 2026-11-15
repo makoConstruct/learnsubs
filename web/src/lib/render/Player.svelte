@@ -655,12 +655,12 @@
 	video-player { display: block; margin-top: 8px; }
 	.learn-player:not(:fullscreen):not(.expanded) .viewport { flex: none; height: max(180px, calc(100dvh - var(--player-head) - 88px)); aspect-ratio: auto; }
 	.learn-player.tight:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
-	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: #101317; color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
+	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: var(--player-frame); color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
 	/* The chat, when there is one, runs the stage's full height beside the picture and its controls. */
 	.stage { display: flex; min-height: 0; }
 	.main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 	.viewport { position: relative; flex: 1; min-width: 0; aspect-ratio: var(--ar); container-type: size; background: #000; min-height: 0; }
-	.side { position: relative; flex: 0 0 var(--chat-w); max-width: 60%; display: flex; min-height: 0; contain: size; background: #0b0d10; }
+	.side { position: relative; flex: 0 0 var(--chat-w); max-width: 60%; display: flex; min-height: 0; contain: size; background: var(--player-side); }
 	.side.over { position: absolute; right: 0; top: 0; bottom: 0; z-index: 1; max-width: 60%; width: var(--chat-w); background: transparent; pointer-events: none; }
 	.side.over > :global(*) { pointer-events: auto; }
 	.grip { flex: 0 0 6px; cursor: col-resize; background: #ffffff0c; touch-action: none; }
@@ -678,9 +678,9 @@
 	.picture { position: absolute; width: min(100cqw, calc(100cqh * var(--ar))); height: min(100cqh, calc(100cqw / var(--ar))); left: 50%; top: 50%; transform: translate(-50%, -50%); container-type: size; }
 	video { display: block; width: 100%; height: 100%; }
 	.plain-subtitles { position: absolute; bottom: 6%; left: 4%; right: 4%; pointer-events: none; text-align: center; white-space: pre-line; font-size: calc(clamp(14px, 4cqh, 42px) * var(--size)); line-height: 1.3; color: oklch(.97 0 0); text-shadow: 0 1px 3px oklch(.1 0 0), 1px 0 2px oklch(.1 0 0), -1px 0 2px oklch(.1 0 0); }
-	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: #14171b; color-scheme: dark; }
+	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: var(--player-controls); color-scheme: dark; }
 	.control-row { display: flex; align-items: center; gap: 4px; }
-	.icon-button, select { font: inherit; color: #c9ced5; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
+	.icon-button, select { font: inherit; color: #d5cdc9; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
 	.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
 	.play { color: #fff; }
 	.icon-button:disabled { opacity: 0.3; cursor: default; }
@@ -688,13 +688,13 @@
 	.active-dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 	.divider { height: 16px; width: 1px; background: #ffffff18; margin: 0 6px; flex-shrink: 0; }
 	.volume-controls { display: flex; align-items: center; gap: 4px; }
-	.clock { margin-left: 12px; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; }
-	.duration { color: #929ba6; }
+	.clock { margin-left: 12px; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #eae5e3; }
+	.duration { color: #a69992; }
 	.spacer { flex: 1; }
 	.speed-control { position: relative; display: flex; align-items: center; }
-	.speed-control :global(svg) { position: absolute; width: 12px; height: 12px; right: 5px; pointer-events: none; color: #929ba6; }
+	.speed-control :global(svg) { position: absolute; width: 12px; height: 12px; right: 5px; pointer-events: none; color: #a69992; }
 	select { appearance: none; height: 40px; padding: 0 20px 0 8px; min-width: 65px; font-size: 12px; font-variant-numeric: tabular-nums; }
-	option { color: #f5f5f5; background: #20252b; }
+	option { color: #f5f5f5; background: #2b2420; }
 	/* Where the browser draws a select's menu in the page (Chromium), the speeds open as a list of the player's own, upwards
 	   from the control wherever that is at the screen's foot: with Tight display off, and in full screen. The system's menu
 	   opens over the control and is cut off by the screen's edge there. Tight, or on a phone, the controls are mid-page and
@@ -703,7 +703,7 @@
 		.speed-control select, .speed-control select::picker(select) { appearance: base-select; }
 		.speed-control select { align-items: center; }
 		.speed-control select::picker-icon { display: none; }
-		.speed-control select::picker(select) { margin-block: 4px; padding: 4px; border: 1px solid #ffffff1f; border-radius: 8px; background: #20252b; box-shadow: 0 6px 24px #0008; }
+		.speed-control select::picker(select) { margin-block: 4px; padding: 4px; border: 1px solid #ffffff1f; border-radius: 8px; background: #2b2420; box-shadow: 0 6px 24px #0008; }
 		.speed-control option { padding: 6px 10px; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
 		.speed-control option:hover, .speed-control option:focus-visible { background: #ffffff14; outline: none; }
 		.speed-control option:checked { color: #fff; }
@@ -718,13 +718,13 @@
 	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; border-radius: inherit; }
 	media-slider-buffer { width: var(--media-slider-buffer); background: #ffffff30; }
 	media-slider-fill { width: var(--media-slider-fill); background: var(--hl); }
-	media-volume-slider media-slider-fill { background: #aab2bc; }
+	media-volume-slider media-slider-fill { background: #bcb0aa; }
 	media-slider-thumb { position: absolute; left: var(--media-slider-fill); width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: translateX(-50%); opacity: 0; transition: opacity 120ms; }
 	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
 	/* The time under the pointer on the timeline, and a picture of the film there: above the timeline, over the foot of
 	   the picture; where the controls are at the screen's top, under them. */
-	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #14171b; box-shadow: 0 2px 12px #0009; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #e3e6ea; visibility: hidden; }
+	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
 	.scrub-preview.scrubbing { visibility: visible; }
 	.scrub-preview.pictured:not(.in-picture) { padding: 4px 4px 3px; }
 	.scrub-preview canvas { display: none; border-radius: 3px; }
@@ -745,7 +745,7 @@
 	.learn-player:fullscreen .stage, .learn-player.expanded .stage { flex: 1; position: relative; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
 	.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 64px; }
-	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: #14171bf2; }
+	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--player-controls) 95%, transparent); }
 	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
 	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }
 	@media (hover: hover) {

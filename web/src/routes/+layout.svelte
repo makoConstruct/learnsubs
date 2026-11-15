@@ -4,6 +4,8 @@
 	import { setupAuth, setupConvex } from 'convex-svelte';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
 	import { page } from '$app/state';
+	import { dev } from '$app/env';
+	import type { Component } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
 	import { loadLocale, t, tAround } from '#lib/i18n/index.svelte.ts';
@@ -16,6 +18,7 @@
 	import { safePage } from '#lib/report/redact.ts';
 	import { headTitle } from '#lib/head-title.svelte.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
+	import HeadPattern from '#lib/HeadPattern.svelte';
 
 	let { children }: LayoutProps = $props();
 	// No "leave site?" prompt: cowatch always has a heartbeat or signal in flight, and none of it needs keeping.
@@ -26,6 +29,9 @@
 	// Problem reports (src/lib/report/): this tab's recent errors and pages, for a report to include.
 	$effect(() => install());
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
+	// The tweak panel (ctrl+alt+t), on the dev server only: a production build leaves it out.
+	let Tweaks: Component | undefined = $state();
+	$effect(() => { if (dev) void import('#lib/Tweaks.svelte').then((m) => (Tweaks = m.default)); });
 	const reporting = $derived(page.url.pathname !== '/console');
 
 	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
@@ -59,6 +65,7 @@
 
 <header class="site-head" class:compact bind:this={head} style="--head-h:{headH}px">
 	<div class="bar" bind:this={bar} ontransitionend={() => { animating = false; measure(); }}>
+		<HeadPattern />
 		<div class="wrap">
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
 			{#if headTitle.shown}{@const { text, media } = headTitle.shown}<span class="head-title"><bdi>{text}</bdi>{#if media}<OtherTitles metadata={media} shown={text} />{/if}</span>{/if}
@@ -78,3 +85,4 @@
 
 {#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap"><span>{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}</span><a href="/ai" aria-current={here('/ai')}>{t('footer.ai')}</a></div></footer>{/if}
 {#if reporting}<ReportDialog />{/if}
+{#if Tweaks}<Tweaks />{/if}

@@ -15,5 +15,5 @@
 <style>
 	.start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 1; font: 600 16px var(--sans); padding: 14px 22px; border: 0; border-radius: 6px; background: #f5f5f5; color: #111; cursor: pointer; }
 	.note { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); z-index: 1; margin: 0; font: 13px var(--sans); padding: 6px 12px; border: 0; border-radius: 6px; background: #000000a6; color: #f0b26a; white-space: nowrap; pointer-events: none; }
-	.away { top: auto; bottom: 16px; color: #e9ebee; }
+	.away { top: auto; bottom: 16px; color: #eeebe9; }
 </style>

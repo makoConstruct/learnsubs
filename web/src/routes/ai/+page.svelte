@@ -32,9 +32,10 @@
 	.fn {
 		appearance: none; border: 0; padding: 0; margin-inline-start: .25em; cursor: pointer;
 		display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; vertical-align: .3em;
-		background: var(--dim); color: var(--bg); font: 600 10.5px/1 var(--sans); -webkit-text-stroke: .5px currentColor;
+		background: var(--rule); color: var(--dim); font: 600 10.5px/1 var(--sans); -webkit-text-stroke: .5px currentColor;
 	}
-	.fn:hover { background: var(--ink); }
+	/* a quiet mark at rest, as a link's underline is (--rule), and ink on hover */
+	.fn:hover { background: var(--ink); color: var(--bg); }
 	.note {
 		width: min(420px, calc(100vw - 32px)); padding: 12px 16px; margin: auto;
 		background: var(--bg); color: var(--ink); border: var(--line) solid var(--rule); border-radius: 6px;

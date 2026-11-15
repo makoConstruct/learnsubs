@@ -53,6 +53,31 @@ function adminConsole(): Plugin {
 	};
 }
 
+// Dev server only: the tweak panel (src/lib/Tweaks.svelte) POSTs its changed CSS variables to /__tweaks, which
+// writes them to tweaks.json here, for copying back into app.css. Only from this machine.
+function tweaksFile(): Plugin {
+	return {
+		name: 'tweaks-file',
+		apply: 'serve',
+		configureServer(server) {
+			server.middlewares.use('/__tweaks', async (req, res, next) => {
+				if (req.method !== 'POST') return next();
+				const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+				const chunks: Buffer[] = [];
+				let size = 0;
+				for await (const chunk of req) { size += chunk.length; if (size > 256 * 1024) break; chunks.push(chunk); }
+				let body: unknown;
+				try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { body = undefined; }
+				if (!local || size > 256 * 1024 || !body || typeof body !== 'object') { res.statusCode = 400; return res.end(); }
+				const { writeFile } = await import('node:fs/promises');
+				await writeFile(new URL('./tweaks.json', import.meta.url), JSON.stringify(body, null, '\t') + '\n');
+				res.statusCode = 204;
+				res.end();
+			});
+		}
+	};
+}
+
 export default defineConfig(({ mode }) => ({
 	plugins: [
 		sveltekit({
@@ -64,6 +89,7 @@ export default defineConfig(({ mode }) => ({
 			// LEARNSUBS_BUILD_DIR: only for the build test (scripts/console-build.spec.ts), so it leaves build/ alone
 			adapter: adapter({ pages: process.env.LEARNSUBS_BUILD_DIR || 'build', assets: process.env.LEARNSUBS_BUILD_DIR || 'build', fallback: 'index.html' })
 		}),
+		tweaksFile(),
 		...(mode === 'admin' ? [adminConsole()] : [])
 	],
 	// the theme defaults live in ../themes/default.json, shared with the Python renderer

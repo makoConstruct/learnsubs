@@ -326,7 +326,7 @@
 </section>
 
 <style>
-	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #e9ebee; }
+	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #eeebe9; }
 	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; overflow-anchor: none; }
 	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
 	.rest { position: relative; }
@@ -334,42 +334,42 @@
 	.shot .msg { position: absolute; inset-inline: 0; }
 	/* What a controller did: smaller and dimmer than what anyone said, an icon of it indented past
 	   where a message has its time, so the discs of acts line up and stand apart from those of messages. */
-	.msg.act { display: flex; align-items: center; gap: 0; font-size: 12px; color: #8c939c; }
-	.act b { font-weight: 600; color: #c9ced4; }
+	.msg.act { display: flex; align-items: center; gap: 0; font-size: 12px; color: #9c918c; }
+	.act b { font-weight: 600; color: #d4cdc9; }
 	.act .t { margin: 0; }
 	.act .icon { font: 11px var(--mono); width: 12px; height: 12px; margin-inline: calc(4ch + 24px) 10px; fill: currentColor; flex: none; } /* indented well past where a message has its time */
 	.act .icon .line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 	b { font-weight: 600; margin-inline-end: 6px; }
-	.t { font: 11px var(--mono); color: #8c939c; margin-inline-end: 6px; }
+	.t { font: 11px var(--mono); color: #9c918c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
 	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
 	.who:hover { background: #ffffff18; }
 	.cursor { position: absolute; inset-inline: 0; top: 0; height: 3px; background: #ffffff1f; }
-	.empty { color: #8c939c; margin: 12px 0; }
+	.empty { color: #9c918c; margin: 12px 0; }
 	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
-	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--mono); color: #8c939c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
-	.people:hover { color: #e9ebee; background: #ffffff10; }
+	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--mono); color: #9c918c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+	.people:hover { color: #eeebe9; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
 	.roster.compact { display: flex; flex-wrap: wrap; gap: 2px; }
 	.ringed { position: relative; display: inline-grid; place-items: center; margin-inline-end: 4px; }
 	.ringed .who { margin: 0; }
-	.ring { position: absolute; width: 22px; height: 22px; fill: none; stroke-width: 1.5; stroke: #e9ebee; pointer-events: none; }
+	.ring { position: absolute; width: 22px; height: 22px; fill: none; stroke-width: 1.5; stroke: #eeebe9; pointer-events: none; }
 	.ring .track { stroke: #ffffff26; }
 	.late .ring { stroke: #f0b26a; }
 	.roster .all { margin-inline-end: auto; font-weight: 600; }
-	.roster .where { margin-inline-start: auto; color: #8c939c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.roster .where { margin-inline-start: auto; color: #9c918c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
-	.ctl { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #e9ebee; cursor: pointer; }
+	.ctl { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #eeebe9; cursor: pointer; }
 	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
 	.ctl svg { width: 19px; height: 19px; }
 	.ctl[aria-pressed=true] svg { fill: currentColor; }
 	.ctl:not(:disabled):hover { background: #ffffff18; }
 	.ctl:disabled { cursor: default; opacity: .7; }
-	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-inline-start: 3px solid #f0b26a; background: #ffffff0a; color: #e9ebee; }
+	.hint { display: flex; gap: 8px; align-items: flex-start; margin: 2px 0 4px; padding: 6px 8px; border-inline-start: 3px solid #f0b26a; background: #ffffff0a; color: #eeebe9; }
 	.hint svg { vertical-align: -0.15em; }
-	.hint button { margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: #8c939c; font-size: 15px; line-height: 1; cursor: pointer; }
-	.hint button:hover { color: #e9ebee; }
+	.hint button { margin-inline-start: auto; padding: 0 4px; border: 0; background: none; color: #9c918c; font-size: 15px; line-height: 1; cursor: pointer; }
+	.hint button:hover { color: #eeebe9; }
 	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
 	form { padding: 8px 12px 10px; }
 	textarea { display: block; width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; resize: none; overflow: hidden; white-space: nowrap; }
@@ -377,7 +377,7 @@
 	/* Over the picture: a hard 1 px outline from eight unblurred shadows, keeping letters crisp, and a soft shadow behind
 	   it that gives them weight from across a room. Every fill is light, so the outline is the only dark thing; the text
 	   is a size up from the sidebar's. */
-	.overlay { --rim: oklch(.13 0 0); --dim: #d6dade; --warn: #ffcf94; font-size: 15px;
+	.overlay { --rim: oklch(.13 0 0); --dim: #ded9d6; --warn: #ffcf94; font-size: 15px;
 		text-shadow: 1px 0 var(--rim), -1px 0 var(--rim), 0 1px var(--rim), 0 -1px var(--rim), 1px 1px var(--rim), -1px -1px var(--rim), 1px -1px var(--rim), -1px 1px var(--rim), 0 0 4px oklch(0 0 0 / .75), 0 0 9px oklch(0 0 0 / .4); }
 	.overlay .roster, .overlay .notice { font-size: 14px; }
 	.overlay .t, .overlay .people, .overlay :global(.telemetry) { font-size: 12.5px; }

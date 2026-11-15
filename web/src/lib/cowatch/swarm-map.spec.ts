@@ -154,7 +154,7 @@ describe('meshLayout', () => {
 
 describe('drawing', () => {
 	it('colours an edge by its round trip, 50 and 150 ms in the middle band, grey without one', () => {
-		expect([undefined, 49, 50, 150, 151].map(rttColour)).toEqual(['#7d858e', '#5fd3b5', '#e3c867', '#e3c867', '#ff7a6b']);
+		expect([undefined, 49, 50, 150, 151].map(rttColour)).toEqual(['#8e837d', '#5fd3b5', '#e3c867', '#e3c867', '#ff7a6b']);
 	});
 	it('widens a lane with the log of its rate and speeds it up in proportion to the fastest, which flows on a log10 scale up to 1 Gb/s', () => {
 		expect(laneWidth(0)).toBe(1.5);

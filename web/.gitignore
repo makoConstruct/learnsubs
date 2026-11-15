@@ -25,3 +25,6 @@ vite.config.ts.timestamp-*
 
 # The bench's link proxy
 /scripts/cowatch-proxy/target
+
+# The dev tweak panel's output (src/lib/Tweaks.svelte)
+/tweaks.json

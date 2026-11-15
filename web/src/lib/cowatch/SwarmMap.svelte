@@ -26,7 +26,7 @@
 
 	const DISC = 15, RING = 20, AROUND = 2 * Math.PI * RING; // a node's disc and the ring of its share, in the map's units
 	const GLIDE = 600; // ms a node takes to move to where it is laid out next
-	const GROUND = '#0d1014';
+	const GROUND = '#140f0d';
 	let graph = $state.raw<MapGraph>({ nodes: [], edges: [], fastest: 0 });
 	let box = $state.raw<MapBox>({ w: MAP_W, h: 340 });
 	let shown = $state.raw<Placed>(new Map()); // where the template draws everything at each measure; the glide moves on from there
@@ -169,12 +169,12 @@
 				<g bind:this={nodeEls[n.id]} transform="translate({p.x} {p.y})">
 					<rect x={plate.x0} y={plate.y0 + nudge} width={plate.x1 - plate.x0} height={plate.y1 - plate.y0 - (have ? 0 : 13)} rx="4" fill={GROUND} fill-opacity="0.8" />
 					<circle r={RING} fill={GROUND} stroke="#ffffff12" stroke-width="3" />
-					{#if n.share !== undefined}<circle r={RING} fill="none" stroke={n.known ? '#cfd6dd' : '#6b7178'} stroke-width="3" stroke-dasharray="{AROUND * n.share} {AROUND}" transform="rotate(-90)" />{/if}
+					{#if n.share !== undefined}<circle r={RING} fill="none" stroke={n.known ? '#ddd4cf' : '#786f6b'} stroke-width="3" stroke-dasharray="{AROUND * n.share} {AROUND}" transform="rotate(-90)" />{/if}
 					{#if n.known}
 						<circle r={DISC} fill="currentColor" fill-opacity="0.45" />
 						<path d="M0 {-DISC}A{DISC} {DISC} 0 0 1 0 {DISC}Z" fill={hueColor(n.hue)} transform="rotate({-n.angle})" />
 					{:else}
-						<circle r={DISC} fill="#1a1d22" stroke="#7d858e" stroke-width="1.5" stroke-dasharray="2 3" />
+						<circle r={DISC} fill="#221d1a" stroke="#8e837d" stroke-width="1.5" stroke-dasharray="2 3" />
 					{/if}
 					{#if n.me}<circle r={DISC} fill="none" stroke="#fff" stroke-width="1.5" />{/if}
 					<text class="name" x={caption.x} y={caption.ys[0] + nudge} text-anchor={caption.anchor}>{n.name}</text>
@@ -187,11 +187,11 @@
 </section>
 
 <style>
-	.map { margin-top: 16px; background: #0d1014; border: 1px solid #ffffff10; border-radius: 8px; color: #e9ebee; scroll-margin: 16px; overflow-x: auto; }
+	.map { margin-top: 16px; background: #140f0d; border: 1px solid #ffffff10; border-radius: 8px; color: #eeebe9; scroll-margin: 16px; overflow-x: auto; }
 	svg { display: block; width: 100%; height: auto; } /* min-width (720 at the first zoom): narrower, its text would be too small to read */
 	/* The halo (HALO in swarm-map.ts): the ground's colour round the letters, under their fill. */
-	text { fill: #c9ced4; font: 11px var(--mono); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #0d1014; stroke-width: 4px; stroke-linejoin: round; }
+	text { fill: #d4cdc9; font: 11px var(--mono); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #140f0d; stroke-width: 4px; stroke-linejoin: round; }
 	.rate { font-size: 10px; }
-	.name { font: 600 12px var(--sans); fill: #eef0f2; }
-	.dim { fill: #7d858e; }
+	.name { font: 600 12px var(--sans); fill: #f2efee; }
+	.dim { fill: #8e837d; }
 </style>

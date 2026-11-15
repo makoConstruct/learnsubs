@@ -152,7 +152,7 @@ export function meshLayout(graph: MapGraph, box: MapBox, previous: Placed): Plac
 }
 
 /** An edge's colour by its round trip in ms: under 50 green, 50–150 yellow, over 150 red, grey without one. */
-export const rttColour = (rtt?: number) => (rtt === undefined ? '#7d858e' : rtt < 50 ? '#5fd3b5' : rtt <= 150 ? '#e3c867' : '#ff7a6b');
+export const rttColour = (rtt?: number) => (rtt === undefined ? '#8e837d' : rtt < 50 ? '#5fd3b5' : rtt <= 150 ? '#e3c867' : '#ff7a6b');
 /** A lane's stroke width for its rate in bits/s. */
 export const laneWidth = (rate: number) => 1.5 + 0.55 * Math.log2(1 + rate / 100_000);
 /** The rate in bits/s whose lane flows at full speed, and the rate the log scale starts from (the panel's least unit). */
