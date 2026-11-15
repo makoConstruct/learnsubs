@@ -235,7 +235,7 @@
 
 <style>
 	/* The debugger is a tool: the whole window, the system font, no site header or footer. */
-	:global(body:has(.debugger) .site-head), :global(body:has(.debugger) .site-foot) { display: none; }
+	:global(body:has(.debugger) .head-reach), :global(body:has(.debugger) .site-head), :global(body:has(.debugger) .site-foot) { display: none; }
 	:global(main.wrap:has(.debugger)) { max-width: none; padding: 0; }
 	.debugger {
 		--ok: #2e7d32; --going: #1f5fbf;

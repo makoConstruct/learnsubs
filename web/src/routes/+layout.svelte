@@ -29,6 +29,8 @@
 	// Problem reports (src/lib/report/): this tab's recent errors and pages, for a report to include.
 	$effect(() => install());
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
+	// A new page (not back/forward, nor to an anchor) starts below the reach, which is only there to pull down into.
+	afterNavigate(({ type, to }) => { if (type !== 'popstate' && !to?.url.hash && scrollY < reach.offsetHeight) scrollTo(0, reach.offsetHeight); });
 	// The tweak panel (ctrl+alt+t), on the dev server only: a production build leaves it out.
 	let Tweaks: Component | undefined = $state();
 	$effect(() => { if (dev) void import('#lib/Tweaks.svelte').then((m) => (Tweaks = m.default)); });
@@ -38,9 +40,12 @@
 	// (measured only when settled and tall), so compacting never shifts the page. The compact height, once settled, is
 	// --head-compact on the root, the page's scroll padding (app.css); a 'head-compact' event on window says it changed.
 	// --head-bar is its height now, which a phone's header beside a player grows to (app.css).
-	let head: HTMLElement, bar: HTMLElement;
-	let compact = $state(false), animating = false, headH = $state(190);
+	// On a phone the pattern goes on above the header (the reach, app.css): a page opens scrolled past it, and pulling
+	// down at the top brings the header down to where a thumb gets to it.
+	let head: HTMLElement, bar: HTMLElement, reach: HTMLElement;
+	let compact = $state(false), animating = false, headH = $state(190), reachH = 0;
 	const measure = () => {
+		reachH = reach.offsetHeight;
 		document.documentElement.style.setProperty('--head-bar', `${bar.offsetHeight}px`);
 		if (animating) return;
 		if (!compact) { headH = bar.offsetHeight; return; }
@@ -51,11 +56,13 @@
 	};
 	$effect(() => {
 		const onScroll = () => {
-			const c = scrollY > 24;
+			const c = scrollY > reachH + 24;
 			if (c !== compact) { animating = !matchMedia('(prefers-reduced-motion: reduce)').matches; compact = c; }
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(bar);
+		ro.observe(reach);
+		measure();
 		addEventListener('scroll', onScroll, { passive: true });
 		onScroll();
 		return () => { ro.disconnect(); removeEventListener('scroll', onScroll); };
@@ -63,6 +70,7 @@
 	const here = (p: string) => (page.url.pathname === p ? 'page' : undefined);
 </script>
 
+<div class="head-reach" bind:this={reach} aria-hidden="true" style="--head-h:{headH}px"><HeadPattern from="bottom" /></div>
 <header class="site-head" class:compact bind:this={head} style="--head-h:{headH}px">
 	<div class="bar" bind:this={bar} ontransitionend={() => { animating = false; measure(); }}>
 		<HeadPattern />
