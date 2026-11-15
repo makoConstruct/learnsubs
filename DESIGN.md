@@ -164,7 +164,9 @@ source in an entry's family), or `gloss` or `subtitles` (one translation added t
    and alignment are paid for by then, and a transcription can't be made again the same: once the source is
    published, a failure later in the job no longer throws them away. Supplied translation subtitles are only evidence
    here (their line starts tell typeset dialogue from signs, their songs keep lyrics out of a transcript), and the
-   source never fails because of them.
+   source never fails because of them. A transcript's evidence is put on the audio's timeline first only when it has
+   at least 20 dialogue lines, as step 2 moves it only then: otherwise the transcript would be cut where it was moved
+   to and the translation paired where it was.
 2. The translations. Each starts from the source layer, not from what step 1 held in memory: the timed source is
    rebuilt from the layer, the same way a job of kind `gloss` or `subtitles` rebuilds it from a stored source. A new
    job and an added translation therefore run one translation step and can't drift apart. Supplied subtitles come

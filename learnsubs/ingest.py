@@ -97,12 +97,18 @@ def coarse_sync(d: Path, sides: dict) -> None:
             sides[side] = moved_windows(moved["map"], sides[side])
 
 
+def dialogue_lines(srt: Path) -> list[tuple[int, int]]:
+    """An SRT file's dialogue lines, (start, end) ms: what a sync is made from, and needs ENOUGH_LINES of."""
+    from . import sync
+    return sync._dialogue(sync._load(srt))
+
+
 def sync_translation(tr_srt: Path, src_srt: Path) -> None:
     """A translation (tr_srt) made for another release can be far off its source (src_srt, on the audio's timeline):
     it is put on the source's by their line starts (its timing can follow the speech too loosely to be found on the
     audio), when each has ENOUGH_LINES dialogue lines."""
     from . import sync
-    src, tr = (sync._dialogue(sync._load(path)) for path in (src_srt, tr_srt))
+    src, tr = map(dialogue_lines, (src_srt, tr_srt))
     if min(len(src), len(tr)) < ENOUGH_LINES:
         return
     frames = math.ceil((max(end for _, end in src + tr) + 5000) / (sync.FRAME_S * 1000))  # the later last line, and 5 s

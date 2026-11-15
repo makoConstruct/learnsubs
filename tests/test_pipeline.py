@@ -566,8 +566,10 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual((self.left_out(), self.uploaded, self.spent), ([], {}, []))
 
     def test_a_translation_that_cannot_be_synced_does_not_stop_a_transcribed_source(self):
+        spans, activity = self.speech()  # enough lines to be synced
         with patch.object(sync, "sync_srt", side_effect=RuntimeError("no sync")):
-            uploaded, _ = self.produce(english=True, native=False, lang=langs.get("fr"))
+            uploaded, _ = self.produce(english=True, native=False, lang=langs.get("fr"),
+                                       translation=self.subtitles(spans, "Hello there"), activity=activity)
         self.assertIn("source", uploaded)
         self.assertEqual((self.hints, self.sung), ([], []))  # transcribed without them
         self.assertEqual(len(self.left_out()), 1)
@@ -990,6 +992,24 @@ class PipelineTranslationsTest(unittest.TestCase):
         [line] = self.moved()
         self.assertRegex(line, r"^tr: subtitles off the audio \(-20\.0 s\), moved")
         self.assertEqual(self.hints, [span for span in spans if span[0] >= 20_000])  # as transcription read them
+
+    def test_a_transcribed_jobs_translation_is_moved_onto_the_audio_only_with_enough_lines(self):
+        """As in step 2 (ingest.sync_translation): below ENOUGH_LINES dialogue lines, the transcript would be cut where
+        a chance match moved the translation, and the translation paired where it was."""
+        spans, activity = self.speech()
+        spoken = [span for span in spans if span[0] >= 20_000]
+        for n in (ingest.ENOUGH_LINES, ingest.ENOUGH_LINES - 1):
+            with self.subTest(lines=n):
+                self.produce(english=True, native=False, lang=langs.get("fr"),
+                             translation=self.subtitles(spoken[:n], "Hello there", late=-20_000), activity=activity)
+                said = [line for _, line, *_ in self.logs if line.startswith("tr: ") and " the audio" in line]
+                if n < ingest.ENOUGH_LINES:
+                    self.assertEqual(said, [f"tr: not moved onto the audio: {n} dialogue lines, fewer than "
+                                            f"{ingest.ENOUGH_LINES}"])
+                    self.assertEqual(self.hints, [(s - 20_000, e - 20_000) for s, e in spoken[:n]])  # as they came
+                else:
+                    self.assertRegex(said[0], r"^tr: subtitles off the audio \(-20\.0 s\), moved")
+                    self.assertEqual(self.hints, spoken[:n])
 
     def test_a_transcribed_jobs_translation_off_the_audio_is_paired_where_its_speech_is(self):
         """The transcript has a line for each burst of speech, where it is, and the translation is 20 s early: put on
