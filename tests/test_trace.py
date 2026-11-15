@@ -116,13 +116,30 @@ class BoundaryTest(unittest.TestCase):
         words = [{"word": w, "start": i * 0.5, "end": i * 0.5 + 0.4} for i, w in enumerate(seg["text"].split())]
         self.assertEqual(transcribe.sentence_cues(seg, words, cuts=[-3.0, 1.45, 9.0]), cues)  # the same unrecorded
 
+    def test_of_two_cuts_at_one_time_a_boundary_names_the_one_it_was_made_at(self):
+        """Consecutive translation cues starting together make two cuts at one time: the line is cut once, at the first,
+        and its boundary names that cut's place, not another's of the same time."""
+        seg = {"start": 0.0, "end": 4.0, "text": "Hello there friend. How are you today"}
+        for cuts, index in (([-3.0, 1.45, 1.45, 9.0], 1), ([1.45, 1.45], 0)):
+            with self.subTest(cuts):
+                (self.d / "trace.jsonl").unlink(missing_ok=True)
+                cues, boundaries = self.boundaries(seg, cuts=cuts)
+                self.assertEqual([c[2] for c in cues], ["Hello there friend.", "How are you today"])
+                noted = [(r["why"], r.get("cut")) for r in records(self.d, "transcribe.boundary")]
+                self.assertEqual(noted, [("segment", None), ("translation", {"index": index, "t": 1450})])
+                words = [{"word": w, "start": i * 0.5, "end": i * 0.5 + 0.4} for i, w in enumerate(seg["text"].split())]
+                self.assertEqual(transcribe.sentence_cues(seg, words, cuts=cuts), cues)
+
     def test_the_transcript_notes_the_cuts_it_takes_from_the_translation(self):
         """transcript_srt: each cut between the translation's spoken cues, with the cue it starts (its place among
         tr.srt's cues, a "[music]" cue skipped but counted), and nothing noted, nor the file changed, unrecorded."""
         (self.d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHello.\n\n"
                                        "2\n00:00:02,500 --> 00:00:03,000\n[music]\n\n"
                                        "3\n00:00:04,000 --> 00:00:05,000\n<i>Bye</i> now.\n\n", encoding="utf-8")
-        res = {"segments": [], "words": [], "sound": [], "subtitle_support": [], "cost": 0.0}
+        # One segment across the cut at 3 s, so the file has lines a recording could change.
+        res = {"segments": [{"start": 1.0, "end": 5.0, "text": "こんにちは。またね。"}],
+               "words": [{"word": "こんにちは。", "start": 1.0, "end": 2.0}, {"word": "またね。", "start": 3.5, "end": 4.5}],
+               "sound": [{"start": 0.0, "end": 6.0}], "subtitle_support": [], "cost": 0.0}
         with unittest.mock.patch.object(transcribe, "transcribe_section", return_value=res), \
                 contextlib.redirect_stdout(io.StringIO()):
             transcribe.transcript_srt(self.d, langs.get("ja"))
@@ -130,9 +147,13 @@ class BoundaryTest(unittest.TestCase):
             self.assertEqual(records(self.d), [])
             with trace.recording(self.d):
                 transcribe.transcript_srt(self.d, langs.get("ja"))
+        self.assertEqual(unrecorded.decode().split("\n\n")[:2], ["1\n00:00:01,000 --> 00:00:02,000\nこんにちは。",
+                                                                "2\n00:00:03,500 --> 00:00:05,000\nまたね。"])
         self.assertEqual((self.d / "src.srt").read_bytes(), unrecorded)
         [noted] = records(self.d, "transcribe.cuts")
         self.assertEqual(noted["cuts"], [{"t": 3000, "cue": 2, "start": 4000, "end": 5000, "text": "Bye now."}])
+        cut = [r.get("cut") for r in records(self.d, "transcribe.boundary")]
+        self.assertEqual(cut, [None, {"index": 0, "t": 3000}])
 
     def test_a_long_segment_is_cut_at_punctuation(self):
         cues, boundaries = self.boundaries({"start": 0.0, "end": 10.0, "text": " ".join(

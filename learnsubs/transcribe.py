@@ -312,7 +312,9 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
-    given, cuts = cuts, [t for t in cuts if a < t < b]
+    # The place in `cuts` as given of each cut inside the segment, which its boundary names (traced only)
+    places = [k for k, t in enumerate(cuts) if a < t < b] if trace.active() else ()
+    cuts = [t for t in cuts if a < t < b]
     total = _letters(text)
     if b - a <= max_s and not cuts or not total:
         trace.note("transcribe.boundary", t=_ms(a), why="segment")
@@ -362,15 +364,15 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     starts = set(word_starts(text, tokenize)) if tokenize else set()
     snaps = [[k for k in range(1, total) if re.search(PUNCTUATED, text[:pos[k]])], [0, total],
              [k for k in range(1, total) if text[pos[k] - 1].isspace() or k in starts]]
-    ks, came = [], []  # came: the cut each of ks was made at (traced only)
-    for t in cuts:
+    ks, came = [], []  # came: the cut each of ks was made at, (its place in `cuts` as given, its time) (traced only)
+    for j, t in enumerate(cuts):
         k = letters_before(t)
         k = next((min(c, key=lambda s: abs(s - k)) for c in ([s for s in tier if abs(s - k) <= SNAP] for tier in snaps)
                   if c), k)
         if (ks[-1] if ks else 0) < k < total:
             ks.append(k)
             if trace.active():
-                came.append(t)
+                came.append((places[j], t))
     parts = [[at(k0, False), at(k1 - 1, True), text[pos[k0] if k0 else 0:pos[k1] if k1 < total else None].strip(), k0]
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
@@ -392,7 +394,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
         # A translation boundary names the cut it was made at: its place in `cuts` as given, and its time unsnapped.
         cut = cut_at[k] if k < len(cut_at) else None
         trace.note("transcribe.boundary", t=_ms(start), why=why,
-                   **({"cut": {"index": list(given).index(cut), "t": _ms(cut)}} if cut is not None else {}))
+                   **({"cut": {"index": cut[0], "t": _ms(cut[1])}} if cut is not None else {}))
     return out
 
 
