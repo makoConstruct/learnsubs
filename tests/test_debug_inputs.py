@@ -6,8 +6,11 @@ import subprocess
 import tempfile
 import unittest
 import wave
+from array import array
 from pathlib import Path
+from unittest import mock
 
+from learnsubs.debug import inputs
 from learnsubs.debug.inputs import WEB, choose, extract, probe
 
 HAS_FFMPEG = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
@@ -25,6 +28,13 @@ def srt(cues):
 
 def ffmpeg(*args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
+
+
+def sound_starts_ms(wav):
+    """Where the first loud sample of a 16-bit mono WAV is."""
+    with wave.open(str(wav)) as w:
+        samples = array("h", w.readframes(w.getnframes()))
+        return next(i for i, v in enumerate(samples) if abs(v) > 1000) * 1000 / w.getframerate()
 
 
 def cues(path):
@@ -56,7 +66,7 @@ class InputsTest(unittest.TestCase):
         self.assertEqual([(a["number"], a["language"], a["codec"]) for a in tracks["audio"]], [(0, "jpn", "aac"), (1, "eng", "aac")])
         self.assertEqual([(t["number"], t["language"], t["name"], t["supported"]) for t in tracks["text"]],
                          [(0, "jpn", "", True), (1, "eng", "Signs", True)])
-        self.assertEqual(set(tracks["audio"][0]), {"number", "language", "name", "isDefault", "original", "commentary", "description", "codec"})
+        self.assertEqual(set(tracks["audio"][0]), {"number", "language", "name", "isDefault", "original", "commentary", "description", "codec", "start_ms"})
         self.assertEqual(set(tracks["text"][0]),
                          {"number", "language", "name", "isDefault", "isForced", "commentary", "description", "codec", "supported"})
         self.assertEqual(probe(self.bare)["audio"][0]["language"], "")
@@ -88,7 +98,7 @@ class InputsTest(unittest.TestCase):
         out = self.dir / "inputs"
         got = extract(self.film, out, audio_track=0, src_subs=0, tr_subs=1, clip=(2, 5))
         self.assertEqual(got, {"audio": out / "audio.opus", "src_subs": out / "src.subs", "tr_subs": out / "tr.subs",
-                               "duration_ms": got["duration_ms"]})
+                               "duration_ms": got["duration_ms"], "audio_start_ms": 0})
         self.assertAlmostEqual(got["duration_ms"], 3000, delta=50)
         opus = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", out / "audio.opus"],
                                          capture_output=True, check=True).stdout)["streams"]
@@ -110,6 +120,36 @@ class InputsTest(unittest.TestCase):
         got = extract(self.film, self.dir / "inputs", audio_track=0, src_subs=None, tr_subs=self.dir / "ja.srt", clip=(2, 5))
         self.assertIsNone(got["src_subs"])
         self.assertEqual(cues(got["tr_subs"]), [(500, 1500, "に"), (2000, 2800, "さん")])
+
+    def test_extract_pads_a_late_audio_track_to_the_films_start_so_it_meets_the_subtitles(self):
+        # A silent track from 0 and a tone that starts 500 ms in, with a cue said at 500 ms.
+        (self.dir / "late.srt").write_text(srt([(500, 1500, "now")]), encoding="utf-8")
+        late = self.dir / "late.mkv"
+        ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-itsoffset", "0.5", "-f", "lavfi",
+               "-i", "sine=frequency=440:duration=3", "-i", self.dir / "late.srt",
+               "-map", "0", "-map", "1", "-map", "2", "-t", "4", "-c:a", "aac", "-c:s", "srt", late)
+        self.assertEqual([a["start_ms"] for a in probe(late)["audio"]], [0, 500])
+        got = extract(late, self.dir / "whole", audio_track=1, src_subs=0, tr_subs=None, clip=None)
+        self.assertEqual(got["audio_start_ms"], 500)
+        [(cue, _, _)] = cues(got["src_subs"])
+        self.assertAlmostEqual(sound_starts_ms(self.dir / "whole" / "audio.wav"), cue, delta=30)
+        got = extract(late, self.dir / "clip", audio_track=1, src_subs=0, tr_subs=None, clip=(0.2, 2))
+        [(cue, _, _)] = cues(got["src_subs"])
+        self.assertEqual(cue, 300)
+        self.assertAlmostEqual(sound_starts_ms(self.dir / "clip" / "audio.wav"), cue, delta=30)
+
+    def test_extract_refuses_a_track_it_does_not_have_or_cannot_read(self):
+        out = self.dir / "inputs"
+        with self.assertRaisesRegex(ValueError, "no subtitle track 2"):
+            extract(self.film, out, audio_track=0, src_subs=2, tr_subs=None, clip=None)
+        with self.assertRaisesRegex(ValueError, "no audio track 2"):
+            extract(self.film, out, audio_track=2, src_subs=None, tr_subs=None, clip=None)
+        pictures = probe(self.film)
+        pictures["text"][1] |= {"codec": "hdmv_pgs_subtitle", "supported": False}
+        with mock.patch.object(inputs, "probe", return_value=pictures), \
+                self.assertRaisesRegex(ValueError, "subtitle track 1 is hdmv_pgs_subtitle"):
+            extract(self.film, out, audio_track=0, src_subs=0, tr_subs=1, clip=None)
+        self.assertFalse(out.exists())
 
     def test_extract_without_subtitles_writes_none(self):
         out = self.dir / "inputs"

@@ -1,5 +1,4 @@
-import { isOriginalLanguage, languageFromName, languageName, normalizeLanguage } from '../languages';
-import { t } from '../i18n/index.svelte';
+import { isOriginalLanguage, languageFromName, normalizeLanguage } from '../languages';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
@@ -178,8 +177,4 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 	const src = lang && !dub ? defaultSpokenSubtitles(text, lang) : null;
 	const rule = !lang ? 'none' : dub ? 'dub' : src !== null ? (candidates.length === 2 ? 'simplified' : 'only-plain') : candidates.length > 1 ? 'ambiguous' : 'none';
 	return { trSubs, srcSubs: { value: src, rule, considered: srcConsidered }, dub };
-}
-
-export function trackLabel(track: TrackChoice): string {
-	return t('watch.track.label', { language: languageName(trackLanguage(track)), name: track.name || t('watch.track.number', { n: track.number }), forced: track.isForced ? 'yes' : 'no' });
 }

@@ -1,17 +1,8 @@
 // The Get page's track defaults for the learnsub debugger (learnsubs/debug/inputs.py): reads {audio, text, native,
 // learning, lang?} as JSON on stdin and prints chooseTracks' TrackDecisions, with the site's spoken languages.
 //   node --import tsx scripts/choose-tracks.ts < tracks.json
-import { registerHooks } from 'node:module';
-import type { AudioChoice, TrackChoice } from '../src/lib/render/track-choice';
-
-// track-choice.ts imports the site's i18n for its labels, which only Vite can load; the choice itself doesn't use it.
-registerHooks({
-	resolve: (specifier, context, next) => /\/i18n\/index\.svelte$/.test(specifier)
-		? { url: 'data:text/javascript,export const t = (key) => key;', shortCircuit: true }
-		: next(specifier, context),
-});
-const { chooseTracks } = await import('../src/lib/render/track-choice');
-const { SPOKEN } = await import('../src/lib/languages');
+import { SPOKEN } from '../src/lib/languages';
+import { chooseTracks, type AudioChoice, type TrackChoice } from '../src/lib/render/track-choice';
 
 type Input = { audio: AudioChoice[]; text: TrackChoice[]; native: string; learning: string | null; lang?: string | null };
 const chunks: Buffer[] = [];
