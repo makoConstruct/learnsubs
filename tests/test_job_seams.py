@@ -3,6 +3,7 @@ transcribe.CACHE), files read and written at file:// URLs in place of signed one
 import asyncio
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -124,6 +125,37 @@ class ProviderTest(unittest.TestCase):
                     await j.close()
             asyncio.run(ask())
         self.assertEqual(asked, [("http://127.0.0.1:8787/relay/systemone", "Bearer relay-token")])
+
+    def test_the_same_request_asked_twice_at_once_is_paid_for_once_and_answered_alike(self):
+        asked, spent = [], []
+
+        async def answer(request):  # takes a moment, as the provider does: the second asker arrives meanwhile
+            text = json.loads(request.content)["state"]["text"]
+            asked.append(text)
+            await asyncio.sleep(0.02)
+            if text == "bad":
+                return httpx.Response(200, json={"error": "no"})
+            return httpx.Response(200, json={"answers": {"q": {"score": len(asked)}}, "usage": {"cost": 0.001}})
+
+        client = httpx.AsyncClient
+        q = {"q": {"type": "score", "criteria": ["a", "b"]}}
+        with tempfile.TemporaryDirectory() as temp, patch.object(jev, "CACHE", Path(temp)), \
+                patch.object(jev, "provider", return_value=("http://127.0.0.1:8787/relay", "t")), \
+                patch.object(jev.httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(answer), **kw)):
+            async def ask():
+                j = jev.Jev(spend=spent.append)
+                try:
+                    alike = await asyncio.gather(j.ask({"text": "x"}, q), j.ask({"text": "x"}, q), j.ask({"text": "y"}, q))
+                    failed = await asyncio.gather(j.ask({"text": "bad"}, q), j.ask({"text": "bad"}, q),
+                                                  return_exceptions=True)
+                    return alike, failed, (j.calls, j.cached, j.asking)
+                finally:
+                    await j.close()
+            alike, failed, counts = asyncio.run(ask())
+        self.assertEqual(sorted(asked), ["bad", "x", "y"])  # each request once
+        self.assertEqual(alike[0], alike[1])
+        self.assertEqual((sum(spent), counts), (0.002, (3, 1, {})))  # three requests sent, one answer shared; nothing left waiting
+        self.assertTrue(all(isinstance(e, RuntimeError) for e in failed))
 
 
 class LocalFilesTest(unittest.TestCase):
