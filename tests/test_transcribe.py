@@ -357,7 +357,7 @@ class FragmentTest(unittest.TestCase):
         self.assertLess(transcribe.JOIN_GAP_S, 596.898 - 596.659)
 
     def test_a_boundary_made_on_purpose_stays(self):
-        for why in ("translation", "punctuation"):
+        for why in ("translation", "punctuation", "pause"):
             given = [(926.39, 926.655, "泳い", "segment"), (926.655, 926.915, "よ。", why)]
             self.assertEqual(self.lines(*given), [l[:3] for l in given])
 
@@ -506,6 +506,123 @@ class SongTest(unittest.TestCase):
                 transcribe.transcript_srt(d, lang, songs=[[4000, 5000]])
             self.assertEqual([(c.start, c.end) for c in section.call_args.args[2]], [(1000, 2000)])
             self.assertEqual(section.call_args.kwargs["songs"], [(4.0, 5.0)])
+
+
+def noted(kind, call):
+    """What `call` returns, and the trace's notes of `kind` it made."""
+    from learnsubs import trace
+    with tempfile.TemporaryDirectory() as temp:
+        with trace.recording(Path(temp)), patch("builtins.print"):
+            result = call()
+        notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+    return result, [n for n in notes if n["kind"] == kind]
+
+
+# Chainsmoker Cat S01E01 (Japanese), as MAI transcribed it: one segment each, under MAX_CUE_S, that holds a long pause.
+KONNA = ({"text": "こんな！ 助け！ にゃー！", "start": 982.022, "end": 989.404},  # "Such! Help! Nyaa!"
+         [["こ", 982.022, 982.061], ["ん", 982.062, 982.142], ["な", 982.302, 982.382], ["！", 982.582, 982.662],
+          ["助", 986.742, 986.822], ["け", 987.102, 987.141], ["！", 987.142, 987.222], ["に", 988.182, 988.262],
+          ["ゃ", 988.302, 988.382], ["ー", 988.542, 988.581], ["！", 988.582, 988.662]])
+NYA_SIS = ({"text": "にゃー！ お姉ちゃん、大丈夫？", "start": 1040.79, "end": 1046.23},  # "Nyaa!" / "Sis, are you okay?"
+           [["に", 1041.79, 1041.83], ["ゃ", 1041.83, 1041.909], ["ー", 1042.11, 1042.19], ["！", 1042.71, 1042.75],
+            ["お", 1045.11, 1045.19], ["姉", 1045.23, 1045.31], ["ち", 1045.389, 1045.428], ["ゃ", 1045.43, 1045.47],
+            ["ん", 1045.47, 1045.51], ["、", 1045.51, 1045.59], ["大", 1045.67, 1045.75], ["丈", 1045.87, 1045.95],
+            ["夫", 1045.99, 1046.07], ["？", 1046.19, 1046.23]])
+FUU = ({"text": "ふう、タバコを吸ってる時は悩みから解放される。そうにゃ。170円で6日を過ごすくらい、大したことないにゃ。",
+        "start": 483.878, "end": 497.649},
+       [["ふ", 484.478, 484.558], ["う", 484.718, 484.798], ["、", 485.638, 485.718], ["タ", 486.638, 486.717],
+        ["バ", 486.758, 486.838], ["コ", 486.878, 486.958], ["を", 486.998, 487.078], ["吸", 487.158, 487.237],
+        ["っ", 487.238, 487.318], ["て", 487.318, 487.398], ["る", 487.438, 487.518], ["時", 487.599, 487.678],
+        ["は", 487.838, 487.918], ["悩", 488.078, 488.158], ["み", 488.318, 488.398], ["か", 488.478, 488.557],
+        ["ら", 488.558, 488.638], ["解", 488.798, 488.878], ["放", 488.998, 489.078], ["さ", 489.238, 489.318],
+        ["れ", 489.398, 489.478], ["る", 489.518, 489.599], ["。", 489.758, 489.838], ["そ", 491.038, 491.118],
+        ["う", 491.178, 491.278], ["に", 491.358, 491.398], ["ゃ", 491.398, 491.478], ["。170", 491.638, 493.078],
+        ["円", 493.198, 493.278], ["で", 493.358, 493.438], ["6", 493.558, 493.638], ["日", 493.718, 493.798],
+        ["を", 493.838, 493.918], ["過", 493.998, 494.078], ["ご", 494.118, 494.198], ["す", 494.238, 494.318],
+        ["く", 494.398, 494.478], ["ら", 494.478, 494.558], ["い", 494.558, 494.638], ["、", 494.678, 494.758],
+        ["大", 495.038, 495.118], ["し", 495.238, 495.318], ["た", 495.318, 495.398], ["こ", 495.438, 495.518],
+        ["と", 495.518, 495.599], ["な", 495.758, 495.838], ["い", 495.858, 495.957], ["に", 496.038, 496.078],
+        ["ゃ", 496.078, 496.158], ["。", 496.358, 496.438]])
+HYAKU = ({"text": "百猫？", "start": 1170.65, "end": 1173.07},  # "A hundred… cats?"
+         [["百", 1171.21, 1171.289], ["猫", 1172.73, 1172.81], ["？", 1173.05, 1173.07]])
+# Ghost in the Shell S01E01, and Hanamaru Morning Radio E01
+AMAKU = ({"text": "そう甘くはないさ。感謝はするなね。", "start": 760.594, "end": 764.45},
+         [["そ", 761.034, 761.114], ["う", 761.154, 761.233], ["甘", 761.394, 761.473], ["く", 761.594, 761.674],
+          ["は", 761.714, 761.793], ["な", 761.874, 761.954], ["い", 761.954, 762.033], ["さ", 762.114, 762.194],
+          ["。", 762.354, 762.434], ["感", 763.114, 763.194], ["謝", 763.314, 763.394], ["は", 763.434, 763.514],
+          ["す", 763.594, 763.674], ["る", 763.674, 763.754], ["な", 763.834, 763.914], ["ね", 763.954, 764.034],
+          ["。", 764.114, 764.194]])
+EE = ({"text": "えー、お仕事を始めたんだね。すごい。", "start": 45.79, "end": 51.825},
+      [["え", 46.39, 46.47], ["ー", 46.67, 46.749], ["、", 47.39, 47.469], ["お", 47.91, 47.99], ["仕", 48.15, 48.23],
+       ["事", 48.31, 48.39], ["を", 48.63, 48.71], ["始", 48.83, 48.91], ["め", 49.15, 49.23], ["た", 49.31, 49.39],
+       ["ん", 49.47, 49.55], ["だ", 49.59, 49.669], ["ね", 49.83, 49.91], ["。", 50.03, 50.11], ["す", 50.39, 50.469],
+       ["ご", 50.67, 50.75], ["い", 50.95, 51.049], ["。", 51.27, 51.35]])
+
+
+class PauseTest(unittest.TestCase):
+    """A segment of the transcriber's is cut where the speech stops for a while, whatever its length: the pieces are
+    different utterances, often different speakers', and the film's own Japanese subtitles have them as separate
+    lines."""
+
+    def cut(self, heard, **kw):
+        seg, rows = heard
+        whys = []
+        lines = transcribe.sentence_cues(seg, words(rows), tokenize=langs.get("ja").tokenize, whys=whys, **kw)
+        return [t for _, _, t in lines], whys
+
+    def test_a_sentence_ends_and_the_next_word_comes_a_second_later(self):
+        """6.6 s, the run's longest line, with pauses of 4.36 and 1.04 s; and a cat's cry, then her sister 2.9 s on."""
+        self.assertEqual(self.cut(KONNA), (["こんな！", "助け！", "にゃー！"], ["segment", "pause", "pause"]))
+        self.assertEqual(self.cut(NYA_SIS)[0], ["にゃー！", "お姉ちゃん、大丈夫？"])
+
+    def test_the_pieces_are_timed_by_their_words(self):
+        seg, rows = KONNA
+        lines = transcribe.sentence_cues(seg, words(rows), tokenize=langs.get("ja").tokenize)
+        self.assertEqual([(a, b) for a, b, _ in lines], [(982.022, 982.382), (986.742, 987.141), (988.182, 989.404)])
+
+    def test_a_shorter_pause_between_sentences_is_one_line(self):
+        """"I wouldn't get off that easy. I appreciate the thought, though.": 0.92 s between them, one line of the
+        Japanese subtitles and of the English."""
+        self.assertEqual(self.cut(AMAKU)[0], ["そう甘くはないさ。感謝はするなね。"])
+        self.assertLess(763.114 - 762.194, transcribe.PAUSE_S)
+
+    def test_a_longer_pause_cuts_at_a_comma_too(self):
+        """A sigh, and 1.84 s later "When I'm smoking, I'm freed from my worries." (a line of its own in the Japanese
+        subtitles); 1.44 s after that sentence, "That's right.". "Ehh? You started a job?" has 1.16 s after its
+        comma, and is one line."""
+        self.assertEqual(self.cut(FUU), (["ふう、", "タバコを吸ってる時は悩みから解放される。",
+                                         "そうにゃ。170円で6日を過ごすくらい、大したことないにゃ。"], ["segment", "pause", "pause"]))
+        self.assertEqual(self.cut(EE)[0], ["えー、お仕事を始めたんだね。すごい。"])
+        self.assertLess(47.91 - 46.749, transcribe.LONG_PAUSE_S)
+
+    def test_a_long_pause_cuts_between_two_words_without_a_mark(self):
+        """"A hundred… cats?", 1.44 s between the words: one line (as in the Japanese subtitles). Were it 2 s, two."""
+        self.assertEqual(self.cut(HYAKU)[0], ["百猫？"])
+        seg, rows = HYAKU
+        later = (seg, [rows[0], ["猫", 1173.29, 1173.37], ["？", 1173.38, 1173.40]])
+        self.assertEqual(self.cut(({**seg, "end": 1173.4}, later[1]))[0], ["百", "猫？"])
+        mid_word = ({"text": "いいことなんかないよ", "start": 0.0, "end": 6.0},
+                    [[ch, i * 0.2 + (3.0 if i > 4 else 0), i * 0.2 + 0.2 + (3.0 if i > 4 else 0)]
+                     for i, ch in enumerate("いいことなんかないよ")])  # 3 s inside "なんか": not a place to cut
+        self.assertEqual(self.cut(mid_word)[0], ["いいことなんかないよ"])
+
+    def test_a_word_stretched_over_music_does_not_hide_the_pause_after_it(self):
+        """The transcriber ends a lyric's last word where the music does (OPENING_WORDS): it counts for WORD_S."""
+        seg = {"text": "Just you. Major.", "start": 418.75, "end": 427.0}
+        rows = [*OPENING_WORDS, ["Major.", 426.5, 426.9]]
+        self.assertEqual(self.cut((seg, rows))[0], ["Just you.", "Major."])
+
+    def test_a_line_of_the_translation_that_starts_in_the_pause_is_the_same_cut(self):
+        """"Help." comes up in the 4.36 s of silence: one cut, the translation's."""
+        self.assertEqual(self.cut(KONNA, cuts=[985.0]), (["こんな！", "助け！", "にゃー！"], ["segment", "translation", "pause"]))
+
+    def test_a_piece_cut_off_at_a_pause_is_not_joined_back(self):
+        res = {"segments": [FUU[0]], "words": words(FUU[1]), "sound": [{"start": 480.0, "end": 500.0}],
+               "subtitle_support": []}
+        lines = transcribe.transcript_lines(res, langs.get("ja"))
+        self.assertEqual([t for _, _, t in lines][:2], ["ふう、", "タバコを吸ってる時は悩みから解放される。"])
+        given = [[986.742, 987.141, "助け", "segment"], [987.141, 989.404, "にゃー！", "pause"]]
+        self.assertEqual(transcribe.join_fragments(given), given)
 
 
 if __name__ == "__main__":

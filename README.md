@@ -50,7 +50,8 @@ subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
 or Scribe v2 for Persian. Production selects non-silent audio and supplied
 dialogue windows and rejects unsupported silent segments. A transcript segment is
 cut into lines at the translation's line boundaries, placed by the segment's own
-word times, and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
+word times, and where the speech stops (1 s after a sentence's end, 1.5 s between any
+two words), and a piece longer than `MAX_CUE_S` (7 s) at sentence ends, then
 clause marks, in any script (`punctuation` in `learnsubs/langs/languages.json`); a
 long piece with no punctuation is not cut further. A translation line doesn't cut an
 opener of up to three letters off what it opens ("Well," and what follows within 1 s), and a
