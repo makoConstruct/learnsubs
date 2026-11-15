@@ -19,6 +19,9 @@ class CueSplitTest(unittest.TestCase):
     seg = {"text": text, "start": 0.0, "end": 2.0}
     tokenize = staticmethod(lambda text: [SimpleNamespace(surface=s) for s in ("いいこと", "なんか", "ない", "よ")])
 
+    def setUp(self):  # where a cut is put: these words are back to back, and a cut at no mark wouldn't be made at all
+        self.enterContext(patch.object(transcribe, "RUN_ON_S", 0))
+
     def test_a_cut_inside_a_word_moves_to_the_nearest_word_boundary(self):
         cut = 1.3  # inside なんか
         self.assertEqual([c[2] for c in transcribe.sentence_cues(self.seg, self.words, cuts=[cut], tokenize=self.tokenize)],
@@ -36,6 +39,9 @@ class OwnWordsTest(unittest.TestCase):
     names = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima".split()
     words = [{"word": w, "start": 10.0 + i * 0.5, "end": 10.5 + i * 0.5} for i, w in enumerate(names)]
     seg = {"text": " ".join(names), "start": 10.0, "end": 16.0}
+
+    def setUp(self):  # as CueSplitTest's
+        self.enterContext(patch.object(transcribe, "RUN_ON_S", 0))
 
     def test_a_neighbouring_segments_word_in_the_margin_does_not_move_a_cut(self):
         okay = {"word": "okay", "start": 9.8, "end": 10.0}  # the previous segment's last word
@@ -623,6 +629,71 @@ class PauseTest(unittest.TestCase):
         self.assertEqual([t for _, _, t in lines][:2], ["ふう、", "タバコを吸ってる時は悩みから解放される。"])
         given = [[986.742, 987.141, "助け", "segment"], [987.141, 989.404, "にゃー！", "pause"]]
         self.assertEqual(transcribe.join_fragments(given), given)
+
+
+# Ghost in the Shell S01E02
+YOSAN = ({"text": "特殊部隊設立の予算が審議会を通過したと言ったろ。あれはダミーだ。実際にはお前の申請額の3倍の規模で、",
+          "start": 80.85, "end": 90.34},
+         [["特", 81.33, 81.41], ["殊", 81.49, 81.569], ["部", 81.65, 81.729], ["隊", 81.77, 81.849], ["設", 82.05, 82.13],
+          ["立", 82.25, 82.329], ["の", 82.41, 82.49], ["予", 82.57, 82.65], ["算", 82.69, 82.769], ["が", 82.93, 83.01],
+          ["審", 83.37, 83.45], ["議", 83.53, 83.61], ["会", 83.65, 83.729], ["を", 83.89, 83.97], ["通", 84.05, 84.13],
+          ["過", 84.21, 84.29], ["し", 84.33, 84.41], ["た", 84.41, 84.49], ["と", 84.57, 84.65], ["言", 84.69, 84.75],
+          ["っ", 84.75, 84.81], ["た", 84.81, 84.89], ["ろ", 84.97, 85.05], ["。", 85.13, 85.21], ["あ", 85.65, 85.73],
+          ["れ", 85.77, 85.85], ["は", 85.85, 85.93], ["ダ", 86.09, 86.17], ["ミ", 86.25, 86.33], ["ー", 86.37, 86.45],
+          ["だ", 86.53, 86.61], ["。", 86.73, 86.81], ["実", 87.41, 87.49], ["際", 87.57, 87.65], ["に", 87.73, 87.81],
+          ["は", 87.81, 87.89], ["お", 88.01, 88.09], ["前", 88.13, 88.21], ["の", 88.29, 88.37], ["申", 88.49, 88.569],
+          ["請", 88.65, 88.73], ["額", 88.85, 88.93], ["の", 89.05, 89.13], ["3", 89.21, 89.29], ["倍", 89.41, 89.49],
+          ["の", 89.61, 89.69], ["規", 89.77, 89.85], ["模", 89.85, 89.93], ["で", 89.97, 90.05], ["、", 90.09, 90.17]])
+GUNJI = ({"text": "第四次非核大戦中に作られた軍事用AIみたいなもんよ。", "start": 871.57, "end": 876.542},
+         [["第", 871.57, 871.65], ["四", 871.73, 871.81], ["次", 871.85, 871.93], ["非", 872.05, 872.13],
+          ["核", 872.17, 872.25], ["大", 872.41, 872.489], ["戦", 872.57, 872.65], ["中", 872.77, 872.85],
+          ["に", 872.97, 873.05], ["作", 873.09, 873.17], ["ら", 873.29, 873.37], ["れ", 873.37, 873.45],
+          ["た", 873.49, 873.569], ["軍", 873.73, 873.81], ["事", 873.89, 873.97], ["用", 874.05, 874.13],
+          ["AI", 874.37, 874.609], ["み", 875.17, 875.25], ["た", 875.29, 875.35], ["い", 875.35, 875.41],
+          ["な", 875.41, 875.49], ["も", 875.53, 875.61], ["ん", 875.65, 875.73], ["よ", 875.77, 875.85],
+          ["。", 875.93, 876.01]])
+
+
+class RunOnTest(unittest.TestCase):
+    """A line of the translation doesn't cut a phrase in two while it is being said: translations order a sentence
+    their own way, and their lines turn where theirs does."""
+
+    def cut(self, heard, *at):
+        seg, rows = heard
+        return [t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=at, tokenize=langs.get("ja").tokenize)]
+
+    def test_a_cut_at_no_mark_with_the_speech_going_on_is_not_made(self):
+        """"You'll remember that I told you the budget to form your unit" / "was passed by the National Council,
+        right?": in Japanese "the budget … the council [object]" | "passed, I told you", 0.08 s apart, one line of
+        the Japanese subtitles. The next line of the translation starts after the sentence: cut."""
+        self.assertEqual(self.cut(YOSAN, 83.9585, 85.6),
+                         ["特殊部隊設立の予算が審議会を通過したと言ったろ。", "あれはダミーだ。実際にはお前の申請額の3倍の規模で、"])
+        self.assertLess(84.05 - 83.97, transcribe.RUN_ON_S)
+
+    def test_a_cut_at_no_mark_after_a_pause_is_made(self):
+        """"A military AI created during non-nuclear WWIV." / "Something like that.", 0.56 s apart: two lines of the
+        Japanese subtitles too."""
+        self.assertEqual(self.cut(GUNJI, 875.0405), ["第四次非核大戦中に作られた軍事用AI", "みたいなもんよ。"])
+
+    def test_a_cut_at_a_comma_is_made_however_soon_the_speech_goes_on(self):
+        self.assertEqual(self.cut(BAKAME, 154.025), ["港湾ごときに囲まれたのか、", "バカめ！"])
+
+    def test_a_cut_that_would_leave_a_line_over_max_cue_s_is_made(self):
+        seg, rows = YOSAN
+        slow = [[w, 80.85 + (a - 80.85) * 2, 80.85 + (b - 80.85) * 2 - (b - a)] for w, a, b in rows[:24]]
+        heard = ({"text": "特殊部隊設立の予算が審議会を通過したと言ったろ。", "start": 80.85, "end": 90.0}, slow)
+        self.assertEqual(self.cut(heard, 87.0), ["特殊部隊設立の予算が審議会を", "通過したと言ったろ。"])
+
+    def test_a_cut_not_made_is_noted_with_why(self):
+        ja = langs.get("ja").tokenize
+        for (seg, rows), at, text, after, why in (
+                (YOSAN, 83.9585, "特殊部隊設立の予算が審議会を", "通過したと言ったろ。", "runs on"),
+                (ISHIKAWA, 768.10, "石川、", "俺はどうも落ち着かねえ。", "opener")):
+            _, notes = noted("transcribe.declined", lambda: transcribe.sentence_cues(
+                seg, words(rows), cuts=[at, seg["start"] + 4.75], tokenize=ja))
+            [n] = notes
+            self.assertEqual((n["text"], n["next"], n["cut"]), (text, after, {"index": 0, "t": transcribe._ms(at)}))
+            self.assertTrue(n["why"].startswith(why), n["why"])
 
 
 if __name__ == "__main__":

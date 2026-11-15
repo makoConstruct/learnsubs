@@ -67,6 +67,14 @@ OPENER_GAP_S = 1.0
 # comma, 3 of 3 of 1.5 s or more and 0 of 3 of 1.0 to 1.5 s ("Ehh? | You started a job?", 1.16 s); none of 1.5 s or
 # more at no mark at all, and 1 of 3 shorter ("a hundred… | cats?", 1.44 s, one line).
 PAUSE_S, LONG_PAUSE_S = 1.0, 1.5
+# A line of the translation doesn't cut a phrase in two (sentence_cues): a cut that lands at no mark isn't made when
+# the next word follows within this. Translations order a sentence their own way, so their lines turn mid-phrase in
+# the source ("the budget … the council [object] | passed, I told you", 0.08 s apart). Of the 15 such cuts in the same
+# four episodes (those made at a line of on-screen text aside), 9 have the next word within 0.35 s, and the Japanese
+# subtitles start a line at 2 of those 9; they do at 4 of the 6 with a longer pause ("a military AI | or something
+# like it", 0.56 s). A cut at a comma is made either way: the Japanese subtitles start a line at only 3 of the 11
+# with the next word that soon, but both pieces are clauses with a line of the translation each.
+RUN_ON_S = 0.35
 
 
 def chunks_from_cues(cues, total_s):
@@ -388,7 +396,9 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     A cut moves to punctuation, else a word boundary (a space, or between `tokenize`'s words, for scripts without
     spaces), up to SNAP letters away, and is dropped that close to either end. One that would cut an opener off what
     it opens isn't made: a piece of up to SNAP letters that ends at a clause's mark ("石川、", "Oh,"), when the speech
-    goes on within OPENER_GAP_S.
+    goes on within OPENER_GAP_S. Nor one that would cut a phrase in two while it is being said: at no mark, the next
+    word within RUN_ON_S, when the pieces either side fit in max_s together. Each cut not made is noted
+    (transcribe.declined: where, the text either side, why, the cut).
     `whys`, a list, is given why each cue starts where it does, as the trace's transcribe.boundary has it: "segment"
     (the transcriber's own), "translation" (a cut), "pause" (the speech stopped before it, and no line of the
     translation starts there) or "punctuation" (a split at a sentence's or clause's end)."""
@@ -466,13 +476,26 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
         if (wanted[-1][0] if wanted else 0) < k < total:
             wanted.append((k, places[j], t))
     made = dict.fromkeys(pauses)  # letters before each cut made: the translation's cut it is (place, time), None a pause's
-    for k, place, t in wanted:
+    for i, (k, place, t) in enumerate(wanted):
         k0 = max((c for c in made if c < k), default=0)
+        k1 = min([c for c in pauses if c > k] + [c for c, _, _ in wanted[i + 1:i + 2]] + [total])  # the next cut
+        before, why = text[pos[k0]:pos[k]], None
+        if k in pauses:
+            pass
         # An opener isn't cut off what it opens: "石川、" (Ishikawa,) off "俺はどうも落ち着かねえ。", for a cut that fell
         # in the silence before both and moved to the comma. Up to SNAP letters and a clause's mark, the speech
         # going on within OPENER_GAP_S.
-        if (k not in pauses and k - k0 <= SNAP and ends(text[pos[k0]:pos[k]]) == "clause"
-                and at(k, False) - at(k - 1, True) < OPENER_GAP_S):
+        elif k - k0 <= SNAP and ends(before) == "clause" and (on := at(k, False) - at(k - 1, True)) < OPENER_GAP_S:
+            why = f"opener: {k - k0} letters and a clause's mark, the speech going on {on:.2f} s later"
+        # Nor a phrase in two while it is being said: a cut that found no mark to move to, the next word within
+        # RUN_ON_S (by the words' own times), when the two pieces fit in a line.
+        elif exact and not ends(before) and gap(k) < RUN_ON_S and at(k1 - 1, True) - at(k0, False) <= max_s:
+            why = (f"runs on: at no mark, the next word {gap(k):.2f} s later, the two pieces "
+                   f"{at(k1 - 1, True) - at(k0, False):.2f} s together")
+        if why:
+            trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
+                       next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
+                       cut={"index": place, "t": _ms(t)})
             continue
         made[k] = (place, t)
     ks = sorted(made)

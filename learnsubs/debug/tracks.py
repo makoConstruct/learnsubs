@@ -272,11 +272,14 @@ class Variant:
                          [item(k, a, b) for k, (a, b) in enumerate(sound.get(key) or [])])
             c["data"]["songs"] = sound.get("songs")
         # The stretches left out as songs the translation doesn't translate (their lines are in `dropped`, with why),
-        # and the fragments joined to the line they ran into
+        # the fragments joined to the line they ran into, and the translation's cuts that weren't made (where, the
+        # text either side, why, and the cut: its place among transcribe.cuts' and its time)
         if found := [w for r in self.records(kind="transcribe.untranslated") for w in r.get("songs") or []]:
             c["data"]["untranslated"] = found
         if joined := self.records(kind="transcribe.joined"):
             c["data"]["joined"] = [bare(r) for r in joined]
+        if declined := self.records(kind="transcribe.declined"):
+            c["data"]["declined"] = [bare(r) for r in declined]
         self.add(c, f"{self.v}.dropped", "interval",
                  [item(k, r["t0"], r["t1"], r.get("text", ""), {"why": r.get("why")})
                   for k, r in enumerate(self.records(kind="transcribe.dropped"))])

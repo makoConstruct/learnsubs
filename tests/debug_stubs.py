@@ -149,6 +149,9 @@ def stubbed_providers(failing=(), crossed=()):
     offline = ("https://provider.invalid", "offline")
     with contextlib.ExitStack() as stack:
         for patcher in (patch.object(transcribe, "transcribe_clip", clip),
+                        # transcript()'s words are back to back, so a translation's cut between two of them would
+                        # always be one "while the phrase is being said", and not made (sentence_cues)
+                        patch.object(transcribe, "RUN_ON_S", 0),
                         patch.object(gloss, "post", chat_post("gloss", gloss_answer)),
                         patch.object(readings, "post", chat_post("readings", readings_answer)),
                         patch.object(jev.Jev, "_post", jev_post),

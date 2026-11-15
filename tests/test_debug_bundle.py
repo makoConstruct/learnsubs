@@ -533,6 +533,24 @@ class MergedUnitTest(unittest.TestCase):
         self.assertEqual(m["matrices"]["raw"], [[0.9, 0.1], [0.2, 0.8]])
 
 
+class DeclinedCutTest(unittest.TestCase):
+    """What the transcript's lines did besides cutting, in the transcribe stage's data: the fragments joined and the
+    translation's cuts not made, as the trace notes them."""
+
+    def test_the_cuts_not_made_are_beside_the_joined_fragments(self):
+        joined = {"kind": "transcribe.joined", "at": 5, "t": 926655, "to": 926390, "text": "泳い", "next": "よ。",
+                  "why": "fragment: 0.22 s, ends mid-sentence, the next 0.00 s on"}
+        declined = {"kind": "transcribe.declined", "at": 6, "t": 84050, "text": "特殊部隊設立の予算が審議会を",
+                    "next": "通過したと言ったろ。", "cut": {"index": 12, "t": 83959},
+                    "why": "runs on: at no mark, the next word 0.08 s later, the two pieces 3.72 s together"}
+        with tempfile.TemporaryDirectory() as temp:
+            job = SimpleNamespace(d=Path(temp), variant="transcript", transcribed=True, events=[],
+                                  records=[("transcribe", joined), ("transcribe", declined)], dir=lambda t: None)
+            data = tracks.Variant(job).stages()[("transcribe", None)]["data"]
+        strip = lambda note: {k: v for k, v in note.items() if k not in ("kind", "at")}
+        self.assertEqual(data, {"joined": [strip(joined)], "declined": [strip(declined)]})
+
+
 class PlacementTest(unittest.TestCase):
     """The supplied subtitles' lines where pairing put them, from a job directory written by hand."""
 
