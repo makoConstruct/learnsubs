@@ -70,14 +70,16 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
 
     A job that fails ends its events with `failed`, as job.report_job reports it, and the next variant runs: run raises
     only for a run that can't start (a variant's inputs missing, a hybrid without both sources or that names no
-    function: hybrids.Unavailable). The supplied subtitles are aligned by `aligner`, or else on this machine's CPU
+    function: hybrids.Unavailable). The hybrid is made only from two sources that were compared: not when either job
+    failed. The supplied subtitles are aligned by `aligner`, or else on this machine's CPU
     (local_align), or else as a production job aligns them."""
     source = options.get("source", "both")
     if source not in VARIANTS + ("both",):
         raise ValueError(f"source is {source!r}, not subtitles, transcript or both")
     if hybrid is not None and source != "both":
         raise ValueError(f"a hybrid source is made from both sources (--source=both), not from the {source} alone")
-    make = hybrids.load(hybrid) if hybrid is not None else None
+    if hybrid is not None:
+        hybrids.check(hybrid)
     run_dir = Path(run_dir).resolve()
     inputs = run_dir / "inputs"
     variants = VARIANTS if source == "both" else (source,)
@@ -95,33 +97,36 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     out = run_dir / f"job.{n}"
     out.mkdir()
     allowed, job.LOCAL_FILES = job.LOCAL_FILES, True
+    failures = {}  # variant: what stopped its job, or None
     try:
         for variant in variants:
             d = out / variant
             d.mkdir()
             spec = job_dict(run_dir, n, variant, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
-            run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align)
-        if source == "both":
-            compare_sources(out, lang)
-        if make is not None:
+            failures[variant] = run_variant(spec, d, lang, paid, emissions, aligner=aligner, local_align=local_align)
+        compared = source == "both" and compare_sources(out, lang, failures)
+        if hybrid is not None and compared:  # not of a failed job's source
             d = out / HYBRID
             d.mkdir()
             spec = job_dict(run_dir, n, HYBRID, options)
             (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1))
-            run_variant(spec, d, lang, paid, emissions, make=hybrid_source(make, hybrid, out))
+            run_variant(spec, d, lang, paid, emissions, make=hybrid_source(hybrid, out))
     finally:
         job.LOCAL_FILES = allowed
     return out
 
 
-def compare_sources(out: Path, lang) -> None:
+def compare_sources(out: Path, lang, failures: dict) -> bool:
     """out/compare.json: the two variants' sources (their src_aligned.json) compared (compare.compare), as
     {"started", "ended" (Unix ms), "comparison"}; with "skipped" (why) in place of the comparison when a variant's job
-    made no source to compare, or "error" when comparing failed."""
+    failed (`failures`: variant: its error, or None; a source refused after it was aligned is no source) or made no
+    source, or "error" when comparing failed. Whether they were compared."""
     record = {"started": time.time_ns() // 1_000_000}
     sides = {v: load_json(out / v / "src_aligned.json") for v in VARIANTS}
-    if missing := [v for v in VARIANTS if sides[v] is None]:
+    if stopped := [f"the {v} job failed ({failures[v]})" for v in VARIANTS if failures.get(v)]:
+        record["skipped"] = "; ".join(stopped)
+    elif missing := [v for v in VARIANTS if sides[v] is None]:
         record["skipped"] = f"the {' and the '.join(missing)} job made no aligned source"
     else:
         try:
@@ -131,13 +136,16 @@ def compare_sources(out: Path, lang) -> None:
             record["error"] = error_text(e)
     record["ended"] = time.time_ns() // 1_000_000
     (out / "compare.json").write_text(json.dumps(record, ensure_ascii=False))
+    return "comparison" in record
 
 
-def hybrid_source(f, name: str, out: Path):
-    """A job's source maker (run_variant's `make`) for the hybrid named `name`, the function f: f given both
-    variants' sources and their comparison (hybrids.py's contract), its value checked (hybrids.checked), written as the
-    job's src.srt and src_aligned.json (write_source) and published as a job publishes a source (job.publish_source),
-    in the align stage. Raises for a comparison that isn't there and for whatever f, the check or the layer raise."""
+def hybrid_source(name: str, out: Path):
+    """A job's source maker (run_variant's `make`) for the hybrid named `name`: the function called in a process of its
+    own (hybrids.call) on both variants' sources and their comparison (hybrids.py's contract), what it printed put in
+    the align stage's log (kind "stderr") and its module's file and SHA-256 noted (trace kind "hybrid.code"), its value
+    checked (hybrids.checked), written as the job's src.srt and src_aligned.json (write_source) and published as a job
+    publishes a source (job.publish_source), in the align stage. Raises for a comparison that isn't there, a hybrid
+    that gave no source (hybrids.HybridError) or raised, and whatever the check or the layer raise."""
     def make(spec: dict, rep: Reporter, d: Path, lang) -> dict:
         rep.stage("align")
         trace.note("stage", id="align", state="active")
@@ -146,7 +154,18 @@ def hybrid_source(f, name: str, out: Path):
             raise ValueError("the two sources weren't compared, so no hybrid can be made of them: "
                              + (compared.get("skipped") or compared.get("error") or "compare.json isn't there"))
         sides = [load_json(out / v / "src_aligned.json") for v in VARIANTS]
-        value = hybrids.checked(f(*sides, compared["comparison"], lang), lang.code)
+        try:
+            answer, printed = hybrids.call(name, *sides, compared["comparison"], lang.code)
+        except hybrids.HybridError as e:
+            for line in e.log:
+                rep.log("align", line, "stderr")
+            raise
+        for line in printed:
+            rep.log("align", line, "stderr")
+        trace.note("hybrid.code", function=name, file=answer.get("file"), sha256=answer.get("sha256"))
+        if "error" in answer:
+            raise hybrids.HybridError(answer["error"])
+        value = hybrids.checked(answer["source"], lang.code)
         write_source({**value, "lang": lang.code}, d)
         rep.log("align", f"{name}: {len(value['cues'])} lines, {sum(len(c['words']) for c in value['cues'])} words")
         return job.publish_source(spec, rep, d, lang, json.loads((d / "src_aligned.json").read_text()), HYBRID,
@@ -184,14 +203,15 @@ def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:
 
 
 def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, aligner=None, local_align=True,
-                make=None) -> None:
+                make=None) -> str | None:
     """One job in `d`, recorded, as job.run sequences a new entry's: its source (job.make_source's, or make(spec, rep,
     d, lang)'s: a hybrid's), then its translations (the supplied subtitles' when it has any, and a gloss), then `done`;
     or `failed`, with what stopped it. The CTC emissions are
     carried in from `emissions` and back. What goes wrong after that (keeping the emissions, unsealing the layers) is
-    `failed` for a job that hadn't ended, and otherwise a warning in its log; it never stops the run."""
+    `failed` for a job that hadn't ended, and otherwise a warning in its log; it never stops the run. Returns the error
+    of a job that failed, else None."""
     epoch_ns, started = time.time_ns(), time.monotonic()  # one epoch for the events and started.json
-    rep, ended = FileReporter(d, started), False
+    rep, ended, error = FileReporter(d, started), False, None
     # The trace's recording opens just after, so its notes' `at` trail the events' by under a millisecond.
     with trace.recording(d):
         (d / "started.json").write_text(json.dumps({
@@ -215,7 +235,7 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, align
         except Exception as e:
             traceback.print_exc()
             rep.send(failed(e), alone=True)
-            ended = True
+            ended, error = True, error_text(e)
         finally:
             for stage, what, step in (("align", "the CTC emissions could not be kept", lambda: keep_emissions(d, emissions)),
                                       ("influence", "the layers could not be unsealed", lambda: unseal_layers(d))):
@@ -227,7 +247,8 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, align
                         rep.log(stage, f"{what}: {error_text(e)}", "warn")
                     else:
                         rep.send(failed(e), alone=True)
-                        ended = True
+                        ended, error = True, error_text(e)
+    return error
 
 
 def failed(e: Exception) -> dict:

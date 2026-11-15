@@ -104,7 +104,7 @@ def plan(film, asked: dict, runs: Path) -> dict:
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
     translation language it can't name, a clip that isn't one, a grant's cap or minutes past Convex's maxima or without
-    relay, and a hybrid that names no function (hybrids.load) or isn't of both sources."""
+    relay, and a hybrid that names no function (hybrids.check, in a process of its own) or isn't of both sources."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -115,7 +115,7 @@ def plan(film, asked: dict, runs: Path) -> dict:
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
     if asked.get("hybrid") is not None:
         try:
-            hybrids.load(asked["hybrid"])
+            hybrids.check(asked["hybrid"])
         except hybrids.Unavailable as e:
             raise Refused(str(e)) from None
     if not asked.get("relay") and any(asked.get(k) is not None for k in ("cap", "minutes")):

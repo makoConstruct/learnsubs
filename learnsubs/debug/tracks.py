@@ -27,6 +27,13 @@ def ms(seconds) -> int | None:
     return None if seconds is None else round(seconds * 1000)
 
 
+def word_span(w: dict, line: dict) -> tuple[int, int, bool]:
+    """An aligned source word's span (ms) as <variant>.src.words has it, and whether it is its own: its times, or its
+    line's when it hasn't both."""
+    timed = w.get("start") is not None and w.get("end") is not None
+    return (ms(w["start"]), ms(w["end"]), True) if timed else (ms(line["start"]), ms(line["end"]), False)
+
+
 def item(id, t0, t1, text="", attrs=None, came_from=()) -> dict:
     return {"id": str(id), "t0": int(t0), "t1": int(t1), "text": text or "", "attrs": attrs or {},
             "from": list(came_from)}
@@ -255,8 +262,7 @@ class Variant:
         items = []
         for i, cue in enumerate((self.aligned or {}).get("cues", [])):
             for w in cue["words"]:
-                timed = w.get("start") is not None and w.get("end") is not None
-                t0, t1 = (ms(w["start"]), ms(w["end"])) if timed else (ms(cue["start"]), ms(cue["end"]))
+                t0, t1, timed = word_span(w, cue)
                 read = [w.get("above", ""), w.get("below", "")]
                 items.append(item(len(items), t0, t1, w.get("surface", ""),
                                   {"line": i, "score": w.get("score"), **({"read": read} if any(read) else {}),

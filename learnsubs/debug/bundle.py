@@ -317,11 +317,10 @@ class Job:
         return [t for t in self.wanted if t not in self.skipped or order(self.skipped[t][0]) >= order(id)]
 
 
-def compared(job_dir: Path, both: bool, ended: bool) -> tuple[dict, dict | None]:
-    """The compare stage's entry and contents, from job_dir/compare.json (run.compare_sources): done with its checks
-    (compare.checks) and the matchings and track of compare.stage, or skipped (with why, in data) or failed. A run that
-    isn't of both sources never has it."""
-    record = load_json(job_dir / "compare.json") if both else None
+def compared(job_dir: Path, record: dict | None, both: bool, ended: bool) -> tuple[dict, dict | None]:
+    """The compare stage's entry and contents, from job_dir/compare.json (run.compare_sources, `record`): done with its
+    checks (compare.checks) and the matchings and track of compare.stage, or skipped (with why as its error: a job
+    that failed, or made no source) or failed. A run that isn't of both sources never has it."""
     if record is None:
         return entry("compare", state="skipped" if ended or not both else "pending"), None
     times = {"started": record.get("started"), "ended": record.get("ended")}
@@ -335,18 +334,28 @@ def compared(job_dir: Path, both: bool, ended: bool) -> tuple[dict, dict | None]
         return entry("compare", state="done", checks=compare.checks(c), **times), content
     if "error" in record:
         return entry("compare", state="failed", error=record["error"], **times), None
-    return entry("compare", state="skipped", **times), {"data": {"skipped": record.get("skipped")}}
+    return entry("compare", state="skipped", error=record.get("skipped"), **times), None
 
 
-def hybrid_stage(job: Job | None, name: str | None, ended: bool) -> tuple[dict, dict | None]:
+def hybrid_stage(job: Job | None, name: str | None, ended: bool, compare_record: dict | None,
+                 launch_error: str | None) -> tuple[dict, dict | None]:
     """The hybrid stage's entry, the making of the hybrid variant's source (its job's align and source stages: the
     user's function called, its source checked and published): done once it is, failed with what stopped its job
-    before then, active while it is made; skipped for a run without one."""
+    before then, active while it is made; skipped for a run without one. Its data: the function and the file and
+    SHA-256 of its module as the hybrid's process loaded it (the trace's hybrid.code), the code that made it. A run
+    that asked for one and ended without its job: skipped with why when the sources weren't compared (compare.json's
+    skipped), else failed with what stopped the run (launch_error)."""
     if job is None:
-        return entry("hybrid", state="pending" if name and not ended else "skipped"), None
+        if not name or not ended:
+            return entry("hybrid", state="pending" if name else "skipped"), None
+        if why := (compare_record or {}).get("skipped"):
+            return entry("hybrid", state="skipped", error=f"not made: {why}"), None
+        return entry("hybrid", state="failed", error=launch_error or "the run ended before its hybrid was made"), None
     align, source = job.stage("align"), job.stage("source")
-    times = {"started": align["started"], "ended": source["ended"] or align["ended"], "log": align["log"] + source["log"]}
-    data = {"data": {"function": name}} if name else None
+    times = {"started": align["started"], "ended": source["ended"] or align["ended"],
+             "log": align["log"] + source["log"]}
+    code = next((tracks.bare(r) for _, r in reversed(job.records) if r.get("kind") == "hybrid.code"), None)
+    data = {"data": code} if code else {"data": {"function": name}} if name else None
     if source["state"] == "done":
         return entry("hybrid", state="done", **times), data
     if failed := next((s for s in (align, source) if s["state"] == "failed"), None):
@@ -476,11 +485,12 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
             add(e, contents.get((id, t)))
     asked = about.get("options") or {}
     both = asked["source"] == "both" if "source" in asked else all(v in variants for v in VARIANTS)
-    add(*compared(job_dir, both, ended))
+    record = load_json(job_dir / "compare.json") if both else None
+    add(*compared(job_dir, record, both, ended))
     if failed_at == "hybrid":  # it named no function (run.run's hybrids.Unavailable)
         add(entry("hybrid", state="failed", error=launch_error or "the hybrid source could not be made"), None)
     else:
-        add(*hybrid_stage(jobs.get(HYBRID), asked.get("hybrid"), ended))
+        add(*hybrid_stage(jobs.get(HYBRID), asked.get("hybrid"), ended, record, launch_error))
 
     first = next(iter(jobs.values()), None)
     spec = first.spec if first else {}

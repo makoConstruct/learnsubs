@@ -13,13 +13,17 @@ Times are reported, never used to pair: a pair's dt_ms is the transcript word's 
 on the audio's timeline (a subtitle word's times are where alignment found it, after its line's shift).
 
 Standard library only (the language's compare_key is given with `lang`)."""
+import bisect
 import difflib
 import math
 import statistics
 
-from .tracks import item, ms, track
+from .tracks import item, ms, track, word_span
 
 KINDS = ("equal", "different", "only-written", "only-heard")
+# How far a word only heard may be from a subtitle line and still be counted with it, and how far apart in time two
+# words paired by position (different) may be.
+MARGIN_MS = 2000
 # The bundle's word tracks the comparison refers to: <variant>.src.words
 WRITTEN, HEARD = "subtitles", "transcript"
 
@@ -34,19 +38,27 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
     """The two sources' words aligned (see the module's docstring).
 
     `pairs`, in order: {"sub": the subtitle word's place (flat) or None, "heard": the transcript word's or None,
-    "kind", "line": the subtitle line it is counted with, "dt_ms"}. "equal": the same key; "different": paired by
-    position between equal words, with another key (in a stretch where they differ, words are paired in order until one
-    side runs out); "only-written", "only-heard": the rest. A word only heard is counted with the subtitle line of the
-    word before it (the first line's, before any). A word whose key is empty (punctuation alone) is in no pair. dt_ms
-    of an equal or different pair whose words both have a start, else None.
+    "kind", "line", "dt_ms"}. "equal": the same key; "different": paired by position between equal words, with another
+    key (in a stretch where they differ, words are paired in order until one side runs out), and no further apart than
+    MARGIN_MS when both have a start (else they are one only written and one only heard); "only-written", "only-heard":
+    the rest. A word whose key is empty (punctuation alone) is in no pair. dt_ms of an equal or different pair whose
+    words both have a start, else None.
 
-    `lines`: for each subtitle line, `heard_frac` (the share of its words' key characters the transcript has: all of an
-    equal word's, and those of a stretch where they differ that a character match finds; None for a line with no key
-    character), the count of each kind and `dt_ms`, the median of its equal pairs' (None without one).
+    A pair's `line` is the subtitle line it is counted with: its subtitle word's; for a word only heard, the line whose
+    span (as shown, after its shift) holds the word's start (its line's start, for a word without times), else the
+    nearest line no further than MARGIN_MS from it, else None: heard where no subtitle line is (speech or a song the
+    subtitles leave out), counted in the summary as only_heard_outside.
 
-    `summary`: the count of each kind, `written` and `heard` (the words each side had with a key), `heard_frac` over
-    all lines, and the median and 90th percentile (nearest rank) of the equal pairs' |dt_ms|, `dt_abs_median_ms` and
-    `dt_abs_p90_ms` (None without one)."""
+    `lines`: for each subtitle line, `heard_frac`, the count of each kind and `dt_ms`, the median of its equal pairs'
+    (None without one). heard_frac is the share of the line's key characters matched in sequence alignment, as
+    transcribe.compare measures it: all of an equal word's, and in a stretch where the two differ, the characters a
+    character-level match of the stretch's keys finds. Like transcribe.compare's it has a chance baseline: unrelated
+    text in the same script shares characters (kana, a-z) in order, so a line nobody said scores above 0, and short
+    lines most. None for a line with no key character.
+
+    `summary`: the count of each kind, only_heard_outside (of the only-heard), `written` and `heard` (the words each
+    side had with a key), `heard_frac` over all lines, and the median and 90th percentile (nearest rank) of the equal
+    pairs' |dt_ms|, `dt_abs_median_ms` and `dt_abs_p90_ms` (None without one)."""
     keys = {}
 
     def key(w):
@@ -56,18 +68,20 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
         return keys[text]
 
     written, heard = flat(subtitles), flat(transcript)
+    heard_at = [t0 for t0, _ in spans(transcript)]  # each transcript word's start, or its line's (ms)
     a = [(k, key(w)) for k, (_, w) in enumerate(written) if key(w)]
     b = [(k, key(w)) for k, (_, w) in enumerate(heard) if key(w)]
     credit = {k: 0 for k, _ in a}  # each subtitle word's key characters heard
     pairs = []
 
-    def pair(i, j, kind):
-        pairs.append({"sub": i, "heard": j, "kind": kind, "line": None, "dt_ms": dt(i, j) if i is not None and
-                      j is not None else None})
-
     def dt(i, j):
         s, h = written[i][1].get("start"), heard[j][1].get("start")
         return None if s is None or h is None else round((h - s) * 1000)
+
+    def pair(i, j, kind):
+        pairs.append({"sub": i, "heard": j, "kind": kind,
+                      "line": written[i][0] if i is not None else None,
+                      "dt_ms": dt(i, j) if i is not None and j is not None else None})
 
     matcher = difflib.SequenceMatcher(None, [k for _, k in a], [k for _, k in b], autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -78,7 +92,11 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
             continue
         n = min(i2 - i1, j2 - j1)
         for (i, _), (j, _) in zip(a[i1:i1 + n], b[j1:j1 + n]):
-            pair(i, j, "different")
+            if (apart := dt(i, j)) is not None and abs(apart) > MARGIN_MS:
+                pair(i, None, "only-written")
+                pair(None, j, "only-heard")
+            else:
+                pair(i, j, "different")
         for i, _ in a[i1 + n:i2]:
             pair(i, None, "only-written")
         for j, _ in b[j1 + n:j2]:
@@ -91,18 +109,15 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
             for c in range(m.a, m.a + m.size):
                 credit[owner[c]] += 1
 
-    # The line each pair is counted with: its subtitle word's, or for a word only heard the one before it
-    first = next((written[p["sub"]][0] for p in pairs if p["sub"] is not None), 0)
-    line = first
+    near = nearest_line(subtitles)
     for p in pairs:
-        if p["sub"] is not None:
-            line = written[p["sub"]][0]
-        p["line"] = line
+        if p["sub"] is None:
+            p["line"] = near(heard_at[p["heard"]])
 
     count = [{kind: 0 for kind in KINDS} for _ in subtitles["cues"]]
     together = [[] for _ in subtitles["cues"]]  # each line's equal pairs' dt_ms
     for p in pairs:
-        if p["line"] < len(count):
+        if p["line"] is not None:
             count[p["line"]][p["kind"]] += 1
             if p["kind"] == "equal" and p["dt_ms"] is not None:
                 together[p["line"]].append(p["dt_ms"])
@@ -115,11 +130,39 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
 
     chars = sum(len(k) for _, k in a)
     apart = sorted(abs(p["dt_ms"]) for p in pairs if p["kind"] == "equal" and p["dt_ms"] is not None)
-    summary = {**{kind: sum(p["kind"] == kind for p in pairs) for kind in KINDS}, "written": len(a), "heard": len(b),
+    summary = {**{kind: sum(p["kind"] == kind for p in pairs) for kind in KINDS},
+               "only_heard_outside": sum(p["line"] is None for p in pairs), "written": len(a), "heard": len(b),
                "heard_frac": round(sum(credit.values()) / chars, 3) if chars else None,
                "dt_abs_median_ms": round(statistics.median(apart)) if apart else None,
                "dt_abs_p90_ms": apart[math.ceil(0.9 * len(apart)) - 1] if apart else None}
     return {"pairs": pairs, "lines": lines, "summary": summary}
+
+
+def nearest_line(aligned: dict):
+    """A function of a time (ms) giving the line of `aligned` whose span (as shown) holds it, else the nearest one no
+    further than MARGIN_MS from it (the earlier at a tie), else None."""
+    order = sorted(range(len(aligned["cues"])), key=lambda i: aligned["cues"][i]["start"])
+    spans_ms = [(ms(aligned["cues"][i]["start"]), ms(aligned["cues"][i]["end"])) for i in order]
+    starts = [a for a, _ in spans_ms]
+    reach, longest = [], 0  # the latest end of the lines up to each, so a long line before still holds a time
+    for _, b in spans_ms:
+        longest = max(longest, b)
+        reach.append(longest)
+
+    def near(t: int):
+        k = bisect.bisect_right(starts, t)  # lines [0, k) start at or before t
+        best, gap = None, MARGIN_MS + 1
+        j = k - 1
+        while j >= 0 and reach[j] >= t - MARGIN_MS:  # the lines before t that may hold it or end near it
+            a, b = spans_ms[j]
+            d = 0 if a <= t <= b else t - b
+            if d < gap or d == gap and best is not None and order[j] < best:
+                best, gap = order[j], d
+            j -= 1
+        if k < len(order) and (d := starts[k] - t) < gap:  # the line after it
+            best, gap = order[k], d
+        return best
+    return near
 
 
 def checks(comparison: dict) -> list[dict]:
@@ -130,23 +173,18 @@ def checks(comparison: dict) -> list[dict]:
 
 
 def spans(aligned: dict) -> list[tuple[int, int]]:
-    """Each word's span (ms) as the bundle's <variant>.src.words has it: its own times, or its line's when it has
-    none (tracks.Variant.align)."""
-    out = []
-    for line in aligned["cues"]:
-        for w in line["words"]:
-            timed = w.get("start") is not None and w.get("end") is not None
-            out.append((ms(w["start"]), ms(w["end"])) if timed else (ms(line["start"]), ms(line["end"])))
-    return out
+    """Each word's span (ms) as the bundle's <variant>.src.words has it (tracks.word_span)."""
+    return [word_span(w, line)[:2] for line in aligned["cues"] for w in line["words"]]
 
 
 def stage(comparison: dict, subtitles: dict, transcript: dict) -> dict:
     """The bundle's compare stage of a comparison of these two sources: a matching of kind "compare" for each subtitle
-    line with a word (rows: its words, subtitles.src.words; columns: the transcript words from the first to the last
-    of those counted with it, transcript.src.words; `equal` 1 where the two are an equal pair; attrs: the line's
-    numbers and its shift), the track compare.disagreements (an item for each pair that isn't equal, from both its
-    words, with its kind, the text of both sides, dt_ms, the subtitle word's score and its line's shift) and the
-    summary and lines in data."""
+    line with a word (rows: its words, subtitles.src.words; columns: the transcript words counted with it, those paired
+    with its words and those only heard within its span or MARGIN_MS of it, in order, transcript.src.words; `equal` 1
+    where the two are an equal pair; attrs: the line's numbers and its shift), the track compare.disagreements (an item
+    for each pair that isn't equal, from both its words, with its kind, the text of both sides, its line (None for a
+    word heard where no subtitle line is), dt_ms, the subtitle word's score and its line's shift) and the summary and
+    lines in data."""
     written, heard = flat(subtitles), flat(transcript)
     at = {"sub": spans(subtitles), "heard": spans(transcript)}
     shift = [ms(line.get("offset") or 0) for line in subtitles["cues"]]
@@ -163,8 +201,7 @@ def stage(comparison: dict, subtitles: dict, transcript: dict) -> dict:
         if not rows:
             continue
         mine = by_line.get(i, [])
-        heard_here = [p["heard"] for p in mine if p["heard"] is not None]
-        cols = list(range(min(heard_here), max(heard_here) + 1)) if heard_here else []
+        cols = sorted({p["heard"] for p in mine if p["heard"] is not None})
         equal = {(p["sub"], p["heard"]) for p in mine if p["kind"] == "equal"}
         matchings.append({
             "id": f"compare.line.{i}", "kind": "compare", "t0": ms(cue["start"]), "t1": ms(cue["end"]),
@@ -181,8 +218,8 @@ def stage(comparison: dict, subtitles: dict, transcript: dict) -> dict:
         texts = {"written": sub.get("surface", "") if sub else None, "heard": said.get("surface", "") if said else None}
         items.append(item(len(items), min(a for a, _ in ends), max(b for _, b in ends),
                           " / ".join(t for t in texts.values() if t is not None),
-                          {"kind": p["kind"], **texts, "line": p["line"], "dt_ms": p["dt_ms"], "score": sub.get("score"),
-                           "shift_ms": shift[p["line"]] if p["line"] < len(shift) else None},
+                          {"kind": p["kind"], **texts, "line": p["line"], "dt_ms": p["dt_ms"],
+                           "score": sub.get("score"), "shift_ms": None if p["line"] is None else shift[p["line"]]},
                           [ref[side](p[side]) for side in ("sub", "heard") if p[side] is not None]))
     return {"tracks": [track("compare.disagreements", "interval", items)] if items else [], "matchings": matchings,
             "data": {"summary": comparison["summary"], "lines": comparison["lines"]}}

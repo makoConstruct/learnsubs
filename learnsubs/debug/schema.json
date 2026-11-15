@@ -157,7 +157,7 @@
   },
   "matching": {
    "type": "object",
-   "description": "matrices are [col][row]: [translation word][source word]; in a compare matching (kind compare, the compare stage's), [transcript word][subtitle word], rows the supplied subtitles' words and cols the transcript's",
+   "description": "matrices are [col][row]: [translation word][source word]; in a compare matching (kind compare, the compare stage's: one per subtitle line), [transcript word][subtitle word], rows the line's words (subtitles.src.words) and cols the transcript words counted with it (paired with its words, or heard only, within its span or 2 s of it; transcript.src.words), matrix equal 0/1, attrs: line, heard_frac (the share of the line's key characters matched in sequence alignment, as transcribe.compare measures it; it has a chance baseline: unrelated text in one script shares characters in order, so it is above 0 for a line nobody said, and most for short lines; null without a key character), the count of each kind (equal, different, only-written, only-heard), dt_ms (median transcript start less subtitle start of its equal pairs) and shift_ms",
    "required": ["id", "kind", "t0", "t1", "rows", "cols", "matrices", "attrs"],
    "additionalProperties": false,
    "properties": {
