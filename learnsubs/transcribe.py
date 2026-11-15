@@ -56,7 +56,7 @@ WORD_S = 1.0  # a word counts for this long at most: the last one before music c
 # follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment is 1.76 s.
 FRAGMENT_S, JOIN_GAP_S = 1.5, 0.1
 # A line of the translation doesn't cut an opener off what it opens (sentence_cues) when the speech goes on within
-# this. In the same episode the ten openers that run on do so within 0.24 to 0.96 s ("石川、" + "俺はどうも落ち着かねえ。",
+# this. In the same episode the nine openers that run on do so within 0.24 to 0.96 s ("石川、" + "俺はどうも落ち着かねえ。",
 # one line in its Japanese subtitles too); "ああ、" (a sigh, a line of its own in both subtitle tracks) is 1.32 s
 # before what follows.
 OPENER_GAP_S = 1.0
