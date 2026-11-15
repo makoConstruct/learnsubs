@@ -273,5 +273,240 @@ class HallucinationTest(unittest.TestCase):
             self.assertFalse(LANG.hallucinations.search(line), line)
 
 
+def words(rows):
+    return [{"word": w, "start": a, "end": b} for w, a, b in rows]
+
+
+# Ghost in the Shell S01E01 (Japanese), as MAI transcribed it: segments and their words, from the run's transcript.json.
+OYOI = ({"text": "泳い", "start": 926.39, "end": 926.655}, [["泳", 926.39, 926.47], ["い", 926.53, 926.61]])
+YO = ({"text": "よ。", "start": 926.655, "end": 926.915}, [["よ", 926.736, 926.815], ["。", 926.895, 926.915]])
+ISHIKAWA = ({"text": "石川、俺はどうも落ち着かねえ。", "start": 764.45, "end": 774.71},
+            [["石", 772.29, 772.37], ["川", 772.49, 772.57], ["、", 772.81, 772.89], ["俺", 773.49, 773.57],
+             ["は", 773.69, 773.77], ["ど", 773.81, 773.89], ["う", 773.89, 773.93], ["も", 773.93, 774.01],
+             ["落", 774.09, 774.17], ["ち", 774.17, 774.25], ["着", 774.25, 774.33], ["か", 774.33, 774.41],
+             ["ね", 774.41, 774.49], ["え", 774.53, 774.61], ["。", 774.69, 774.709]])
+AA = ({"text": "ああ、こんな腑抜けたことしてらんないわ。", "start": 602.938, "end": 606.749},
+      [["あ", 602.938, 603.018], ["あ", 603.218, 603.298], ["、", 603.938, 604.018], ["こ", 604.618, 604.698],
+       ["ん", 604.718, 604.798], ["な", 604.818, 604.898], ["腑", 605.098, 605.178], ["抜", 605.218, 605.298],
+       ["け", 605.338, 605.418], ["た", 605.458, 605.538], ["こ", 605.578, 605.659], ["と", 605.659, 605.738],
+       ["し", 605.778, 605.858], ["て", 605.858, 605.938], ["ら", 605.978, 606.058], ["ん", 606.098, 606.178],
+       ["な", 606.178, 606.258], ["い", 606.258, 606.338], ["わ", 606.378, 606.458], ["。", 606.538, 606.618]])
+BAKAME = ({"text": "港湾ごときに囲まれたのか、バカめ！", "start": 151.815, "end": 155.649},
+          [["港", 151.815, 151.895], ["湾", 152.175, 152.255], ["ご", 152.455, 152.535], ["と", 152.535, 152.615],
+           ["き", 152.655, 152.735], ["に", 152.775, 152.855], ["囲", 153.015, 153.095], ["ま", 153.215, 153.295],
+           ["れ", 153.295, 153.375], ["た", 153.375, 153.455], ["の", 153.535, 153.615], ["か", 153.615, 153.695],
+           ["、", 153.775, 153.855], ["バ", 154.095, 154.175], ["カ", 154.255, 154.335], ["め", 154.455, 154.535],
+           ["！", 154.655, 154.735]])
+
+
+class OpenerTest(unittest.TestCase):
+    """A line of the translation doesn't cut an opener off what it opens: the transcriber heard one utterance."""
+
+    def cut(self, heard, at):
+        seg, rows = heard
+        return [t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=[at], tokenize=langs.get("ja").tokenize)]
+
+    def test_a_cut_in_the_silence_before_an_utterance_does_not_cut_its_opener_off(self):
+        """"Ishikawa, I just can't calm down.": the segment starts 7.8 s before he speaks, the cut between the
+        translation's lines falls 3.65 s in, and moved to the comma. The Japanese subtitles have one line too."""
+        self.assertEqual(self.cut(ISHIKAWA, 768.10), ["石川、俺はどうも落ち着かねえ。"])
+
+    def test_an_opener_that_what_follows_waits_for_is_a_line(self):
+        """A sigh ("Sheesh!", a line of its own in both subtitle tracks), 1.32 s before "I can't keep doing
+        half-assed stuff like this."."""
+        self.assertEqual(self.cut(AA, 604.168), ["ああ、", "こんな腑抜けたことしてらんないわ。"])
+        self.assertLess(transcribe.OPENER_GAP_S, 604.618 - 603.298)
+
+    def test_a_short_sentence_after_a_comma_is_still_cut_off(self):
+        """"You let the likes of Public Security surround us?" / "You fools!": two lines of the translation, and
+        the second ends its sentence."""
+        self.assertEqual(self.cut(BAKAME, 154.025), ["港湾ごときに囲まれたのか、", "バカめ！"])
+
+    def test_what_a_text_ends_at(self):
+        for text, end in (("了解。", "sentence"), ("Roger!", "sentence"), ("石川、", "clause"), ("Well, ", "clause"),
+                          ("泳い", ""), ("“Wait.”", "sentence"), ("etc.,", "clause"), ("", "")):
+            self.assertEqual(transcribe.ends(text), end, text)
+
+
+class FragmentTest(unittest.TestCase):
+    """The pieces of an utterance the chunks cut apart are one line; a short line that ends its sentence stays one."""
+
+    def lines(self, *given):
+        return [tuple(l[:3]) for l in transcribe.join_fragments([list(l) for l in given])]
+
+    def test_a_word_cut_in_two_is_one_line(self):
+        """A yelp heard as "swim-" and a sentence-final particle, in two segments 0.00 s apart: before, a page that
+        read "Swim" and one of only "." for 0.3 s."""
+        self.assertEqual(self.lines((926.39, 926.655, "泳い", "segment"), (926.655, 926.915, "よ。", "segment")),
+                         [(926.39, 926.915, "泳いよ。")])
+
+    def test_a_short_line_that_ends_its_sentence_is_never_joined(self):
+        """"Don't call me 'rookie, rookie'!" then "Roger." (0.32 s), which the Japanese subtitles put in one line
+        for reading speed; and the same two with nothing between them."""
+        for gap in (0.44, 0.0):
+            given = [(815.441, 817.281, "新米新米って言うなよ。", "segment"),
+                     (817.281 + gap, 817.601 + gap, "了解。", "segment"), (818.0 + gap, 819.0 + gap, "少佐。", "segment")]
+            self.assertEqual(self.lines(*given), [l[:3] for l in given])
+
+    def test_a_line_cut_off_before_another_speaker_stays(self):
+        """The operator's "The central cyber-" (cut off; 0.72 s) and, 0.24 s on, the Major's "Is their plan to bait
+        me into attacking and then go after me in court?"."""
+        given = [(595.938, 596.659, "ここの中央電", "segment"),
+                 (596.898, 600.097, "強引に攻めさせ法廷で私を叩く気かしら。", "segment")]
+        self.assertEqual(self.lines(*given), [l[:3] for l in given])
+        self.assertLess(transcribe.JOIN_GAP_S, 596.898 - 596.659)
+
+    def test_a_boundary_made_on_purpose_stays(self):
+        for why in ("translation", "punctuation"):
+            given = [(926.39, 926.655, "泳い", "segment"), (926.655, 926.915, "よ。", why)]
+            self.assertEqual(self.lines(*given), [l[:3] for l in given])
+
+    def test_a_long_unfinished_line_is_not_a_fragment(self):
+        """"Public Security currently has the Sacred Citizen Relief Center" (2.8 s) / "under round-the-clock
+        surveillance.": two lines of the translation, 0.00 s apart."""
+        given = [(559.51, 562.31, "現在公安部は聖庶民救済センターを", "segment"),
+                 (562.31, 563.79, "完全監視下に置いています。", "segment")]
+        self.assertEqual(self.lines(*given), [l[:3] for l in given])
+
+    def test_a_join_fits_in_max_cue_s(self):
+        given = [(10.0, 10.5, "泳い", "segment"), (10.5, 10.5 + transcribe.MAX_CUE_S, "よ。", "segment")]
+        self.assertEqual(self.lines(*given), [l[:3] for l in given])
+
+    def test_words_are_joined_as_the_language_joins_them(self):
+        given = [[1.0, 1.4, "I was", "segment"], [1.4, 2.2, "going home.", "segment"]]
+        self.assertEqual(transcribe.join_fragments(given, " ")[0][:3], [1.0, 2.2, "I was going home."])
+
+    def test_the_transcripts_lines_have_the_fragment_joined_and_say_so(self):
+        from learnsubs import trace
+        res = {"segments": [OYOI[0], YO[0]], "words": words(OYOI[1] + YO[1]),
+               "sound": [{"start": 900.0, "end": 930.0}], "subtitle_support": []}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)):
+                lines = transcribe.transcript_lines(res, langs.get("ja"))
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(lines, [(926.39, 926.915, "泳いよ。")])
+        [joined] = [n for n in notes if n["kind"] == "transcribe.joined"]
+        self.assertEqual((joined["t"], joined["to"], joined["text"], joined["next"]), (926655, 926390, "泳い", "よ。"))
+
+
+# The same episode's opening theme as transcribed (5:41-7:06, Japanese then English, garbled), a line of dialogue
+# either side, and the lines of its English subtitles around it: none for the song, a sign at 7:01.96 (during the
+# last lyric's last word, which the transcriber stretched to the end of the music), dialogue again at 7:08.72.
+OPENING = [(325.40, 331.05, "君と同じくらい。"),
+           (341.69, 344.41, "どの私も私を"), (345.40, 350.35, "感だらけのあくとでもかけがえない記憶"),
+           (350.39, 355.51, "僕のすべてよ私を私たらしないでよ。"), (369.35, 374.60, "月のその景色、あなたの声、その手のぬくもり。"),
+           (375.16, 380.52, "全部全部覚えてるわ。時にうんざりするほどに。"), (381.12, 382.36, "どんな運命だって。"),
+           (382.72, 384.48, "どんな運命だって。"), (384.52, 387.52, "すべてこの地にふとなり踊れ。"), (387.72, 388.80, "踊れた。"),
+           (389.08, 392.16, "そんな未来を全部僕は研ぎ澄まして。"), (392.72, 393.45, "この私。"),
+           (393.45, 399.60, "しも私を明日になれば過ちも抱き"), (399.72, 406.44, "占める奇跡のすべてよ私を私楽しめてよ。"),
+           (410.03, 415.75, "That is you success. You have got a broken town."), (416.15, 418.31, "It's not your mistake sound."),
+           (418.75, 426.28, "Just you."),
+           (426.28, 432.55, "仕事だ、少佐。南新浜4区、スイセンと合流しろ。")]
+OPENING_WORDS = [["Just", 418.75, 419.089], ["you.", 419.15, 426.28]]
+OPENING_TR = [Cue(325_325, 327_244, "Just like you did."), Cue(421_964, 423_841, "APRIL 10, 2029"),
+              Cue(428_720, 432_891, 'Major. We got a job. Meet up with "Suisen"\nin South Niihama Ward 4.')]
+
+
+class SongTest(unittest.TestCase):
+    """Songs are not dialogue: what the subtitles mark as sung, and what the translation leaves untranslated."""
+
+    # The rest of a film: lines the translation has a line for
+    REST = [(1000.0 + 3 * k, 1002.0 + 3 * k, "了解。") for k in range(60)]
+    REST_TR = [Cue(int(a * 1000), int(b * 1000), "Roger.") for a, b, _ in REST]
+
+    def found(self, lines, cues, rows=OPENING_WORDS, rest=True):
+        lines, cues = ([*lines, *self.REST], [*cues, *self.REST_TR]) if rest and cues else (lines, cues)
+        return transcribe.untranslated_songs([list(l) for l in lines], words(rows), cues)
+
+    def test_a_long_stretch_no_line_of_the_translation_overlaps_is_a_song(self):
+        self.assertEqual(self.found(OPENING, OPENING_TR), [(1, 17)])  # not the dialogue either side
+
+    def test_a_lyrics_last_word_stretched_over_a_sign_is_still_the_song(self):
+        """"Just you." ends 7.1 s after "you." starts, over the sign's 7:01.96-7:03.84: left in, it was the run's
+        one line over MAX_CUE_S once the song was out."""
+        self.assertGreater(OPENING[16][1] - OPENING[16][0], transcribe.MAX_CUE_S)
+        self.assertEqual(self.found(OPENING, OPENING_TR, rows=[]), [(1, 16)])  # measured to its end: under the sign
+
+    def test_a_few_untranslated_lines_are_not_a_song(self):
+        """A yelp the English subtitles have no line for (0.5 s, two lines), between two lines they translate."""
+        lines = [(921.87, 924.11, "気づかれた。トグサ、緊急脱出。"), (926.39, 926.655, "泳い"), (926.655, 926.915, "よ。"),
+                 (927.42, 929.42, "通信を攻勢防壁モードに切り替える。")]
+        cues = [Cue(921_630, 923_970, "They're onto us!\nTogusa, emergency evac!"),
+                Cue(927_340, 929_720, "Switching comms\nover to attack barrier mode!")]
+        self.assertEqual(self.found(lines, cues, rows=[]), [])
+        self.assertEqual(self.found(OPENING[:5], OPENING_TR), [])  # four lines of it: under SONG_LINES
+        short = [OPENING[0], *(l for l in OPENING if 381 < l[0] < 400), OPENING[17]]  # eight lines of it, over 25 s
+        self.assertEqual(self.found(short, OPENING_TR), [])
+
+    def test_a_translation_line_between_two_untranslated_lines_ends_the_stretch(self):
+        """Nothing was heard of what it translates, but the translation isn't silent there."""
+        cues = [*OPENING_TR, Cue(388_820, 389_060, "Hey!")]  # between "踊れた。" and the next lyric: 9 lines, then 7
+        self.assertEqual(self.found(OPENING, cues), [(1, 10)])  # the 7 after it are over 37 s: under SONG_S
+
+    def test_without_a_translation_or_with_part_of_one_no_song_is_told(self):
+        self.assertEqual(self.found(OPENING, []), [])
+        film = [(a + k * 200, b + k * 200, t) for k in range(3) for a, b, t in OPENING]  # 45 of 54 lines untranslated
+        forced = [Cue(c.start + k * 200_000, c.end + k * 200_000, c.text) for k in range(3) for c in OPENING_TR]
+        with patch("builtins.print"):
+            self.assertEqual(self.found(film, forced, rows=[], rest=False), [])
+
+    def test_the_songs_lines_are_left_out_and_noted_as_a_song(self):
+        from learnsubs import trace
+        res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in [*OPENING, *self.REST]],
+               "words": words(OPENING_WORDS), "sound": [{"start": 300.0, "end": 1200.0}], "subtitle_support": []}
+        lang = SimpleNamespace(hallucinations=langs.get("ja").hallucinations, tokenize=langs.get("ja").tokenize, joiner="")
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print"):
+                lines = transcribe.transcript_lines(res, lang, [*OPENING_TR, *self.REST_TR])
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(lines, [OPENING[0], OPENING[17], *self.REST])
+        self.assertLessEqual(max(b - a for a, b, _ in lines), transcribe.MAX_CUE_S)
+        dropped = [n for n in notes if n["kind"] == "transcribe.dropped"]
+        self.assertEqual([n["text"] for n in dropped], [t for _, _, t in OPENING[1:17]])
+        self.assertEqual({n["why"] for n in dropped},
+                         {"song: one of 16 lines over 85 s that no line of the translation overlaps"})
+        self.assertEqual([n["songs"] for n in notes if n["kind"] == "transcribe.untranslated"], [[[341690, 426280]]])
+
+    SDH = ("1\n00:05:28,954 --> 00:05:29,955\n（荒巻）うん？\n\n2\n00:05:31,415 --> 00:05:36,420\n♪～\n\n"
+           "3\n00:06:55,958 --> 00:07:00,963\n～♪\n\n4\n00:07:08,637 --> 00:07:10,138\n（荒巻）仕事だ 少佐\n\n"
+           "5\n00:10:00,000 --> 00:10:04,000\n♪ When did your sweet turn sour? ♪\n\n"
+           "6\n00:10:06,000 --> 00:10:09,000\n<i>♪ You used to be so green ♪</i>\n\n"
+           "7\n00:12:00,000 --> 00:12:02,000\n- ♪ La la la ♪\n- What is that noise?\n\n"
+           "8\n00:15:00,000 --> 00:15:03,000\n[♪ tense music ♪]\n\n9\n00:20:00,000 --> 00:20:05,000\n♪～\n\n"
+           "10\n00:40:00,000 --> 00:40:05,000\n～♪\n")
+
+    def test_the_songs_a_subtitle_file_marks_with_notes(self):
+        """The episode's Japanese SDH lines around its opening ("♪～" to "～♪", with no lyrics), lyric lines as an
+        English track writes them, a line that is half dialogue, a music cue, and an opening mark with no closing
+        one within MAX_SONG_S."""
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "tr.subs"
+            path.write_text(self.SDH, encoding="utf-8")
+            self.assertEqual(transcribe.marked_songs(path),
+                             [[331_415, 420_963], [600_000, 609_000], [900_000, 903_000], [1_200_000, 1_205_000],
+                              [2_400_000, 2_405_000]])
+            self.assertEqual(path.read_text(encoding="utf-8"), self.SDH)
+
+    def test_a_line_marked_as_sung(self):
+        for text in ("♪～", "～♪", "♪ La la ♪", "♫ La la", "[♪ tense music ♪]", "♪ one ♪\\N♪ two ♪", "♪"):
+            self.assertTrue(transcribe.sung(text), text)
+        for text in ("- ♪ La la la ♪\n- What is that noise?", "La la la", "", "少佐。"):
+            self.assertFalse(transcribe.sung(text), text)
+
+    def test_a_translation_line_marked_as_sung_is_no_dialogue_hint(self):
+        """Its span is among the songs (marked_songs), so what is heard there is neither sent nor kept for it."""
+        import re
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            (d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nThank you.\n\n"
+                                      "2\n00:00:04,000 --> 00:00:05,000\n♪ La la la ♪\n")
+            result = {"segments": [], "words": [], "sound": [], "subtitle_support": [], "cost": 0}
+            lang = SimpleNamespace(hallucinations=re.compile("never-match"), tokenize=lambda text: [])
+            with patch.object(transcribe, "transcribe_section", return_value=result) as section, patch("builtins.print"):
+                transcribe.transcript_srt(d, lang, songs=[[4000, 5000]])
+            self.assertEqual([(c.start, c.end) for c in section.call_args.args[2]], [(1000, 2000)])
+            self.assertEqual(section.call_args.kwargs["songs"], [(4.0, 5.0)])
+
+
 if __name__ == "__main__":
     unittest.main()
