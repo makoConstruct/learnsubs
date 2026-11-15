@@ -20,9 +20,9 @@ import sys
 
 from . import reading
 from .reading import Reading, clock, span
+from .tracks import OWN_MS
 
 TRANSLATIONS = ("subtitles", "gloss")
-NEAR_MS = 50  # how far a line's own start may be from the boundary the transcriber noted for it (tracks.NEAR_MS)
 
 # Every rule a decision can be of, in the order they are listed: what it did, and where it is decided.
 RULES = {
@@ -260,18 +260,27 @@ def _transcript(r: Reading, v: str) -> list[dict]:
                      threshold=j.get("limits"))
         d["english"] = [cut["cue"]] if cut.get("cue") else english_at(r, v, j.get("t"), j.get("t"))
         out.append(d)
-    starts = sorted((i["attrs"].get("own", [i["t0"]])[0], k) for k, i in enumerate(lines))
+    # Each line's boundary note is the one made at its own start (its cue's, before its words framed it), as
+    # tracks.Variant.boundaries joins them: a note whose line isn't in the source is no line's.
+    notes, noted, line_of = r.notes(v, "transcribe.boundary"), {}, {}
+    for n, note in enumerate(notes):
+        if isinstance(note.get("t"), (int, float)):
+            noted.setdefault(round(note["t"]), []).append(n)
+    for k, i in enumerate(lines):
+        own = i["attrs"].get("own", [i["t0"]])[0]
+        mine = next((n for t in (own, *(own + d for m in range(1, OWN_MS + 1) for d in (m, -m)))
+                     for n in noted.get(t, ()) if n not in line_of), None)
+        if mine is not None:
+            line_of[mine] = k
     said = {}  # line: when its first word starts and its last ends
     for w in r.items(f"{v}.src.words"):
         k, was = w["attrs"].get("line"), said.get(w["attrs"].get("line"))
         said[k] = (min(was[0], w["t0"]), max(was[1], w["t1"])) if was else (w["t0"], w["t1"])
-    for note in r.notes(v, "transcribe.boundary"):
+    for n, note in enumerate(notes):
         why = note.get("why")
         if why not in ("translation", "pause", "punctuation"):
             continue  # "segment": the transcriber's own
-        t = note.get("t")
-        near = min(starts, key=lambda s: abs(s[0] - t), default=None)
-        k = near[1] if near and abs(near[0] - t) <= NEAR_MS else None
+        t, k = note.get("t"), line_of.get(n)
         values, paused = {"boundary_ms": t, **cut_of(note)}, note.get("pause") or {}
         if paused:  # the rule's own measure, and the limit it met
             values |= {"pause_s": paused.get("s"), "after": paused.get("after")}
@@ -281,7 +290,7 @@ def _transcript(r: Reading, v: str) -> list[dict]:
                 # words' times in the source, which is not the rule's own measure
                 values["silence_before_s"] = round((said[k][0] - said[k - 1][1]) / 1000, 2)
         else:  # the line it started isn't in the source: left out after it was cut (a song's), or joined
-            was = next((i for i in r.items(f"{v}.dropped") if abs(i["t0"] - t) <= NEAR_MS), None)
+            was = next((i for i in r.items(f"{v}.dropped") if abs(i["t0"] - t) <= OWN_MS), None)
             text, after = "", was["text"] if was else None
             gone = "the line it started was left out of the source" + \
                 (f" ({(was['attrs'].get('why') or '').split(':')[0]})" if was else " or joined to the line before")

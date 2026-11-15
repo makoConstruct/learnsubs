@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 SIDES = ("src", "tr", "subtitles", "gloss")  # a track id's second part, when it names a side
-NEAR_MS = 50  # how far a transcript line's start may be from the boundary the transcriber's cut noted
+OWN_MS = 1  # how far a transcript line's own start is from its boundary note's time: one rounded, the other cut
 
 
 def load_json(path: Path):
@@ -325,7 +325,7 @@ class Variant:
         raw = self.made.get(f"{self.v}.src.raw")
         froms = matched(texts, [(i["t0"], i["t1"], i["text"]) for i in raw["items"]]) if raw else [None] * len(texts)
         lines, points = [], []
-        cuts = self.records(kind="transcribe.boundary")
+        boundary = self.boundaries()
         joins = self.cut_lines() if self.job.transcribed else None
         framed = ((self.records(kind="source.frames") or [{}])[-1]).get("lines") or []
         if len(framed) != len(texts):
@@ -339,9 +339,9 @@ class Variant:
                                **({"held": held[i]["why"], "found": [ms(t) for t in held[i]["was"]]} if i in held else {}),
                                **({"unlinked": True} if raw and k is None else {})},
                               [f"{self.v}.src.raw/{k}"] if k is not None else []))
-            if self.job.transcribed:
-                near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)
-                reason = near["why"] if near and abs(near["t"] - a) <= NEAR_MS else "unknown"
+            if self.job.transcribed:  # the note made at the line's own cue, which its words may have framed it away from
+                near = boundary(was["own"][0] if was else a)
+                reason = near["why"] if near else "unknown"
             else:  # a supplied line starts where its file has it, a hybrid's where its function put it
                 reason = "hybrid" if self.job.hybrid else "subtitle"
             attrs, came = {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]
@@ -360,6 +360,28 @@ class Variant:
         self.add(c, f"{self.v}.boundaries.lines", "point", points)
         if event := next((e for e in self.job.events if e.get("type") == "source"), None):
             c["data"]["source"] = told(event)
+
+    def boundaries(self):
+        """A function of a transcript line's own start (ms: its cue's, before its words framed it) giving the
+        transcriber's note of why it starts there (the trace's transcribe.boundary), or None. A line is known by
+        its cue, not looked for by time: its note is the one made at that start, within OWN_MS (the note's time is
+        rounded to the millisecond, and the cue's, read back from the transcript's file, cut to it), each note
+        given once, in the order they were made (two lines of one start take its notes in turn). A note whose line
+        was left out of the source (a song's) or joined to the line before it is no line's, however near one starts."""
+        notes = self.records(kind="transcribe.boundary")
+        at, used = {}, set()
+        for k, r in enumerate(notes):
+            if isinstance(r.get("t"), (int, float)):
+                at.setdefault(round(r["t"]), []).append(k)
+
+        def boundary(own: int) -> dict | None:
+            for t in (own, *(own + d for n in range(1, OWN_MS + 1) for d in (n, -n))):
+                for k in at.get(t, ()):
+                    if k not in used:
+                        used.add(k)
+                        return notes[k]
+            return None
+        return boundary
 
     def cut_lines(self) -> list[tuple[int | None, bool]] | None:
         """For each cut the transcriber took from the supplied translation (its transcribe.cuts note, step 1's tr.srt),
