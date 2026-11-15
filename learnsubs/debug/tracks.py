@@ -73,13 +73,14 @@ def read_srt(path: Path) -> list[tuple[int, int, str]]:
         return []
 
 
-def translation_lines(path: Path) -> list[tuple[int, int, str]]:
-    """A translation's lines as its layer has them (timings.export: text.load_cues with clean_tr), with their text."""
+def translation_lines(path: Path, gloss=False) -> list[tuple[int, int, str]]:
+    """A translation's lines as its layer has them (timings.export: text.load_cues with clean_tr, a gloss's a line for
+    each source line), with their text."""
     from pysubs2.exceptions import Pysubs2Error
 
     from ..text import canon, clean_tr, load_cues
     try:
-        return [(c.start, c.end, canon(c.raw)) for c in load_cues(path, clean_tr)]
+        return [(c.start, c.end, canon(c.raw)) for c in load_cues(path, clean_tr, every_line=gloss)]
     except (OSError, ValueError, Pysubs2Error):  # missing, or half written
         return []
 
@@ -306,7 +307,7 @@ class Variant:
             if maps := syncs(self.records("text.subtitles")):
                 c["data"]["maps"] = maps
         else:
-            lines = translation_lines(root / "gloss.srt")
+            lines = translation_lines(root / "gloss.srt", gloss=True)
             linkable = bool(self.src_layer)
             own = {}  # the source's lines by their own times: the gloss is written on them
             for i, (a, b, _) in enumerate((self.src_layer or {}).get("cues", [])):
@@ -364,7 +365,7 @@ class Variant:
         from ..text import canon, clean_tr, load_cues
         aligned = load_json(td / "src_aligned.json")
         try:
-            cues = load_cues(td / "tr.srt", clean_tr)  # as pair_section reads them
+            cues = load_cues(td / "tr.srt", clean_tr, every_line=t == "gloss")  # as pair_section reads them
         except (OSError, ValueError, Pysubs2Error):
             return {"items": []}
         if not aligned or not cues:

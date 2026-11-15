@@ -441,6 +441,42 @@ class PlacementTest(unittest.TestCase):
                          [(["subtitles.subtitles.raw/0"], None), ([], True)])
 
 
+class GlossLinesTest(unittest.TestCase):
+    """A gloss's lines as pairing reads and the layer stores them, a line for each source line (the audit's case: two
+    overlapping source lines glossed alike, and one glossed without a letter), from a job directory written by hand."""
+
+    def test_each_gloss_line_is_a_line_and_placed_and_every_unit_comes_from_them(self):
+        from learnsubs import langs
+        from learnsubs.pair import pair_section
+        src = [(1000, 3000, "うん"), (2000, 4000, "はい"), (6000, 7000, "……っ！")]
+        gloss = [(a, b, text) for (a, b, _), text in zip(src, ("Yes.", "Yes.", "—!"))]
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            (td := d / "translations" / "gloss-en").mkdir(parents=True)
+            (d / "layers").mkdir()
+            (d / "layers" / "source.json").write_text(json.dumps(
+                {"cues": [[a, b, 0] for a, b, _ in src], "texts": [t for *_, t in src], "shifts": [0, 0, 0]}))
+            (d / "translations" / "gloss.srt").write_text(srt(gloss), encoding="utf-8")
+            (td / "tr.srt").write_text(srt(gloss), encoding="utf-8")
+            (td / "src_aligned.json").write_text(json.dumps({"cues": [
+                {"start": a / 1000, "end": b / 1000, "offset": 0, "text": t,
+                 "words": [{"surface": t, "core": t, "start": a / 1000, "end": b / 1000}]} for a, b, t in src]}))
+            with quiet():
+                pair_section(td, langs.get("ja"), gloss=True)
+            job = SimpleNamespace(d=d, variant="transcript", transcribed=True, events=[], records=[],
+                                  dir=lambda t: td if t == "gloss" else None)
+            stages = tracks.Variant(job).stages()
+        made = {t["id"]: t for c in stages.values() for t in c["tracks"]}
+        self.assertEqual([i["text"] for i in made["transcript.gloss.lines"]["items"]], ["Yes.", "Yes.", "—!"])
+        self.assertEqual([i["text"] for i in made["transcript.gloss.placed"]["items"]], ["Yes.", "Yes.", "—!"])
+        ids = {f"{t['id']}/{i['id']}" for t in made.values() for i in t["items"]}
+        units = made["transcript.gloss.units"]["items"]
+        self.assertEqual([u["from"] for u in units],
+                         [["transcript.src.lines/0", "transcript.src.lines/1", "transcript.gloss.placed/0",
+                           "transcript.gloss.placed/1"], ["transcript.src.lines/2", "transcript.gloss.placed/2"]])
+        self.assertEqual([ref for u in units for ref in u["from"] if ref not in ids], [])
+
+
 class SchemaTest(unittest.TestCase):
     def test_schema_is_a_json_schema_of_the_manifest_and_stage_files(self):
         schema = json.loads(bundle.SCHEMA_PATH.read_text())
