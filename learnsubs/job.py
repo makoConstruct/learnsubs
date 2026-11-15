@@ -327,7 +327,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
     when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
     subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote)."""
     from .serve import source_engine
-    from .transcribe import transcript_srt
+    from .transcribe import marked_songs, merged, transcript_srt
 
     claimed, inputs = job.get("minutes"), job["inputs"]
     stage = ["fetch"]
@@ -352,6 +352,8 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
                 raise
             with contextlib.redirect_stdout(sys.__stdout__):  # the job's log has their reading from step 2
                 songs = as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+            if not src.exists():  # a transcript also leaves out what the file's lines mark as sung (♪), in any style
+                songs = merged([*songs, *marked_songs(tr)])
             check_chars("translation", d / "tr.srt", job.get("trChars"), free=job.get("free"))
             return songs
 

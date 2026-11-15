@@ -37,7 +37,7 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 # these as a job reports (source_engine, translation_engine): `modal deploy` loads this file without the packages
 # gloss.py imports.
 ENGINES = {
-    "transcribe": "speech-filter-2 lines-2",  # after the language's transcriber
+    "transcribe": "speech-filter-2 lines-3",  # after the language's transcriber
     "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
