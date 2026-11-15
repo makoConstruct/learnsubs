@@ -1,7 +1,8 @@
 """Baseline: ask a cheap chat LLM for the whole translation x src influence matrix of a unit in one call.
 
 An experiment on the local sections, whose translations are English: the prompt says English. (The pipeline's
-own influence.py takes the translation's language.)"""
+own influence.py takes the translation's language.) No part of a job, so it need not work through the debugger's relay
+(relay.py), which takes only the pipeline's models: its qwen requests are refused there."""
 import asyncio
 import hashlib
 import json

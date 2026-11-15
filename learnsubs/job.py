@@ -268,7 +268,6 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
     when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
     subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote)."""
-    from .layers import source_layer
     from .serve import source_engine
     from .transcribe import transcript_srt
 
@@ -375,19 +374,30 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         result = json.loads((d / "src_aligned.json").read_text())
         if not transcribed:
             check_alignment(result)  # before the translations: pairing and influence are most of the cost
-        source = source_layer(d, lang, result)  # all the job's translations refer to this one source's words
-        # Step 2 makes every translation from this layer, now and whenever one is added. A layer it couldn't start from
-        # would be a published source that can never have a translation, so the job fails here instead.
-        rebuilt(source, lang, d)
-        rep.stage("align", "done", done=len(source["words"]), total=len(source["words"]))
-        trace.note("stage", id="align", state="done")
+        source = publish_source(job, rep, d, lang, result, "transcript" if transcribed else "subtitles",
+                                source_engine(lang, transcribed))
+    return source
 
-        keys = upload_layers(rep, job["key"], {"source": source})
-        rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
-        if not rep.send({"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"],
-                         "kind": "transcript" if transcribed else "subtitles", "engine": source_engine(lang, transcribed),
-                         "cues": len(source["cues"]), "words": len(source["words"])}, alone=True):
-            raise RuntimeError("the source could not be reported")
+
+def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind: str, engine: dict) -> dict:
+    """The end of step 1, from an aligned source (src_aligned.json's value, of the lines in d/src.srt) to a published
+    source layer: the layer (layers.source_layer), rebuilt as step 2 will (rebuilt), the align stage done, the layer
+    uploaded under role "source" and reported, alone, in a `source` event of `kind` with what made it (`engine`).
+    Raises ValueError, with nothing published, for an aligned source that isn't the file's or a layer that can't be
+    rebuilt. Returns the layer. (The debugger's runner publishes a hybrid source it made with this.)"""
+    from .layers import source_layer
+    source = source_layer(d, lang, aligned)  # all the job's translations refer to this one source's words
+    # Step 2 makes every translation from this layer, now and whenever one is added. A layer it couldn't start from
+    # would be a published source that can never have a translation, so the job fails here instead.
+    rebuilt(source, lang, d)
+    rep.stage("align", "done", done=len(source["words"]), total=len(source["words"]))
+    trace.note("stage", id="align", state="done")
+
+    keys = upload_layers(rep, job["key"], {"source": source})
+    rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
+    if not rep.send({"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"], "kind": kind,
+                     "engine": engine, "cues": len(source["cues"]), "words": len(source["words"])}, alone=True):
+        raise RuntimeError("the source could not be reported")
     return source
 
 

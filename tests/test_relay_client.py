@@ -154,6 +154,36 @@ class ForwarderTest(unittest.TestCase):
         self.assertEqual((r.status_code, r.json()), (502, {"error": "the relay didn't answer: ConnectError"}))
         self.assertIsNone(forwarder.refused)
 
+    def test_only_a_request_that_never_reached_the_relay_is_marked_unreached(self):
+        """A connection refused on the request itself is unreached; on the GET of Modal's result URL, or while it
+        answers 202, the request was answered (with a 303), so it may have been acted on: unanswered."""
+        result = f"{RELAY}/relay/ctc/mms?__modal_function_call_id=fc-01"
+
+        def refused(r):
+            raise httpx.ConnectError("no route")
+
+        def redirected(polls):
+            def answer(r):
+                if r.method == "POST":
+                    return httpx.Response(303, headers={"Location": result})
+                gets.append(r)
+                if len(gets) <= polls:
+                    return httpx.Response(202)
+                raise httpx.ConnectError("no route")
+            return answer
+
+        def timed_out(r):
+            raise httpx.ConnectTimeout("slow")
+        for name, answer, marked in (("on the request", refused, "unreached"), ("its connect timed out", timed_out,
+                                                                                 "unreached"),
+                                     ("on the redirect", redirected(0), "unanswered"),
+                                     ("while it answers 202", redirected(2), "unanswered")):
+            gets = []
+            with self.subTest(name), through(FakeRelay(answer)):
+                base, token = credentials.provider()
+                r = httpx.post(f"{base}/ctc/mms", headers={"Authorization": f"Bearer {token}"}, json={})
+                self.assertEqual((r.status_code, r.headers[relay_client.FORWARDER]), (502, marked))
+
     def test_only_the_runs_own_requests_for_relay_paths_are_forwarded(self):
         fake = FakeRelay()
         with through(fake) as forwarder:
@@ -318,7 +348,7 @@ class RelayedAlignerTest(unittest.TestCase):
         want = relay.ctc_estimate(SPEC, 15) + relay.ctc_estimate(SPEC, 3)
         self.assertAlmostEqual(a.gpu_seconds * a.usd_per_s, want)  # what the job's align spend is
         self.assertAlmostEqual(a.estimated_usd, want)
-        self.assertEqual(a.bill([]), f"; ${want:.4f} estimated, as the relay reported it to the site")
+        self.assertEqual(a.bill([]), f"; ${want:.4f} estimated, as the relay estimates it")
 
     def test_a_refused_spawn_isnt_retried_and_a_call_never_done_is_given_up(self):
         fake, _ = ctc_relay(status=402)
@@ -351,6 +381,10 @@ class RelayedAlignerTest(unittest.TestCase):
             def answer(r):
                 raise error
             return answer
+        def lost(r):  # the spawn answered with Modal's redirect, whose result URL can't be reached
+            if r.method == "POST":
+                return httpx.Response(303, headers={"Location": f"{RELAY}/relay/ctc/mms?__modal_function_call_id=fc"})
+            raise httpx.ConnectError("refused")
         for name, status, tries in (("the relay's own 502", lambda r: httpx.Response(502), relay_client.ATTEMPTS),
                                     ("no connection", failing(httpx.ConnectError("refused")), relay_client.ATTEMPTS),
                                     ("no answer", failing(httpx.ReadTimeout("slow")), 1)):
@@ -359,6 +393,11 @@ class RelayedAlignerTest(unittest.TestCase):
                 list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
             self.assertEqual(len(fake.seen), tries)
             self.assertIn("relayed alignment: 502", str(raised.exception))
+        fake = FakeRelay(lost)
+        with through(fake), self.assertRaises(RuntimeError) as raised:
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+        self.assertEqual([m for m, *_ in fake.seen], ["POST", "GET"])  # spawned once, not again
+        self.assertIn("relayed alignment: 502", str(raised.exception))
 
     @unittest.skipUnless(HAS_TORCH, "needs torch")
     def test_emissions_are_the_tables_of_the_pieces_the_relay_sent_back(self):

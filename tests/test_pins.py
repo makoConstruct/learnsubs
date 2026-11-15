@@ -1,4 +1,5 @@
 """The Modal images install uv.lock's versions, so prod runs what was tested."""
+import os
 import re
 import tomllib
 import unittest
@@ -22,6 +23,19 @@ class ImagePinsTest(unittest.TestCase):
                 name = re.sub(r"[-_.]+", "-", m[1]).lower()
                 if name not in NOT_LOCKED:
                     self.assertEqual({m[3]}, LOCK.get(name))
+
+
+class OfflineTestsPinTest(unittest.TestCase):
+    def test_the_offline_tests_run_the_endpoints_fastapi(self):
+        """./deploy --test installs serve.py's fastapi (it isn't in the lock), so the relay's route tests run in CI: run
+        through it (LEARNSUBS_TESTS_FASTAPI set), a missing fastapi fails here rather than skipping them."""
+        try:
+            import fastapi
+        except ImportError:
+            if os.environ.get("LEARNSUBS_TESTS_FASTAPI"):
+                self.fail("./deploy --test asked for fastapi, which can't be imported: the relay's route tests skip")
+            self.skipTest("no fastapi: ./deploy --test installs serve.py's")
+        self.assertIn(f"fastapi[standard]=={fastapi.__version__}", serve.PACKAGES)
 
 
 class ImageSourcesTest(unittest.TestCase):

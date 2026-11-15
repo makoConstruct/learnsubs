@@ -44,7 +44,11 @@
 				<p class="note">{ref.slice(0, ref.lastIndexOf('/')).endsWith('.src.words') ? "Not aligned: these are its line's times." : 'Its times are spread evenly over its placed line, not measured.'}</p>
 			{/if}
 			{#if item.attrs.timeline === 'file'}<p class="note">Its times are its file's own, before any sync.</p>{/if}
-			{#if item.attrs.unlinked}<p class="note">Unlinked: no line it was made from was found.</p>{/if}
+			{#if item.attrs.cut_ms !== undefined}
+				<!-- A transcript line cut for the supplied translation: its join to that translation's line. -->
+				{#if item.attrs.unlinked}<p class="note">Unlinked: the translation's line it was cut for wasn't found among its lines.</p>
+				{:else if item.attrs.inferred}<p class="note">Inferred: its join to the translation's line was found by a text that isn't the only one, or only matches loosely.</p>{/if}
+			{:else if item.attrs.unlinked}<p class="note">Unlinked: no line it was made from was found.</p>{/if}
 			{#if chain.length}<div class="chain"><span class="dim">from</span>{@render links(chain)}</div>{/if}
 			<pre>{JSON.stringify(item, null, 1)}</pre>
 		{/if}

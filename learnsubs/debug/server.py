@@ -12,7 +12,8 @@ tracks, a new run, and a translation's pages made again with other limits.
                                           202 {"run", "n"}, 400 {"error"} when it is refused (a grant that can't be
                                           minted too), 409 while one is going
     POST /runs/<run>/pages {"variant", "translation", "limits"?, "n"?}
-                                          pages.paginate's result on that job's layers (n: the newest bundle's)
+                                          pages.paginate's result on that job's layers (n: the newest bundle's), and
+                                          "placed": each layer unit's merged unit in bundle.<n> (pages.placement)
 
 It listens on 127.0.0.1 only and answers only requests addressed to it there (Host 127.0.0.1 or localhost with its
 port), so a web page can't reach it under a name of its own (DNS rebinding); a request a page makes (with an Origin) is
@@ -105,7 +106,22 @@ class Debugger:
         layers = [bundle.load_json(d / f"{role}.json") for role in ("source", t)] if d else [None]
         if None in layers:
             return None
-        return pages.paginate(*layers, limits)
+        result = pages.paginate(*layers, limits)
+        return {**result, "placed": self.placement(run, n, variant, t, result["units"])}
+
+    def placement(self, run: str, n: int, v: str, t: str, units) -> "list[dict]":  # (list is a method here)
+        """pages.placement of a paginate result's units on bundle.<n>'s merged units and matchings of the translation:
+        each unit's merged unit id, or null and why it isn't one."""
+        b = self.inside(self.runs / run / f"bundle.{n}", self.runs / run)
+        manifest = (bundle.load_json(b / "manifest.json") if b else None) or {}
+        entry = next((s for s in manifest.get("stages", []) if (s.get("id"), s.get("variant"), s.get("translation"))
+                      == ("influence", v, t) and s.get("file")), None)
+        f = (self.inside(b / entry["file"], b) if entry else None)
+        made = (bundle.load_json(f) if f else None) or {}
+        merged = next((x.get("items") or [] for x in made.get("tracks", []) if x.get("id") == f"{v}.{t}.merged"), None)
+        if merged is None:
+            return [{"merged": None, "reason": f"bundle.{n} has no {v}.{t}.merged"} for _ in units]
+        return pages.placement(merged, {m["id"]: m for m in made.get("matchings", [])}, units, v, t)
 
 
 def local_origin(origin: str) -> bool:

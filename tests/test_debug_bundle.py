@@ -142,8 +142,15 @@ class BothSourcesTest(Temp):
         self.assertEqual([r for r in relation_items if r not in items], [])
 
     def test_the_transcript_is_cut_at_the_translations_line(self):
-        reasons = [i["attrs"]["reason"] for i in all_tracks(self.bundle)["transcript.boundaries.lines"]["items"]]
-        self.assertIn("translation", reasons)
+        points = all_tracks(self.bundle)["transcript.boundaries.lines"]["items"]
+        self.assertIn("translation", [i["attrs"]["reason"] for i in points])
+        # Each such cut comes from the translation's line it was cut for: CUT_EN's "today." (5.3 s), cut for at 5.2 s,
+        # between it and the line before.
+        cuts = [(i["from"][1:], i["attrs"].get("cut_ms")) for i in points if i["attrs"]["reason"] == "translation"]
+        self.assertEqual(cuts, [(["transcript.subtitles.lines/1"], 5200)])
+        lines = all_tracks(self.bundle)["transcript.subtitles.lines"]["items"]
+        self.assertEqual(lines[1]["text"], "today.")
+        self.assertEqual([i["from"][1:] for i in points if i["attrs"]["reason"] != "translation"], [[]] * (len(points) - 1))
 
     def test_the_supplied_translations_roles(self):
         roles = {r["role"] for r in self.manifest["relations"]["transcript"]}
@@ -219,6 +226,64 @@ class BothSourcesTest(Temp):
         f.write_text(json.dumps(data))
         problems = bundle.validate(broken)
         self.assertTrue(any("transcript.src.words/9999" in p for p in problems), problems)
+
+
+def late(by_ms: int):
+    """A stand-in for job.sync_translation that moves every line of the translation by_ms later: step 2's sync
+    having moved the translation, so its lines are no longer at the times the transcriber cut by."""
+    import pysubs2
+
+    def sync_translation(tr_srt, src_srt):
+        subs = pysubs2.load(str(tr_srt))
+        subs.shift(ms=by_ms)
+        subs.save(str(tr_srt), format_="srt")
+    return sync_translation
+
+
+@unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
+@unittest.skipUnless(HAS_TORCH, "needs torch (align.py)")
+class MovedTranslationTest(Temp):
+    """The transcript cut for a line of the supplied translation that step 2's sync then moved 0.7 s: the cut is joined
+    to that line by the cut the transcriber noted and the line's text, not its times."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = cls.temp()
+        make_inputs(root)
+        with patch("learnsubs.job.sync_translation", late(700)):
+            cls.run_dir = make_run(root, "both")
+        cls.bundle = bundle.build(cls.run_dir, 1, state="done")
+
+    def points(self, b):
+        return [i for i in all_tracks(b)["transcript.boundaries.lines"]["items"] if i["attrs"]["reason"] == "translation"]
+
+    def test_the_cut_joins_the_line_it_was_made_for(self):
+        self.assertEqual(bundle.validate(self.bundle), [])
+        lines = all_tracks(self.bundle)["transcript.subtitles.lines"]["items"]
+        self.assertEqual((lines[1]["text"], lines[1]["t0"]), ("today.", 6000))  # moved
+        [point] = self.points(self.bundle)
+        self.assertEqual(point["from"][1:], ["transcript.subtitles.lines/1"])
+        self.assertEqual((point["attrs"]["cut_ms"], "inferred" in point["attrs"]), (5200, False))  # its text, once
+
+    def test_a_run_recorded_before_the_cuts_were_noted_gets_no_join(self):
+        trace_file = self.run_dir / "job.1" / "transcript" / "trace.jsonl"
+        kept = trace_file.read_text(encoding="utf-8")
+        try:
+            trace_file.write_text("".join(line + "\n" for line in kept.splitlines()
+                                          if json.loads(line)["kind"] != "transcribe.cuts"), encoding="utf-8")
+            [point] = self.points(bundle.build(self.run_dir, 1, state="done"))
+        finally:
+            trace_file.write_text(kept, encoding="utf-8")
+            bundle.build(self.run_dir, 1, state="done")
+        self.assertEqual((point["from"][1:], "cut_ms" in point["attrs"], "unlinked" in point["attrs"]), ([], False, False))
+
+
+class TextJoinTest(unittest.TestCase):
+    def test_in_order_by_text_inferred_unless_exact_and_unique(self):
+        lines = ["Hello.", "What?", "Fine.", "What?", "Bye now."]
+        self.assertEqual(tracks.text_join(["Hello.", "What?", "What?", "bye  now.", "Gone."], lines),
+                         [(0, False), (1, True), (3, True), (4, True), (None, False)])
+        self.assertEqual(tracks.text_join(["Fine."], lines), [(2, False)])
 
 
 @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")

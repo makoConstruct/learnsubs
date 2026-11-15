@@ -1,13 +1,18 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import NewRun from './NewRun.svelte';
 	import StageRail from './StageRail.svelte';
 	import Inspector from './Inspector.svelte';
 	import Timeline from './Timeline.svelte';
+	import Matching from './Matching.svelte';
+	import Pages from './Pages.svelte';
+	import Compare from './Compare.svelte';
+	import { DISAGREEMENTS, compareLineOf } from './compare';
 	import type { View } from './view';
-	import { SERVER, listRuns, loadStage, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
+	import { matchingById, matchingFor, translationOf, type triedTrack, type PagesAnswer } from './matching';
+	import { SERVER, listRuns, loadStage, resolve, stageKey, startRun, usd, watch, type Manifest, type RunEntry, type Selection, type Stage, type StageFile } from './bundle';
 
 	// The learnsub debugger (only under `npm run debug`): the runs `python -m learnsubs.debug serve` keeps, one run's
 	// stages and their files, and a form for a new run. It owns the run shown, its stage files and the selection.
@@ -21,6 +26,12 @@
 	let unread = $state<Record<string, string>>({}), picked = false;
 	// The timeline's: what part of the run it shows, the selected item's reference, the cursor (ms) and its boundary lanes.
 	let view = $state.raw<View>(), item = $state<string | null>(null), cursor = $state(0), boundaries = $state(true);
+	let timeline = $state<ReturnType<typeof Timeline>>();
+	// Under the timeline, a panel of tabs: the selected item, its merged unit's word matching, that unit's pages, and in a
+	// run whose sources were compared the source bench. `unit`: the matching shown; `tried`: a translation's pages made
+	// again with other limits (a lane on the timeline); `line`: the subtitle line the bench shows.
+	let tab = $state<'item' | 'matching' | 'pages' | 'compare'>('item'), unit = $state<string | null>(null), line = $state<number | null>(null);
+	let tried = $state.raw<{ prefix: string; track: ReturnType<typeof triedTrack>; answer: PagesAnswer } | null>(null);
 
 	const entry = $derived(runs.find((r) => r.run === manifest?.run));
 	const spent = $derived(manifest ? manifest.stages.reduce((sum, s) => sum + s.usd, 0) : 0);
@@ -58,7 +69,7 @@
 		if (!shown) return;
 		const run = shown.run, abort = new AbortController();
 		manifest = null; files = {}; unread = {}; selected = null; picked = false; readError = '';
-		view = undefined; item = null; cursor = 0;
+		view = undefined; item = null; cursor = 0; unit = null; tried = null; tab = 'item'; line = null;
 		const changed = (before: Manifest | null, s: Stage) =>
 			JSON.stringify(before?.stages.find((b) => stageKey(b) === stageKey(s))) !== JSON.stringify(s);
 		const stop = watch(run, async (m) => {
@@ -96,7 +107,7 @@
 		const body: Record<string, unknown> = Object.fromEntries(Object.entries({
 			target: o.target, trLanguage: o.trLanguage, native: o.native, learning: o.learning, originals: o.originals,
 			...(o.align === 'local' && { localAlign: true }), ...(o.relay && { relay: true, cap: o.capUsd }),
-			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), ...selection.overrides
+			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), hybrid: o.hybrid, ...selection.overrides
 		}).filter(([, v]) => v !== null && v !== undefined));
 		Object.assign(body, { film: manifest.film.path, run: manifest.run, audioTrack: chosen.audioTrack, srcSubs: chosen.srcSubs,
 			trSubs: chosen.trSubs, source: chosen.source });
@@ -108,6 +119,58 @@
 	const currentFile = $derived(current?.file ? files[current.file] : undefined);
 	const loaded = $derived(manifest ? manifest.stages.flatMap((s) => (s.file && files[s.file] ? [files[s.file]] : [])) : []);
 	const focus = $derived(selected ? { key: selected, tracks: currentFile?.tracks.map((t) => t.id) ?? [] } : null);
+	// The stage files with the tried pages as one more, on the timeline in their translation's group.
+	const withTried = $derived.by(() => {
+		if (!tried) return loaded;
+		const prefix = tried.prefix, cut = prefix.lastIndexOf('.');
+		return [...loaded, { stage: 'pages (tried)', variant: prefix.slice(0, cut), translation: prefix.slice(cut + 1) as StageFile['translation'],
+			tracks: [tried.track], matchings: [], data: {} }];
+	});
+	const matching = $derived(unit ? matchingById(loaded, unit) : undefined);
+	const compared = $derived(manifest?.stages.some((s) => s.id === 'compare' && s.state === 'done' && s.file && files[s.file]) ?? false);
+
+	// An item selected (on the timeline, or in a panel): a disagreement opens the source bench at its line; while the
+	// bench is open a source's word or line stays in it (at the line it is compared with, if any); a page opens its
+	// unit's pages, a unit, a merged unit or a word its merged unit's matching (a source word in both translations'
+	// units: the one shown, if it is one), anything else the item.
+	$effect(() => {
+		const ref = item;
+		untrack(() => {
+			if (!ref) return;
+			const bench = ['subtitles.src.', 'transcript.src.', 'hybrid.src.'].some((p) => ref.startsWith(p));
+			if (compared && (ref.startsWith(DISAGREEMENTS + '/') || (tab === 'compare' && bench))) {
+				// A word heard outside every line has no line: the bench says so in place of the line it showed.
+				const at = compareLineOf(loaded, ref);
+				tab = 'compare';
+				if (at !== undefined) line = at;
+				return;
+			}
+			const found = matchingFor(withTried, ref, unit ? translationOf(unit) : null);
+			if (found) { unit = found.matching.id; tab = found.page ? 'pages' : 'matching'; } else tab = 'item';
+		});
+	});
+	/** A word, unit or page chosen in a panel: selected on the timeline, the cursor at its start (to be heard). */
+	function pick(ref: string) {
+		item = ref;
+		const found = resolve(withTried, ref);
+		if (found) cursor = found.t0;
+	}
+
+	// The panel's height, dragged at its top edge and kept.
+	const SPLIT_KEY = 'learnsubs.debug.panel';
+	let panel = $state(340), mainEl = $state<HTMLElement>();
+	onMount(() => { try { const kept = Number(localStorage.getItem(SPLIT_KEY)); if (kept > 0) panel = kept; } catch { /* none kept */ } });
+	function resize(e: PointerEvent) {
+		if (e.button !== 0 || !mainEl) return;
+		const handle = e.currentTarget as HTMLElement, bottom = mainEl.getBoundingClientRect().bottom, most = mainEl.clientHeight - 120;
+		handle.setPointerCapture(e.pointerId);
+		const move = (m: PointerEvent) => { panel = Math.round(Math.max(80, Math.min(most, bottom - m.clientY))); };
+		const done = () => {
+			handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', done); handle.removeEventListener('pointercancel', done);
+			try { localStorage.setItem(SPLIT_KEY, String(panel)); } catch { /* not kept */ }
+		};
+		handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', done); handle.addEventListener('pointercancel', done);
+	}
 </script>
 
 <div class="debugger">
@@ -138,16 +201,33 @@
 
 	<div class="body">
 		<aside>
-			{#if manifest}<StageRail stages={manifest.stages} {selected} onselect={(k) => { selected = k; picked = true; }} />{/if}
+			{#if manifest}<StageRail stages={manifest.stages} {selected} data={currentFile?.data} onselect={(k) => { selected = k; picked = true; }} />{/if}
 		</aside>
-		<section class="main" class:split={!making && !!manifest}>
+		<section class="main" class:split={!making && !!manifest} bind:this={mainEl} style:--panel="{panel}px">
 			{#if making}
 				<NewRun onstarted={started} />
 			{:else if manifest}
-				<Timeline stages={loaded} variants={manifest.variants} duration={manifest.film.duration_ms} {focus}
+				<Timeline stages={withTried} variants={manifest.variants} duration={manifest.film.duration_ms} {focus}
 					audio={manifest.audio && shown ? `${SERVER}/runs/${encodeURIComponent(shown.run)}/audio` : null}
-					bind:view bind:selected={item} bind:cursor bind:boundaries />
-				<Inspector stages={loaded} ref={item} stage={currentFile} onselect={(ref) => (item = ref)} />
+					bind:view bind:selected={item} bind:cursor bind:boundaries bind:this={timeline} />
+				<div class="handle" role="separator" aria-orientation="horizontal" aria-label="panel height" onpointerdown={resize}></div>
+				<div class="panel">
+					<div class="tabs" role="tablist">
+						{#each [['item', 'item'], ['matching', 'matching'], ['pages', 'pages'], ...(compared ? [['compare', 'compare']] : [])] as [k, name] (k)}
+							<button type="button" role="tab" aria-selected={tab === k} disabled={(k === 'matching' || k === 'pages') && !matching} onclick={() => (tab = k as typeof tab)}>{name}</button>
+						{/each}
+						{#if matching && (tab === 'matching' || tab === 'pages')}<span class="dim">{matching.id}</span>{/if}
+					</div>
+					{#if tab === 'compare' && compared}
+						<Compare stages={loaded} selected={item} bind:line onpick={pick} onplay={(ms) => timeline?.playFrom(ms)} />
+					{:else if tab === 'matching' && matching}
+						<Matching stages={loaded} {matching} selected={item} onpick={pick} />
+					{:else if tab === 'pages' && matching && shown}
+						<Pages run={shown.run} n={manifest.n} stages={withTried} {matching} page={item} bind:tried onpick={pick} />
+					{:else}
+						<Inspector stages={withTried} ref={item} stage={currentFile} onselect={pick} />
+					{/if}
+				</div>
 			{/if}
 		</section>
 	</div>
@@ -174,7 +254,14 @@
 	.body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0; }
 	aside { border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; padding: 6px 4px 0; }
 	.main { overflow: auto; padding: 8px 12px; min-width: 0; }
-	.main.split { display: grid; grid-template-rows: minmax(0, 1fr) minmax(120px, 32%); overflow: hidden; padding: 0; }
-	.main.split > :global(.inspector) { border-top: 1px solid var(--rule); }
+	.main.split { display: grid; grid-template-rows: minmax(120px, 1fr) 5px var(--panel); grid-template-columns: minmax(0, 1fr); overflow: hidden; padding: 0; }
+	.handle { cursor: row-resize; border-top: 1px solid var(--rule); background: var(--bg); touch-action: none; }
+	.handle:hover { background: var(--soft); }
+	.panel { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+	.tabs { display: flex; align-items: center; gap: 2px; padding: 2px 10px 0; border-bottom: 1px solid var(--rule); }
+	.tabs button { font: inherit; padding: 2px 10px; border: 1px solid transparent; border-bottom: 0; background: none; color: var(--dim); cursor: pointer; }
+	.tabs button[aria-selected='true'] { color: var(--ink); border-color: var(--rule); background: var(--bg); margin-bottom: -1px; }
+	.tabs button:disabled { opacity: 0.4; cursor: default; }
+	.tabs .dim { margin-left: 10px; font-size: 12px; }
 	.dim { color: var(--dim); font-weight: normal; }
 </style>

@@ -29,7 +29,8 @@ unpushed() {
 }
 TARGETS=(web pipeline)
 
-# what the offline tests import, at uv.lock's versions
+# what the offline tests import, at uv.lock's versions; and fastapi, which isn't in the lock (only the relay's endpoint
+# uses it), at serve.py's pin, with its TestClient and form parser, so the relay's route tests run
 pipeline_tests() {
 	local lock pin with=()
 	lock=$(uv export --frozen --format requirements-txt --no-hashes --no-header --no-annotate)
@@ -37,7 +38,10 @@ pipeline_tests() {
 		pin=$(grep -m1 "^$p==" <<<"$lock" | sed 's/[ ;].*//') || { echo "uv.lock has no $p" >&2; return 1; }
 		with+=(--with "$pin")
 	done
-	uv run --no-project --python 3.12 "${with[@]}" python -m unittest discover -s tests
+	pin=$(grep -m1 -o '"fastapi\[standard\]==[^"]*"' learnsubs/serve.py | tr -d '"') || { echo "serve.py pins no fastapi" >&2; return 1; }
+	with+=(--with "$pin")
+	# tests/test_pins.py fails, rather than the route tests skipping, if fastapi still can't be imported
+	LEARNSUBS_TESTS_FASTAPI=1 uv run --no-project --python 3.12 "${with[@]}" python -m unittest discover -s tests
 }
 
 if [[ ${1:-} == --status ]]; then

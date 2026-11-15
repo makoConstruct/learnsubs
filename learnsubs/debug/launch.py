@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import langs
-from . import bundle, inputs, run
+from . import bundle, hybrids, inputs, run
 from .relay_client import DEFAULT_CAP_USD, DEFAULT_MINUTES, MAX_CAP_USD, MAX_MINUTES
 
 REPO = Path(__file__).resolve().parents[2]
@@ -104,7 +104,7 @@ def plan(film, asked: dict, runs: Path) -> dict:
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
     translation language it can't name, a clip that isn't one, a grant's cap or minutes past Convex's maxima or without
-    relay, and --hybrid (not built yet)."""
+    relay, and a hybrid that names no function (hybrids.check, in a process of its own) or isn't of both sources."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -114,7 +114,10 @@ def plan(film, asked: dict, runs: Path) -> dict:
     asked = {**asked, **{k: str(Path(v).expanduser().resolve()) for k, v in asked.items()
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
     if asked.get("hybrid") is not None:
-        raise Refused("--hybrid is not built yet")
+        try:
+            hybrids.check(asked["hybrid"])
+        except hybrids.Unavailable as e:
+            raise Refused(str(e)) from None
     if not asked.get("relay") and any(asked.get(k) is not None for k in ("cap", "minutes")):
         raise Refused("--cap and --minutes are the relay's grant's: give --relay too")
     if asked.get("cap") is not None and not 0 < asked["cap"] <= MAX_CAP_USD:
@@ -152,6 +155,8 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
         raise Refused("the film has no audio track")
     if source not in SOURCES:
         raise Refused(f"source is {source!r}, not {', '.join(SOURCES)}")
+    if asked.get("hybrid") is not None and source != "both":
+        raise Refused(f"--hybrid makes a third source from both, and the source is {source!r}: give --source=both")
     if source != "transcript" and chosen["srcSubs"] is None:
         raise Refused(f"the source {source!r} needs spoken-language subtitles, and none were chosen: give --src-subs")
     subs = {k: Path(v) if isinstance(v, str) else v for k, v in chosen.items() if k in ("srcSubs", "trSubs")}
@@ -282,7 +287,7 @@ class Launch:
         except Exception as e:
             traceback.print_exc()
             self.error = f"{type(e).__name__}: {e}"
-            self.failed_at = "hybrid" if p["options"]["hybrid"] else None
+            self.failed_at = "hybrid" if isinstance(e, hybrids.Unavailable) else None
         if relay is not None and relay.refused and not self.error:
             self.error = relay.refused
 

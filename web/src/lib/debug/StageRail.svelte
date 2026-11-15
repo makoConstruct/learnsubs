@@ -4,8 +4,12 @@
 
 	// The run's stages, grouped by variant and translation in the manifest's order, each with its state, time and
 	// spend; under them the selected stage's error, log and checks. A value marked as shared is the job's for all its
-	// translations at once (or a split of it), and a dimmed log line was given to this translation by where it came.
-	let { stages, selected, onselect }: { stages: Stage[]; selected: string | null; onselect: (key: string | null) => void } = $props();
+	// translations at once (or a split of it), and a dimmed log line was given to this translation by where it came. The
+	// hybrid stage's data (its stage file's) names the function it ran, its module's file and SHA-256; what the function
+	// printed is in its log, marked as printed.
+	let { stages, selected, data, onselect }: {
+		stages: Stage[]; selected: string | null; data?: Record<string, unknown>; onselect: (key: string | null) => void;
+	} = $props();
 
 	const MARK: Record<Stage['state'], string> = { done: '✓', active: '●', pending: '○', failed: '✗', skipped: '–' };
 	const groups = $derived(stages.reduce<{ label: string; translation: boolean; stages: Stage[] }[]>((out, s) => {
@@ -45,6 +49,13 @@
 		<h2>{stageKey(current)} <span class="state {current.state}">{current.state}</span></h2>
 		{#if current.error || current.code}<p class="error">{current.error ?? ''}{#if current.code} <code>{current.code}</code>{/if}</p>{/if}
 		{#if current.shared.length}<p class="note">shared: {current.shared.join(', ')}</p>{/if}
+		{#if current.id === 'hybrid' && data?.function}
+			<dl class="code">
+				<dt>function</dt><dd><code>{data.function}</code></dd>
+				{#if data.file}<dt>file</dt><dd><code>{data.file}</code></dd>{/if}
+				{#if data.sha256}<dt>sha256</dt><dd><code title={String(data.sha256)}>{String(data.sha256).slice(0, 16)}…</code></dd>{/if}
+			</dl>
+		{/if}
 		{#if current.checks.length}
 			<table class="checks">
 				<tbody>
@@ -57,8 +68,8 @@
 		{#if current.log.length}
 			<ol class="lines">
 				{#each current.log as l, i (i)}
-					<li class={l.kind} class:inferred={l.inferred} title={l.inferred ? 'names no translation: given to this one by where it came in the job' : undefined}>
-						<span class="at">{l.at !== null && isFinite(start) ? `+${((l.at - start) / 1000).toFixed(1)}` : ''}</span> {l.text}
+					<li class={l.kind} class:inferred={l.inferred} title={l.inferred ? 'names no translation: given to this one by where it came in the job' : l.kind === 'stderr' ? 'printed by the function (its stderr)' : undefined}>
+						<span class="at">{l.at !== null && isFinite(start) ? `+${((l.at - start) / 1000).toFixed(1)}` : ''}</span>{#if l.kind === 'stderr'}<span class="printed"> ›</span>{/if} {l.text}
 					</li>
 				{/each}
 			</ol>
@@ -98,4 +109,9 @@
 	.lines .at { color: var(--dim); font-variant-numeric: tabular-nums; }
 	.lines .inferred { opacity: .55; font-style: italic; }
 	.lines .warn, .lines .error { color: var(--warn); }
+	.lines .stderr { font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+	.lines .printed { color: var(--dim); }
+	.code { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; margin: 4px 0; font-size: 12px; }
+	.code dt { color: var(--dim); }
+	.code dd { margin: 0; overflow-wrap: anywhere; }
 </style>

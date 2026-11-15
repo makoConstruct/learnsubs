@@ -341,9 +341,11 @@ calls are made with the deployed site's provider key, through the relay (`learns
 - A grant can be minted only with the deployment's admin key (`internal.debug.grant`, from `web/scripts/debug-grant.ts`).
 - Its token is signed, short-lived (60 minutes by default, at most 240) and capped ($5 by default, at most $50). Only
   three provider paths (`chat/completions`, `audio/transcriptions`, `systemone`) and the CTC aligner can be called
-  with it, and every request is checked field by field where it could change what is charged: no streaming, a
-  transcription only in the form the pipeline sends (rebuilt from the fields checked), a CTC call's pieces and columns
-  within the model's bounds.
+  with it, and every request is checked field by field against what the pipeline sends, and refused unsent otherwise: a
+  chat or Jev request only with the pipeline's model and fields (so no streaming, models to fall back on or plugins),
+  a chat's messages only text from the user (no files, images or audio for the provider to fetch), and at most the
+  max_tokens or questions it asks for; a transcription only by a transcriber the languages name, in the
+  form the pipeline sends (rebuilt from the fields checked); a CTC call's pieces and columns within the model's bounds.
 - Relayed spend is recorded as the site's (a spend row with no job), so it counts toward the hourly cap and its alerts,
   and the grant stops at the site's locks as jobs do.
 - An answer that comes without its cost locks the grant, so a call that can't be counted can't be repeated.

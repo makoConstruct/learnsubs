@@ -153,10 +153,11 @@ class ServerTest(Served):
         layers.mkdir(parents=True)
         (layers / "source.json").write_text('{"role": "source"}')
         (layers / "gloss.json").write_text('{"role": "gloss"}')
-        with patch.object(server.pages, "paginate", return_value={"pages": []}) as paginate:
+        with patch.object(server.pages, "paginate", return_value={"pages": [], "units": [{}]}) as paginate:
             status, _, body = self.request("POST", "/runs/clip/pages", {"variant": "transcript", "translation": "gloss",
                                                                         "limits": {"maxSeconds": 4}})
-        self.assertEqual((status, json.loads(body)), (200, {"pages": []}))
+        placed = [{"merged": None, "reason": "bundle.1 has no transcript.gloss.merged"}]  # this run has no bundle.1
+        self.assertEqual((status, json.loads(body)), (200, {"pages": [], "units": [{}], "placed": placed}))
         paginate.assert_called_once_with({"role": "source"}, {"role": "gloss"}, {"maxSeconds": 4})
         self.assertEqual(self.request("POST", "/runs/clip/pages", {"variant": "transcript",
                                                                    "translation": "subtitles"})[0], 404)
@@ -258,7 +259,9 @@ class FilmTest(Served):
                            (["--relay", "--cap=60"], "--cap is more than $0 and at most $50, not 60.0"),
                            (["--relay", "--cap=0"], "--cap is more than $0 and at most $50"),
                            (["--relay", "--minutes=241"], "--minutes is more than 0 and at most 240"),
-                           (["--hybrid=mine:combine", "--source=both"], "--hybrid is not built yet")):
+                           (["--hybrid=no_such_module_here:combine", "--source=both"], "can't be imported"),
+                           (["--hybrid=learnsubs.debug.hybrids:trivial", "--source=transcript"],
+                            "give --source=both")):
             with self.subTest(args):
                 code, out, err = self.main(*args)
                 self.assertEqual(code, 1)

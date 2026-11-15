@@ -27,6 +27,13 @@ def ms(seconds) -> int | None:
     return None if seconds is None else round(seconds * 1000)
 
 
+def word_span(w: dict, line: dict) -> tuple[int, int, bool]:
+    """An aligned source word's span (ms) as <variant>.src.words has it, and whether it is its own: its times, or its
+    line's when it hasn't both."""
+    timed = w.get("start") is not None and w.get("end") is not None
+    return (ms(w["start"]), ms(w["end"]), True) if timed else (ms(line["start"]), ms(line["end"]), False)
+
+
 def item(id, t0, t1, text="", attrs=None, came_from=()) -> dict:
     return {"id": str(id), "t0": int(t0), "t1": int(t1), "text": text or "", "attrs": attrs or {},
             "from": list(came_from)}
@@ -92,6 +99,23 @@ def matched(texts: list[str], raw: list[tuple[int, int, str]]) -> list[int | Non
     for text in texts:
         k = next((k for k in range(at, len(raw)) if raw[k][2] == text), None)
         out.append(k)
+        if k is not None:
+            at = k + 1
+    return out
+
+
+def text_join(texts: list[str], lines: list[str]) -> list[tuple[int | None, bool]]:
+    """For each of `texts` in order, the line of `lines` it is, taken in order (as matched does), and whether that is
+    inferred: a text found once among the lines is not; one found more than once, or only once its case and spaces are
+    set aside, is. (None, False) for a text found neither way."""
+    squeeze = lambda x: "".join(x.split()).casefold()
+    out, at = [], 0
+    for text in texts:
+        k = next((k for k in range(at, len(lines)) if lines[k] == text), None)
+        inferred = k is None or lines.count(text) > 1
+        if k is None:
+            k = next((k for k in range(at, len(lines)) if squeeze(lines[k]) == squeeze(text)), None)
+        out.append((k, inferred) if k is not None else (None, False))
         if k is not None:
             at = k + 1
     return out
@@ -221,7 +245,8 @@ class Variant:
                 t0, t1, attrs = self.on_audio(r["side"], a, b, maps)
                 songs.append(item(len(songs), t0, t1, "", {"side": r["side"], **attrs}))
         self.add(c, f"{self.v}.songs", "interval", songs)
-        c["data"]["read"] = [bare(r, "dropped") for r in reads]
+        if reads:
+            c["data"]["read"] = [bare(r, "dropped") for r in reads]
 
     def sync(self, c: dict) -> None:
         """Each file put on the audio before the source was made: the map, and the global fit it was held to."""
@@ -254,8 +279,7 @@ class Variant:
         items = []
         for i, cue in enumerate((self.aligned or {}).get("cues", [])):
             for w in cue["words"]:
-                timed = w.get("start") is not None and w.get("end") is not None
-                t0, t1 = (ms(w["start"]), ms(w["end"])) if timed else (ms(cue["start"]), ms(cue["end"]))
+                t0, t1, timed = word_span(w, cue)
                 read = [w.get("above", ""), w.get("below", "")]
                 items.append(item(len(items), t0, t1, w.get("surface", ""),
                                   {"line": i, "score": w.get("score"), **({"read": read} if any(read) else {}),
@@ -274,6 +298,7 @@ class Variant:
         froms = matched(texts, [(i["t0"], i["t1"], i["text"]) for i in raw["items"]]) if raw else [None] * len(texts)
         lines, points = [], []
         cuts = self.records(kind="transcribe.boundary")
+        joins = self.cut_lines() if self.job.transcribed else None
         for i, ((a, b, _), text, k) in enumerate(zip(self.src_layer["cues"], texts, froms)):
             shift = ms(shifts[i]) if i < len(shifts) else 0
             lines.append(item(i, a + shift, b + shift, text,
@@ -282,13 +307,35 @@ class Variant:
             if self.job.transcribed:
                 near = min(cuts, key=lambda r: abs(r["t"] - a), default=None)
                 reason = near["why"] if near and abs(near["t"] - a) <= NEAR_MS else "unknown"
-            else:
-                reason = "subtitle"  # a supplied line starts where its file has it
-            points.append(item(i, a + shift, a + shift, "", {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]))
+            else:  # a supplied line starts where its file has it, a hybrid's where its function put it
+                reason = "hybrid" if self.job.hybrid else "subtitle"
+            attrs, came = {"reason": reason, "line": i}, [f"{self.v}.src.lines/{i}"]
+            if reason == "translation" and joins is not None and isinstance(cut := near.get("cut"), dict):
+                # The translation's line the transcriber cut before, as it noted it (transcribe.cuts).
+                at = cut.get("index")
+                line, inferred = joins[at] if isinstance(at, int) and 0 <= at < len(joins) else (None, False)
+                attrs["cut_ms"] = cut.get("t")
+                if line is None:
+                    attrs["unlinked"] = True
+                else:
+                    came = came + [f"{self.v}.subtitles.lines/{line}"]
+                    attrs.update({"inferred": True} if inferred else {})
+            points.append(item(i, a + shift, a + shift, "", attrs, came))
         self.add(c, f"{self.v}.src.lines", "interval", lines)
         self.add(c, f"{self.v}.boundaries.lines", "point", points)
         if event := next((e for e in self.job.events if e.get("type") == "source"), None):
             c["data"]["source"] = told(event)
+
+    def cut_lines(self) -> list[tuple[int | None, bool]] | None:
+        """For each cut the transcriber took from the supplied translation (its transcribe.cuts note, step 1's tr.srt),
+        the V.subtitles.lines item of the cue the cut starts (translations/tr.srt, synced again in step 2: found by text
+        in order, never by time) and whether that is inferred (text_join); None when the job noted no cuts (a run
+        recorded before they were)."""
+        noted = self.records(kind="transcribe.cuts")
+        if not noted:
+            return None
+        lines = [text for _, _, text in translation_lines(self.d / "translations" / "tr.srt")]
+        return text_join([c.get("text", "") for c in noted[-1].get("cuts") or []], lines)
 
     # A translation's stages.
 

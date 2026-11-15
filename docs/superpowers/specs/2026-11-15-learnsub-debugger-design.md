@@ -274,3 +274,89 @@ Every paid provider call is a POST to `openrouter.ai/api/v1/...` with one bearer
 - The relay also fronts the CTC aligner, since there is no Modal token here.
 - Grant defaults of one hour and $5.
 - Runs made through the relay appear in /console's spend with no job attached.
+
+## As built (2026-11-15)
+
+Where what was built differs from the design above, this section is right.
+
+**The runner and the bundle**
+
+- Every run gets a fresh job directory; only paid work carries over, in `paid/`: the gloss, readings, Jev and
+  transcription answers, and the aligner's GPU output under a folder named by the audio's content, so another audio's
+  is never reused.
+- The command line prints each track decision with its rule before starting and, at a terminal, asks. `--yes` skips
+  the question; a caller that isn't a terminal starts after the lines are printed. `--originals` gives the work's
+  original languages, as the Get page knows them once the work is chosen.
+- The bundle says what it can't measure: a stage lists the fields it shares with the job's other translations
+  (`shared`), a guessed log line or join is `inferred`, a relayed alignment's cost is `estimated`, a line with nothing
+  to come from is `unlinked`. `validate` reports every one of the bundle's own problems.
+- A translation's lines appear three times: as read (`raw`), after sync (`lines`) and where pairing placed them
+  (`placed`, made by `pair.place` itself).
+- `film.duration_ms` is the extracted audio's length; `film.length_ms` the film's. `launch` records a failure before
+  the jobs began. The manifest names the code that made the run, read once at its start.
+- Pages come from the site's own `paginate`, through node, with the theme and limits composed as the player composes
+  them. For that, `rebuild` moved into `web/src/lib/render/rebuild.ts`, which imports nothing of the translation
+  system; `timings.ts` wraps it and the Watch page is unchanged. The cache of pages is keyed by the layers and by the
+  site's render sources, so an edit to the pagination rules shows at the next build.
+- The pipeline now records which translation line each transcript cut came from (`transcribe.cuts`, in the trace
+  only), so that join is a record, not a guess.
+
+**The page**
+
+- A plain wheel scrolls the lanes; pinch or ctrl-wheel zooms; a sideways wheel pans.
+- Past one link every 2 px the timeline draws the links that moved and the selected item's, and the toolbar says how
+  many are hidden. Boundary lines are withheld past one every 4 px, and the legend says so.
+- Tried page limits are compared with the bundle's by unit identity; a unit that can't be matched is listed as not
+  comparable.
+- A word the player doesn't show is struck; a word it shows with no link after sharpening is marked differently.
+
+**The source bench**
+
+- `compare` aligns by content and reports each pair's time difference. A word only heard goes to the subtitle line
+  whose span holds it, else the nearest within 2 s, else it is counted as heard outside every line.
+- A hybrid function runs in a process of its own for each run, without the provider key, the relay's secret or the
+  Convex keys in its environment; its output is bounded; the bundle records its file and hash. A source whose job
+  failed is neither compared nor combined.
+
+**The relay**
+
+- It is a Modal function of its own (`serve.relay`, at the pipeline's URL with `-relay` for `-web`), so its traffic
+  can't delay a real job's submission; `serve.web` is as it was.
+- A grant is minted by an internal action (signing needs it) and a mutation. A successful answer with no cost locks
+  the grant, recording no spend. Transcription requests are parsed, checked field by field against what the pipeline
+  sends, and rebuilt before forwarding; streaming is refused. An aligner call's cost is reported once, when it is
+  started, as an estimate that errs high. The console's transcription lock covers relayed transcriptions.
+- On this machine a forwarder on 127.0.0.1 holds the grant's token for the length of the run and follows Modal's
+  redirect for long calls, so the provider modules are not changed and the token is never in the environment.
+- Verified on prod on 2026-11-15: two relayed runs ($0.0070 and $0.0191) with no provider key on this machine, both
+  counted in the console's spend. A call long enough to meet Modal's 150 s limit has only been tested against a fake.
+
+**Fixes to the creation pipeline found on the way** (the audit: `work/pipeline-audit/findings.md`)
+
+- A transcript segment's lines are cut by its own words' times, not also a neighbour's (5–13% of words had been left
+  untimed on real Chinese and Japanese transcripts).
+- One list of punctuation, in `languages.json`, read by the transcript splitter and the player's pagination: Chinese
+  fullwidth marks, the Hindi danda, the Urdu full stop and the Arabic marks are now sentence and clause ends.
+- Pieces of a line joined again keep exactly what was between them (no added space in Chinese and Japanese).
+- A gloss is read back, paired and stored a line for each source line.
+- Three checks in every run's bundle: untimed words, the longest source line, the longest unit.
+
+**Open, for the owner** (each changes what a finished learnsub looks like)
+
+1. Units have no length limit: a supplied translation about a second off a supplied source can chain minutes of
+   dialogue into one unit.
+2. ♪ lyrics in SRT tracks are kept as dialogue, except in Chinese.
+3. Pagination never splits a group with overlapping speakers, and its greedy split leaves one-word pages just past
+   the limit.
+4. A long unpunctuated transcript line is never cut.
+5. The alignment check fails a job only when fit and confidence are both low, and "fit" is agreement between
+   neighbouring lines' offsets.
+6. In a transcribed job on a short clip, step 1 moves the translation onto the audio whatever its line count and step
+   2 only with 20 lines, so the two can place it differently. (Proposal: within one job, step 2 starts from step 1's
+   move.)
+7. How far a translation cut may reach for punctuation: three letters is about 0.2 s of English and 0.6–0.9 s of
+   Chinese.
+8. Pagination now also breaks after ":" and "…" in every language.
+9. A container that starts at a non-zero time (MPEG-TS): the browser counts from its raw zero, the debugger from the
+   film's start.
+10. The rule for combining a supplied source with a transcript, which the bench exists to find.
