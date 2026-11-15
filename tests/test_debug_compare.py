@@ -5,6 +5,7 @@ import importlib
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 import tempfile
@@ -52,6 +53,27 @@ TRANSCRIPT = source([
 ])
 
 
+def spoken(lines) -> dict:
+    """A src_aligned.json value whose words have the readings their line's tokenisation gave them, as a job writes
+    one: lines of (start, end, text, [(surface, reading, start, end)]), each word's core its surface without the marks
+    at its ends. The words and readings below are those of the audited runs (work/debug/gits-s01e02-ja and
+    chainsmoker-s01e01-ja), or of JA.tokenize where a line is made up."""
+    def core(s):
+        return re.sub(r"^[\W_]+|[\W_]+$", "", s)
+    return {"lang": "ja", "cues": [
+        {"start": a, "end": b, "offset": 0.0, "text": text,
+         "words": [{"surface": s, "core": core(s), "reading": r, "roman": "", "pos": "", "start": t0, "end": t1,
+                    "score": None, "above": "", "below": ""} for s, r, t0, t1 in words]}
+        for a, b, text, words in lines]}
+
+
+def evenly(start, end, text, words) -> tuple:
+    """A line of spoken() whose words, (surface, reading), share its span evenly."""
+    step = (end - start) / len(words)
+    return (start, end, text, [(s, r, round(start + k * step, 3), round(start + (k + 1) * step, 3))
+                               for k, (s, r) in enumerate(words)])
+
+
 def write_film(d: Path, value: dict) -> None:
     """d/src.srt and d/src_aligned.json from a source as the runner writes a hybrid's."""
     d.mkdir(parents=True, exist_ok=True)
@@ -72,7 +94,9 @@ class CompareTest(unittest.TestCase):
         self.assertEqual((different["sub"], different["heard"]), (6, 6))  # まで and に
         written = next(p for p in self.c["pairs"] if p["kind"] == "only-written")
         self.assertEqual((written["sub"], written["heard"]), (9, None))  # よ。
-        self.assertEqual(self.c["pairs"][0], {"sub": 0, "heard": 0, "kind": "equal", "line": 0, "dt_ms": 100})
+        # 今日 and きょう: one word in another script
+        self.assertEqual(self.c["pairs"][0], {"sub": 0, "heard": 0, "kind": "equal", "line": 0, "dt_ms": 100,
+                                              "notes": ["script"]})
 
     def test_a_kanji_word_and_its_kana_are_equal_and_timing_shows_where_text_agrees(self):
         self.assertEqual(self.c["pairs"][0]["kind"], "equal")  # 今日 and きょう
@@ -127,9 +151,10 @@ class CompareTest(unittest.TestCase):
         heard = source([lines[0], (3.5, 3.7, 0, "ええ", [("ええ", 3.5, 3.7, None)]),
                         (4.6, 4.8, 0, "まあ", [("まあ", 4.6, 4.8, None)]), lines[1]])
         c = compare(SUBTITLES, heard, JA)
-        only = [(heard["cues"][2 if p["heard"] == 6 else 1]["text"], p["line"]) for p in c["pairs"]
-                if p["kind"] == "only-heard"]
-        self.assertEqual(only, [("ええ", 0), ("まあ", 1)])  # 0.3 s after line 0 ends; 0.6 s before line 1 starts
+        only = [(heard["cues"][2 if p["heard"] == 6 else 1]["text"], p["kind"], p["line"]) for p in c["pairs"]
+                if p["sub"] is None]
+        # 0.3 s after line 0 ends; 0.6 s before line 1 starts. ええ, "yeah", is a vocal sound
+        self.assertEqual(only, [("ええ", "sound", 0), ("まあ", "only-heard", 1)])
 
     def test_repeated_words_pair_in_order(self):
         written = source([(1, 2, 0, "はいはいはい", [("はい", 1.0, 1.2, 0.9), ("はい", 1.2, 1.4, 0.9), ("はい", 1.4, 1.6, 0.9)])])
@@ -148,6 +173,243 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(c["lines"][0]["dt_ms"], 100)  # the other four
         extra = next(p for p in c["pairs"] if p["kind"] == "only-heard")
         self.assertEqual((extra["heard"], extra["line"], extra["dt_ms"]), (5, 0, None))  # at its line's start, 1.3 s
+
+
+def said(c: dict, written: dict, heard: dict) -> list[tuple]:
+    """A comparison's pairs as (written core or None, heard core or None, kind, notes)."""
+    w = [x for line in written["cues"] for x in line["words"]]
+    h = [x for line in heard["cues"] for x in line["words"]]
+    return [(w[p["sub"]]["core"] if p["sub"] is not None else None,
+             h[p["heard"]]["core"] if p["heard"] is not None else None, p["kind"], tuple(p.get("notes", ())))
+            for p in c["pairs"]]
+
+
+class KindsTest(unittest.TestCase):
+    """What a difference between the two sources is, from pairs the audits of two runs gave a cause
+    (work/pipeline-fixes/audit-gits2/cause.json, audit-chainsmoker/final.json): a comparison's own artefacts are
+    equal, how a word was delivered is spelling, a vocal sound is sound, and a real disagreement stays different,
+    only-written or only-heard; the strict count keeps what words alone, keyed by their surfaces and paired in order,
+    would say."""
+
+    def kinds(self, written, heard):
+        written, heard = spoken(written), spoken(heard)
+        c = compare(written, heard, JA)
+        return c, said(c, written, heard)
+
+    def test_full_and_half_width_digits_and_letters_are_one_word(self):
+        # GITS S01E02 1:29.2 "on a scale three times what you applied for"; 14:21.7 "before HA-3 reaches her ghost"
+        c, pairs = self.kinds(
+            [evenly(89.0, 92.0, "実際には お前の申請額の３倍の規模で", [
+                ("実際", "じっさい"), ("に", "に"), ("は ", "わ"), ("お前", "おまえ"), ("の", "の"), ("申請", "しんせー"),
+                ("額", "がく"), ("の", "の"), ("３", "さん"), ("倍", "ばい"), ("の", "の"), ("規模で", "きぼで")]),
+             evenly(861.5, 863.0, "ＨＡ-３が", [("ＨＡ-", "えいちえー"), ("３", "さん"), ("が", "が")])],
+            [evenly(89.0, 92.0, "実際にはお前の申請額の3倍の規模で、", [
+                ("実際", "じっさい"), ("に", "に"), ("は", "わ"), ("お前", "おまえ"), ("の", "の"), ("申請", "しんせー"),
+                ("額", "がく"), ("の", "の"), ("3", "さん"), ("倍", "ばい"), ("の", "の"), ("規模", "きぼ"), ("で、", "で")]),
+             evenly(861.5, 863.0, "HA3が", [("HA", "えいちえー"), ("3", "さん"), ("が", "が")])])
+        self.assertIn(("３", "3", "equal", ()), pairs)
+        self.assertIn(("ＨＡ", "HA", "equal", ()), pairs)
+        self.assertEqual({k for _, _, k, _ in pairs}, {"equal"})
+        s = c["summary"]
+        self.assertEqual((s["different"], s["disagreements"]), (0, 0))
+        self.assertIn(("規模で", "規模", "equal", ("split",)), pairs)  # "on a scale", で heard as a word of its own
+        # by surface and place: ３/3, ＨＡ/HA and 規模で/規模+で disagree, 6 pairs as difflib cuts the stretches
+        self.assertEqual((s["strict"]["different"], s["strict"]["only-written"], s["strict"]["only-heard"]), (3, 1, 2))
+        self.assertEqual(s["heard_frac"], 1.0)
+
+    def test_a_digit_and_a_kanji_numeral_are_one_word_however_the_counter_is_cut(self):
+        # 0:44.7 "to make one glass of this water"; 1:17.1 "two things to tell you"; "two months"
+        c, pairs = self.kinds(
+            [evenly(44.0, 46.0, "この水 １杯 作るのにさ…", [("この", "この"), ("水", "みず"), ("１", "いち"), ("杯 ", "さかずき"),
+                                                           ("作る", "つくる")]),
+             evenly(77.0, 79.0, "お前に知らせることが２つある", [("こと", "こと"), ("が", "が"), ("２", "に"), ("つ", "つ"),
+                                                                ("ある", "ある")]),
+             evenly(90.0, 91.0, "２か月", [("２", "に"), ("か月", "かげつ")])],
+            [evenly(44.0, 46.0, "この水一杯作るのにさ。", [("この", "この"), ("水", "みず"), ("一", "いち"), ("杯", "ばい"),
+                                                         ("作る", "つくる")]),
+             evenly(77.0, 79.0, "お前に知らせることが二つある。", [("こと", "こと"), ("が", "が"), ("二つ", "ふたつ"),
+                                                                  ("ある。", "ある")]),
+             evenly(90.0, 91.0, "2ヶ月", [("2", "に"), ("ヶ月", "かげつ")])])
+        self.assertIn(("１", "一", "equal", ()), pairs)
+        self.assertIn(("杯", "杯", "equal", ()), pairs)  # read さかずき out of context: its written form says it all
+        self.assertIn(("２", "二つ", "equal", ("split",)), pairs)
+        self.assertIn(("つ", None, "equal", ("split",)), pairs)  # 2|つ is 二つ cut in two: counted once each side
+        self.assertIn(("か月", "ヶ月", "equal", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 0)
+        self.assertEqual((c["summary"]["written"], c["summary"]["heard"]), (12, 11))
+
+    def test_the_same_sounds_cut_into_words_differently_are_equal_and_each_word_is_counted_once(self):
+        # Chainsmoker Cat 5:05.4 "money's tight this month": 今月|金 written, 今月金 heard
+        written = spoken([(305.0, 307.0, "今月 金がヤバいんにゃ", [("今月", "こんげつ", 305.38, 305.62), ("金", "きん", 305.62, 305.8),
+                                                                ("が", "が", 305.8, 305.9)])])
+        heard = spoken([(305.0, 307.0, "今月金がやばいにゃ。", [("今月金", "こんげつきん", 305.45, 305.86), ("が", "が", 305.86, 305.95)])])
+        c = compare(written, heard, JA)
+        self.assertEqual(said(c, written, heard), [("今月", "今月金", "equal", ("split",)), ("金", None, "equal", ("split",)),
+                                                   ("が", "が", "equal", ())])
+        first, second = c["pairs"][:2]
+        self.assertEqual(first["group"], second["group"])
+        self.assertEqual((first["dt_ms"], second["dt_ms"]), (70, None))  # timed at the stretch's start, once
+        self.assertEqual(c["lines"][0]["dt_ms"], 65)  # 70 and が's 60
+        self.assertEqual(c["lines"][0]["heard_frac"], 1.0)
+        s = c["summary"]
+        self.assertEqual((s["equal"], s["written"], s["heard"], s["notes"]["split"]), (3, 3, 2, 2))
+        self.assertEqual((s["strict"]["different"], s["strict"]["only-written"]), (1, 1))
+
+    def test_a_word_is_keyed_by_the_reading_its_own_line_gave_it(self):
+        # GITS S01E02 6:13.6 "I'll take it home later": あと read あと, not のち; Chainsmoker 7:22.4 "smells like the
+        # station", 臭い read におい in its line (UniDic's lemma 匂い) where the transcript wrote 匂い
+        c, pairs = self.kinds(
+            [evenly(373.5, 375.0, "あとで もらって帰ろっと", [("あと", "あと"), ("でもらって", "でもらって"), ("帰ろっ", "かえろっ")]),
+             evenly(442.0, 444.0, "それに なんか駅前みてえな　臭いがするざます", [
+                 ("みてえな", "みてーな"), ("臭い", "におい"), ("が", "が"), ("するざます", "するざます")])],
+            [evenly(373.5, 375.0, "後でもらって帰ろっと。", [("後", "あと"), ("でもらって", "でもらって"), ("帰ろっ", "かえろっ")]),
+             evenly(442.0, 444.0, "それになんか駅前みてえな匂いがするざます。", [
+                 ("みてえな", "みてーな"), ("匂い", "におい"), ("が", "が"), ("するざます", "するざます")])])
+        self.assertIn(("あと", "後", "equal", ("script",)), pairs)
+        self.assertIn(("臭い", "匂い", "equal", ("script",)), pairs)
+        self.assertEqual(c["summary"]["notes"]["script"], 2)
+        self.assertEqual(c["summary"]["strict"]["different"], 2)  # 後 keyed のち, 臭い くさい
+
+    def test_the_same_sound_in_other_kanji_is_a_homophone_and_stays_different(self):
+        # GITS S01E02 10:20.4 "priority 6, difficulty 1": 要度 heard as 洋度; 16:47.2 聖 heard as 正; GITS S01E01
+        # 12:32.2 子グモ ("baby spider" robots) heard as 小蜘蛛; 3:30.1 受諾 ("accepted") heard as 受託 ("entrusted")
+        c, pairs = self.kinds(
+            [evenly(620.0, 622.0, "要度６ 難度１", [("要", "よー"), ("度", "ど"), ("６ ", "ろく"), ("難度", "なんど"), ("１ ", "いち")]),
+             evenly(1007.0, 1009.0, "聖庶民救済センターに", [("聖", "せー"), ("庶民", "しょみん"), ("救済", "きゅーさい")]),
+             evenly(1100.0, 1102.0, "脱走小僧に子グモを仕込め", [("小僧", "こぞー"), ("に", "に"), ("子", "こ"), ("グモ", "ぐも"),
+                                                                ("を", "お"), ("仕込め", "しこめ")]),
+             evenly(1200.0, 1202.0, "彼は亡命を希望し 受諾され", [("希望", "きぼー"), ("し ", "し"), ("受諾", "じゅだく"),
+                                                                  ("され", "され")])],
+            [evenly(620.0, 622.0, "洋度6、南度1、", [("洋", "よー"), ("度", "ど"), ("6、", "ろく"), ("南", "みなみ"), ("度", "たび"),
+                                                     ("1、", "いち")]),
+             evenly(1007.0, 1009.0, "正庶民救済センターに", [("正", "せー"), ("庶民", "しょみん"), ("救済", "きゅーさい")]),
+             evenly(1100.0, 1102.0, "脱走小僧に小蜘蛛を仕込め。", [("小僧", "こぞー"), ("に", "に"), ("小", "こ"), ("蜘蛛", "くも"),
+                                                                  ("を", "お"), ("仕込め。", "しこめ")]),
+             evenly(1200.0, 1202.0, "彼は亡命を希望し受託され、", [("希望", "きぼー"), ("し", "し"), ("受託", "じゅたく"),
+                                                                    ("され、", "され")])])
+        self.assertIn(("要", "洋", "different", ("homophone",)), pairs)
+        self.assertIn(("聖", "正", "different", ("homophone",)), pairs)
+        self.assertIn(("子", "小", "different", ("homophone",)), pairs)
+        self.assertIn(("受諾", "受託", "different", ()), pairs)
+        # "difficulty" heard as 南 ("south") 度 ("time"): paired with the one it overlaps most, the other only heard
+        [(_, partner, kind, _)] = [p for p in pairs if p[0] == "難度"]
+        self.assertEqual((partner in ("南", "度"), kind), (True, "different"))
+        self.assertEqual(c["summary"]["notes"]["homophone"], 3)
+
+    def test_sounds_alike_but_for_a_held_vowel_inside_a_kanji_word_are_not_its_spelling(self):
+        # GITS S01E02 12:56.5 なあ 少佐 ("hey, Major") heard as ナーショさ (no word); 13:56.8 ５ミリ20連 ("5 mm,
+        # 20 rounds") heard as 二重連 ("double chain"): alike but for a held vowel, yet not one word
+        c, pairs = self.kinds(
+            [(776.5, 777.0, "なあ 少佐", [("なあ ", "なー", 776.516, 776.776), ("少佐", "しょーさ", 776.776, 776.916)]),
+             (836.0, 837.8, "５ミリ20連にしなさい", [("ミリ", "みり", 836.576, 836.796), ("20", "にじゅう", 836.796, 836.816),
+                                                    ("連", "れん", 837.076, 837.236), ("に", "に", 837.236, 837.356)])],
+            [(776.4, 777.1, "ナーショさ、", [("ナーショさ、", "さ", 776.4945, 777.0145)]),
+             (836.0, 837.8, "5ミリ二重連にしなさい。", [
+                 ("ミリ", "みり", 836.5845, 836.7045), ("二", "に", 836.8245, 836.9045),
+                 ("重連", "じゅーれん", 836.9045, 837.1445), ("に", "に", 837.2245, 837.3045)])])
+        self.assertEqual({k for w, h, k, _ in pairs if w in ("少佐", "20", "連") or h in ("ナーショさ", "重連")},
+                         {"different", "only-written", "only-heard"})
+        self.assertEqual(c["summary"]["spelling"], 0)
+
+    def test_a_held_or_cut_vowel_or_a_small_tsu_is_spelling_not_a_disagreement(self):
+        # GITS S01E02 0:39.4 "can't tell them, huh"; 1:03.0 "well, of course"; 13:03.4 "huh? really?!"; Chainsmoker
+        # 2:02.0 "damn it!"
+        c, pairs = self.kinds(
+            [evenly(39.0, 40.5, "言えないよなあ", [("言えない", "いえない"), ("よ", "よ"), ("なあ　", "なー")]),
+             evenly(63.0, 64.0, "そりゃ そうだろ", [("そりゃ ", "そりゃ"), ("そうだろ", "そーだろ")]),
+             evenly(783.0, 784.5, "えっ ホント!?", [("えっ ", "えっ"), ("ホント!?", "ほんと")]),
+             evenly(122.0, 123.0, "チ… チクショ～ッ", [("チ… ", "ち"), ("チクショ～ッ", "")])],
+            [evenly(39.0, 40.5, "言えないよな。", [("言えない", "いえない"), ("よ", "よ"), ("な。", "な")]),
+             evenly(63.0, 64.0, "そりゃそうだろう。", [("そりゃ", "そりゃ"), ("そうだろう。", "そーだろー")]),
+             evenly(783.0, 784.5, "え、本当？", [("え、", "え"), ("本当？", "ほんとー")]),
+             evenly(122.0, 123.0, "ち、ちくしょう！", [("ち、", "ち"), ("ちくしょう！", "ちくしょー")])])
+        for pair in (("なあ", "な"), ("そうだろ", "そうだろう"), ("えっ", "え"), ("ホント", "本当"), ("チクショ～ッ", "ちくしょう")):
+            self.assertIn((*pair, "spelling", ()), pairs)
+        s = c["summary"]
+        self.assertEqual((s["spelling"], s["disagreements"], s["strict"]["different"]), (5, 0, 5))
+
+    def test_the_same_sound_spelled_in_other_kana_is_another_word(self):
+        # GITS S01E02 "…Adrenal": the final particle わ written, the topic particle は heard (the auditor: unsure which)
+        c, pairs = self.kinds([evenly(500.0, 501.0, "アドレナルわ～", [("アド", "あど"), ("レナル", "れなる"), ("わ～", "わ")])],
+                              [evenly(500.0, 501.0, "アドレナルは。", [("アド", "あど"), ("レナル", "れなる"), ("は。", "わ")])])
+        self.assertIn(("わ", "は", "different", ("homophone",)), pairs)
+
+    def test_a_vocal_sound_on_one_side_or_spelled_differently_is_a_sound(self):
+        # GITS S01E02 0:28.6 a grunt only written; 3:28.3 a laugh written オホホホホ, heard あはははは; 3:24.9 ん？ heard
+        c, pairs = self.kinds(
+            [evenly(28.6, 29.0, "ぐっ…", [("ぐっ…", "ぐっ")]),
+             evenly(205.0, 206.0, "払ってね～", [("払って", "はらって"), ("ね～ ", "ね")]),
+             evenly(208.3, 209.5, "オホホホホ…", [("オホホホホ…", "")])],
+            [evenly(204.9, 205.0, "ん？", [("ん？", "ん")]),
+             evenly(205.0, 206.0, "払ってね", [("払って", "はらって"), ("ね", "ね")]),
+             evenly(208.3, 209.5, "あはははは。", [("あはははは。", "あはははは")])])
+        self.assertIn(("ぐっ", None, "sound", ()), pairs)
+        self.assertIn((None, "ん", "sound", ()), pairs)
+        self.assertIn(("オホホホホ", "あはははは", "sound", ()), pairs)
+        s = c["summary"]
+        self.assertEqual((s["sound"], s["disagreements"]), (3, 0))
+        self.assertEqual((s["strict"]["only-written"], s["strict"]["only-heard"], s["strict"]["different"]), (1, 1, 1))
+
+    def test_in_a_stretch_that_differs_words_pair_by_time_not_by_place(self):
+        # GITS S01E02 0:32.7 "your dad is a fool" and the wife's humming お料理 お料理 ("cooking, cooking") the
+        # transcriber left out: by place お was paired with もんだ, 1.5 s before it; by time バカ者だ has バカ, もんだ
+        # is only heard and the humming only written
+        written = spoken([(31.9, 33.3, "お前の親父はバカ者だ", [("親父", "おやじ", 32.281, 32.522), ("は", "わ", 32.522, 32.742),
+                                                             ("バカ者だ", "ばかしゃだ", 32.742, 33.222)]),
+                          (34.6, 35.6, "お料理 お料理", [("お", "お", 34.583, 34.603), ("料理 ", "りょーり", 35.163, 35.384),
+                                                        ("お", "お", 35.384, 35.604), ("料理", "りょーり", 35.604, 35.624)]),
+                          (36.0, 36.5, "ドジ踏んで", [("ドジ", "どじ", 36.0, 36.2), ("踏んで", "ふんで", 36.2, 36.5)])])
+        heard = spoken([(31.8, 33.3, "お前の親父はバカもんだ。", [
+                            ("親父", "おやじ", 32.19, 32.47), ("は", "わ", 32.51, 32.59), ("バカ", "ばか", 32.75, 32.95),
+                            ("もんだ。", "もんだ", 33.03, 33.31)]),
+                        (36.0, 36.5, "ドジ踏んで", [("ドジ", "どじ", 36.05, 36.2), ("踏んで", "ふんで", 36.2, 36.5)])])
+        c = compare(written, heard, JA)
+        pairs = said(c, written, heard)
+        self.assertIn(("バカ者だ", "バカ", "different", ()), pairs)
+        self.assertIn((None, "もんだ", "only-heard", ()), pairs)
+        self.assertEqual([p for p in pairs if p[0] in ("お", "料理")],
+                         [(w, None, "only-written", ()) for w in ("お", "料理", "お", "料理")])
+        self.assertEqual(c["summary"]["strict"]["different"], 2)  # バカ者だ/バカ and お/もんだ, by place
+
+    def test_one_sound_written_and_heard_apart_in_time_order_is_one_pair(self):
+        # GITS S01E02 2:41.9 a snort written フッ… and heard ふん、, listed by place once only written, once only heard;
+        # 3:02.8 えっ？ written over the transcript's え？, its うわっ！ a second later
+        c, pairs = self.kinds(
+            [(161.8, 163.0, "フッ… してやられたな", [("フッ… ", "ふっ", 161.91, 162.0), ("してやられた", "してやられた", 162.0, 162.6)]),
+             (182.8, 183.0, "えっ？", [("えっ？", "えっ", 182.821, 182.841)])],
+            [(161.8, 163.0, "ふん、してやられたな。", [("ふん、", "ふん", 161.83, 161.95), ("してやられた", "してやられた", 162.0, 162.6)]),
+             (183.71, 184.0, "うわっ！", [("うわっ！", "うわっ", 183.71, 183.989)]),
+             (182.7, 182.9, "え？", [("え？", "え", 182.7655, 182.8455)])])
+        self.assertIn(("フッ", "ふん", "sound", ()), pairs)
+        self.assertIn(("えっ", "え", "spelling", ()), pairs)
+        self.assertIn((None, "うわっ", "sound", ()), pairs)
+
+    def test_a_lone_word_aligned_with_its_sound_far_away_is_no_pair_but_a_run_of_them_is_equal(self):
+        # Chainsmoker Cat 8:20.3: the sequences took a meow written at 8:20.3 for one heard 14 s later
+        c, pairs = self.kinds([(500.3, 500.5, "にゃ", [("にゃ", "にゃ", 500.34, 500.40)]),
+                               (600.0, 601.0, "そうですね", [("そう", "そー", 600.0, 600.3), ("ですね", "ですね", 600.3, 601.0)])],
+                              [(514.2, 514.5, "にゃ。", [("にゃ。", "にゃ", 514.2, 514.52)]),
+                               (550.0, 550.5, "なんで", [("なんで", "なんで", 550.0, 550.5)]),
+                               (603.0, 604.0, "そうですね", [("そう", "そー", 603.0, 603.3), ("ですね", "ですね", 603.3, 604.0)])])
+        self.assertEqual(pairs[:3], [("にゃ", None, "only-written", ()), (None, "にゃ", "only-heard", ()),
+                                     (None, "なんで", "only-heard", ())])
+        self.assertEqual([(k, p["dt_ms"]) for (_, _, k, _), p in zip(pairs[3:], c["pairs"][3:])],
+                         [("equal", 3000), ("equal", 3000)])  # a line 3 s off: equal, its dt says how far
+
+    def test_with_no_hooks_a_language_compares_by_its_key_alone(self):
+        # A spaced language gives only compare_key: words keyed as before, and a stretch cut differently still equal
+        fr = langs.get("fr")
+
+        def line(text, words):
+            return {"lang": "fr", "cues": [{"start": 1.0, "end": 2.0, "offset": 0, "text": text, "words": [
+                {"surface": w, "core": w, "start": a, "end": b} for w, a, b in words]}]}
+
+        written = line("un week-end", [("un", 1.0, 1.2), ("week-end", 1.2, 2.0)])
+        heard = line("un week end", [("un", 1.0, 1.2), ("week", 1.2, 1.6), ("end", 1.6, 2.0)])
+        c = compare(written, heard, fr)
+        self.assertEqual([(p["sub"], p["heard"], p["kind"]) for p in c["pairs"]],
+                         [(0, 0, "equal"), (1, 1, "equal"), (None, 2, "equal")])
+        self.assertEqual(c["summary"]["strict"], {"equal": 1, "different": 1, "only-written": 0, "only-heard": 1})
 
 
 class NearestLineTest(unittest.TestCase):
@@ -187,6 +449,15 @@ class TrivialTest(unittest.TestCase):
         self.assertEqual(layer["shifts"], [0.2, 0.2])
         self.assertEqual([c[:2] for c in layer["cues"]], [[1000, 3000], [5000, 7000]])  # their own times
         self.assertTrue(all(w["runs"] for w in layer["words"]))
+
+
+    def test_words_of_a_run_cut_differently_keep_their_own_times(self):
+        written = spoken([(305.0, 307.0, "今月 金が", [("今月", "こんげつ", 305.38, 305.62), ("金", "きん", 305.62, 305.8),
+                                                     ("が", "が", 305.8, 305.9)])])
+        heard = spoken([(305.0, 307.0, "今月金が", [("今月金", "こんげつきん", 305.45, 305.86), ("が", "が", 305.86, 305.95)])])
+        made = hybrids.trivial(written, heard, compare(written, heard, JA), JA)
+        self.assertEqual([(w["start"], w["end"]) for w in made["cues"][0]["words"]],
+                         [(305.38, 305.62), (305.62, 305.8), (305.86, 305.95)])
 
 
 class CheckedTest(unittest.TestCase):

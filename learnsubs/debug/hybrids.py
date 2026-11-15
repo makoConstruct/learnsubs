@@ -12,8 +12,11 @@ always the file as it is now and it can't change or stop the debugger's server. 
 their src_aligned.json values (job.<n>/subtitles/src_aligned.json, job.<n>/transcript/src_aligned.json: {"lang",
 "cues": [{"start", "end", "offset", "text", "words": [{"surface", "core", "reading", "roman", "pos", "start", "end",
 "score", "above", "below"}]}], with more the aligner or the transcript's timing noted}); `comparison` is compare.compare's of them (its pairs refer to
-words by their place among all of a source's words, in order); `lang` is the run's spoken language (langs.get).
-Each call gets its own copies.
+words by their place among all of a source's words, in order, each word in one pair: {"sub", "heard": the places, or
+None for a word of one side; "kind": equal, spelling, sound, different, only-written or only-heard; "line", "dt_ms";
+"notes" and "group" where it has them}; a pair of a run of words cut differently, which has a "group", may be of one
+word of either kind, equal included: 今月|金 written and 今月金 heard are 今月 with 今月金 and 金 alone, both equal); `lang`
+is the run's spoken language (langs.get). Each call gets its own copies.
 
 It returns a source of the same shape, {"lang" (the run's, or left out), "cues": [line, ...]}, each line:
 
@@ -211,11 +214,14 @@ def checked(value, lang_code: str | None = None) -> dict:
 
 def trivial(subtitles: dict, transcript: dict, comparison: dict, lang) -> dict:
     """An example of the contract, not a recommendation: the supplied subtitles' lines and words as they are, each word
-    the transcript has equal (comparison's "equal" pairs) at the transcript word's times, when it has both."""
+    the transcript has equal word for word (comparison's "equal" pairs of two words, not of a run cut differently) at
+    the transcript word's times, when it has both."""
     heard = [w for line in transcript["cues"] for w in line["words"]]
     times = {}
     for p in comparison["pairs"]:
-        if p["kind"] == "equal" and (h := heard[p["heard"]]).get("start") is not None and h.get("end") is not None:
+        if p["kind"] != "equal" or p["sub"] is None or p["heard"] is None or "group" in p:
+            continue
+        if (h := heard[p["heard"]]).get("start") is not None and h.get("end") is not None:
             times[p["sub"]] = (h["start"], h["end"])
     cues, k = [], 0
     for line in subtitles["cues"]:

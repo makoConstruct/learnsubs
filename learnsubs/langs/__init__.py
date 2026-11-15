@@ -8,7 +8,8 @@ Spoken languages: each has a `spoken` record in languages.json (its tags, quotes
 numbers are spelled, its reading aids and the prompts for them), and get(code) makes its Lang from that. A language
 written with spaces between words needs nothing else: spaced.py splits, cleans and romanises it. One that isn't
 (Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
-for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang). To add a spoken
+for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang) and for the debugger's comparison
+of two sources (`compare_words`, `same_word`). To add a spoken
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
@@ -128,6 +129,14 @@ class Lang:
     # names of what was taken out. noise: a cleaned line is only sounds a voice makes, no words.
     shown: Callable[[str], tuple[str, list[str]]] | None = None
     noise: Callable[[str], bool] | None = None
+    # What the debugger's source bench (debug/compare.py) knows of the language's words, where its module has it: None
+    # until it does, and words are compared by compare_key alone. compare_words: a line's text and its words
+    # (src_aligned.json's dicts) -> for each, {"sound": as said, from the reading its tokenisation gave it; "written":
+    # its written form, width and numerals as one; "loose": its sound without how its end was delivered; "lemma": a
+    # tuple naming the word, or None; "vocal": whether it is a sound a voice makes}. same_word: two of those (or runs of
+    # them, joined) alike in sound but written differently are one word in another script, not a homophone.
+    compare_words: Callable[[str, list[dict]], list[dict]] | None = None
+    same_word: Callable[[dict, dict], bool] | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -170,7 +179,8 @@ def get(code: str) -> Lang:
     return Lang(**from_record(code, record), joiner="", cue_sep="　", word_gap=record.get("word_gap", " "), cased=False,
                 clean=module.clean, tokenize=module.tokenize, compare_key=module.compare_key,
                 hallucinations=re.compile(record["hallucinations"], re.I),
-                shown=getattr(module, "shown", None), noise=getattr(module, "noise", None))
+                shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
+                compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None))
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names
