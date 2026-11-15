@@ -247,6 +247,43 @@ class SDHTests(unittest.TestCase):
         self.assertEqual([(d['text'], d['why']) for d in self.read['dropped']],
                          [(t.replace('\\N', '\n'), 'sounds') for _, _, t in [*sounds, groan]])
 
+    def test_a_sound_under_the_translation_of_another_line_is_dropped(self):
+        # "The Vice-Minister will be joining me on my flight." is the words' line, not the gasp under it (GITS S01E01 3:26)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(205497, 207833, '次官は 私と同じ便に乗る'), (206582, 207582, '{\\an8}（伊東）あっ…')],
+            other=[(205580, 208120, 'The Vice-Minister\\Nwill be joining me on my flight.')])], ['次官は 私と同じ便に乗る'])
+        # the translation stays on a second after its line ("What do you want, Smoke-face?"), over the next line's
+        # groan (Chainsmoker Cat E01 12:52)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(768390, 772020, 'あ？　なんだ？\\N何か用か ヤニカス'), (772020, 773770, 'うっ…')],
+            other=[(769600, 773100, 'What do you want, Smoke-face?')])], ['あ？　なんだ？\n何か用か ヤニカス'])
+        # one line's words translated by two lines: the second isn't the sound's that it covers ("Hm... hm?", S01E01 2:55)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(175259, 176593, '（荒巻）これはこれは'), (175259, 178262, '（ボルガレナ）\\Nうん… うん？'),
+             (176677, 181514, '極東通商代表部に\\N商務省の次官殿と組合幹部か')],
+            other=[(175430, 176800, 'And what do we have here?'), (176800, 178890, "If it isn't the Far East\\NTrade Representative,"),
+                   (178890, 181500, 'the Vice-Minister of Commerce and union bosses.')])],
+            ['これはこれは', '極東通商代表部に\n商務省の次官殿と組合幹部か'])
+        self.assertEqual([(d['text'], d['why']) for d in self.read['dropped']], [('（ボルガレナ）\nうん… うん？', 'sounds')])
+
+    def test_a_sound_with_a_translation_of_its_own_is_kept(self):
+        # "- Let's do it! / - Huh?": the words' line covers less than half of the translation's (GITS S01E02 19:50)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(1187896, 1190440, '（草薙）\\Nトグサ 分かった？　行くわよ'), (1190690, 1191900, '（トグサ）はあ？')],
+            other=[(1187937, 1189439, 'Togusa, did you get that?'), (1189689, 1191566, "- Let's do it!\\N- Huh?")])],
+            ['トグサ 分かった？　行くわよ', 'はあ？'])
+        # "Sheesh!" starts and ends with あ～あ！, shown above a line of words that had been on screen for two seconds
+        # (GITS S01E01 10:02)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(600726, 601726, '{\\an8}（バトー）さあ？\\N研究所の中央コンピュータ用\\N暗号鍵の管理者が…'),
+             (601727, 603895, '研究所の中央コンピュータ用\\N暗号鍵の管理者が…'), (602811, 603895, '{\\an8}あ～あ！')],
+            other=[(600851, 602019, 'Hell if I know.'), (602853, 603895, 'Sheesh!')])],
+            ['さあ？', '研究所の中央コンピュータ用\n暗号鍵の管理者が…', 'あ～あ！'])
+        # a translation that starts and ends with the sound, and with the words under it, is the words' (S01E02 11:47)
+        self.assertEqual([t for _, _, t in self.shown(
+            [(707540, 708670, 'うんっ… あっ…'), (707750, 709840, 'ヘイ！　邪魔 邪魔')],
+            other=[(707749, 708750, 'Hey!'), (708959, 710085, 'Make yourself scarce.')])], ['ヘイ！　邪魔 邪魔'])
+
     def test_sounds_are_kept_without_a_translation_to_tell(self):
         self.assertEqual(len(self.shown([(0, 1000, 'ハア… ハアッ！'), (1000, 2000, 'うっ ううっ！')])), 2)
 

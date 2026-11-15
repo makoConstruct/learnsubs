@@ -224,7 +224,7 @@ def spoken_source(subs, lang, other, dropped: list, changed: list) -> list[str]:
             gone = {id(e) for e in sounds}
             subs.events = [e for e in subs if id(e) not in gone]
             dropped += [{**_dropped(e, "sounds"), "text": originals[id(e)]} for e in sounds]
-            tally.append(f"{lines(len(sounds))} of sounds alone taken out, with no translated words over them")
+            tally.append(f"{lines(len(sounds))} of sounds alone taken out, with no translation of their own")
     changed += [{"t0": e.start, "t1": e.end, "text": originals[id(e)], "now": e.plaintext,
                  "why": ", ".join(sorted(why[id(e)]))} for e in subs if id(e) in why]
     return tally
@@ -294,15 +294,50 @@ def shown_on(subs, originals: dict, why: dict) -> list:
 LINED_UP = 0.5
 
 
+# A translation line is a sound line's own (sounds_alone) when the source's lines with words cover less than this share
+# of it; or when it starts and ends within TIMED_MS of the sound line and no line with words over it started less than
+# UNDER_WAY_MS before it (a line already on screen when the sound and its translation came, as a file shows two lines).
+OWN_SHARE = 0.5
+TIMED_MS = 300
+UNDER_WAY_MS = 1000
+
+
+def _outside(start: int, end: int, spans) -> list[tuple[int, int]]:
+    """The parts of [start, end] outside every one of `spans`."""
+    parts = [(start, end)]
+    for a, b in spans:
+        parts = [p for s, e in parts for p in ((s, min(e, a)), (max(s, b), e)) if p[0] < p[1]]
+    return parts
+
+
 def sounds_alone(subs, lang, other) -> tuple[list, float]:
-    """The source's lines that are only sounds a voice makes (lang.noise of their cleaned text) and that no line of
-    the translation with words (`other`, on its own timeline; not a sound cue like "[groans]") overlaps, and the share
-    of the source's dialogue time the translation's lines with words cover (below LINED_UP, the lines are kept)."""
+    """The source's lines that are only sounds a voice makes (lang.noise of their cleaned text) with no translation of
+    their own, and the share of the source's dialogue time the translation's lines with words cover (below LINED_UP,
+    the lines are kept). `other`: the translation, on its own timeline; its lines with words count (not a sound cue
+    like "[groans]").
+
+    A translation line over a sound line is the sound's own when the words it translates aren't another line's: the
+    source's lines with words cover less than OWN_SHARE of it and the sound is under the rest ("Yes, sir." over ええ;
+    "- Let's do it! / - Huh?" over 行くわよ and then はあ？); or it starts and ends with the sound (TIMED_MS) over words
+    that started UNDER_WAY_MS or more before it ("Sheesh!" with あ～あ！, shown above a line still on screen). A grunt
+    under another speaker's translated line, or under the tail of the line before's translation, has none."""
     from .text import spoken_tr
+    # (a translation line that is on-screen text, all capitals, isn't said either: text.py's helper goes here)
     said = sorted((e.start, e.end) for e in other if not e.is_comment and spoken_tr(e.plaintext))
     lines = [(e, text) for e in subs if not e.is_comment and re.search(r"\w", text := lang.clean(e.text))]
     share = subtitle_overlap(said, [(e.start, e.end) for e, _ in lines])
-    return [e for e, text in lines if lang.noise(text) and not any(a < e.end and e.start < b for a, b in said)], share
+    words = [(e.start, e.end) for e, text in lines if not lang.noise(text)]
+
+    def own(e, a, b):
+        over = [(c, d) for c, d in words if c < b and a < d]
+        free = _outside(a, b, over)
+        if sum(d - c for c, d in free) > (1 - OWN_SHARE) * (b - a) and any(c < e.end and e.start < d for c, d in free):
+            return True
+        return (abs(a - e.start) <= TIMED_MS and abs(b - e.end) <= TIMED_MS
+                and all(c <= a - UNDER_WAY_MS for c, _ in over))
+
+    return [e for e, text in lines if lang.noise(text)
+            and not any(a < e.end and e.start < b and own(e, a, b) for a, b in said)], share
 
 
 def ruby_styles(subs) -> set[str]:
