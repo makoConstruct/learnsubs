@@ -2,6 +2,9 @@
 the job's bundle and trace as they are (reading.py), with the translation's English beside every source line:
 
     python -m learnsubs.debug decisions RUN [--rule=NAME] [--variant=V]       every decision the stages traced
+    python -m learnsubs.debug decisions RUN --against=prev|N [--rule] [--variant]
+                                                                              those the job makes that another job of
+                                                                              the run didn't, and no longer makes (diff)
     python -m learnsubs.debug disagreements RUN [--kind=K] [--note=N]         the two sources' pairs that aren't equal
     python -m learnsubs.debug show RUN --at=M:SS[.s] [--span=S] [--variant=V]  everything at a moment, in time order
 

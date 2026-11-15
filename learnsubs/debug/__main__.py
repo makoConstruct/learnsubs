@@ -14,11 +14,14 @@ the run's bundle and job directory as they are, as text or --json:
     python -m learnsubs.debug score RUN [--against=prev|N|none]      the scorecard of a job: invariants, what moved
                                                                      against the job before, every number (score.py)
     python -m learnsubs.debug decisions RUN [--rule=NAME]            every decision the stages traced (query.py)
+    python -m learnsubs.debug decisions RUN --against=prev|N         those the job makes that an earlier job of the run
+                                                                     didn't, and those it no longer makes
     python -m learnsubs.debug disagreements RUN [--kind=K]           the two sources' pairs that aren't equal
     python -m learnsubs.debug show RUN --at=M:SS [--span=S]          everything at a moment, in time order
-    python -m learnsubs.debug corpus list | run [NAMES] | score      the film list (corpus.json beside the films), each
-                                                                     film run from both sources, every film's score
-                                                                     (corpus.py)
+    python -m learnsubs.debug corpus list | run [NAMES] | score | decisions
+                                                                     the film list (corpus.json beside the films), each
+                                                                     film run from both sources, every film's score,
+                                                                     and the rules' decisions film by film (corpus.py)
 
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits

@@ -23,6 +23,8 @@ the code: the rule, a test built from the real lines that decided it, a comment 
 | `score RUN [--against=prev\|N]` | one run's scorecard: invariants, each rule's decisions, the sources compared, what moved |
 | `show RUN --at=M:SS [--span=S]` | everything at a moment, in time order, with English |
 | `decisions RUN [--rule=NAME]` | every decision the stages traced |
+| `decisions RUN --against=prev [--rule=NAME]` | what a job decides that the job before didn't (made), and no longer does (unmade) |
+| `corpus decisions [--rule=NAME] [--against=prev]` | the same over every film, held-out first; without `--rule`, each rule's count by film |
 | `disagreements RUN [--kind=...]` | the two sources' real disagreements |
 | `FILM --confirm` | the tracks the site would choose, and why (free) |
 | `FILM --source=both --run=NAME [--offline]` | one run |
@@ -85,14 +87,15 @@ it would go, what could go wrong, how to validate it offline.
 touch; tests first, from real lines copied in as literals; everything dropped, joined, moved or declined is traced
 with why (`trace.note`) so `decisions` shows it; no layer format change (`layers.VERSION`) and no new translatable
 site text; what changes a stage's output bumps its engine in `learnsubs/serve.py` ENGINES; validate on EVERY film in
-the corpus with `--offline` and `score --against=prev`, listing each decision the change makes or unmakes, with
-English; one commit per finding, the message a full sentence saying what now happens and why, no attribution lines,
+the corpus with `--offline` and `score --against=prev`, and list each decision the change makes or unmakes, with
+English, from `decisions RUN --against=prev` (`corpus decisions --rule=NAME --against=prev` for one rule on every
+film); one commit per finding, the message a full sentence saying what now happens and why, no attribution lines,
 not pushed.
 
 ## The report
 
 In the form of the rounds so far: one table of each film before and after (from `corpus score`); what each rule did
-on the held-out films; what was fixed, in plain words with one example each in English; what is still open and what
+on the held-out films (`corpus decisions`); what was fixed, in plain words with one example each in English; what is still open and what
 rests on thin evidence; what the round cost; what was deployed (commit, workflow result) or why not. Lead with the
 outcome. Do not paste agents' reports.
 

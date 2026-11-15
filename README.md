@@ -133,12 +133,14 @@ run's name or its directory.
 ```
 uv run python -m learnsubs.debug score RUN [--against=prev|N|none]   # the scorecard; exit 1: an invariant failed, 2: a number got worse
 uv run python -m learnsubs.debug decisions RUN [--rule=NAME] [--variant=V]   # every decision the stages traced, by rule
+uv run python -m learnsubs.debug decisions RUN --against=prev|N [--rule=NAME]   # what the job decides that an earlier one didn't, and no longer does
 uv run python -m learnsubs.debug disagreements RUN [--kind=K] [--note=N]     # the two sources' pairs that aren't equal
 uv run python -m learnsubs.debug show RUN --at=M:SS[.s] [--span=S] [--variant=V]   # everything at a moment, in time order
 uv run python -m learnsubs.debug corpus list                                 # the films, and the coverage map
 uv run python -m learnsubs.debug corpus run [NAMES...] --offline             # each film from both sources, paying nothing
 uv run --env-file .env python -m learnsubs.debug corpus run [NAMES...] [--budget=USD]   # the same, paid
 uv run python -m learnsubs.debug corpus score [NAMES...]                     # a row a film; exits with the worst
+uv run python -m learnsubs.debug corpus decisions [NAMES...] [--rule=NAME] [--against=prev]   # the rules, film by film
 ```
 
 `score` (`learnsubs/debug/score.py`) says, for one job: each source's lines (how many, over the line limit, under
@@ -149,11 +151,18 @@ compared; the spend. Its invariants fail it outright: a valid bundle, no failed 
 character), no overlap alignment made, no transcript line dropped as a song over a dialogue line of the subtitles.
 Every other number is compared with the job before it in the same run directory, unless the two were made from
 different inputs: `MEASURES` in `score.py` is the one table of which way is better for each and how far it may move
-the wrong way before the score says so.
+the wrong way before the score says so. One of them is the debugger's own: the lines the bundle found no reason for
+the start of, of which there should be none.
 
 `decisions` lists what each rule did to each line, with the values it decided on and the English over the line, read
-from the trace the stages write (`trace.note`): a rule that should be audited needs a note. `--rule` with a name that
-matches none lists the rules a run has. `disagreements` lists the pairs the comparison found different, only written
+from the trace the stages write (`trace.note`): a rule that should be audited needs a note, and a note of a kind the
+command doesn't know is listed under that kind's name. `--rule` with a name that matches none lists the rules a run
+has. With `--against=prev` (or a job's number) it lists what changed between two jobs of the run, the counts first:
+the decisions the newer job makes that the older didn't (made) and those it no longer makes (unmade), which is what
+a change to a rule must be reported by. A decision is known by its rule, source and reason, the text it concerns and
+what follows it, never by its time: one that only moved is the same, one whose reason changed is unmade and made,
+and one whose text changed under it (a label the reader now takes out of the line) is listed apart, as the same
+decision on a text that changed, with both texts. `disagreements` lists the pairs the comparison found different, only written
 or only heard (other kinds and notes by `--kind` and `--note`), each with the line of both sources and the English.
 `show` lists everything within some seconds of a moment: the file's cues and what the reader did to them, each
 source's lines with their words (times, scores, readings) and their English, the translations' lines, units and
@@ -164,7 +173,10 @@ outside git): an entry a film with its run's `name`, its `film` file, its `lang`
 has audited it, then `tuned`), `vendor` and `format` (the coverage map is language by vendor by format), free
 `notes`, and whatever its run must be told (`originals`, `srcSubs`, `trSubs`, `audioTrack`, `target`, ...). `corpus
 run` makes each film from both sources into its run, one after another, and starts none once the films before it
-have spent the budget (`--budget`; $3 for a paid run unless it says another); it never writes the list.
+have spent the budget (`--budget`; $3 for a paid run unless it says another); it never writes the list. `corpus
+decisions` is `decisions` over every film, the held-out films first: with `--rule`, that rule's decisions on each
+film; without, every rule's count by film (rules as rows, films as columns), which is the table of what each rule did
+on the held-out films; with `--against=prev`, what each film's newest job made and unmade.
 
 ## Theme
 
