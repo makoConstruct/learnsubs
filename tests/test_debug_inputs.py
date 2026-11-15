@@ -26,6 +26,13 @@ def srt(cues):
     return "".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n" for i, (a, b, text) in enumerate(cues, 1))
 
 
+# The test films' audio is PCM, which has no encoder priming, so their timestamps are the ones written on any ffmpeg.
+# An AAC film starts 1024 samples early, and older ffmpeg builds shift the whole film to make that non-negative, which
+# moves its subtitles too: test_extract_keeps_an_aac_films_audio_and_subtitles_together checks that case by agreement.
+PCM = ("-c:a", "pcm_s16le")
+FRAME_MS = 1024 / 44100 * 1000  # one AAC frame at 44.1 kHz
+
+
 def ffmpeg(*args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
 
@@ -53,17 +60,17 @@ class InputsTest(unittest.TestCase):
         self.film = self.dir / "film.mkv"
         ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=6", "-f", "lavfi", "-i", "sine=frequency=660:duration=6",
                "-i", self.dir / "ja.srt", "-i", self.dir / "en.srt", "-map", "0", "-map", "1", "-map", "2", "-map", "3",
-               "-c:a", "aac", "-c:s", "srt",
+               *PCM, "-c:s", "srt",
                "-metadata:s:a:0", "language=jpn", "-metadata:s:a:1", "language=eng",
                "-metadata:s:s:0", "language=jpn", "-metadata:s:s:1", "language=eng", "-metadata:s:s:1", "title=Signs",
                self.film)
         self.bare = self.dir / "bare.mkv"
-        ffmpeg("-f", "lavfi", "-i", "sine=duration=6", "-c:a", "aac", self.bare)
+        ffmpeg("-f", "lavfi", "-i", "sine=duration=6", *PCM, self.bare)
 
     def test_probe_numbers_each_kind_of_track_from_0_with_its_language_and_flags(self):
         tracks = probe(self.film)
         self.assertAlmostEqual(tracks["duration_ms"], 6000, delta=100)
-        self.assertEqual([(a["number"], a["language"], a["codec"]) for a in tracks["audio"]], [(0, "jpn", "aac"), (1, "eng", "aac")])
+        self.assertEqual([(a["number"], a["language"], a["codec"]) for a in tracks["audio"]], [(0, "jpn", "pcm_s16le"), (1, "eng", "pcm_s16le")])
         self.assertEqual([(t["number"], t["language"], t["name"], t["supported"]) for t in tracks["text"]],
                          [(0, "jpn", "", True), (1, "eng", "Signs", True)])
         self.assertEqual(set(tracks["audio"][0]), {"number", "language", "name", "isDefault", "original", "commentary", "description", "codec", "start_ms"})
@@ -130,7 +137,7 @@ class InputsTest(unittest.TestCase):
         late = self.dir / "late.mkv"
         ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-itsoffset", "0.5", "-f", "lavfi",
                "-i", "sine=frequency=440:duration=3", "-i", self.dir / "late.srt",
-               "-map", "0", "-map", "1", "-map", "2", "-t", "4", "-c:a", "aac", "-c:s", "srt", late)
+               "-map", "0", "-map", "1", "-map", "2", "-t", "4", *PCM, "-c:s", "srt", late)
         self.assertEqual([a["start_ms"] for a in probe(late)["audio"]], [0, 500])
         got = extract(late, self.dir / "whole", audio_track=1, src_subs=0, tr_subs=None, clip=None)
         self.assertEqual(got["audio_start_ms"], 500)
@@ -140,6 +147,28 @@ class InputsTest(unittest.TestCase):
         [(cue, _, _)] = cues(got["src_subs"])
         self.assertEqual(cue, 300)
         self.assertAlmostEqual(sound_starts_ms(self.dir / "clip" / "audio.wav"), cue, delta=30)
+
+    def test_extract_keeps_an_aac_films_audio_and_subtitles_together(self):
+        # A tone from 1 s with a cue at 1 s. ffmpeg 9 marks AAC's priming (CodecDelay) and keeps the cue at 1000; older
+        # builds shift the film by the priming, the cue to 1023 and the sound with it. The ADTS remux lays a film out
+        # that way here: its audio has no priming marked, so it plays from 0 with the tone 23 ms in, and its cue is
+        # moved by as much. Either way, sound and cue must agree to well within a frame.
+        (self.dir / "one.srt").write_text(srt([(1000, 2000, "now")]), encoding="utf-8")
+        tone = ("-f", "lavfi", "-i", "aevalsrc=if(gte(t\\,1)\\,0.25*sin(2*PI*440*t)\\,0):s=44100:d=4")
+        aac, adts, shifted = self.dir / "aac.mkv", self.dir / "tone.aac", self.dir / "shifted.mkv"
+        ffmpeg(*tone, "-i", self.dir / "one.srt", "-map", "0", "-map", "1", "-c:a", "aac", "-c:s", "srt", aac)
+        ffmpeg(*tone, "-c:a", "aac", adts)
+        ffmpeg("-i", adts, "-itsoffset", str(FRAME_MS / 1000), "-i", self.dir / "one.srt", "-map", "0", "-map", "1",
+               "-c", "copy", shifted)
+        for film in (aac, shifted):
+            with self.subTest(film=film.name):
+                out = self.dir / film.stem
+                got = extract(film, out, audio_track=0, src_subs=0, tr_subs=None, clip=None)
+                [(cue, _, _)] = cues(got["src_subs"])
+                self.assertAlmostEqual(sound_starts_ms(out / "audio.wav"), cue, delta=FRAME_MS / 2)
+                got = extract(film, out, audio_track=0, src_subs=0, tr_subs=None, clip=(0.5, 3))
+                [(cue, _, _)] = cues(got["src_subs"])
+                self.assertAlmostEqual(sound_starts_ms(out / "audio.wav"), cue, delta=FRAME_MS / 2)
 
     def test_extract_refuses_a_track_it_does_not_have_or_cannot_read(self):
         out = self.dir / "inputs"

@@ -20,7 +20,8 @@ SUBS_OUT = {"subrip": ("srt", "copy"), "ass": ("ass", "copy"), "ssa": ("ass", "c
 def probe(film: Path) -> dict:
     """The film's length and its audio and subtitle tracks, each numbered from 0 among its kind (ffmpeg's 0:a:N and
     0:s:N), as the site's TrackChoice has them; `supported` is whether it's a text codec the job can read, and an audio
-    track's `start_ms` is where it starts after the film's start."""
+    track's `start_ms` is where it starts after the film's start (as ffprobe has it: older builds count an encoder's
+    priming, up to a frame earlier)."""
     info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
                                       str(film)], capture_output=True, check=True).stdout)
     start = float(info["format"].get("start_time", 0))
