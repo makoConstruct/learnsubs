@@ -1,10 +1,11 @@
-"""Where a source line is shown: from its first timed word's start to its last one's end.
+"""Where a source line is shown: from its first timed word's start to its last one's end, whether its words were
+timed by the transcriber (source_timing.asr_section) or by aligning supplied subtitles (align.align_section).
 
-Aligning supplied subtitles ends with by_words (align.align_section). A line then holds its own words, and two lines
-overlap only where their words do: people speaking at once stay at once, and nothing is put in an order the words
-don't have. The line's shift (`offset`) stays the aligner's: how far the file's timing is off the audio around that
-line, which a translation sharing the file's timing is moved by (pair.place). So a line's own time, start less offset,
-is where its words are in the file's timing, no longer the file's cue; the cue is noted for the debugger
+Both end with by_words. A line then holds its own words, and two lines overlap only where their words do: people
+speaking at once stay at once, and nothing is put in an order the words don't have. The line's shift (`offset`) stays
+the aligner's (0 for a transcript): how far the file's timing is off the audio around that line, which a translation
+sharing the file's timing is moved by (pair.place). So a line's own time, start less offset, is where its words are
+in the file's timing, no longer the file's cue (or the transcriber's segment); that is noted for the debugger
 (`source.frames`).
 
 No lead-in or hold is added. The player adds its own to what it shows (web/src/lib/render/plan.ts: lead_in and

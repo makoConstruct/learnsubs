@@ -50,8 +50,8 @@ The archive holds layers and nothing else: format 5 (`LAYERS_VERSION`), the only
 makes. A source layer keeps each line's own times and text, every word of it with its times and reading, and each line's
 shift: how far the aligner found the file's timing off the audio around that line (`shifts`, in seconds; 0 for every
 line of a transcript). A line is shown at its own times plus its shift, and its own times are where it is shown less its
-shift: for supplied subtitles that is where its words are, not the file's cue, which isn't stored ("A source line is
-framed by its words", below). A translation layer keeps its text, its units and their influences, and refers to the source's words by
+shift: that is where its words are, not the file's cue or the transcriber's segment, which aren't stored ("A source line
+is framed by its words", below). A translation layer keeps its text, its units and their influences, and refers to the source's words by
 their place; one in a language with a second script also keeps its lines and its words' places in that script
 (`scripts`, an optional field: "Languages", below). The shift is stored so that a translation made later is paired as one made with the source was: until
 format 5 a job used the shifts while it ran and dropped them, so a translation added afterwards paired without them. The
@@ -223,8 +223,9 @@ line: two source lines glossed alike stay two lines, and a line glossed without 
 asked about (supplied subtitles lose such a line, and lines alike that overlap are one). The rebuilt source has each line at its
 own times plus its shift, which is where the job that wrote the layer had it.
 
-**A source line is framed by its words** (decided 2026-11-15; `learnsubs/frames.py`). A line of supplied subtitles is
-shown from its first found word's start to its last one's end, not at its cue. A cue is its author's frame: its lead-in
+**A source line is framed by its words** (decided 2026-11-15; `learnsubs/frames.py`), the same whether the source is a
+transcript or supplied subtitles: it is shown from its first timed word's start to its last one's end. A line of
+supplied subtitles is no longer at its cue. A cue is its author's frame: its lead-in
 differs by line, and moved by a shift smoothed over nine lines it doesn't always hold the line's words. On one episode
 (341 lines) a cue started a median 0.40 s before its line's first word and 0.72 s at the 90th percentile; 25 lines' first
 word was more than 0.1 s before the line, 59 lines' last word ended more than 0.1 s after it, and 43 lines overlapped the
@@ -248,8 +249,11 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
   that nobody timed. Their words overlap, so the lines do, and pairing may join them. That is the words' error, and
   is left where it shows.
 - A layer written before this keeps its lines at their cues, and a translation added to it is paired with those.
-- A transcript's line is at the times its segment and the cuts in it gave it (`transcribe.sentence_cues`), with a
-  shift of 0.
+- A transcript's line is framed from the times its words came with, with a shift of 0. Until then it was at the times
+  its segment and the cuts in it gave it (`transcribe.sentence_cues`), and a segment's ends aren't its words': on that
+  episode 37 of 338 lines appeared more than 0.38 s before their first word and 42 stayed more than 0.65 s after their
+  last (an "Oh!" was shown for 6.3 s). Of the supplied subtitles' lines, 26% started within 0.3 s of a transcript
+  line's start before both were framed, and 74% after, which is the share of their first words that do.
 
 Leaving creation cancels the uploading job with its original file key and removes its temporary keys and references.
 New uploading jobs expire after 24 hours if the browser never starts them. Input cleanup runs immediately and again

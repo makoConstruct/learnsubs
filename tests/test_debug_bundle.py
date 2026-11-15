@@ -201,6 +201,9 @@ class BothSourcesTest(Temp):
         self.assertEqual((line["attrs"]["own"], line["attrs"]["shift_ms"], line["attrs"]["framed"]),
                          ([raw["t0"], raw["t1"]], 400, "words"))
         self.assertEqual((line["t0"], line["t1"]), (words[0]["t0"], words[-1]["t1"]))
+        heard = {i: [w for w in t["transcript.src.words"]["items"] if w["attrs"]["line"] == i] for i in range(2)}
+        self.assertEqual([(i["t0"], i["t1"], i["attrs"]["framed"]) for i in t["transcript.src.lines"]["items"][:2]],
+                         [(heard[i][0]["t0"], heard[i][-1]["t1"], "words") for i in range(2)])  # a transcript's too
         self.assertEqual(t["subtitles.src.raw"]["items"][0]["attrs"]["timeline"], "file")
         self.assertEqual(t["subtitles.src.words"]["items"][0]["attrs"]["score"], 0.9)
         self.assertEqual(t["audio.level"]["kind"], "level")

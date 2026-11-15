@@ -38,7 +38,8 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 # gloss.py imports.
 ENGINES = {
     "transcribe": "speech-filter-2 lines-2",  # after the language's transcriber
-    "align-transcript": "transcriber-timestamps",  # a transcript keeps the times its words came with
+    # a transcript keeps the times its words came with; each line from its first timed word to its last
+    "align-transcript": "transcriber-timestamps frames-1",
     "align-subtitles": "frames-1",  # after the aligner's model key: each line from its first found word to its last
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
