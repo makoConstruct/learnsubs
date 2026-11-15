@@ -6,6 +6,7 @@ import hmac
 import io
 import asyncio
 import json
+import logging
 import threading
 import time
 import unittest
@@ -33,6 +34,32 @@ TOKEN = f"{BODY}.{SIGNATURE}"
 BEFORE = PAYLOAD["e"] / 1000 - 60  # a minute before it expires, in seconds
 KEY = "sk-or-provider-key"
 SR = 16000
+
+
+def wav(seconds: float = 0.1) -> bytes:
+    import numpy as np
+    import soundfile as sf
+    buf = io.BytesIO()
+    sf.write(buf, np.zeros(round(seconds * SR), dtype=np.float32), SR, format="WAV", subtype="PCM_16")
+    return buf.getvalue()
+
+
+def form_of(body: bytes, ctype: str) -> list[tuple[str, object]]:
+    """A multipart body's fields in order: (name, text) or (name, (filename, content type, bytes))."""
+    import email
+    import email.policy
+    message = email.message_from_bytes(f"Content-Type: {ctype}\r\n\r\n".encode() + body, policy=email.policy.HTTP)
+    fields = []
+    for part in message.iter_parts():
+        name, filename = part.get_param("name", header="content-disposition"), part.get_filename()
+        data = part.get_payload(decode=True)
+        fields.append((name, (filename, part.get_content_type(), data) if filename else data.decode()))
+    return fields
+
+
+# A transcription request as learnsubs/transcribe.py's transcribe_clip makes it.
+ASKED = {"model": "microsoft/mai-transcribe-2", "language": "ja", "response_format": "verbose_json",
+         "timestamp_granularities[]": ["word", "segment"], "prompt": "僕は"}
 
 
 def flac(seconds: float, rate: int = SR, channels: int = 1) -> bytes:
@@ -149,6 +176,49 @@ class CtcEstimateTest(unittest.TestCase):
         measured = (10 * 2.5 + 14.5 + self.spec.scaledown_s) * self.spec.usd_per_s
         self.assertGreater(relay.ctc_estimate(self.spec, 600), 2 * measured)
         self.assertAlmostEqual(relay.ctc_estimate(self.spec, 600), (100 + 60 + 10) * self.spec.usd_per_s)
+
+
+class TranscriptionRequestTest(unittest.TestCase):
+    def fields(self, **changes):
+        data = {**ASKED, **changes}
+        return [(k, x) for k, v in data.items() if v is not None for x in (v if isinstance(v, list) else [v])]
+
+    def test_the_body_is_rebuilt_from_the_checked_fields(self):
+        clip = wav()
+        body, ctype = relay.transcription_request(self.fields() + [("file", ("mine.wav", "audio/x-wav", clip))])
+        self.assertTrue(ctype.startswith("multipart/form-data; boundary="))
+        self.assertEqual(form_of(body, ctype), self.fields() + [("file", ("clip.wav", "audio/wav", clip))])
+        bare = self.fields(language=None, prompt=None, **{"timestamp_granularities[]": None})
+        body, ctype = relay.transcription_request(bare + [("file", ("a.wav", "audio/wav", clip))])
+        self.assertEqual(form_of(body, ctype), bare + [("file", ("clip.wav", "audio/wav", clip))])
+
+    def test_anything_transcribe_clip_doesnt_send_is_refused(self):
+        clip = ("clip.wav", "audio/wav", wav())
+        for fields in (self.fields(response_format="text") + [("file", clip)],
+                       self.fields(response_format=None) + [("file", clip)],
+                       self.fields(model=None) + [("file", clip)],
+                       self.fields() + [("stream", "true"), ("file", clip)],
+                       self.fields() + [("model", "another"), ("file", clip)],
+                       self.fields(**{"timestamp_granularities[]": ["word", "word"]}) + [("file", clip)],
+                       self.fields(**{"timestamp_granularities[]": ["char"]}) + [("file", clip)],
+                       self.fields(),
+                       self.fields() + [("file", clip), ("file", clip)],
+                       self.fields() + [("file", "clip.wav")],
+                       self.fields() + [("file", ("x.mp3", "audio/mpeg", b"ID3\x04" + bytes(20)))],
+                       self.fields() + [("prompt", ("p.txt", "text/plain", b"x")), ("file", clip)]):
+            with self.subTest(fields), self.assertRaises(ValueError):
+                relay.transcription_request(fields)
+
+
+class CtcRequestTest(unittest.TestCase):
+    def test_columns_are_distinct_ids_of_the_models_outputs(self):
+        def body(columns):
+            return json.dumps({"batch": [["AA==", 0, 1]], "columns": columns}).encode()
+        self.assertEqual(relay.ctc_request(body(list(range(31))), 31)[1], list(range(31)))
+        self.assertIsNone(relay.ctc_request(body(None), 31)[1])
+        for columns in ([31], [0, 40], list(range(32)), [1, 1], [0] * 1000, [True], [2.0]):
+            with self.subTest(columns), self.assertRaises(ValueError):
+                relay.ctc_request(body(columns), 31)
 
 
 class HandleTest(unittest.TestCase):
@@ -270,7 +340,8 @@ class RoutesTest(unittest.TestCase):
     def test_a_call_is_forwarded_unchanged_and_its_cost_reported(self):
         fake = Fake()
         body = '{"model": "m", "messages": ["僕"]}'.encode()
-        r = self.relayed(fake, body=body, **{"X-Forwarded-For": "1.2.3.4", "Connection": "keep-alive"})
+        r = self.relayed(fake, body=body, ctype="text/plain",
+                         **{"X-Forwarded-For": "1.2.3.4", "Connection": "keep-alive"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.content, fake.answer[2])
         self.assertEqual(r.headers["content-type"], "application/json")
@@ -281,17 +352,57 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "gloss", 0),
                                         (PAYLOAD["u"], PAYLOAD["g"], "gloss", 0.25)])
 
-    def test_a_transcription_keeps_its_multipart_body(self):
-        fake = Fake()
-        ctype = "multipart/form-data; boundary=xyz"
-        body = (b'--xyz\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\n\r\n'
-                b'RIFF\x00\x01\r\n--xyz--\r\n')
-        r = self.relayed(fake, path="audio/transcriptions", body=body, ctype=ctype, site=PAYLOAD["u"])
+    def transcribed(self, fake, data=ASKED, files=None, body=None, ctype=None):
+        import httpx
+        if body is None:
+            asked = httpx.Request("POST", "http://relay", data=data,
+                                  files={"file": ("clip.wav", wav(), "audio/wav")} if files is None else files)
+            body, ctype = asked.read(), asked.headers["content-type"]
+        return self.relayed(fake, path="audio/transcriptions", body=body, ctype=ctype, site=PAYLOAD["u"])
+
+    def test_a_transcription_is_sent_as_the_form_it_was_checked_as(self):
+        fake, (body, ctype) = Fake(), self.form()
+        clip = form_of(body, ctype)[-1][1][2]
+        boundary = ctype.split("boundary=")[1].encode()
+        extra = body + b"\r\nan EPILOGUE the provider never sees"
+        r = self.transcribed(fake, body=extra, ctype=ctype)
         self.assertEqual(r.status_code, 200)
         [(url, headers, sent)] = fake.posts
-        self.assertEqual((url, headers["Content-Type"], sent),
-                         ("https://openrouter.ai/api/v1/audio/transcriptions", ctype, body))
+        self.assertEqual(url, "https://openrouter.ai/api/v1/audio/transcriptions")
+        self.assertEqual(set(headers), {"Authorization", "Content-Type"})
+        self.assertNotIn(boundary, headers["Content-Type"].encode())
+        self.assertNotIn(b"EPILOGUE", sent)
+        self.assertEqual(form_of(sent, headers["Content-Type"]),
+                         [(k, x) for k, v in ASKED.items() for x in (v if isinstance(v, list) else [v])]
+                         + [("file", ("clip.wav", "audio/wav", clip))])
         self.assertEqual(fake.reports[-1][2:], ("transcribe", 0.25))
+
+    def form(self):
+        import httpx
+        asked = httpx.Request("POST", "http://relay", data=ASKED, files={"file": ("clip.wav", wav(), "audio/wav")})
+        return asked.read(), asked.headers["content-type"]
+
+    def test_a_transcription_that_isnt_transcribe_clips_is_refused_unsent(self):
+        fake = Fake()
+        for data in ({**ASKED, "response_format": "text"}, {**ASKED, "response_format": "srt"},
+                     {**ASKED, "stream": "true"}, {**ASKED, "temperature": "0"}, {**ASKED, "model": ["a", "b"]},
+                     {k: v for k, v in ASKED.items() if k != "response_format"}):
+            with self.subTest(data):
+                self.assertEqual(self.transcribed(fake, data=data).status_code, 400)
+        two = [("file", ("a.wav", wav(), "audio/wav")), ("file", ("b.wav", wav(), "audio/wav"))]
+        self.assertEqual(self.transcribed(fake, files=two).status_code, 400)
+        mp3 = {"file": ("a.mp3", b"ID3" + bytes(64), "audio/mpeg")}
+        self.assertEqual(self.transcribed(fake, files=mp3).status_code, 400)
+        parser = logging.getLogger("python_multipart")
+        level = parser.level
+        parser.setLevel(logging.CRITICAL)  # it warns of each malformed body
+        self.addCleanup(parser.setLevel, level)
+        for body, ctype in ((b"model=m&response_format=verbose_json", "application/x-www-form-urlencoded"),
+                            (b"--x\r\nnot a part", "multipart/form-data; boundary=x"), (b"RIFF", "audio/wav"),
+                            (b"a preamble\r\n" + self.form()[0], self.form()[1])):
+            with self.subTest(ctype):
+                self.assertEqual(self.transcribed(fake, body=body, ctype=ctype).status_code, 400)
+        self.assertEqual((fake.posts, fake.reports), ([], []))
 
     def test_the_providers_failure_is_returned_as_it_came(self):
         fake = Fake(answer=(429, "text/plain", b"slow down"))
@@ -340,15 +451,21 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((fake.posts, fake.reports), ([], []))
         self.assertEqual(self.relayed(fake, body=b'{"model": "m", "stream": false}').status_code, 200)
 
-    def test_an_answer_without_its_cost_is_returned_reported_as_nothing_and_logged(self):
-        for answer in (b'{"choices": []}', b"data: {}\n\n", b'{"usage": {"cost": "1"}}'):
-            fake, out = Fake(answer=(200, "application/json", answer)), io.StringIO()
-            with self.subTest(answer), redirect_stdout(out):
-                r = self.relayed(fake, path="systemone")
+    def test_an_answer_without_its_cost_is_returned_and_spends_the_whole_grant(self):
+        for path, answer in (("systemone", b'{"choices": []}'), ("chat/completions", b"data: {}\n\n"),
+                             ("systemone", b'{"usage": {"cost": "1"}}'), ("audio/transcriptions", b"1\n00:00 hi")):
+            fake, out = Fake(answer=(200, "text/plain", answer)), io.StringIO()
+            with self.subTest(path=path, answer=answer), redirect_stdout(out):
+                r = self.transcribed(fake) if path == "audio/transcriptions" else self.relayed(fake, path=path)
                 self.assertEqual((r.status_code, r.content), (200, answer))
-                self.assertEqual(fake.reports[-1][2:], ("influence", 0.0))
-                self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s systemone answer has no usage.cost, "
-                                                 "so it is reported as $0\n")
+                self.assertEqual(fake.reports[-1][2:], (relay.kind(path), 5))  # Fake's check answers capUsd 5
+                self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s {path} answer has no usage.cost, "
+                                                 "so the grant's cap is reported\n")
+        fake = Fake(answer=(200, "application/json", b"{}"))
+        fake.report = lambda u, g, kind, usd: fake.reports.append(usd) or {"go": True}  # a check that names no cap
+        with redirect_stdout(io.StringIO()):
+            self.relayed(fake)
+        self.assertEqual(fake.reports, [0, relay.GRANT_MAX_USD])
 
     def test_a_client_gone_mid_call_still_has_its_spend_reported(self):
         # Through the ASGI app, as Modal runs it: the request's task is cancelled while the provider is answering.
@@ -400,7 +517,12 @@ class RoutesTest(unittest.TestCase):
 
     def test_a_ctc_call_is_refused_as_others_are(self):
         fake = Fake(go=False)
-        self.assertEqual(self.spawned(fake).status_code, 402)
+        with mock.patch.object(relay, "ctc_seconds", side_effect=AssertionError("decoded for a spent grant")):
+            self.assertEqual(self.spawned(fake).status_code, 402)
+        for columns in ([0, 31], list(range(32)), [4, 4]):  # mms has 31 outputs
+            with self.subTest(columns):
+                body = json.dumps({"batch": [[base64.b64encode(PIECES[1]).decode(), 0, 1]], "columns": columns})
+                self.assertEqual(self.spawned(Fake(), body=body.encode()).status_code, 400)
         fake = Fake()
         self.assertEqual(self.spawned(fake, tok=TOKEN).status_code, 401)
         self.assertEqual(self.spawned(fake, model="whisper").status_code, 404)

@@ -10,11 +10,15 @@ redirect limit: 20 in browsers, 4 in urllib; httpx needs follow_redirects), and 
 OutputExpiredError. So a provider call is forwarded while the client waits (a gloss call past 150 s is the redirect,
 which the client follows), and a CTC batch is spawned and polled.
 
-How far a grant can overrun its cap: Convex's check before each call sees only spend already reported, so the overrun is
-at most the calls in flight when the cap is reached times what each costs (a gloss asks 8 at once, readings 16, the
-aligner 4 CTC batches). Every call's spend is reported: a provider call's usage.cost once it answers (a gloss or
-influence request that asks to stream, whose answer has no usage, is refused; a 2xx answer without usage.cost is logged
-and reported as $0), and a CTC call's estimate when it is spawned.
+How far a grant can overrun its cap: Convex's check before each call sees only spend already reported, so a grant can
+overrun by the calls in flight when it reaches its cap times what each costs: at most serve.web's max_containers (2) x
+32 inputs, 64 calls (a debugging run makes about 20 at once: a gloss asks 8, readings 16, the aligner 4 CTC batches).
+
+What is reported: a provider call's usage.cost once it answers, or for a 2xx answer without one the grant's whole cap,
+so that grant stops (the pipeline's own requests always get usage.cost; requests that would not, asking to stream or
+for another format, are refused before they are sent); and a CTC call's estimate when it is spawned. What is not: a
+provider call that got no answer (a transport error or timeout, which the provider may still bill), and a report still
+undelivered after its retries, which is logged with the grant's id.
 
 Standard library only at module level: `modal deploy` loads serve.py, which imports this, without the pipeline's
 packages; fastapi, httpx and modal are imported where they are used.
@@ -33,6 +37,12 @@ KINDS = dict(zip(PATHS, ("gloss", "transcribe", "influence")))
 PROVIDER = "https://openrouter.ai/api/v1"
 PROVIDER_TIMEOUT_S = 300  # readings' own client timeout, the longest of the four modules
 JSON_PATHS = ("chat/completions", "systemone")  # requests the relay reads, to refuse one that asks to stream
+# A transcription request's form, as learnsubs/transcribe.py's transcribe_clip sends it: a WAV clip; the model, the
+# language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; and its prompt.
+TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt")
+GRANULARITIES = ("word", "segment")
+# web/convex/debug.ts GRANT.maxCapUsd: what an answer without its cost is reported as when Convex's check named no cap
+GRANT_MAX_USD = 50.0
 MB = 1024 * 1024
 # The most a request may send: a gloss or influence request is text; a transcription clip is a WAV of a few minutes; a
 # CTC batch is engine.BATCH FLAC pieces of chunk_s plus context, in base64.
@@ -168,9 +178,10 @@ def open_handle(secret: str, grant: str, handle: str) -> tuple[str, str]:
     return m[1], m[2]
 
 
-def ctc_request(body: bytes) -> tuple[list[tuple[bytes, int, int]], list[int] | None]:
+def ctc_request(body: bytes, outputs: int) -> tuple[list[tuple[bytes, int, int]], list[int] | None]:
     """A CTC request's (batch, columns), as remote's logprobs takes them, from its JSON {"batch": [[FLAC in base64, pre,
-    keep], ...], "columns": [ids] or null}; ValueError if it isn't that."""
+    keep], ...], "columns": [ids] or null}; ValueError if it isn't that, or if the columns aren't distinct ids of the
+    model's `outputs` (ctc.models.ModelSpec.outputs), which bounds what a call computes and sends back."""
     def count(x):
         return type(x) is int and x >= 0
     req = json.loads(body)
@@ -178,9 +189,38 @@ def ctc_request(body: bytes) -> tuple[list[tuple[bytes, int, int]], list[int] | 
     if not (isinstance(batch, list) and batch and all(isinstance(p, list) and len(p) == 3 and isinstance(p[0], str)
                                                       and count(p[1]) and count(p[2]) for p in batch)):
         raise ValueError("batch")
-    if not (columns is None or isinstance(columns, list) and all(map(count, columns))):
+    if not (columns is None or isinstance(columns, list) and all(count(c) and c < outputs for c in columns)
+            and len(set(columns)) == len(columns)):
         raise ValueError("columns")
     return [(base64.b64decode(f, validate=True), pre, keep) for f, pre, keep in batch], columns
+
+
+def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]:
+    """A transcription request's multipart body and its content type, rebuilt from its parsed form `fields` ((name, str)
+    or (name, (filename, content type, bytes)) for a file), so the provider is sent exactly what was checked. ValueError
+    unless they are transcribe_clip's: one WAV file, model and response_format "verbose_json", at most one language and
+    prompt, and timestamp_granularities[] of word and segment, each at most once; nothing else."""
+    import httpx
+    files = [v for k, v in fields if k == "file"]
+    data = [(k, v) for k, v in fields if k != "file"]
+    if len(files) != 1 or len(fields) != 1 + len(data) or not isinstance(files[0], tuple):
+        raise ValueError("one file")
+    wav = files[0][2]
+    if not (wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"):
+        raise ValueError("not a WAV")
+    names = [k for k, _ in data]
+    if any(k not in TRANSCRIPTION_FIELDS or not isinstance(v, str) for k, v in data):
+        raise ValueError("a field transcribe_clip doesn't send")
+    granularities = [v for k, v in data if k == "timestamp_granularities[]"]
+    if (any(names.count(k) > 1 for k in TRANSCRIPTION_FIELDS if k != "timestamp_granularities[]")
+            or "model" not in names or dict(data).get("response_format") != "verbose_json"
+            or len(set(granularities)) != len(granularities) or not set(granularities) <= set(GRANULARITIES)):
+        raise ValueError("fields")
+    form = {}
+    for k, v in data:
+        form.setdefault(k, []).append(v)
+    request = httpx.Request("POST", PROVIDER, data=form, files={"file": ("clip.wav", wav, "audio/wav")})
+    return request.read(), request.headers["content-type"]
 
 
 # The real provider, Convex and CTC app, which serve.web passes to router.
@@ -234,6 +274,8 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
 
     Nothing here logs a token, the provider key or a body: a log line names the grant."""
     from fastapi import APIRouter, HTTPException, Request, Response
+    from starlette.datastructures import UploadFile
+    from starlette.formparsers import MultiPartException
     from starlette.concurrency import run_in_threadpool
 
     from .ctc.models import REGISTRY
@@ -269,8 +311,8 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
             chunks.append(chunk)
         return b"".join(chunks)
 
-    async def may_go(u: str, g: str, k: str) -> None:
-        """Asks Convex whether the grant may make a call; 402 if not, or if it can't be asked."""
+    async def may_go(u: str, g: str, k: str) -> float:
+        """Asks Convex whether the grant may make a call: its cap if so, else 402 (also when it can't be asked)."""
         try:
             answer = await run_in_threadpool(report, u, g, k, 0)
         except Exception as e:
@@ -278,6 +320,8 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
             answer = None
         if not (isinstance(answer, dict) and answer.get("go") is True):
             raise HTTPException(402, "the grant is spent, expired or locked")
+        c = answer.get("capUsd")
+        return float(c) if type(c) in (int, float) and math.isfinite(c) and c > 0 else GRANT_MAX_USD
 
     def spent(u: str, g: str, k: str, usd: float) -> None:
         try:
@@ -288,21 +332,39 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
     # Each paid call and the report of its spend run together in one thread: a client that goes away mid-call cancels
     # the route's await, but not the thread, so what was spent is still reported.
 
-    def call_provider(u: str, g: str, path: str, headers: dict, body: bytes) -> tuple[int, str | None, bytes]:
+    def call_provider(u: str, g: str, path: str, headers: dict, body: bytes, cap: float):
+        """(status, content type, body) of the provider's answer, its spend reported: usage.cost, or `cap` (the grant's
+        whole cap, which stops it) for a 2xx answer without it."""
         status, ctype, content = post(f"{PROVIDER}/{path}", headers, body)
         try:
             answer = json.loads(content)
         except ValueError:
             answer = None
+        usd = cost(path, answer)
         if 200 <= status < 300 and _usage_cost(answer) is None:
-            print(f"relay: grant {g}'s {path} answer has no usage.cost, so it is reported as $0", flush=True)
-        spent(u, g, kind(path), cost(path, answer))
+            usd = cap
+            print(f"relay: grant {g}'s {path} answer has no usage.cost, so the grant's cap is reported", flush=True)
+        spent(u, g, kind(path), usd)
         return status, ctype, content
 
     def spawn_call(u: str, g: str, model: str, batch: list, columns: list[int] | None, usd: float) -> str:
         call_id = spawn(model, batch, columns)
         spent(u, g, "align", usd)
         return call_id
+
+    async def transcription(request: Request, body: bytes) -> tuple[bytes, str]:
+        """The transcription request's body rebuilt from its form (transcription_request), and its content type; 400
+        if it isn't transcribe_clip's."""
+        async def receive():
+            return {"type": "http.request", "body": body, "more_body": False}
+        try:
+            form = await Request(request.scope, receive).form(max_files=1, max_fields=len(TRANSCRIPTION_FIELDS) + 1)
+            fields = [(k, (v.filename, v.content_type, await v.read()) if isinstance(v, UploadFile) else v)
+                      for k, v in form.multi_items()]
+            await form.close()
+            return transcription_request(fields)
+        except (ValueError, HTTPException, MultiPartException):
+            raise HTTPException(400) from None
 
     # The CTC routes come first: /relay/{path:path} would match them.
 
@@ -311,12 +373,16 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
         u, g = grant(request)
         if model not in REGISTRY or request.url.query or raw_path(request) != f"/relay/ctc/{model}":
             raise HTTPException(404)
+        spec = REGISTRY[model]
         try:
-            batch, columns = ctc_request(await read(request, CAPS["ctc"]))
-            usd = ctc_estimate(REGISTRY[model], await run_in_threadpool(ctc_seconds, REGISTRY[model], batch))
+            batch, columns = ctc_request(await read(request, CAPS["ctc"]), spec.outputs)
         except ValueError:
             raise HTTPException(400) from None
-        await may_go(u, g, "align")
+        await may_go(u, g, "align")  # before the decoding: a spent grant costs none
+        try:
+            usd = ctc_estimate(spec, await run_in_threadpool(ctc_seconds, spec, batch))
+        except ValueError:
+            raise HTTPException(400) from None
         try:
             call_id = await run_in_threadpool(spawn_call, u, g, model, batch, columns, usd)
         except Exception as e:
@@ -357,12 +423,13 @@ def router(secret: str, provider_key: str, *, post, report, spawn, poll, site: s
                 asked = None
             if not isinstance(asked, dict) or asked.get("stream"):  # a stream's answer has no usage.cost
                 raise HTTPException(400)
-        await may_go(u, g, kind(p))
-        headers = {"Authorization": f"Bearer {provider_key}"}
-        if request.headers.get("content-type"):
-            headers["Content-Type"] = request.headers["content-type"]
+            ctype = "application/json"
+        else:
+            body, ctype = await transcription(request, body)
+        cap = await may_go(u, g, kind(p))
+        headers = {"Authorization": f"Bearer {provider_key}", "Content-Type": ctype}
         try:
-            status, ctype, content = await run_in_threadpool(call_provider, u, g, p, headers, body)
+            status, ctype, content = await run_in_threadpool(call_provider, u, g, p, headers, body, cap)
         except Exception as e:
             print(f"relay: grant {g}'s {kind(p)} call got no answer ({error_text(e)})", flush=True)
             raise HTTPException(502) from None

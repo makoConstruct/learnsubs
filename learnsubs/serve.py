@@ -97,9 +97,12 @@ def run_job(job: dict):
 # The relay (relay.py) holds a provider call for up to its PROVIDER_TIMEOUT_S, with its spend reports around it: past
 # Modal's default 300 s. Calls run at once: a gloss asks 8 at a time, readings 16. Memory for 32 at relay.CAPS: a CTC
 # request at its 64 MB holds about 230 MB at its peak (the body, its JSON's strings, the decoded FLAC and Modal's copy
-# of them for the call), a transcription 128 MB (the body's chunks and the joined body), a text request a few: 32 x
-# 230 MB and the process's own half a GB.
-@app.function(image=image, secrets=[secret], timeout=600, memory=8192)
+# of them for the call), a transcription about 200 MB (the body, the clip read back from its parsed form, and the body
+# rebuilt from that), a text request a few: 32 x 230 MB and the process's own half a GB. At most 2 containers, which
+# bounds what a relay token can have in flight (64 calls): one container's 32 inputs hold a debugging run's 20 or so
+# calls at once beside the site's job submissions (each a quick spawn); the second keeps submissions from waiting while
+# a container starts or one is full.
+@app.function(image=image, secrets=[secret], timeout=600, memory=8192, max_containers=2)
 @modal.concurrent(max_inputs=32)
 @modal.asgi_app()
 def web():

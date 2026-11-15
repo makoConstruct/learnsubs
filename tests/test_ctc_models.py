@@ -1,4 +1,5 @@
 """CTC model registry: every spoken language routes to a pinned spec; force, then the environment, then the default."""
+import json
 import os
 import re
 import subprocess
@@ -100,6 +101,17 @@ class RegistryTest(unittest.TestCase):
                                  (0, -2.0, 30.0, 2.0, "T4"))
                 self.assertAlmostEqual(spec.usd_per_s * 3600, 0.59)
                 self.assertEqual((spec.max_containers, spec.scaledown_s), (4, 10))
+
+    def test_outputs_are_the_models_vocab_size(self):
+        self.assertEqual({k: s.outputs for k, s in models.REGISTRY.items()}, {"mms": 31, "reazon-ja": 3003})
+        home = Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface")
+        hub = Path(os.environ.get("HF_HUB_CACHE") or home / "hub")
+        for spec in models.REGISTRY.values():
+            config = hub / f"models--{spec.hf_id.replace('/', '--')}" / "snapshots" / spec.revision / "config.json"
+            with self.subTest(spec.key):
+                if not config.exists():
+                    self.skipTest(f"no cached config.json for {spec.hf_id} at its revision")
+                self.assertEqual(json.loads(config.read_text())["vocab_size"], spec.outputs)
 
     def test_the_estimator_counts_containers_as_the_engine_starts_them(self):
         ts = (Path(__file__).parents[1] / "web" / "convex" / "estimator.ts").read_text()
