@@ -185,7 +185,7 @@ def get(code: str) -> Lang:
                 clean=module.clean, tokenize=module.tokenize, compare_key=module.compare_key,
                 hallucinations=re.compile(record["hallucinations"], re.I),
                 shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
-                given=getattr(module, "given", None), said=getattr(module, "said", None,
+                given=getattr(module, "given", None), said=getattr(module, "said", None),
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None))
 
 
