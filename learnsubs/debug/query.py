@@ -56,6 +56,13 @@ RULES = {
     "declined": "a translation's cut not made: an opener, or a phrase running on (transcribe.sentence_cues)",
     "pause": "a transcript segment cut where the speech stops for a while (transcribe.sentence_cues)",
     "punctuation": "a long transcript segment cut at a sentence's or clause's end (transcribe.sentence_cues)",
+    "names-offset": "how far the translation's lines are from the source's, by the names both write: where the "
+                    "matches pile up, against the next densest 2 s elsewhere (vocab.offset)",
+    "name": "a name of the film's, made a word: spelt by the translation, or listed by the model; and a name the "
+            "model listed that was declined (vocab.py)",
+    "respelt": "a transcript line whose name is written as the transcript writes it most often, or left (vocab.rewrite)",
+    "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict, or by "
+            "how common the characters at its edges are (vocab.py, langs/zh.py GLUED)",
     "said": "a word aligned as the file's reading says it is said (ingest.source_words)",
     "written": "a word with a reading matched as written after all (align.align_said)",
     "guard": "a supplied line whose words were looked for again, held to its cue or off a neighbour (ctc/engine.py)",
@@ -141,7 +148,8 @@ def decisions(r: Reading, variant: str | None = None) -> list[dict]:
     """Every decision the job's stages traced, by RULES' order, then variant and time."""
     out = []
     for v in variants_of(r, variant):
-        out += _reader(r, v) + _transcript(r, v) + _alignment(r, v) + _translations(r, v) + _checks(r, v) + _other(r, v)
+        out += _reader(r, v) + _transcript(r, v) + _vocabulary(r, v) + _alignment(r, v) + _translations(r, v) \
+            + _checks(r, v) + _other(r, v)
     if variant is None:
         out += _checks(r, None)
     order = {rule: k for k, rule in enumerate(RULES)}
@@ -317,6 +325,40 @@ def _transcript(r: Reading, v: str) -> list[dict]:
     return out
 
 
+def _vocabulary(r: Reading, v: str) -> list[dict]:
+    """What was found of the film's own words before its lines were split (the trace's vocab.offset, vocab.names,
+    vocab.respelt and vocab.words)."""
+    out = []
+    for note in r.notes(v, "vocab.offset"):
+        out.append(decision("names-offset", v, text="the source's lines against the translation's",
+                            values={"offset_s": (note.get("ms") or 0) / 1000, "pile": note.get("pile"),
+                                    "rest": note.get("rest"), "names": note.get("names")}))
+    for note in r.notes(v, "vocab.names"):
+        for n in note.get("names") or []:
+            out.append(decision("name", v, reason=n.get("by"), text=n.get("name", ""),
+                                values={k: n.get(k) for k in ("spelt", "places", "read")},
+                                english=[n["spelt"]] if n.get("spelt") else None))
+        for n in note.get("declined") or []:
+            out.append(decision("name", v, reason="declined", text=n.get("name", ""), why=n.get("why")))
+    for note in r.notes(v, "vocab.respelt"):
+        for reason, lines in ((None, note.get("lines")), ("left", note.get("left"))):
+            for x in lines or []:
+                d = decision("respelt", v, reason=reason, t0=x.get("t0"), t1=x.get("t1"), text=x.get("text", ""),
+                             next=flat(x.get("now")), why=x.get("why"), values={"names": x.get("names")})
+                d["english"] = english_at(r, v, d["t0"], d["t1"])
+                out.append(d)
+    for note in r.notes(v, "vocab.words"):
+        for w in note.get("words") or []:
+            parts, by = w.get("parts") or [], w.get("by")
+            split = len(parts) > 1
+            d = decision("word", v, reason=("split" if split else "one word") + (", by frequency" if by == "frequency" else ""),
+                         t0=w.get("t0"), t1=w.get("t1"), text=w.get("word", ""), next="|".join(parts) if split else None,
+                         why=f"in: {flat(w.get('line'))}", values={k: w.get(k) for k in ("places", "edge")})
+            d["english"] = english_at(r, v, d["t0"], d["t1"])
+            out.append(d)
+    return out
+
+
 def _alignment(r: Reading, v: str) -> list[dict]:
     """What alignment and the framing of lines decided (the trace's align.said, align.written and align.guard, and the
     lines' own attributes)."""
@@ -399,7 +441,8 @@ def _checks(r: Reading, v: str | None) -> list[dict]:
 KNOWN = {"stage", "check", "ingest.read", "sync.fit", "sync.map", "transcribe.marked", "transcribe.dropped",
          "transcribe.sound", "transcribe.boundary", "transcribe.declined", "transcribe.cuts", "transcribe.untranslated",
          "transcribe.joined", "align.said", "align.offsets", "align.guard", "align.written", "align.estimate",
-         "source.frames", "pair.units", "pair.placement", "influence.merge", "influence.raw", "hybrid.code"}
+         "source.frames", "pair.units", "pair.placement", "influence.merge", "influence.raw", "hybrid.code",
+         "vocab.offset", "vocab.names", "vocab.respelt", "vocab.words"}
 
 
 def _other(r: Reading, v: str) -> list[dict]:

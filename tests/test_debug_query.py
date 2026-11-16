@@ -336,6 +336,96 @@ def changed(run_dir: Path, n: int = 2) -> FakeJob:
     return job
 
 
+class VocabularyTest(Temp):
+    """A film's own words as vocab.py notes them (vocab.offset, vocab.names, vocab.respelt, vocab.words), with what
+    Link Click S01E01 and S01E02 gave, on the fake film's times: the rules names-offset, name, respelt and word."""
+
+    def setUp(self):
+        super().setUp()
+        job = rich(self.run)
+        job.note("transcript", "vocab.offset", ms=-60, pile=17, rest=3, names=9)
+        job.note("transcript", "vocab.names", names=[
+            {"name": "林真", "by": "translation", "spelt": "Lin Zhen", "places": 4},
+            {"name": "单雨", "by": "translation", "spelt": "Shan Yu", "places": 1, "read": "shànyǔ"},
+            {"name": "香花草", "by": "model", "places": 11}],
+            declined=[{"name": "夏林面馆", "why": "holds the name 夏林"}])
+        job.note("transcript", "vocab.respelt", lines=[
+            {"line": 5, "t0": 3600, "t1": 5000, "text": "林震，可真有你的。", "now": "林真，可真有你的。", "names": [["林震", "林真"]]}],
+            left=[{"line": 7, "t0": 7050, "t1": 9000, "text": "林震，", "now": "林真，", "names": [["林震", "林真"]],
+                   "why": "the transcriber's words don't write the line once"}])
+        job.note("transcript", "vocab.words", words=[
+            {"word": "床戏", "places": 1, "line": "你说的有戏不会指的是床戏吧", "t0": 1100, "t1": 3000, "parts": ["床戏"], "by": "model"},
+            {"word": "这张", "places": 12, "line": "这张是EMMA前天晚上十点", "t0": 3600, "t1": 5000, "parts": ["这", "张"], "by": "model"},
+            {"word": "这新", "places": 2, "line": "先让我看看这新的夜间模式拍没拍清楚", "t0": 7050, "t1": 9000,
+             "parts": ["这", "新"], "by": "frequency", "edge": 261791},
+            {"word": "剧透", "places": 2, "line": "剧透可耻", "t0": 7050, "t1": 9000, "parts": ["剧透"], "by": "frequency",
+             "edge": 4703}])
+        job.write()
+        self.found = [d for d in query.decisions(self.read()) if d["rule"] in ("names-offset", "name", "respelt", "word")]
+
+    def of(self, rule) -> list[dict]:
+        return [d for d in self.found if d["rule"] == rule]
+
+    def test_each_is_a_decision_of_its_rule_before_alignments(self):
+        self.assertEqual([d["rule"] for d in self.found], ["names-offset"] + ["name"] * 4 + ["respelt"] * 2 + ["word"] * 4)
+        self.assertEqual({d["variant"] for d in self.found}, {"transcript"})
+        order = list(query.RULES)
+        self.assertLess(order.index("punctuation"), order.index("names-offset"))
+        self.assertLess(order.index("word"), order.index("said"))
+        self.assertNotIn("vocab.names", {d["rule"] for d in query.decisions(self.read())})  # not left to its kind's name
+
+    def test_the_offset_is_said_with_its_pile_and_the_next_densest(self):
+        (offset,) = self.of("names-offset")
+        self.assertEqual(offset["values"], {"offset_s": -0.06, "pile": 17, "rest": 3, "names": 9})
+
+    def test_a_name_has_its_evidence_and_a_declined_one_why(self):
+        self.assertEqual([(d["reason"], d["text"], d["values"], d["english"], d["why"]) for d in self.of("name")], [
+            ("translation", "林真", {"spelt": "Lin Zhen", "places": 4, "read": None}, ["Lin Zhen"], None),
+            ("translation", "单雨", {"spelt": "Shan Yu", "places": 1, "read": "shànyǔ"}, ["Shan Yu"], None),
+            ("model", "香花草", {"spelt": None, "places": 11, "read": None}, [], None),
+            ("declined", "夏林面馆", {}, [], "holds the name 夏林")])
+
+    def test_a_line_respelt_has_both_texts_and_the_english_over_it(self):
+        made, left = self.of("respelt")
+        self.assertEqual((made["reason"], made["t0"], made["t1"], made["text"], made["next"], made["english"],
+                          made["values"]),
+                         (None, 3600, 5000, "林震，可真有你的。", "林真，可真有你的。", ["line 1"], {"names": [["林震", "林真"]]}))
+        self.assertEqual((left["reason"], left["why"]), ("left", "the transcriber's words don't write the line once"))
+
+    def test_a_guessed_word_has_its_verdict_its_parts_and_the_line_it_is_in(self):
+        self.assertEqual([(d["reason"], d["text"], d.get("next"), d["why"], d["values"], d["english"]) for d in self.of("word")], [
+            ("one word", "床戏", None, "in: 你说的有戏不会指的是床戏吧", {"places": 1, "edge": None}, ["line 0"]),
+            ("split", "这张", "这|张", "in: 这张是EMMA前天晚上十点", {"places": 12, "edge": None}, ["line 1"]),
+            ("split, by frequency", "这新", "这|新", "in: 先让我看看这新的夜间模式拍没拍清楚", {"places": 2, "edge": 261791},
+             ["line 2"]),
+            ("one word, by frequency", "剧透", None, "in: 剧透可耻", {"places": 2, "edge": 4703}, ["line 2"])])
+
+    def test_they_are_listed_and_counted_under_their_rules(self):
+        code, out, _ = self.main("decisions", "--rule=word")
+        self.assertEqual(code, 0)
+        self.assertIn("== word, transcript: 4 (one word 1, split 1, split, by frequency 1, one word, by frequency 1)\n", out)
+        self.assertIn("[split] 这张  ->  这|张\n      en: line 1\n      in: 这张是EMMA前天晚上十点\n      on: places 12\n", out)
+        code, out, _ = self.main("decisions", "--rule=name")
+        self.assertIn("[translation] 单雨\n      en: Shan Yu\n      on: spelt \"Shan Yu\"; places 1; read \"shànyǔ\"\n", out)
+        self.assertIn("[declined] 夏林面馆\n      holds the name 夏林\n", out)
+        code, out, _ = self.main("decisions", "--rule=respelt")
+        self.assertIn("林震，可真有你的。  ->  林真，可真有你的。\n      en: line 1\n      on: names [[\"林震\", \"林真\"]]\n", out)
+        code, out, _ = self.main("decisions", "--rule=names-offset")
+        self.assertIn("on: offset_s -0.06; pile 17; rest 3; names 9\n", out)
+        from learnsubs.debug import score
+        counted = score.rules(self.read(), query.decisions(self.read()))["transcript"]
+        self.assertEqual({rule: counted[rule]["n"] for rule in ("names-offset", "name", "respelt", "word")},
+                         {"names-offset": 1, "name": 4, "respelt": 2, "word": 4})
+        self.assertEqual(counted["name"]["by"], {"translation": 2, "model": 1, "declined": 1})
+        code, out, _ = self.main("score")
+        self.assertIn("name 4 (translation 2, model 1, declined 1)", out.replace("\n" + " " * 24, " "))
+
+    def test_a_word_split_shows_at_its_moment(self):
+        rows = [row["text"] for row in query.moment(self.read(), 4000, 1000, "transcript") if row["what"] == "decision"]
+        self.assertIn("word [split]: 这张  ->  这|张", rows)
+        self.assertIn("respelt: 林震，可真有你的。  ->  林真，可真有你的。", rows)
+
+
 class AgainstTest(Temp):
     """decisions RUN --against: what a job decides that the job before didn't, and what it no longer does."""
 
