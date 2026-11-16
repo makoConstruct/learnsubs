@@ -111,6 +111,11 @@
 			{#if supports.data?.supportedBy}{@const by = supports.data.supportedBy}
 				<p class="small">{t('site.you.supportedBy', { email: by.email, limit: usd(by.limit) })}{#if by.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}</p>
 			{/if}
+			<!-- With credit to pay from, generations skip the free pools unless this is unticked (economy.ts decide). -->
+			{#if me.data.balance > 0 || supports.data?.supportedBy}
+				<p class="small"><label><input type="checkbox" checked={!me.data.spendFree} onchange={(e) => client.mutation(api.economy.setSpendFree, { on: !e.currentTarget.checked })} /> {t('site.you.conserveFree')}</label>
+					<br /><span class="dim">{t('site.you.conserveFreeHelp')}</span></p>
+			{/if}
 		{:else}
 			<p class="dim small">{t('make.job.loading')}</p>
 		{/if}

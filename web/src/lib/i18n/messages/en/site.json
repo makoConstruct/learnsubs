@@ -34,6 +34,8 @@
 	"site.you.email": "Email",
 	"site.you.signOut": "Sign out",
 	"site.you.balance": "{amount} in credit",
+	"site.you.conserveFree": "Don’t use community credits",
+	"site.you.conserveFreeHelp": "It helps the project if they’re kept for people who can’t pay.",
 	"site.you.emailLink": "Email me a sign-in link",
 	"site.you.linkSent": "A sign-in link is on its way to {email}. It works in any browser.",
 	"site.you.linkLimited": "Too many sign-in links have been asked for from your connection today. Try again tomorrow.",

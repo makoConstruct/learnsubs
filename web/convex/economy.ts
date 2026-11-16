@@ -70,16 +70,27 @@ type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number }
 /** Who pays for a generation whose estimate tops out at `high`: the day's allowance, then the anonymous pool, then the signed-in one (up to
  * freePerAccount of the caller's generations that didn't fail), then the caller's supporter, if their credit and this
  * month's limit cover this high, then the caller, if their balance covers this high and
- * those of their other paid jobs still running. `available` is the balance less those highs; a signed-out caller is told
+ * those of their other paid jobs still running. A signed-in caller who hasn't chosen spendFree pays first when their
+ * credit or their supporter's covers it, leaving the free pools for those who can't. `available` is the balance less those highs; a signed-out caller is told
  * how many free generations an account would get (`account`). `paidOnly` skips the free ones. Writes nothing, and reads no jobs (the user's freeUsed and
  * held), so a running job's progress doesn't make an open offer run again. */
 export async function decide(ctx: QueryCtx, userId: Id<'users'> | null, high: number, paidOnly = false): Promise<Decision> {
 	const k = { ...economyKnobs(await getSettings(ctx.db)), ...await freePools(ctx.db) };
+	const user = userId && await ctx.db.get(userId);
+	if (user && !paidOnly && !user.spendFree) {
+		const paid = await paying(ctx, user, high);
+		if ('paid' in paid) return paid;
+	}
 	if (!paidOnly && k.freeDaily > 0) return { free: 'daily' };
 	if (!paidOnly && k.freeAnon > 0) return { free: 'anon' };
 	if (!userId) return { refuse: 'signIn', account: paidOnly ? 0 : Math.max(0, Math.min(k.freeAccount, k.freePerAccount)) };
-	const user = await ctx.db.get(userId), used = user?.freeUsed ?? 0;
+	const used = user?.freeUsed ?? 0;
 	if (!paidOnly && k.freeAccount > 0 && used < k.freePerAccount) return { free: 'account', left: Math.min(k.freeAccount, k.freePerAccount - used) };
+	return paying(ctx, user || null, high);
+}
+
+/** decide's paid half: the supporter, then the caller. */
+async function paying(ctx: QueryCtx, user: Doc<'users'> | null, high: number): Promise<Decision> {
 	const support = user && await supportOf(ctx, user), supporter = support && await ctx.db.get(support.supporterId);
 	if (support && supporter) {
 		const theirs = Math.min((supporter.balance ?? 0) - (supporter.held ?? 0), room(support));
@@ -147,7 +158,16 @@ export const me = query({
 	handler: async (ctx) => {
 		const userId = await getAuthUserId(ctx);
 		const user = userId && (await ctx.db.get(userId));
-		return user ? { email: user.email ?? '', balance: user.balance ?? 0 } : null;
+		return user ? { email: user.email ?? '', balance: user.balance ?? 0, spendFree: !!user.spendFree } : null;
+	}
+});
+
+/** Whether the caller's generations may come from the free pools while credit could pay (decide). */
+export const setSpendFree = mutation({
+	args: { on: v.boolean() },
+	handler: async (ctx, { on }) => {
+		const userId = await getAuthUserId(ctx);
+		if (userId) await ctx.db.patch(userId, { spendFree: on || undefined });
 	}
 });
 

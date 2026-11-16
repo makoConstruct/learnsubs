@@ -25,8 +25,10 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 type T = TestConvex<typeof schema>;
 type Who = T | ReturnType<T['withIdentity']>;
-const user = (t: T, balance = 0, email = 'ana@example.com') =>
-	t.run((ctx) => ctx.db.insert('users', { email, balance }));
+const user = (t: T, balance = 0, email = 'ana@example.com', extra: Partial<Doc<'users'>> = {}) =>
+	t.run((ctx) => ctx.db.insert('users', { email, balance, ...extra }));
+/** A user with credit who chose to take free slots anyway (economy.ts decide), to see them offered as anyone would be. */
+const spender = (t: T, balance: number) => user(t, balance, 'ana@example.com', { spendFree: true });
 const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
 const balance = async (t: T, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!.balance ?? 0;
 type Pools = { freeAnon?: number; freeAccount?: number };
@@ -115,7 +117,7 @@ describe('admission', () => {
 	it('an account gets at most freePerAccount signed-in generations, and failed ones do not count', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 10, freePerAccount: 2 });
-		const ana = as(t, await user(t, 10 * USD)), bo = as(t, await user(t, 10 * USD, 'bo@example.com'));
+		const ana = as(t, await spender(t, 10 * USD)), bo = as(t, await user(t, 10 * USD, 'bo@example.com', { spendFree: true }));
 		for (const how of ['done', 'done'] as const) {
 			const jobId = await started(ana);
 			expect(await job(t, jobId)).toMatchObject({ free: 'account' });
@@ -127,6 +129,24 @@ describe('admission', () => {
 		for (const how of ['done', 'failed'] as const) await end(t, await started(bo), how);
 		expect(await job(t, await started(bo))).toMatchObject({ free: 'account' });
 		expect((await knobs(t)).freeAccount).toBe(10 - 4);
+	});
+	describe('an account with credit', () => {
+		it('pays, leaving the free pools, unless it chose spendFree', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 1, freeAccount: 1, dailyAllowance: 1 });
+			const ana = as(t, await user(t, 10 * USD));
+			expect(await ana.query(api.economy.me, {})).toMatchObject({ spendFree: false });
+			expect((await job(t, await started(ana))).free).toBeUndefined();
+			expect(await knobs(t)).toMatchObject({ freeAnon: 1, freeAccount: 1 });
+			await ana.mutation(api.economy.setSpendFree, { on: true });
+			expect(await job(t, await started(ana))).toMatchObject({ free: expect.any(String) });
+		});
+		it('too little for this one is given a free slot as before', async () => {
+			const t = convexTest(schema, modules);
+			await settings(t, { freeAnon: 1 });
+			const ana = as(t, await user(t, 1));
+			expect(await job(t, await started(ana))).toMatchObject({ free: 'anon' });
+		});
 	});
 	it('a free start takes its slot from a counter, leaving the settings as they were', async () => {
 		const t = convexTest(schema, modules);
@@ -250,7 +270,7 @@ describe('a job too long to be free', () => {
 		expect((await knobs(t)).freeAnon).toBe(5);
 	});
 	it('adding to a source with more dialogue than that, however short its film, is offered and admitted at its price', async () => {
-		const t = convexTest(schema, modules), id = await user(t, 1000 * USD), who = as(t, id);
+		const t = convexTest(schema, modules), id = await spender(t, 1000 * USD), who = as(t, id);
 		await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
 		const ask = { lang: 'ja' as const, minutes: 90, srcChars: FREE_MAX_CHARS + 1, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true };
 		expect(await who.query(api.economy.offer, { ...ask, srcChars: FREE_MAX_CHARS / 4 })).toMatchObject({ kind: 'anon' });
@@ -297,7 +317,7 @@ describe('a job predicted to cost more than a free one may', () => {
 	});
 	it.each([['a six-hour film to transcribe', film(120), film(360)], ['long subtitles on both sides', subtitled(50_000), subtitled(100_000)]])(
 		'gets no free slot and is offered at its price: %s', async (_, small, large) => {
-			const t = convexTest(schema, modules), id = await user(t, 1000 * USD);
+			const t = convexTest(schema, modules), id = await spender(t, 1000 * USD);
 			await settings(t, { freeAnon: 5, freeAccount: 5, freePerAccount: 5 });
 			expect(await t.query(api.economy.offer, small)).toMatchObject({ kind: 'anon' });
 			expect(await as(t, id).query(api.economy.offer, small)).toMatchObject({ kind: 'anon' });
@@ -656,7 +676,7 @@ describe('what /get and /you show', () => {
 	it('offer says anon, then account, then signIn or paid, as start would decide', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 2, freeAccount: 10, freePerAccount: 1, margin: 0.5 });
-		const id = await user(t, high(0.5)), ana = as(t, id);
+		const id = await spender(t, high(0.5)), ana = as(t, id);
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 2 });
 		await started(t);
 		expect(await t.query(api.economy.offer, ask)).toEqual({ kind: 'anon', left: 1 });
