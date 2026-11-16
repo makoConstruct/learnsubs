@@ -157,5 +157,48 @@ class SourceTimingTests(unittest.TestCase):
             json.dumps(summary, allow_nan=False)
 
 
+def heard(text, start, step=0.2):
+    """The transcriber's words for `text`, a character each (as it gives Chinese), `step` s apart; marks have none."""
+    letters = [c for c in text if c.isalnum()]
+    return [{"word": c, "start": round(start + k * step, 3), "end": round(start + k * step + 0.08, 3)}
+            for k, c in enumerate(letters)]
+
+
+class RespellTests(unittest.TestCase):
+    """A transcript line whose name is written another way (vocab.py): the transcriber's words under it are rewritten
+    with it, so the line's words still find their times. Lines of Link Click S01E02's transcript: the transcriber
+    wrote Lin Zhen as 林真, 林震, 林珍 and 林臻."""
+
+    def test_the_words_under_the_line_are_rewritten_and_keep_their_times(self):
+        words = heard("林震，可真有你的。", 1082.4) + heard("林震", 1090.0)  # You're a genius, Lin Zhen!
+        before = [(w["start"], w["end"]) for w in words]
+        self.assertTrue(source_timing.respell(words, 1082395, 1087033, "林震，可真有你的。", "林真，可真有你的。"))
+        self.assertEqual("".join(w["word"] for w in words), "林真可真有你的林震")  # the later line's 林震 is its own
+        self.assertEqual([(w["start"], w["end"]) for w in words], before)
+        units = [(Cue(1082395, 1087033, "林真，可真有你的。"), [word("林真，"), word("可"), word("真"), word("有"), word("你"), word("的。")])]
+        stats = source_timing.inherit_timestamps(units, words)
+        self.assertEqual((stats["timed_words"], stats["untimed_words"]), (6, 0))
+        self.assertEqual((units[0][1][0].start, units[0][1][0].end), (1082.4, 1082.68))
+
+    def test_a_word_of_several_letters_is_rewritten_in_place(self):
+        words = [{"word": "林震，", "start": 712.76, "end": 713.0}]
+        self.assertTrue(source_timing.respell(words, 712760, 713040, "林震，", "林真，"))
+        self.assertEqual(words, [{"word": "林真，", "start": 712.76, "end": 713.0}])
+
+    def test_a_line_not_written_once_in_the_words_under_it_changes_nothing(self):
+        twice = heard("林震", 712.76, step=0.05) + heard("林震", 712.9, step=0.05)
+        missing = heard("林真", 712.76)
+        for words in (twice, missing, []):
+            was = json.dumps(words)
+            self.assertFalse(source_timing.respell(words, 712760, 713040, "林震，", "林真，"))
+            self.assertEqual(json.dumps(words), was)
+
+    def test_only_a_text_of_as_many_letters_can_take_its_place(self):
+        words = heard("林震", 712.76)
+        self.assertFalse(source_timing.respell(words, 712760, 713040, "林震，", "林真真，"))
+        self.assertFalse(source_timing.respell(words, 712760, 713040, "林震，", "林震。"))  # nothing to rewrite
+        self.assertEqual("".join(w["word"] for w in words), "林震")
+
+
 if __name__ == "__main__":
     unittest.main()

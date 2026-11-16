@@ -41,16 +41,20 @@ ENGINES = {
     # between their words (transcribe.join_fragments), and a translation's captions shown as a lyric is (in capitals)
     # are no song, and leave the audio under them to be transcribed (ingest.song_styles)
     "transcribe": "speech-filter-2 lines-5",
-    # a transcript keeps the times its words came with; each line from its first timed word to its last
-    "align-transcript": "transcriber-timestamps frames-1",
+    # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
+    # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
+    # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
+    # spelt, and in a transcript a name written one way); other languages' words are as they were
+    "align-transcript": "transcriber-timestamps frames-1 words-2",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes);
     # frames: each line from its first found word to its last (2: the words looked for around the middle of the shifts
     # that fit the line, not the first; 3: which lines are held to their cues, ctc/engine.py align_lines: a line's end
     # checked against the next line as that one ends up, and an earlier line's words counted up to its own cue's end,
-    # and a line unheard after its cue looked for inside it)
-    "align-subtitles": "shown-3 frames-3",
+    # and a line unheard after its cue looked for inside it; 4: a line held back from the next line's words is looked
+    # for no earlier than its own cue, and the line before it ends where it then starts)
+    "align-subtitles": "shown-3 frames-4 words-2",
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",

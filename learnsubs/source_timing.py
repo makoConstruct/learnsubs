@@ -118,6 +118,37 @@ def inherit_timestamps(cues_words, provider_words):
             "unmatched_cues": unmatched, "invalid_provider_words": invalid}
 
 
+def respell(provider_words, start_ms, end_ms, old: str, new: str) -> bool:
+    """Rewrites the transcriber's words under a line whose text is changed from `old` to `new`, letters for letters
+    (a name the transcript wrote several ways, written one way: vocab.py), so that inherit_timestamps still finds
+    the line's words by their text, each with the times it had. The words are those it would look among (they
+    overlap the line's times), and the line must be written in them once, as it must be to be timed. False, with
+    nothing changed, when it isn't, or when `new` hasn't a letter for each of `old`'s."""
+    was, now = _key(old), [c for c in new if _key(c)]  # `new`'s letters as it writes them
+    if len(was) != len(now) or len(_key(new)) != len(now) or was == _key(new):
+        return False
+    a, b = start_ms / 1000 - .001, end_ms / 1000 + .001
+    places = []  # for each letter of the words under the line: (the word, where the letter is in its text)
+    for raw in provider_words:
+        text, start, end = raw.get("word"), raw.get("start"), raw.get("end")
+        if (raw.get("type") in ("audio_event", "spacing") or not isinstance(text, str)
+                or not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end))
+                or not (start < b and end > a)):
+            continue
+        letters = [(raw, k) for k, c in enumerate(text) if _key(c)]
+        if len(letters) != len(_key(text)):  # a letter that isn't one letter of the key (ß, a mark of its own)
+            return False
+        places += letters
+    under = "".join(_key(raw["word"][k]) for raw, k in places)
+    at = under.find(was)
+    if at < 0 or under.find(was, at + 1) >= 0:
+        return False
+    for (raw, k), c, wanted in zip(places[at:at + len(was)], was, now):
+        if c != _key(wanted):
+            raw["word"] = raw["word"][:k] + wanted + raw["word"][k + 1:]
+    return True
+
+
 def asr_section(d, lang, spend=lambda usd: None):
     """Write the existing downstream source contract from a generated ASR transcript. spend: as readings.annotate."""
     raw = (d / "transcript.json").read_bytes()

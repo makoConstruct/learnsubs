@@ -297,6 +297,25 @@ The cost estimate and the player's reading switches are derived from the same
 record, and a fixture for each spoken language (`tests/langs/<code>.json`) holds what it does. Adding a spaced
 language is a record, its place in the `spoken` list and a fixture.
 
+**A Chinese film's lines are split into words knowing the film's own** (2026-11-16; `learnsubs/vocab.py`, with the
+language's part in `langs/zh.py` behind optional `Lang` fields, so a language without them is split as before).
+jieba knows a dictionary: it cuts a name made of a dictionary word (程小时, Cheng Xiaoshi, as 程|小时, "Cheng,
+hours"), and where no word fits it guesses, which keeps an unknown name whole and finds slang (床戏, "bed scene"),
+and glues neighbours into words that don't exist (问乔苓, "ask" and the name Qiao Ling; 这新, "this" and "new"). So
+once a source's lines exist, and before they are split, the job finds, each feeding the next: the names a supplied
+translation in Latin letters spells in pinyin near the line that writes them (free; the two files needn't be lined
+up, since the matches pile up at their offset); the names the gloss model lists, told those; and the model's verdict
+on each word jieba still guesses, one word or its parts. The model doesn't give the same verdicts twice, so it is
+asked twice, and a word is split when two of three say so: its two answers and a free rule (a very common character
+at the word's edge), which alone decides a guess with no verdict. A name is read as its translation spells it (单 as
+Shàn), and in a transcript a name the transcriber wrote several ways is written as it wrote it most often, in the
+lines and in the transcriber's words together. The tokenizer is the film's own (jieba's dictionary is never written
+to), the model's three answers cost about a tenth of a cent a film and are spent as reading aids are, a model that
+fails leaves the free rules, and what was found is in the job's `vocabulary.json` and its trace (`decisions`:
+`names-offset`, `name`, `respelt`, `word`). A translation added later is made from the stored words, so the
+vocabulary is needed once. The lines a transcript is cut into are made before, by the plain tokenizer.
+`docs/language-support.md` has the numbers.
+
 **The two reading aids are named for where they are drawn**: `above` is attached to each word, over it (furigana,
 pinyin) or in its place (the word with its vowel or stress marks), and `below` is the words romanised in a line of
 their own under the spoken line. What each is called for a language is its `id` (the label in the catalogue), and

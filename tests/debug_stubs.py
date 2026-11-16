@@ -31,7 +31,7 @@ GLOSS = "word1 word2"
 
 
 class Calls(SimpleNamespace):
-    """How many requests each provider was sent: transcribe, gloss, readings, jev."""
+    """How many requests each provider was sent: transcribe, gloss, readings, vocab, jev."""
 
     def total(self) -> int:
         return sum(vars(self).values())
@@ -67,6 +67,14 @@ def readings_answer(body: dict) -> dict:
     pair = "Each answer is a pair" in prompt
     lines = [json.loads(m) for m in re.findall(r"^\s+words: (\[.*\])$", prompt, re.M)]
     return chat({"lines": [[[w, "a"] if pair else w for w in words] for words in lines]})
+
+
+def vocab_answer(body: dict) -> dict:
+    """No names of the film's, and every word the tokenizer guessed one word (vocab.py's two questions)."""
+    prompt = body["messages"][0]["content"]
+    if '{"names"' in prompt:
+        return chat({"names": []})
+    return chat({"words": [{"i": int(i), "one": True} for i in re.findall(r"^(\d+): \S+   in: ", prompt, re.M)]})
 
 
 def _quoted(ref: str) -> str:
@@ -108,14 +116,15 @@ def jev_answer(body: dict, crossed=()) -> dict:
 
 @contextlib.contextmanager
 def stubbed_providers(failing=(), crossed=()):
-    """Every provider answered here, offline: the transcriber (transcribe_clip's client), the gloss and reading aids
-    (their `post`) and Jev (Jev._post), with provider() naming a host that doesn't resolve. Yields a Calls counting the
-    requests each was sent. failing: the providers ("transcribe", "gloss", "readings", "jev") whose requests raise
+    """Every provider answered here, offline: the transcriber (transcribe_clip's client), the gloss, the reading aids
+    and a film's own words (their `post`) and Jev (Jev._post), with provider() naming a host that doesn't resolve.
+    Yields a Calls counting the requests each was sent. failing: the providers ("transcribe", "gloss", "readings",
+    "vocab", "jev") whose requests raise
     RuntimeError. crossed: pairs of neighbouring source lines (their texts) whose translations Jev says cross, so
     influence merges their units (jev_answer)."""
-    from learnsubs import gloss, jev, readings, transcribe
+    from learnsubs import gloss, jev, readings, transcribe, vocab
 
-    calls = Calls(transcribe=0, gloss=0, readings=0, jev=0)
+    calls = Calls(transcribe=0, gloss=0, readings=0, vocab=0, jev=0)
 
     def asked(name):
         setattr(calls, name, getattr(calls, name) + 1)
@@ -154,8 +163,10 @@ def stubbed_providers(failing=(), crossed=()):
                         patch.object(transcribe, "RUN_ON_S", 0),
                         patch.object(gloss, "post", chat_post("gloss", gloss_answer)),
                         patch.object(readings, "post", chat_post("readings", readings_answer)),
+                        patch.object(vocab, "post", chat_post("vocab", vocab_answer)),
                         patch.object(jev.Jev, "_post", jev_post),
-                        *(patch.object(m, "provider", return_value=offline) for m in (transcribe, gloss, readings, jev))):
+                        *(patch.object(m, "provider", return_value=offline)
+                          for m in (transcribe, gloss, readings, vocab, jev))):
             stack.enter_context(patcher)
         yield calls
 

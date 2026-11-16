@@ -8,8 +8,9 @@ Spoken languages: each has a `spoken` record in languages.json (its tags, quotes
 numbers are spelled, its reading aids and the prompts for them), and get(code) makes its Lang from that. A language
 written with spaces between words needs nothing else: spaced.py splits, cleans and romanises it. One that isn't
 (Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
-for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang) and for the debugger's comparison
-of two sources (`compare_words`, `same_word`). To add a spoken
+for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang), for the debugger's comparison
+of two sources (`compare_words`, `same_word`) and for a film's own words, the names and slang no dictionary has
+(`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py). To add a spoken
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
@@ -142,6 +143,20 @@ class Lang:
     # them, joined) alike in sound but written differently are one word in another script, not a homophone.
     compare_words: Callable[[str, list[dict]], list[dict]] | None = None
     same_word: Callable[[dict, dict], bool] | None = None
+    # What the language knows of a film's own words, where its tokenizer knows only a dictionary and its module has
+    # these (vocab.py, which finds a film's names and asks about the words the tokenizer guessed, once, before its
+    # lines are split): None until it does, and every film is split by `tokenize` alone. spelt: a film's lines and
+    # the names its translation may spell in Latin letters (lower case) -> each place a line writes one, (line, start,
+    # end, the spelling). nameable: a string of a line can be a name the tokenizer must be told (no dictionary word).
+    # guessed: a line, and the names known -> the words in it the tokenizer guessed, in no dictionary. unglued: such a
+    # word, and the names -> its parts when nobody judged it (itself when it stays one word) and the number that was
+    # decided on. knowing: {name: the spelling its translation gives it, or ""} and {guessed word: its parts} ->
+    # `tokenize` for that film, a name's reading following its spelling.
+    spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
+    nameable: Callable[[str], bool] | None = None
+    guessed: Callable[..., list[str]] | None = None
+    unglued: Callable[..., tuple[list[str], int]] | None = None
+    knowing: Callable[[dict, dict], Callable[[str], list[Word]]] | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -186,7 +201,8 @@ def get(code: str) -> Lang:
                 hallucinations=re.compile(record["hallucinations"], re.I),
                 shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
                 given=getattr(module, "given", None), said=getattr(module, "said", None),
-                compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None))
+                compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
+                **{rule: getattr(module, rule, None) for rule in ("spelt", "nameable", "guessed", "unglued", "knowing")})
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names

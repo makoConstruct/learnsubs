@@ -291,6 +291,7 @@ class CtcAligner:
                 return found
             hold(k, "after-cue", found)
             bounds[k][1] = spans[k][1]
+            bounds[k][0] = max(bounds[k][0] or 0.0, spans[k][0])  # inside its cue: not in the line before's words
             return from_cue(k, place(k))
 
         for k, ((s, _), _) in enumerate(cues_words):
@@ -310,18 +311,28 @@ class CtcAligner:
                 found = from_cue(k, found)
             heard_until.append(max((w.end for w in found if w.score >= HEARD), default=None))
         # From the last line back: a line held back into its cue here starts earlier than it did, which the line
-        # before it is then checked against.
+        # before it is then checked against. A line held back is looked for no earlier than it was first found, or
+        # than its cue starts: taken off the next line's words, it is not to come back in the line before's (可恶,
+        # "Damn it", Link Click S01E03 8:28: first found 0.34 s after its cue ended, in the next line; looked for
+        # again up to its cue's end, it came back 0.46 s before its cue started, at 0.14, on 放马过来吧, "Bring it on";
+        # the transcript heard it in its cue). And the line before one so held ends where that one now starts, if
+        # that is before its own cue's end (the two cues' shifts differ by a few hundredths of a second).
+        back = set()  # the lines held back here
         for k in reversed(range(len(cues_words))):
             found = [w for w in cues_words[k][1] if w.score is not None]
             if k + 1 < len(cues_words) and cues_words[k + 1][0][0] >= cues_words[k][0][1]:
                 last = max(found, key=lambda w: w.end, default=None)
                 after = [w for w in cues_words[k + 1][1] if w.score is not None]
-                if last is not None and after and last.end > spans[k][1] + BEFORE_S \
-                        and last.end > min(w.start for w in after):
+                nxt = min((w.start for w in after), default=None)
+                if last is not None and nxt is not None and last.end > nxt \
+                        and (last.end > spans[k][1] + BEFORE_S or k + 1 in back):
                     hold(k, "next-line", found)
-                    bounds[k][1] = spans[k][1]
+                    bounds[k][1] = min(spans[k][1], nxt) if nxt > spans[k][0] else spans[k][1]
+                    bounds[k][0] = max(bounds[k][0] or 0.0, min(min(w.start for w in found), spans[k][0]))
+                    back.add(k)
                     found = from_cue(k, place(k))
-            to_cue(k, found)
+            if to_cue(k, found) is not found:
+                back.add(k)
         return {"lines": lines, "before_cue": int(before_cue), "moved": [moved[k] for k in sorted(moved)],
                 "bounds": [tuple(b) for b in bounds]}
 

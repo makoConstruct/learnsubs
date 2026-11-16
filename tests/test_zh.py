@@ -3,6 +3,7 @@ S01E02 (Bilibili's simplified track and the transcript of the same audio), with 
 import unittest
 
 from learnsubs import langs
+from learnsubs.langs import zh
 
 ZH = langs.get("zh")
 
@@ -49,7 +50,7 @@ class PolyphonesTest(unittest.TestCase):
             ("记得把会议室整理一下", "记得", "jìde"),  # remember to tidy up the meeting room
             ("来得真不是时候", "来得", "láide"),  # Her mother just had to call now.
             ("觉得太土呢，就放家里穿，", "觉得", "juéde"),  # Wear them indoors if they're too rustic.
-            ("怪不得他天天说加班", "怪不得", "guàibùdé"),  # No wonder he's always going overtime!
+            ("怪不得他天天说加班", "怪不得", "guàibùde"),  # No wonder he's always going overtime! (得 neutral: CC-CEDICT)
             ("还好罪有应得", "罪有应得", "zuìyǒuyīngdé"),  # They got what they deserved
         ])
 
@@ -58,6 +59,7 @@ class PolyphonesTest(unittest.TestCase):
             ("挨你们领导批评了吧", "挨", "ái"),  # I just heard your boss.
             ("让你挨领导批评了", "挨", "ái"),  # you got into some kind of trouble with your boss
             ("我们从全国挑了不同地域的风味 挨个试了一遍", "挨个", "āigè"),  # We tried regional flavors
+            ("学校紧挨公园", "紧挨", "jǐn'āi"),  # The school is right next to the park.
         ])
 
     def test_de_after_an_adverb_is_the_adverb_mark(self):
@@ -84,9 +86,45 @@ class PolyphonesTest(unittest.TestCase):
             ("那你还给我", "还给", "huángěi"),  # Give it back, then!
             ("你还在生我的气么", "还", "hái"),  # You're still mad at me?
             ("我还差锅汤没熬完呢", "还", "hái"),  # I'm still busy with the stew.
+            ("我去还书", "还", "huán"),  # I'm going to return the book.
+            ("他还钱了", "还", "huán"),  # He paid the money back.
+            ("这笔还款下个月到期", "还款", "huánkuǎn"),  # This repayment is due next month.
+            ("让她赶紧还回去", "还", "huán"),  # When Qiao Ling comes back, tell her to give it...
+            ("他还回来吗", "还", "hái"),  # Is he still coming back?
         ])
         # Oh, nobody gets to leave before their debt's settled: still (hái) not paid off (huán)
         self.assertEqual(read("债还没还完呢 谁都不许走人")["还"], ["hái", "huán"])
+
+    def test_chang_long_after_a_degree_word(self):
+        self.check([
+            ("这个故事很长", "很长", "hěncháng"),  # This story is very long.
+            ("路还很长", "很长", "hěncháng"),  # There's still a long way to go.
+            ("你要等多长时间", "多长时间", "duōchángshíjiān"),  # How long do you have to wait?
+            ("我从小跟爸妈在这店里长大", "长大", "zhǎngdà"),  # I grew up in this studio with my parents,
+            ("长辈们就爱拿香花草磨成的粉洒在饭菜里", "长辈", "zhǎngbèi"),  # the older folks liked to sprinkle
+        ])
+
+    def test_dei_after_this_or_that(self):
+        self.check([
+            ("这得看情况", "这得", "zhèděi"),  # That depends.
+            ("那得多少钱", "那得", "nàděi"),  # How much would that cost?
+        ])
+
+    def test_gan_dry_and_gan_do(self):
+        self.check([
+            ("当地人会把它们晒干磨成粉", "晒干", "shàigān"),  # The locals dry it and grind it into powder
+            ("擦干眼泪", "擦干", "cāgān"),  # Dry your tears.
+            ("你干什么", "干什么", "gànshénme"),  # What are you doing?
+            ("谁愿意干这倒楣活", "干", "gàn"),  # I wouldn't be in this mess. (who'd want this rotten job)
+            ("谁愿意干这倒楣活", "倒楣", "dǎoméi"),
+        ])
+
+    def test_hang_a_line_of_work(self):
+        self.check([
+            ("你干这行多久了", "这行", "zhèháng"),  # How long have you been in this line of work?
+            ("这行吗", "这行", "zhèxíng"),  # Will this do?
+            ("这行", "行", "xíng"),  # This works. (a 这行 alone can be either; xíng is the commoner)
+        ])
 
     def test_zhao_in_zhaoji_and_zhengzhao(self):
         self.check([
@@ -137,7 +175,56 @@ class PolyphonesTest(unittest.TestCase):
     def test_the_aligner_keeps_its_letters(self):
         for text, roman in (("有时候就得等一等", "youshihoujiudedengyideng"), ("不是为了还清欠包租婆的债", "bushiweilehaiqingqianbaozupodezhai"),
                             ("快说突破口在哪儿吧", "kuaishuotupokouzainaerba"), ("俗话说 书读百遍 其义自见", "suhuashuoshudubaibianqiyizijian"),
-                            ("被我抓个正着", "beiwozhuagezhengzhe")):
+                            ("被我抓个正着", "beiwozhuagezhengzhe"),
+                            ("我去还书", "woquhaishu"), ("这个故事很长", "zhegegushihenzhang"), ("当地人会把它们晒干磨成粉", "dangdirenhuibatamenshaiganmochengfen")):
+            with self.subTest(text):
+                self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
+
+
+class NeutralToneTest(unittest.TestCase):
+    """A syllable the dictionary says is neutral is shown without a tone (CC-CEDICT, learnsubs/langs/zh_neutral.json),
+    as are 东西 "thing" and 个 after a number; the aligner's letters stay as they were."""
+
+    def check(self, cases):
+        for text, core, above in cases:
+            with self.subTest(text=text, core=core):
+                self.assertIn(above, read(text)[core])
+
+    def test_words_the_dictionary_reads_with_a_neutral_tone(self):
+        self.check([
+            ("哎 记者朋友们 厨房重地 都小心点", "朋友", "péngyou"),  # Everyone, be careful in the kitchen.
+            ("和她相关的照片是什么时候拍的", "时候", "shíhou"),  # When was the last photo she took?
+            ("老板 你要拍照麻烦也别打闪光行不行", "麻烦", "máfan"),  # Ma'am, turn off the flash
+            ("实在不喜欢", "喜欢", "xǐhuan"),  # If you don't like them, just leave 'em.
+            ("整个晚上", "晚上", "wǎnshang"),  # The whole evening.
+        ])
+
+    def test_words_read_two_ways_keep_their_tones(self):
+        self.check([
+            ("这不是你的错", "不是", "búshì"),  # It's not your fault. (búshi is the noun "fault")
+            ("巴彦淖尔市乌拉特前旗", "乌拉特前旗", "wūlātèqiánqí"),  # Urat Front Banner, Bayannur (a place)
+        ])
+
+    def test_dongxi_a_thing_and_dongxi_east_and_west(self):
+        self.check([
+            ("这些清单上出现的东西", "东西", "dōngxi"),  # These lists have no ingredients that stand out.
+            ("這些清單上出現的東西", "東西", "dōngxi"),
+            ("东西走向", "东西", "dōngxī"),  # running east to west
+            ("东西南北", "东西南北", "dōngxīnánběi"),  # north, south, east and west
+        ])
+
+    def test_ge_after_a_number(self):
+        self.check([
+            ("你一个人打拼也不容易", "一个", "yíge"),  # It must be so hard for you, fighting alone.
+            ("照片里的两个人", "两个", "liǎngge"),  # The two people in the picture
+            ("你只有12个小时", "个", "ge"),  # you only get twelve hours.
+            ("烹饪本来就是我个人兴趣", "个人兴趣", "gèrénxìngqù"),  # I just love to cook, that's all.
+            ("整个晚上", "整个", "zhěnggè"),  # The whole evening.
+        ])
+
+    def test_the_aligner_keeps_its_letters(self):
+        for text, roman in (("和她相关的照片是什么时候拍的", "hetaxiangguandezhaopianshishenmeshihoupaide"),
+                            ("照片里的两个人", "zhaopianlidelianggeren"), ("这些清单上出现的东西", "zhexieqingdanshangchuxiandedongxi")):
             with self.subTest(text):
                 self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
 
@@ -235,6 +322,150 @@ class SourceBenchTest(unittest.TestCase):
         self.assertEqual(self.kinds("你只有12个小时", "第一，你只有十二个小时。"), [
             (None, "第一", "only-heard"), ("12", "十二个", "equal", "split"), ("个", None, "equal", "split")])
         self.assertEqual(self.kinds("你只有１２个小时", "你只有12个小时"), [])
+
+
+def cut(tokenize, text: str) -> str:
+    return "|".join(w.surface for w in tokenize(text))
+
+
+class FilmWordsTest(unittest.TestCase):
+    """A film's own words (vocab.py): its names as words, and the words jieba guessed judged, on lines of Link Click
+    S01E01 and S01E02. jieba's own dictionary is never written to."""
+
+    def test_a_name_made_of_a_dictionary_word_is_one_word_and_the_word_stays_one_elsewhere(self):
+        film = ZH.knowing({"程小时": "chengxiaoshi"}, {})
+        self.assertEqual(cut(ZH.tokenize, "程小时"), "程|小时")  # Cheng Xiaoshi: "Cheng" and "hours"
+        self.assertEqual(cut(film, "程小时"), "程小时")
+        self.assertEqual(cut(film, "你只有12个小时"), "你|只有|12|个|小时")  # You only have 12 hours
+        self.assertEqual([w.above for w in film("程小时")], ["chéngxiǎoshí"])
+
+    def test_a_film_that_knows_its_names_reads_the_other_words_as_the_plain_tokenizer_does(self):
+        # The film's names and the dictionary's neutral tones were made apart: a film's tokenizer gives both. Everyone,
+        # be careful in the kitchen (E02), with 朋友 péngyou; and "When Lin Zhen was here" with the name whole, read as
+        # its translation spells it, and 时候 shíhou after it.
+        film = ZH.knowing({"林贞": "linzhen", "单田芳": "shantianfang"}, {})
+        line = "哎 记者朋友们 厨房重地 都小心点"
+        self.assertEqual([(w.surface, w.above) for w in film(line)], [(w.surface, w.above) for w in ZH.tokenize(line)])
+        self.assertIn("péngyou", [w.above for w in film(line)])
+        self.assertEqual([(w.core, w.above) for w in film("林贞在的时候")],
+                         [("林贞", "línzhēn"), ("在", "zài"), ("的", "de"), ("时候", "shíhou")])
+        # a name its translation spells another way than the dictionary reads it keeps that reading: no rule over it
+        self.assertEqual([w.above for w in film("单田芳")], ["shàntiánfāng"])
+
+    def test_a_name_is_cut_off_the_word_it_was_glued_to(self):
+        # remind me to ask Qiao (Ling) to pay us overtime: 问 "ask" and the name
+        self.assertEqual(cut(ZH.tokenize, "一定得问乔苓要加班费"), "一定|得|问乔苓|要|加班费")
+        self.assertEqual(cut(ZH.knowing({"乔苓": "qiaoling"}, {}), "一定得问乔苓要加班费"), "一定|得|问|乔苓|要|加班费")
+        # Quede Games ... before their third quarterly report: 雀|德 without the name
+        self.assertEqual(cut(ZH.knowing({"雀德": "quede"}, {}), "希望我们能在雀德游戏后天公布第三季度财报之前"),
+                         "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
+
+    def test_a_line_with_no_name_or_guess_in_it_is_cut_as_it_was(self):
+        """Take-out's very good now: with S01E01's six names known, 可好|了 had become 可好了."""
+        film = ZH.knowing(dict.fromkeys(["程小时", "乔苓", "陆光", "雀德", "朱总", "胡某"], ""), {})
+        for line in ("现在的外卖做得可好了", "你只有12个小时", "希望我们能在后天公布第三季度之前",
+                     "据警方调查 死者生前担任财务相关工作"):
+            with self.subTest(line=line):
+                self.assertEqual(cut(film, line), cut(ZH.tokenize, line))
+        self.assertEqual(cut(film, "现在的外卖做得可好了"), "现在|的|外卖|做|得|可好|了")
+
+    def test_the_guessed_words_are_those_in_no_dictionary_once_the_names_are_words(self):
+        self.assertEqual(ZH.guessed("一定得问乔苓要加班费"), ["问乔苓"])
+        self.assertEqual(ZH.guessed("一定得问乔苓要加班费", {"乔苓"}), [])
+        self.assertEqual(ZH.guessed("你说的有戏不会指的是床戏吧"), ["床戏"])  # You don't mean a bed scene, do you
+        self.assertEqual(ZH.guessed("你只有12个小时"), [])
+        self.assertEqual(ZH.guessed("陸光這什麼情況啊", {"陸光"}), [])  # as its traditional file writes Lu Guang
+
+    def test_a_guessed_word_is_kept_or_cut_into_the_parts_it_was_given(self):
+        film = ZH.knowing({}, {"床戏": ["床戏"], "这张": ["这", "张"], "有娘生": ["有", "娘生"], "货没到": ["货", "没到"]})
+        self.assertEqual(cut(film, "你说的有戏不会指的是床戏吧"), "你|说|的|有戏|不会|指|的|是|床戏|吧")
+        self.assertEqual(cut(film, "这张是EMMA前天晚上十点"), "这|张|是|EMMA|前天|晚上|十点")  # This one is Emma, 10 pm
+        # a part that is no dictionary word is kept as given: 娘生 "born of a mother", 没到 "hasn't arrived"
+        self.assertEqual(cut(film, "有娘生"), "有|娘生")
+        self.assertEqual(cut(film, "货没到"), "货|没到")
+
+    def test_parts_that_dont_spell_the_word_are_not_used(self):
+        film = ZH.knowing({}, {"床戏": ["床", "戏剧"], "这张": []})
+        self.assertEqual(cut(film, "你说的有戏不会指的是床戏吧"), "你|说|的|有戏|不会|指|的|是|床戏|吧")
+        self.assertEqual(cut(film, "这张是EMMA前天晚上十点"), "这|张|是|EMMA|前天|晚上|十点")  # by the free rule
+
+    def test_a_guess_nobody_judged_is_cut_when_a_very_common_character_is_at_its_edge(self):
+        for word, parts in (("这新", ["这", "新"]), ("我土", ["我", "土"]), ("找个", ["找", "个"]),
+                            ("床戏", ["床戏"]), ("剧透", ["剧透"]), ("林真", ["林真"]), ("女寝", ["女寝"]),
+                            ("粉洒", ["粉洒"]),  # glued and kept: 粉 "powder" and 洒 "sprinkled" are both rare
+                            ("等会", ["等", "会"]), ("两人", ["两", "人"])):  # real words, wrongly cut
+            with self.subTest(word=word):
+                self.assertEqual(ZH.unglued(word)[0], parts)
+        self.assertEqual(ZH.unglued("林真")[1], 19988)
+        self.assertEqual(ZH.unglued("女寝")[1], 27951)
+        self.assertLess(ZH.unglued("女寝")[1], zh.GLUED)
+        self.assertEqual(ZH.unglued("林真", sure=True)[0], ["林", "真"])  # known not to be one word
+        film = ZH.knowing({}, {})
+        self.assertEqual(cut(film, "这新来的"), "这|新|来|的")
+        self.assertEqual(cut(film, "坑爹啊"), "坑爹|啊")  # what a rip-off
+
+    def test_a_name_can_be_told_only_when_no_dictionary_has_it(self):
+        self.assertTrue(ZH.nameable("朱总"))  # Boss Zhu
+        self.assertTrue(ZH.nameable("香花草"))
+        self.assertFalse(ZH.nameable("缺德"))  # "wicked", which the transcriber wrote for Quede
+        self.assertFalse(ZH.nameable("小时"))
+        self.assertFalse(ZH.nameable("女寝那一碗"))  # the dish "the girls' dorm bowl": five characters
+        self.assertFalse(ZH.nameable("EMMA"))
+
+    def test_the_translations_spelling_finds_the_characters_it_spells_by_any_reading(self):
+        keys = {"chengxiaoshi", "xiaoshi", "luguang", "shantianfang", "han"}
+        self.assertEqual(ZH.spelt(["程小时", "你只有12个小时"], keys),
+                         [(0, 0, 3, "chengxiaoshi"), (0, 1, 3, "xiaoshi"), (1, 6, 8, "xiaoshi")])
+        self.assertEqual(ZH.spelt(["陸光 你有什麼要問的嗎"], keys), [(0, 0, 2, "luguang")])  # the places are the line's
+        self.assertEqual(ZH.spelt(["单田芳先生"], keys), [(0, 0, 3, "shantianfang")])  # 单 is dān, and Shàn as a surname
+        self.assertEqual(ZH.spelt(["陆 光", "哈嗯"], keys), [])  # not across a space; 嗯 "mm" is no syllable of a name
+        for name, key in (("曾黎", "zengli"), ("解晓东", "xiexiaodong"), ("仇英", "qiuying"), ("朴树", "piaoshu"),
+                          ("乐进", "yuejin")):
+            with self.subTest(name=name):
+                self.assertEqual(ZH.spelt([name], {key}), [(0, 0, len(name), key)])
+
+    def test_a_names_reading_follows_its_translations_spelling(self):
+        """A character read otherwise in a name than pypinyin reads it, with real people's surnames (no line of the
+        two films has one). The spelling has no tones: it picks the reading, and the tone is pypinyin's for it."""
+        for name, spelt, usual, read in (
+                ("单田芳", "shantianfang", "dāntiánfāng", "shàntiánfāng"),  # Shan Tianfang, the storyteller
+                ("曾国藩", "zengguofan", "céngguófān", "zēngguófān"),  # Zeng Guofan
+                ("解晓东", "xiexiaodong", "jiěxiǎodōng", "xièxiǎodōng"),  # Xie Xiaodong, the singer
+                ("仇英", "qiuying", "chóuyīng", "qiúyīng"),  # Qiu Ying, the painter
+                ("朴树", "piaoshu", "pǔshù", "piáoshù"),  # Pu Shu the singer, were his name read as the surname Piao
+                ("乐进", "yuejin", "lèjìn", "yuèjìn")):  # Yue Jin, the general
+            with self.subTest(name=name):
+                line = f"{name}来了"  # ... has come
+                self.assertEqual("".join(w.above for w in ZH.tokenize(name)), usual)
+                word = ZH.knowing({name: spelt}, {})(line)[0]
+                self.assertEqual((word.core, word.above, word.roman), (name, read, spelt))
+                self.assertEqual(ZH.knowing({name: ""}, {})(line)[0].above, usual)  # a name nobody spelt
+
+    def test_a_name_read_as_usual_keeps_pypinyins_reading(self):
+        film = ZH.knowing({"程小时": "chengxiaoshi", "乔苓": "qiaoling", "乐毅": "yueyi", "华罗庚": "hualuogeng"}, {})
+        self.assertEqual([w.above for w in film("程小时 乔苓 乐毅 华罗庚")],
+                         ["chéngxiǎoshí", "qiáolíng", "yuèyì", "huáluógēng"])
+        self.assertEqual(film("一定得问乔苓要加班费")[1].above, "děi")  # the line's other readings as they were
+        # a spelling that isn't the name's by any reading changes nothing
+        self.assertEqual(ZH.knowing({"乔苓": "luguang"}, {})("乔苓")[0].above, "qiáolíng")
+
+    def test_a_reading_by_the_spelling_keeps_the_apostrophe_between_syllables(self):
+        self.assertEqual(ZH.knowing({"单安": "shanan"}, {})("单安")[0].above, "shàn'ān")  # (made up)
+
+    def test_the_plain_tokenizer_and_jiebas_dictionary_are_as_they_were(self):
+        import jieba
+        before = cut(ZH.tokenize, "程小时 一定得问乔苓要加班费")
+        ZH.knowing({"程小时": "chengxiaoshi", "乔苓": "qiaoling"}, {"床戏": ["床", "戏"]})("程小时")
+        self.assertEqual(cut(ZH.tokenize, "程小时 一定得问乔苓要加班费"), before)
+        self.assertEqual(before, "程|小时|一定|得|问乔苓|要|加班费")
+        self.assertFalse(jieba.dt.FREQ.get("程小时"))
+        self.assertFalse(jieba.dt.FREQ.get("乔苓"))
+
+    def test_a_language_without_these_rules_has_none(self):
+        for code in ("ja", "en", "fr", "ko"):
+            lang = langs.get(code)
+            self.assertEqual([getattr(lang, rule) for rule in ("spelt", "nameable", "guessed", "unglued", "knowing")],
+                             [None] * 5)
 
 
 if __name__ == "__main__":
