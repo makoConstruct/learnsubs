@@ -44,7 +44,8 @@ ENGINES = {
     # a transcript keeps the times its words came with; each line from its first timed word to its last
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
-    # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts);
+    # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
+    # nor Chinese signs in brackets, lyric rows and speaker dashes);
     # frames: each line from its first found word to its last (2: the words looked for around the middle of the shifts
     # that fit the line, not the first)
     "align-subtitles": "shown-3 frames-2",
