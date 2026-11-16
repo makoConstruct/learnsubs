@@ -165,6 +165,15 @@ def _reader(r: Reading, v: str) -> list[dict]:
                                 values={k: fit.get(k) for k in ("rate", "lag_s", "z", "z0", "shift_s") if k in fit}
                                 | {"segments": len(m.get("segments") or [])}, threshold=fit.get("thresholds"),
                                 side=m.get("side")))
+            for x in m.get("dropped") or []:
+                # A line the map dropped, where it would have gone on the audio (the file's time when in no segment)
+                at = x.get("at")
+                d = decision("sync", v, reason="dropped", t0=at[0] if at else x.get("t0"),
+                             t1=at[1] if at else x.get("t1"), text=x.get("text", ""), why=x.get("why"),
+                             values={"file": [x.get("t0"), x.get("t1")]}, side=m.get("side"),
+                             timeline=None if at else "file")
+                d["english"] = [d["text"]] if m.get("side") == "tr" else english_at(r, v, d["t0"], d["t1"])
+                out.append(d)
     reads = {}  # side: its last reading (the translation is read for the source, and again as a translation)
     for stage, key in (("read", (v, None)), ("text", (v, "subtitles"))):
         for read in r.data(stage, *key).get("read") or []:
@@ -692,7 +701,8 @@ def values_text(d: dict) -> str:
 
 
 TIMES = ("boundary_ms", "cut_ms", "cue_start_ms")  # values that are times on the audio's timeline (ms)
-SPANS = ("first_found", "own", "translation_at")  # and those that are spans of it ([start, end], ms)
+# And those that are spans of it ([start, end], ms), or ("file") of a subtitle file's own timeline, before its sync.
+SPANS = ("first_found", "own", "translation_at", "file")
 
 
 def value_text(key: str, x) -> str:

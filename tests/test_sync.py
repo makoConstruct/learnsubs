@@ -363,6 +363,40 @@ class SyncSrtTest(unittest.TestCase):
         self.assertEqual([(e.start, e.end, e.text) for e in events[:2]], [(0, 300, "line 2"), (800, 1800, "line 3")])
         self.assertEqual([(e.start, e.end) for e in events[2:]], [(s - 35200, e - 35200) for s, e in late[1:]])
 
+    def test_a_line_mostly_before_the_audio_starts_is_dropped_and_every_dropped_line_traced(self):
+        """Link Click S01E01's Bilibili file opens with a 35 s promo the film lacks (moved 35.3 s). Its last promo
+        line, 追番 拜托了 ("Please follow the show"), raw 0:34.30-0:35.90, maps to -1.00..+0.60 s: 62% before 0. Clamped
+        it was a line over silence at the film's start, every word scored 0.00. Its midpoint is before 0: dropped, as
+        are the three promo lines wholly before it, each traced with its text and why. The first line of the film,
+        第一 ("First"), stays where it goes."""
+        import json
+
+        from learnsubs import trace
+        rows = [(26500, 27650, "小店新开"),  # "Our shop has just opened"
+                (27650, 30200, "各位走过路过 还请点个追番 拜托了"),  # "Passers-by, please follow the show"
+                (31150, 32670, "陆光 你说句话啊"),  # "Lu Guang, say something"
+                (34300, 35900, "追番 拜托了"),  # "Please follow the show"
+                (47920, 48670, "第一")]  # "First"
+        stamp = lambda ms: f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "src.srt"
+        path.write_text("".join(f"{i}\n{stamp(s)} --> {stamp(e)}\n{t}\n\n" for i, (s, e, t) in enumerate(rows, 1)),
+                        encoding="utf-8")
+        m = sync.TimeMap([sync.Segment(-INF, INF, 1.0, 35300)], z=15.6, z0=0.4)
+        with unittest.mock.patch.object(sync, "time_map", return_value=m), trace.recording(Path(tmp.name)):
+            moved = sync.sync_srt(path, np.zeros(10))
+        import pysubs2
+        self.assertEqual([(e.start, e.end, e.text) for e in pysubs2.load(str(path))], [(12620, 13370, "第一")])
+        self.assertEqual(moved["dropped"], 4)
+        notes = [json.loads(x) for x in (Path(tmp.name) / "trace.jsonl").read_text(encoding="utf-8").splitlines()]
+        [note] = [n for n in notes if n["kind"] == "sync.map"]
+        self.assertEqual([(d["t0"], d["t1"], d["text"], d["why"], d["at"]) for d in note["dropped"]],
+                         [(26500, 27650, "小店新开", "before the audio", [-8800, -7650]),
+                          (27650, 30200, "各位走过路过 还请点个追番 拜托了", "before the audio", [-7650, -5100]),
+                          (31150, 32670, "陆光 你说句话啊", "before the audio", [-4150, -2630]),
+                          (34300, 35900, "追番 拜托了", "before the audio", [-1000, 600])])
+
     def test_a_synced_file_is_untouched(self):
         for seed in range(5):
             with self.subTest(seed=seed):
@@ -599,6 +633,29 @@ class TimeMapTest(unittest.TestCase):
         m = sync.TimeMap([sync.Segment(-INF, INF, 1.0, 35200)], drop=set())
         self.assertEqual([m.apply(*span) for span in [(500, 1000), (35000, 35200), (35000, 35500)] + late],
                          [None, None, (0, 300), (800, 1800)] + [(s - 35200, e - 35200) for s, e in late[1:]])
+
+    def test_a_cue_whose_midpoint_maps_before_the_audio_starts_is_dropped(self):
+        """The promo's last line on Link Click's two Bilibili files, 追番 拜托了 ("Please follow the show"): E01 raw
+        34.30-35.90 s moved 35.3 s (-1.00..+0.60, 62% before 0), E02 raw 34.22-36.22 s moved 35.5 s (-1.28..+0.72,
+        64%). A real first line with a sync a little early keeps its midpoint after 0 and is clamped: Hanamaru's
+        おはよう！ ("Good morning!", 0.28-1.72 s) through a map 0.3 s early, or 1.0 s early (its midpoint at 0 to the
+        millisecond). Song windows keep the old clamp (TimeMap.window)."""
+        e01 = sync.TimeMap([sync.Segment(-INF, INF, 1.0, 35300)])
+        e02 = sync.TimeMap([sync.Segment(-INF, INF, 1.0, 35500)])
+        self.assertIsNone(e01.apply(34300, 35900))
+        self.assertEqual(e01.why_dropped(34300, 35900), "before the audio")
+        self.assertIsNone(e02.apply(34220, 36220))
+        self.assertEqual(e01.window(34300, 35900), (0, 600))
+        self.assertEqual(e02.window(34220, 36220), (0, 720))
+        self.assertEqual(e01.apply(47920, 48670), (12620, 13370))  # 第一 "First"
+        self.assertIsNone(e01.why_dropped(47920, 48670))
+        self.assertEqual(sync.TimeMap([sync.Segment(-INF, INF, 1.0, 300)]).apply(280, 1720), (0, 1420))
+        self.assertEqual(sync.TimeMap([sync.Segment(-INF, INF, 1.0, 1000)]).apply(280, 1720), (0, 720))
+        self.assertIsNone(sync.TimeMap([sync.Segment(-INF, INF, 1.0, 1001)]).apply(280, 1720))
+        # why, for each way a cue is dropped
+        m = sync.TimeMap([sync.Segment(-INF, 10_000, 1.0, 0), sync.Segment(30_000, INF, 1.0, -500)], drop={1})
+        self.assertEqual(m.why_dropped(5_000, 6_000, index=1), "a stretch the audio lacks")
+        self.assertEqual(m.why_dropped(25_000, 26_000), "a stretch the audio lacks")
 
     def test_an_unrelated_short_translation_is_not_given_a_frame_rate(self):
         """250 s, merged lines timed loosely, unrelated to its source: its line starts fit x25/23.976 at z 6.25 by

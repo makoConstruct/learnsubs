@@ -164,13 +164,43 @@ class TimeMap:
     def segment(self, start_ms: float) -> Segment | None:
         return next((s for s in self.segments if s.sub_from_ms <= start_ms < s.sub_to_ms), None)
 
-    def apply(self, start_ms: float, end_ms: float, index: int | None = None) -> tuple[int, int] | None:
-        """A cue's (start, end) on the audio: by the segment holding its start, both ends alike. None when it is to be
-        dropped (in drop, in no segment, or ending at or before 0); a start before 0 is clamped to 0."""
-        if index in self.drop or (segment := self.segment(start_ms)) is None:
+    def _mapped(self, start_ms: float, end_ms: float) -> tuple[int, int] | None:
+        """(start, end) on the audio by the segment holding the start, both ends alike; None in no segment."""
+        if (segment := self.segment(start_ms)) is None:
             return None
         start, end = (round(segment.to_audio(t)) for t in (start_ms, end_ms))
-        return (max(0, start), end) if end > 0 else None
+        return start, end
+
+    def why_dropped(self, start_ms: float, end_ms: float, index: int | None = None) -> str | None:
+        """Why apply drops this cue: "a stretch the audio lacks" (in drop, or in no segment), "before the audio" (its
+        midpoint maps before 0: the release the subtitles were made for has more at its start, a promo say, and the
+        line is mostly in it); None when it is kept.
+        The midpoint, from Link Click's two Bilibili files (a 35 s promo the film lacks): the promo's last line,
+        追番 拜托了 "Please follow the show", maps to -1.00..+0.60 s and -1.28..+0.72 s (62% and 64% before 0; midpoints
+        -0.20 and -0.28 s). Clamped it was a line over silence at the film's start. A film's real first line keeps its
+        midpoint after 0 however a sync errs (by up to 0.2 s): of the corpus's first lines, the nearest the start is
+        Hanamaru's おはよう！ "Good morning!" at 0.28-1.72 s, dropped only by a sync 1.0 s early. A rule on the start
+        alone (any part before 0) would drop it at 0.28 s early. Thin on the promo's side: a promo line ending 0.2 s
+        later would be kept."""
+        if index in self.drop or (span := self._mapped(start_ms, end_ms)) is None:
+            return "a stretch the audio lacks"
+        start, end = span
+        return "before the audio" if end <= 0 or start + end < 0 else None
+
+    def apply(self, start_ms: float, end_ms: float, index: int | None = None) -> tuple[int, int] | None:
+        """A cue's (start, end) on the audio: by the segment holding its start, both ends alike. None when it is to be
+        dropped (why_dropped); a start before 0 is clamped to 0."""
+        if self.why_dropped(start_ms, end_ms, index):
+            return None
+        start, end = self._mapped(start_ms, end_ms)
+        return max(0, start), end
+
+    def window(self, start_ms: float, end_ms: float) -> tuple[int, int] | None:
+        """A song window's (start, end) on the audio, mapped as a cue is: None in no segment or ending at or before 0;
+        a start before 0 clamped to 0, however much of it is before (a song isn't a line: what of it plays is kept)."""
+        if (span := self._mapped(start_ms, end_ms)) is None or span[1] <= 0:
+            return None
+        return max(0, span[0]), span[1]
 
 
 def window_lags(ref: np.ndarray, mask: np.ndarray, max_s: float = 100.0) -> np.ndarray:
@@ -386,29 +416,30 @@ def srt_mask(srt: Path, n: int, onsets: bool = False) -> np.ndarray:
     return (onset_mask if onsets else cue_mask)(_dialogue(_load(srt)), n)
 
 
-def _note_map(srt: Path, onsets: bool, m: TimeMap | None) -> None:
+def _note_map(srt: Path, onsets: bool, m: TimeMap | None, dropped=()) -> None:
     """The trace's sync.map: the segments in subtitle time (ms; null for an open end), each with the map's z (time_map
-    has one for the whole map). Without a move, no segments and no z0: the sync.fit time_map noted just before has
-    the scores it was not moved by."""
+    has one for the whole map), and the lines the map dropped ({"t0", "t1" in the file's time, "text", "why":
+    TimeMap.why_dropped, "at": where the segment holding it puts it, null in none}). Without a move, no segments and
+    no z0: the sync.fit time_map noted just before has the scores it was not moved by."""
     ms = lambda t: round(t) if math.isfinite(t) else None
     trace.note("sync.map", side=srt.stem, reference="source" if onsets else "audio", moved=m is not None,
                segments=[{"t0": ms(s.sub_from_ms), "t1": ms(s.sub_to_ms), "lag_s": round(s.lag_ms / 1000, 3),
                           "rate": s.rate, "z": m.z} for s in m.segments] if m else [],
-               z0=m.z0 if m else None)
+               z0=m.z0 if m else None, dropped=list(dropped))
 
 
 def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | None:
     """Rewrites srt onto the reference's timeline by its time_map when it is clearly off it: the audio's activity, or
     (onsets) the onset mask of the source a translation goes with, compared with the translation's own onsets and held
-    to ONSET_MIN_Z. Every cue goes through TimeMap.apply (what it drops is removed). Returns {"lag": the median shift
-    (s), "rate", "segments": [(from s, to s, rate, lag s)], "z", "z0", "dropped": cues removed, "map"} when it was
-    moved; otherwise the file is untouched."""
+    to ONSET_MIN_Z. Every cue goes through TimeMap.apply (what it drops is removed, and its dialogue traced in
+    sync.map). Returns {"lag": the median shift (s), "rate", "segments": [(from s, to s, rate, lag s)], "z", "z0",
+    "dropped": cues removed, "map"} when it was moved; otherwise the file is untouched."""
     subs = _load(srt)
     m = time_map(reference, _dialogue(subs), onsets)
-    _note_map(srt, onsets, m)
     if m is None:
+        _note_map(srt, onsets, m)
         return None
-    dialogue, kept, shifts = itertools.count(), [], []  # time_map's cue indices: the dialogue cues in order
+    dialogue, kept, shifts, lines = itertools.count(), [], [], []  # time_map's cue indices: the dialogue cues in order
     for e in subs:
         index = next(dialogue) if _is_dialogue(e) else None
         if index is not None and (segment := m.segment(e.start)):
@@ -416,6 +447,10 @@ def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | N
         if (span := m.apply(e.start, e.end, index)) is not None:
             e.start, e.end = span
             kept.append(e)
+        elif index is not None:
+            lines.append({"t0": e.start, "t1": e.end, "text": e.plaintext, "why": m.why_dropped(e.start, e.end, index),
+                          "at": m._mapped(e.start, e.end)})
+    _note_map(srt, onsets, m, lines)
     dropped, subs.events = len(subs) - len(kept), kept
     subs.save(str(srt), format_="srt")
     return {"lag": round(float(np.median(shifts)) / 1000, 3) if shifts else 0.0, "rate": m.segments[0].rate,

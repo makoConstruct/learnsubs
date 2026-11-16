@@ -141,6 +141,29 @@ class DecisionsTest(Temp):
         again = [d for d in query.decisions(self.read()) if d["rule"] == "sound-line"]
         self.assertEqual([(d["text"], d["english"]) for d in again][1], ("ふう", ["Where are you going?"]))
 
+    def test_a_line_the_sync_dropped_is_a_sync_decision_with_its_text_where_it_would_have_gone_and_why(self):
+        """Link Click S01E01's Bilibili file, moved 35.3 s: its promo's last line, 追番 拜托了 ("Please follow the
+        show", raw 0:34.30-0:35.90), would have gone to -1.00..+0.60 s."""
+        job = rich(self.run, 2)
+        job.put("sync", "subtitles")["data"]["maps"] = [{
+            "side": "src", "reference": "audio", "moved": True, "z0": 0.4,
+            "segments": [{"t0": None, "t1": None, "lag_s": 35.3, "rate": 1.0, "z": 15.6}],
+            "fit": {"rate": 1.0, "lag_s": 35.3, "z": 15.6, "z0": 0.4, "shift_s": 35.3},
+            "dropped": [{"t0": 34300, "t1": 35900, "text": "追番 拜托了", "why": "before the audio", "at": [-1000, 600]},
+                        {"t0": 20000, "t1": 21000, "text": "x", "why": "a stretch the audio lacks", "at": None}]}]
+        job.write()
+        found = [d for d in query.decisions(self.read()) if d["rule"] == "sync"]
+        self.assertEqual([(d["reason"], d["t0"], d["t1"], d["text"], d["why"], d["values"], d.get("timeline"))
+                          for d in found], [
+            ("dropped", -1000, 600, "追番 拜托了", "before the audio", {"file": [34300, 35900]}, None),
+            ("dropped", 20000, 21000, "x", "a stretch the audio lacks", {"file": [20000, 21000]}, "file"),
+            ("moved", None, None, "the src file against the audio", None,
+             {"rate": 1.0, "lag_s": 35.3, "z": 15.6, "z0": 0.4, "shift_s": 35.3, "segments": 1}, None)])
+        code, out, _ = self.main("decisions", "--rule=sync")
+        self.assertIn("== sync, subtitles: 3 (dropped 2, moved 1)\n", out)
+        self.assertIn("  -0:01.0-0:00.6      [dropped] 追番 拜托了\n      before the audio\n"
+                      "      on: file 0:34.30-0:35.90\n", out)
+
     def test_what_the_transcript_s_making_decided_has_both_pieces_and_the_values_it_was_made_on(self):
         self.assertEqual([(d["t0"], d["t1"], d["text"], d["why"]) for d in self.of("song")],
                          [(20000, 22000, "ラララ", SONG), (22000, 24000, "ラララ", SONG)])

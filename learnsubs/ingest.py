@@ -72,8 +72,8 @@ def moved_note(moved: dict, reference: str) -> str:
 
 def moved_windows(time_map, windows) -> list[list[int]]:
     """Song windows ([start, end] ms) on the timeline the subtitles were moved to by `time_map` (sync.TimeMap): each
-    part of a window in one segment is mapped as a cue starting there would be (TimeMap.apply: removed when it ends
-    at or before 0, its start clamped at 0), so a window across a cut becomes its parts, whose union is the song on
+    part of a window in one segment is mapped as a cue starting there would be (TimeMap.window: removed when it ends
+    at or before 0, its start clamped at 0, where a cue is dropped once its midpoint is before 0), so a window across a cut becomes its parts, whose union is the song on
     the audio. Known limit: a window inside a stretch the audio lacks (subtitle time inserted at a cut) can't be told
     from any other, since time_map's segments cover all subtitle time; it is mapped like the rest and may land on
     real speech, which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive).
@@ -82,7 +82,7 @@ def moved_windows(time_map, windows) -> list[list[int]]:
     for start, end in windows:
         for segment in time_map.segments:
             lo, hi = max(start, segment.sub_from_ms), min(end, segment.sub_to_ms)
-            if lo < hi and (window := time_map.apply(lo, hi)):
+            if lo < hi and (window := time_map.window(lo, hi)):
                 out.append(list(window))
     return sorted(out)
 
