@@ -23,7 +23,7 @@ import sys
 
 from . import reading
 from .reading import Reading, clock, span
-from .tracks import OWN_MS
+from .tracks import OWN_MS, segment_at
 
 TRANSLATIONS = ("subtitles", "gloss")
 
@@ -563,10 +563,31 @@ def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict]
 
 # Everything at a moment.
 
+def source_sync(r: Reading, v: str) -> tuple[list[dict], dict]:
+    """How variant v's source file was moved onto the audio, as its trace has it (sync.map): the segments (none when
+    it wasn't moved), and the lines the move dropped by (t0, t1, text) in the file's time."""
+    for m in r.data("sync", v, None).get("maps") or []:
+        if m.get("side") == "src" and m.get("moved"):
+            return m.get("segments") or [], {(x.get("t0"), x.get("t1"), flat(x.get("text"))): x
+                                             for x in m.get("dropped") or []}
+    return [], {}
+
+
+def on_audio(t0: int, t1: int, segments: list[dict], dropped: dict | None = None) -> tuple[int, int] | None:
+    """A span of a moved file on the audio, through the segment holding its start (sync.TimeMap.apply, unclamped);
+    for a line the move dropped, where it would have gone. None when the file wasn't moved or no segment holds it."""
+    if dropped is not None:
+        return tuple(dropped["at"]) if dropped.get("at") else None
+    if (s := segment_at(segments, t0)) is None:
+        return None
+    return tuple(round(t / s["rate"] - s["lag_s"] * 1000) for t in (t0, t1))
+
+
 def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) -> list[dict]:
     """Everything within `around` ms either side of `at`, in time order: rows {"t0", "t1", "what", "variant", "id",
     "text", "detail": [lines said under it]}. what: "cue" (a line of the spoken-language file as it was read, with
-    what the reader did to it), "dropped" (a line the reader or the transcript's making took out), "line" (a source
+    what the reader did to it; where the file's sync put it, with its time in the file, when the file was moved: a
+    line the sync dropped where it would have gone, and why), "dropped" (a line the reader or the transcript's making took out), "line" (a source
     line, with its words and its English), "translation" (a line of a translation), "unit" (a merged unit), "page",
     "compare" (a pair of the two sources that isn't equal) and "decision"."""
     lo, hi = at - around, at + around
@@ -579,11 +600,21 @@ def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) 
 
     for v in variants_of(r, variant):
         shown = {ref: i for i in r.items(f"{v}.src.lines") for ref in i["from"]}
-        for i in filter(within, r.items(f"{v}.src.raw")):
+        segments, synced_out = source_sync(r, v)
+        for i in r.items(f"{v}.src.raw"):
             a, line = i["attrs"], shown.get(f"{v}.src.raw/{i['id']}")
+            out = synced_out.get((i["t0"], i["t1"], flat(i["text"])))
+            file_at, on = (i["t0"], i["t1"]), on_audio(i["t0"], i["t1"], segments, out)
+            if on is not None:  # the file's cue where its sync put it, beside the line it became
+                i = {**i, "t0": on[0], "t1": on[1]}
+            if not within(i):
+                continue
             did = (f"changed ({a['why']}): the file has {flat(a.get('was'))}" if a.get("why") else None)
-            where = f"read as line {line['id']}" if line else "not a line of the source (dropped, or joined to another)"
-            row("cue", v, i, detail=[did, where], id=f"{v}.src.raw/{i['id']}")
+            where = f"read as line {line['id']}" if line else \
+                f"dropped by the sync: {out.get('why')}" if out else \
+                "not a line of the source (dropped, or joined to another)"
+            row("cue", v, i, detail=[did, where, f"in the file at {span(*file_at)}" if on is not None else None],
+                id=f"{v}.src.raw/{i['id']}")
         for id in (f"{v}.src.dropped", f"{v}.dropped"):
             for i in filter(within, r.items(id)):
                 row("dropped", v, i, detail=[f"why: {i['attrs'].get('why')}"], id=f"{id}/{i['id']}")
@@ -634,8 +665,10 @@ def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) 
                                  f"dt {d['dt_ms']:+d} ms" if d["dt_ms"] is not None else None,
                                  f"score {d['score']}" if d["score"] is not None else None,
                                  f"notes {', '.join(d['notes'])}" if d["notes"] else None]))]})
-    # What a row above already says: a line taken out (but of the translation's file, which has no row), a cue changed.
-    said_above = (*READER_RULES.values(), "song", "silence", "unsupported", "hallucination", "label", "reading", "split")
+    # What a row above already says: a line taken out (but of the translation's file, which has no row), a cue changed
+    # or dropped by the sync.
+    said_above = (*READER_RULES.values(), "song", "silence", "unsupported", "hallucination", "label", "reading", "split",
+                  "sync")
     for d in decisions(r, variant):
         if d["rule"] in ("check", "merge-gap") or d["t0"] is None or not (d["t0"] <= hi and d["t1"] >= lo) \
                 or d["rule"] in said_above and d.get("side") != "tr":

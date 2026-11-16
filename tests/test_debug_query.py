@@ -568,6 +568,30 @@ class ShowTest(Temp):
         short = {(x["what"], x["variant"], x["t0"]): x for x in query.moment(self.read(), 6000, 200)}["line", "subtitles", 6000]
         self.assertEqual(short["detail"], ["framed by cue: twin", "words: はい[6.00-6.30 0.90]", "en (gloss): gloss 2"])
 
+    def test_a_moved_file_s_cues_are_where_its_sync_put_them_beside_the_lines_they_became(self):
+        """Link Click's Bilibili files were moved 35.3 s onto the audio: their cues were listed at their own times, 35 s
+        from the lines read from them. A cue the sync dropped is where it would have gone, and says why: the promo's
+        last line 追番 拜托了 ("Please follow the show"), raw 0:34.30-0:35.90."""
+        job = rich(self.run, 2)
+        [raw] = [t for t in job.put("read", "subtitles")["tracks"] if t["id"] == "subtitles.src.raw"]
+        for i in raw["items"]:
+            i["t0"], i["t1"] = i["t0"] + 35300, i["t1"] + 35300
+        raw["items"].append(item(len(raw["items"]), 34300, 35900, "追番 拜托了", {"timeline": "file"}))
+        job.put("sync", "subtitles")["data"]["maps"] = [{
+            "side": "src", "reference": "audio", "moved": True,
+            "segments": [{"t0": None, "t1": None, "lag_s": 35.3, "rate": 1.0, "z": 15.6}],
+            "dropped": [{"t0": 34300, "t1": 35900, "text": "追番 拜托了", "why": "before the audio", "at": [-1000, 600]}]}]
+        job.write()
+        found = {(x["what"], x["t0"]): x for x in query.moment(self.read(), 1000, 1000, "subtitles")}
+        self.assertEqual(found["cue", 1000]["detail"], ["changed (label): the file has （男）今日はいい天気ですね",
+                                                       "read as line 0", "in the file at 0:36.3-0:38.3"])
+        self.assertEqual((found["cue", 1000]["t1"], found["line", 1000]["t1"]), (3000, 3000))
+        promo = found["cue", -1000]
+        self.assertEqual((promo["t1"], promo["text"], promo["detail"]), (600, "追番 拜托了", [
+            "dropped by the sync: before the audio", "in the file at 0:34.3-0:35.9"]))
+        self.assertFalse([x for x in found.values() if x["text"].startswith("sync")])  # the cue's row says it
+        self.assertEqual([x["t0"] for x in query.moment(self.read(), 36000, 1000, "subtitles") if x["what"] == "cue"], [])
+
     def test_the_command_prints_the_rows_with_what_is_under_each(self):
         code, out, err = self.main("show", "--at=0:02", "--span=1.5", "--variant=subtitles")
         self.assertEqual((code, err), (0, ""))
