@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import httpx
 
-from learnsubs import gloss, jev, job, readings, transcribe
+from learnsubs import gloss, jev, job, readings, transcribe, vocab
 from learnsubs.sealed import unseal
 
 LANG = SimpleNamespace(code="fr", name="French", transcriber="m")
@@ -89,7 +89,7 @@ class TranscriptionCacheTest(unittest.TestCase):
 
 
 class JobCachesTest(unittest.TestCase):
-    MODULES = {"gloss": gloss, "jev": jev, "readings": readings, "transcribe": transcribe}
+    MODULES = {"gloss": gloss, "jev": jev, "readings": readings, "transcribe": transcribe, "vocab": vocab}
 
     def test_the_caches_go_under_paid_when_given_and_are_restored(self):
         before = {name: m.CACHE for name, m in self.MODULES.items()}

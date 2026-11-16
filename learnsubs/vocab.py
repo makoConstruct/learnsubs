@@ -9,12 +9,28 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
    as capitalised words, "Cheng Xiaoshi", "Quede": a run of the source's characters near one in time that the words
    spell is that name. The two files needn't be lined up: the matches pile up at their offset (offset), which is
    traced, as a second opinion on the sync.
-2. What becomes of each word the tokenizer still guesses, once the names are words: by Lang.unglued, the free rule.
+2. The names the gloss model lists (NAMES; about $0.0002 a film). It reads the lines, told the names of 1 as the
+   translation writes them, and lists the names: only those the lines write, that could be one (Lang.nameable) and
+   hold no name already known are taken (accepted). On the two films that added 朱总 (Boss Zhu) and 香花草 (a herb).
+   It is not asked for other "words": asked twice, it listed different ones, and long phrases.
+3. The model's verdict on each word the tokenizer still guesses once those names are words (WORDS; about $0.0005):
+   one word as used in its line, or else its parts in order, which are used only if they spell the word.
+4. For a guess with no verdict (the model failed, or left it out), Lang.unglued, the free rule.
+
+Against the labels of the 147 words jieba guessed on the two films (65 places of names, 8 of names glued to a
+neighbour, 35 of real words, 175 of glues), 1 and 4 alone keep and set right 65, 6, 33 and 132; with 2 and 3, 65, 8,
+33 and 171.
+
+The model's answers are kept by request (CACHE, as readings.py keeps its own), an answer that can't be used is asked
+for again with a seed, an offline run counts a request it lacks and stops (credentials.sending), and a model that
+fails never fails the job: what it didn't answer goes by 4, and one line of the log says so.
 
 film returns the Lang whose `tokenize` knows them, writes them to vocabulary.json in the job's directory, and notes
 them for the debugger (vocab.offset, vocab.names, vocab.words: the rules names-offset, name and word of
 `decisions`). The lines themselves (transcribe.sentence_cues' cuts) were made before, by the plain tokenizer.
 """
+import asyncio
+import hashlib
 import json
 import re
 import statistics
@@ -22,8 +38,32 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
+
 from . import langs, trace
+from .credentials import Offline, is_offline, provider, sending
+from .gloss import EXTRA, MODEL, Tally, post
 from .text import clean_tr, load_cues
+
+CACHE = Path("work/cache/vocab")
+LINES = 800  # lines per request for names: a film's are one request, a long one's two or three
+BATCH = 150  # guessed words per request for verdicts
+
+NAMES = """These are lines of a {L} film, in order. A program is about to split them into words for people learning {L}, and it knows only dictionary words. List every name in the lines, which it can't know: people (also their nicknames and short forms), places, companies, brands, titles of works.
+Write each exactly as it is written in the lines, as the shortest string that is the name itself (no titles, particles or verbs attached). Don't list ordinary words. List each once.
+{hint}
+Lines:
+{lines}
+
+Reply with JSON only: {{"names": [...]}}"""
+HINT = ("The film's {T} translation writes these names: {names}. Each is in the lines, perhaps written in more than "
+        "one way: list each way it is written, once.\n")
+WORDS = """A program split the lines of a {L} film into words. The strings below aren't in its dictionary: it guessed that each is one word. For each, say whether it is one word as used in its line (a name, a term, slang, a set phrase: what a learner should see as one unit), or separate words that happen to stand together, and then give its parts in order.
+{known}
+{items}
+
+Reply with JSON only: {{"words": [{{"i": 0, "one": true}}, {{"i": 1, "one": false, "parts": ["...", "..."]}}, ...]}}"""
+KNOWN = "The program already knows these names of the film: {names}.\n"
 
 NEAR_MS = 3000  # how far from a line of the translation a line of the source may be, and still write the name it spells
 # The files' offset is the densest 4 s of the differences between a spelt name's line and each line that spells it
@@ -120,12 +160,134 @@ def latin(code: str) -> bool:
     return langs.REGISTRY.get(code, {}).get("script") == "Latn"
 
 
-def film(lang, d: Path, *, tr_language: str = "en"):
+
+
+# ---------- the model's two questions ----------
+
+async def _ask(client, sem, prompt: str, max_tokens: int, read, tally: Tally):
+    """What `read` makes of the model's answer to `prompt` (None for an answer that can't be used: it is asked for
+    again, twice, with a seed; None when none could). An answer that could be used is kept by its request, and not
+    asked for again."""
+    body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": max_tokens, **EXTRA}
+    for attempt in range(3):
+        path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
+        if path.exists():
+            res = json.loads(path.read_text())
+        elif is_offline() and attempt < 2:
+            # An offline run (the debugger's): an answer that couldn't be used was never kept, so the run that paid
+            # asked again, and kept that answer under the next seed's request (as readings._batch looks for it).
+            body["seed"] = attempt + 1
+            continue
+        else:
+            sending("vocab")  # an offline run stops here: the request is counted, not asked
+            res = await post(client, sem, body, "vocab")
+            tally.add(res)
+        try:
+            answer = read(res["choices"][0]["message"]["content"] or "")
+        except Exception:
+            answer = None
+        if answer is not None:
+            path.write_text(json.dumps(res))
+            return answer
+        body["seed"] = attempt + 1
+    return None
+
+
+def _listed(content: str) -> list[str] | None:
+    """The names an answer lists, each once, in order. An answer cut off at its limit (the model once repeated one
+    name until then) gives what it had listed; None for one that lists nothing readable."""
+    try:
+        names = json.loads(re.search(r"\{.*\}", content, re.S).group(0))["names"]
+    except Exception:
+        m = re.search(r'"names"\s*:\s*\[(.*?)(\]|$)', content, re.S)
+        if not m:
+            return None
+        names = [json.loads(f'"{x}"') for x in re.findall(r'"((?:[^"\\]|\\.)*)"', m[1])]
+    return list(dict.fromkeys(n for n in names if isinstance(n, str))) if isinstance(names, list) else None
+
+
+def _judged(n: int):
+    """Reads an answer about `n` words: {a word's place: (whether it is one word, its parts as given)} for each
+    verdict that can be read ({"i", "one", "parts"}; also from an answer cut off), or None when under half have
+    one."""
+    def read(content: str) -> dict | None:
+        out = {}
+        for m in re.finditer(r"\{[^{}]*\}", content):
+            try:
+                v = json.loads(m.group(0))
+            except ValueError:
+                continue
+            if type(v.get("i")) is int and 0 <= v["i"] < n and type(v.get("one")) is bool:
+                out.setdefault(v["i"], (v["one"], v.get("parts")))
+        return out if len(out) * 2 >= n else None
+    return read
+
+
+async def _together(requests) -> tuple[list, str | None]:
+    """Each request's answer, None for one that failed, with why the first that failed did (None when none). A
+    request an offline run didn't send is raised, once all of them have been counted."""
+    answers = await asyncio.gather(*requests, return_exceptions=True)
+    for a in answers:
+        if isinstance(a, Offline) or (isinstance(a, BaseException) and not isinstance(a, Exception)):
+            raise a
+    failed = next((f"{type(a).__name__}: {a}" for a in answers if isinstance(a, Exception)), None)
+    return [None if isinstance(a, Exception) else a for a in answers], failed
+
+
+async def _asked(prompts: list[tuple[str, int, object]], tally: Tally) -> tuple[list, str | None]:
+    """The answers to `prompts` ((prompt, max_tokens, read), as _ask takes them), asked together: _together's."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    sem = asyncio.Semaphore(8)
+    base, token = provider()  # gloss.post asks at base
+    async with httpx.AsyncClient(timeout=300, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
+        return await _together([_ask(client, sem, prompt, limit, read, tally) for prompt, limit, read in prompts])
+
+
+def ask(prompts, tally: Tally) -> tuple[list, str | None]:
+    """_asked, for a job: a model that can't be asked at all (no key, no answer) is every request failed, with
+    why. Only an offline run's unsent request is raised."""
+    if not prompts:
+        return [], None
+    try:
+        return asyncio.run(_asked(prompts, tally))
+    except Offline:
+        raise
+    except Exception as e:
+        return [None] * len(prompts), f"{type(e).__name__}: {e}"
+
+
+def accepted(lang, listed: list[str], text: str, known) -> tuple[list[str], list[dict]]:
+    """Of the names the model listed, those taken as names, shortest first, and those declined, each {"name",
+    "why"}. Taken: written in the lines (`text`), able to be a name (Lang.nameable: 2 to 4 characters, no dictionary
+    word), and holding no name already known: 乔苓姐 "sister Qiao Ling", 雀德游戏 "Quede Games" and 夏林面馆 "Xia Lin
+    Noodles" are the names 乔苓, 雀德 and 夏林 and a word. Nothing is cut off a listed string to make it fit: taking
+    the dictionary words off its ends made 女寝那 of 女寝那一碗 ("the girls' dorm bowl", a dish)."""
+    names, declined = [], []
+    for name in sorted(dict.fromkeys(listed), key=len):
+        if name in known:
+            continue
+        inside = next((k for k in [*known, *names] if k in name), None)
+        why = ("not in the lines" if name not in text else
+               "a dictionary word, or not 2 to 4 characters" if not lang.nameable(name) else
+               f"holds the name {inside}" if inside else None)
+        if why:
+            declined.append({"name": name, "why": why})
+        else:
+            names.append(name)
+    return names, declined
+
+
+def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
-    language with no such rules. Writes d/vocabulary.json: {"offset": {"ms", "pile", "rest"}, "names": [{"name",
-    "by", "spelt", "places"}], "words": [{"word", "parts", "by", "edge", "limit", "places", "line", "t0", "t1"}]},
-    and notes the same for the debugger."""
+    language with no such rules. spend: called with each request's cost as it is paid.
+
+    Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
+    "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
+    lines spell it, or write it}], "declined": [{"name", "why"}] (accepted's), "words": [{"word", "places", "line",
+    "t0", "t1": the first line it is in, "parts": what it is split into (itself: one word), "by": "model" or
+    "frequency", "edge": the free rule's number, where it decided}]}."""
     if getattr(lang, "knowing", None) is None:
         return lang
     src = load_cues(d / "src.srt", lang.clean)
@@ -135,24 +297,61 @@ def film(lang, d: Path, *, tr_language: str = "en"):
     record = {"offset": {"ms": found["offset_ms"], "pile": found["pile"], "rest": found["rest"]},
               "names": [{"name": name, "by": "translation", "spelt": n["spelt"], "places": n["places"]}
                         for name, n in found["names"].items()]}
+    tally, failed = Tally(spend), []
 
-    guesses: dict[str, dict] = {}  # each word the tokenizer still guesses, with the first line it is in
-    for i, c in enumerate(src):
+    # The names the model lists, told how the translation writes those it spells
+    texts = [c.text for c in src]
+    spelt = list(dict.fromkeys(n["spelt"] for n in found["names"].values()))
+    hint = HINT.format(T=langs.translation(tr_language, allow_und=True).name, names=", ".join(spelt)) if spelt else ""
+    answers, why = ask([(NAMES.format(L=lang.name, hint=hint, lines="\n".join(texts[k:k + LINES])), 3000, _listed)
+                        for k in range(0, len(texts), LINES)], tally)
+    if why or None in answers:
+        failed.append(f"its names ({why or 'no answer could be read'})")
+    listed, declined = accepted(lang, [n for a in answers for n in a or ()], "\n".join(texts), names)
+    for name in listed:
+        names[name] = ""
+        record["names"].append({"name": name, "by": "model", "places": sum(name in text for text in texts)})
+    record["declined"] = declined
+
+    # The model's verdict on each word the tokenizer still guesses, with the first line it is in
+    guesses: dict[str, dict] = {}
+    for c in src:
         for word in lang.guessed(c.text, names):
             guess = guesses.setdefault(word, {"word": word, "places": 0, "line": c.text, "t0": c.start, "t1": c.end})
             guess["places"] += 1
+    asked = list(guesses.values())
+    known = KNOWN.format(names=", ".join(names)) if names else ""
+    batches = [asked[k:k + BATCH] for k in range(0, len(asked), BATCH)]
+    answers, why = ask([(WORDS.format(L=lang.name, known=known, items="\n".join(
+        f"{i}: {g['word']}   in: {g['line']}" for i, g in enumerate(batch))), 8000, _judged(len(batch)))
+        for batch in batches], tally)
+    if why or None in answers:
+        failed.append(f"the words it guessed ({why or 'no answer could be read'})")
     words = {}
-    for word, guess in guesses.items():
-        words[word], edge = lang.unglued(word, names)
-        guess.update(parts=words[word], by="frequency", edge=edge)
-    record["words"] = list(guesses.values())
+    for batch, verdicts in zip(batches, answers):
+        for i, guess in enumerate(batch):
+            word = guess["word"]
+            one, parts = (verdicts or {}).get(i, (None, None))
+            if one:
+                guess.update(parts=[word], by="model")
+            elif (one is False and isinstance(parts, list) and len(parts) > 1
+                  and all(isinstance(p, str) and p for p in parts) and "".join(parts) == word):
+                guess.update(parts=parts, by="model")
+            else:  # no verdict: the free rule; or not one word, and no parts that spell it: cut by the dictionary
+                parts, edge = lang.unglued(word, names, sure=one is False)
+                guess.update(parts=parts, by="model" if one is False else "frequency", edge=edge)
+            words[word] = guess["parts"]
+    record["words"] = asked
 
     (d / "vocabulary.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     if tr:
-        trace.note("vocab.offset", **record["offset"], names=len(names))
-    trace.note("vocab.names", names=record["names"])
+        trace.note("vocab.offset", **record["offset"], names=len(found["names"]))
+    trace.note("vocab.names", names=record["names"], declined=declined)
     trace.note("vocab.words", words=record["words"])
     split = sum(len(parts) > 1 for parts in words.values())
-    print(f"  the film's own words: {_n(len(names), 'name')} the translation spells; {_n(len(words), 'word')} guessed, "
-          f"{split} split", flush=True)
+    print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells, {len(listed)} more the "
+          f"model lists; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}", flush=True)
+    if failed:
+        print(f"  the film's own words: the model wasn't asked about {' or '.join(failed)}: the free rules "
+              "decided those", flush=True)
     return replace(lang, tokenize=lang.knowing(names, words))

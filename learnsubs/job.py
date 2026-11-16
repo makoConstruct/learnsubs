@@ -69,10 +69,10 @@ def job_caches(d: Path, paid: Path | None = None):
     """The paid answer caches, the LLMs' (work/cache/... otherwise) and the transcriber's (otherwise none), in the job's
     directory, deleted with it: on a warm container they would otherwise keep every job's answers. Under `paid` instead
     when given (the local debugger's, kept across its runs)."""
-    from . import gloss, jev, readings, transcribe
+    from . import gloss, jev, readings, transcribe, vocab
     root = d / "cache" if paid is None else paid
     saved = {name: (m, m.CACHE) for name, m in
-             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe))}
+             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe), ("vocab", vocab))}
     try:
         for name, (m, _) in saved.items():
             m.CACHE = root / name
@@ -442,14 +442,14 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         stage[0] = "align"
         rep.stage("align")
         trace.note("stage", id="align", state="active")
-        def readings_spend(usd):  # reading aids by an LLM (readings.py)
-            rep.spend("readings", usd)
+        def readings_spend(usd):  # what an LLM is asked during alignment: reading aids (readings.py), and about a
+            rep.spend("readings", usd)  # film's own words (vocab.py), which the site counts with them
 
         # The film's own words (names, slang), found once from its lines, for a language whose tokenizer knows only a
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).
         from . import vocab
-        lang = vocab.film(lang, d, tr_language=job_languages(job)[1])
+        lang = vocab.film(lang, d, tr_language=job_languages(job)[1], spend=readings_spend)
         if transcribed:
             from .source_timing import asr_section
             asr_section(d, lang, spend=readings_spend)
