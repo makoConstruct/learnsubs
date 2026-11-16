@@ -1,0 +1,15 @@
+# Attributions
+
+Third-party data that learnsubs ships, with the notice its licence asks for.
+
+## CC-CEDICT
+
+- What: the neutral tones in the pinyin shown over Mandarin words (朋友 péngyou, 时候 shíhou), taken from CC-CEDICT's
+  readings. `learnsubs/langs/zh_neutral.json` is derived from it by `learnsubs/zh_neutral.py`; the release it was
+  built from is the `date` in that file.
+- Source: CC-CEDICT, a community-maintained Chinese-English dictionary published by MDBG,
+  <https://www.mdbg.net/chinese/dictionary?page=cc-cedict>. Referenced work: CEDICT, copyright (C) 1997, 1998 Paul
+  Andrew Denisowski.
+- Licence: Creative Commons Attribution-ShareAlike 4.0 International,
+  <https://creativecommons.org/licenses/by-sa/4.0/>. `learnsubs/langs/zh_neutral.json` is an adaptation of CC-CEDICT
+  and is under the same licence.

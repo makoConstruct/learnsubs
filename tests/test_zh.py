@@ -49,7 +49,7 @@ class PolyphonesTest(unittest.TestCase):
             ("记得把会议室整理一下", "记得", "jìde"),  # remember to tidy up the meeting room
             ("来得真不是时候", "来得", "láide"),  # Her mother just had to call now.
             ("觉得太土呢，就放家里穿，", "觉得", "juéde"),  # Wear them indoors if they're too rustic.
-            ("怪不得他天天说加班", "怪不得", "guàibùdé"),  # No wonder he's always going overtime!
+            ("怪不得他天天说加班", "怪不得", "guàibùde"),  # No wonder he's always going overtime! (得 neutral: CC-CEDICT)
             ("还好罪有应得", "罪有应得", "zuìyǒuyīngdé"),  # They got what they deserved
         ])
 
@@ -58,6 +58,7 @@ class PolyphonesTest(unittest.TestCase):
             ("挨你们领导批评了吧", "挨", "ái"),  # I just heard your boss.
             ("让你挨领导批评了", "挨", "ái"),  # you got into some kind of trouble with your boss
             ("我们从全国挑了不同地域的风味 挨个试了一遍", "挨个", "āigè"),  # We tried regional flavors
+            ("学校紧挨公园", "紧挨", "jǐn'āi"),  # The school is right next to the park.
         ])
 
     def test_de_after_an_adverb_is_the_adverb_mark(self):
@@ -84,9 +85,45 @@ class PolyphonesTest(unittest.TestCase):
             ("那你还给我", "还给", "huángěi"),  # Give it back, then!
             ("你还在生我的气么", "还", "hái"),  # You're still mad at me?
             ("我还差锅汤没熬完呢", "还", "hái"),  # I'm still busy with the stew.
+            ("我去还书", "还", "huán"),  # I'm going to return the book.
+            ("他还钱了", "还", "huán"),  # He paid the money back.
+            ("这笔还款下个月到期", "还款", "huánkuǎn"),  # This repayment is due next month.
+            ("让她赶紧还回去", "还", "huán"),  # When Qiao Ling comes back, tell her to give it...
+            ("他还回来吗", "还", "hái"),  # Is he still coming back?
         ])
         # Oh, nobody gets to leave before their debt's settled: still (hái) not paid off (huán)
         self.assertEqual(read("债还没还完呢 谁都不许走人")["还"], ["hái", "huán"])
+
+    def test_chang_long_after_a_degree_word(self):
+        self.check([
+            ("这个故事很长", "很长", "hěncháng"),  # This story is very long.
+            ("路还很长", "很长", "hěncháng"),  # There's still a long way to go.
+            ("你要等多长时间", "多长时间", "duōchángshíjiān"),  # How long do you have to wait?
+            ("我从小跟爸妈在这店里长大", "长大", "zhǎngdà"),  # I grew up in this studio with my parents,
+            ("长辈们就爱拿香花草磨成的粉洒在饭菜里", "长辈", "zhǎngbèi"),  # the older folks liked to sprinkle
+        ])
+
+    def test_dei_after_this_or_that(self):
+        self.check([
+            ("这得看情况", "这得", "zhèděi"),  # That depends.
+            ("那得多少钱", "那得", "nàděi"),  # How much would that cost?
+        ])
+
+    def test_gan_dry_and_gan_do(self):
+        self.check([
+            ("当地人会把它们晒干磨成粉", "晒干", "shàigān"),  # The locals dry it and grind it into powder
+            ("擦干眼泪", "擦干", "cāgān"),  # Dry your tears.
+            ("你干什么", "干什么", "gànshénme"),  # What are you doing?
+            ("谁愿意干这倒楣活", "干", "gàn"),  # I wouldn't be in this mess. (who'd want this rotten job)
+            ("谁愿意干这倒楣活", "倒楣", "dǎoméi"),
+        ])
+
+    def test_hang_a_line_of_work(self):
+        self.check([
+            ("你干这行多久了", "这行", "zhèháng"),  # How long have you been in this line of work?
+            ("这行吗", "这行", "zhèxíng"),  # Will this do?
+            ("这行", "行", "xíng"),  # This works. (a 这行 alone can be either; xíng is the commoner)
+        ])
 
     def test_zhao_in_zhaoji_and_zhengzhao(self):
         self.check([
@@ -137,7 +174,56 @@ class PolyphonesTest(unittest.TestCase):
     def test_the_aligner_keeps_its_letters(self):
         for text, roman in (("有时候就得等一等", "youshihoujiudedengyideng"), ("不是为了还清欠包租婆的债", "bushiweilehaiqingqianbaozupodezhai"),
                             ("快说突破口在哪儿吧", "kuaishuotupokouzainaerba"), ("俗话说 书读百遍 其义自见", "suhuashuoshudubaibianqiyizijian"),
-                            ("被我抓个正着", "beiwozhuagezhengzhe")):
+                            ("被我抓个正着", "beiwozhuagezhengzhe"),
+                            ("我去还书", "woquhaishu"), ("这个故事很长", "zhegegushihenzhang"), ("当地人会把它们晒干磨成粉", "dangdirenhuibatamenshaiganmochengfen")):
+            with self.subTest(text):
+                self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
+
+
+class NeutralToneTest(unittest.TestCase):
+    """A syllable the dictionary says is neutral is shown without a tone (CC-CEDICT, learnsubs/langs/zh_neutral.json),
+    as are 东西 "thing" and 个 after a number; the aligner's letters stay as they were."""
+
+    def check(self, cases):
+        for text, core, above in cases:
+            with self.subTest(text=text, core=core):
+                self.assertIn(above, read(text)[core])
+
+    def test_words_the_dictionary_reads_with_a_neutral_tone(self):
+        self.check([
+            ("哎 记者朋友们 厨房重地 都小心点", "朋友", "péngyou"),  # Everyone, be careful in the kitchen.
+            ("和她相关的照片是什么时候拍的", "时候", "shíhou"),  # When was the last photo she took?
+            ("老板 你要拍照麻烦也别打闪光行不行", "麻烦", "máfan"),  # Ma'am, turn off the flash
+            ("实在不喜欢", "喜欢", "xǐhuan"),  # If you don't like them, just leave 'em.
+            ("整个晚上", "晚上", "wǎnshang"),  # The whole evening.
+        ])
+
+    def test_words_read_two_ways_keep_their_tones(self):
+        self.check([
+            ("这不是你的错", "不是", "búshì"),  # It's not your fault. (búshi is the noun "fault")
+            ("巴彦淖尔市乌拉特前旗", "乌拉特前旗", "wūlātèqiánqí"),  # Urat Front Banner, Bayannur (a place)
+        ])
+
+    def test_dongxi_a_thing_and_dongxi_east_and_west(self):
+        self.check([
+            ("这些清单上出现的东西", "东西", "dōngxi"),  # These lists have no ingredients that stand out.
+            ("這些清單上出現的東西", "東西", "dōngxi"),
+            ("东西走向", "东西", "dōngxī"),  # running east to west
+            ("东西南北", "东西南北", "dōngxīnánběi"),  # north, south, east and west
+        ])
+
+    def test_ge_after_a_number(self):
+        self.check([
+            ("你一个人打拼也不容易", "一个", "yíge"),  # It must be so hard for you, fighting alone.
+            ("照片里的两个人", "两个", "liǎngge"),  # The two people in the picture
+            ("你只有12个小时", "个", "ge"),  # you only get twelve hours.
+            ("烹饪本来就是我个人兴趣", "个人兴趣", "gèrénxìngqù"),  # I just love to cook, that's all.
+            ("整个晚上", "整个", "zhěnggè"),  # The whole evening.
+        ])
+
+    def test_the_aligner_keeps_its_letters(self):
+        for text, roman in (("和她相关的照片是什么时候拍的", "hetaxiangguandezhaopianshishenmeshihoupaide"),
+                            ("照片里的两个人", "zhaopianlidelianggeren"), ("这些清单上出现的东西", "zhexieqingdanshangchuxiandedongxi")):
             with self.subTest(text):
                 self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
 
