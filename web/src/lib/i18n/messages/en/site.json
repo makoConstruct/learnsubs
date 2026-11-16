@@ -88,7 +88,7 @@
 	"site.you.native": "Native language",
 	"site.you.nativeHelp": "Glosses and translations are written in it, and titles are shown in it beside the original.",
 	"site.you.chose": "You chose this.",
-	"site.you.follow": "Follow the browser instead",
+	"site.you.follow": "Use your browser's language preference instead",
 	"site.you.fromBrowser": "Taken from your browser’s preferred languages.",
 	"site.you.learning": "Learning",
 	"site.you.learningLabel": "Language you're learning",
