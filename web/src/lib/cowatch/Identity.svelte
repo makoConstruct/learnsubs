@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import { useConvexClient } from 'convex-svelte';
 	import Disc from './Disc.svelte';
 	import { t, tAround } from '../i18n/index.svelte';
@@ -45,7 +46,7 @@
 			</div>
 		</div>
 	</div>
-	<div class="actions"><button class="btn" disabled={busy || keeping}>{action} <span class="arr">→</span></button></div>
+	<div class="actions"><button class="btn" disabled={busy || keeping}>{action} <PointingHand /></button></div>
 </form>
 
 <style>

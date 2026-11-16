@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import { tick } from 'svelte';
 	// A job, live: its stages and log as the pipeline reports them, then the result.
 	import { useConvexClient, useQuery } from 'convex-svelte';
@@ -194,12 +195,12 @@
 	{#if j.status === 'failed'}
 		<div class="actions">
 			{#if entry.data}<a class="btn alt" href={`/entry/${entry.data.no}`}>{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}
-			<a class="btn" href="/get">{t('nav.get')} <span class="arr">→</span></a>
+			<a class="btn" href="/get">{t('nav.get')} <PointingHand /></a>
 		</div>
 	{/if}
 	{#if j.status === 'done'}
 		<div class="actions">
-			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <span class="arr">→</span></a>{/if}
+			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <PointingHand /></a>{/if}
 			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}

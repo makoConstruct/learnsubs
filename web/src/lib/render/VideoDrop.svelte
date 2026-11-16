@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import { useConvexClient } from 'convex-svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import { errorText } from '../errors';
@@ -148,7 +149,7 @@
 			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}{#if !page}{' '}<a href="/get">{t('nav.get')}</a>{/if}</p>{/if}
 			{#if error}<p class="error small">{error}</p>{/if}
 			<div class="actions">
-				{#if !on}<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <span class="arr">→</span></button>{/if}
+				{#if !on}<button class="btn small" type="button" disabled={busy} onclick={() => play(p)}>{t('cowatch.view.playFile')} <PointingHand /></button>{/if}
 				{#if auto ? !searched : !noMatch}<button class="btn alt small" type="button" disabled={busy || !!search} onclick={() => find(p)}>{t('site.listings.searchLabel')}</button>{/if}
 				<button class="linkbtn small" type="button" disabled={busy} onclick={close}>{t(on ? 'watch.subtitles.closeButton' : 'site.picker.cancel')}</button>
 			</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import '../app.css';
 	import { untrack } from 'svelte';
 	import { setupAuth, setupConvex } from 'convex-svelte';
@@ -81,7 +82,7 @@
 				<a href="/listings" aria-current={here('/listings')}>{t('nav.listings')}</a>
 				<a href="/watch" aria-current={here('/watch')}>{t('nav.player')}</a>
 				<a href="/you" aria-current={here('/you')}>{t('nav.you')}</a>
-				<a class="btn small" href="/get" aria-current={here('/get')}>{t('nav.get')} <span class="arr">→</span></a>
+				<a class="btn small" href="/get" aria-current={here('/get')}>{t('nav.get')} <PointingHand /></a>
 			</nav>
 		</div>
 	</div>

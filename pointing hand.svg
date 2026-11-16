@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="114.86452mm"
+   height="75.966316mm"
+   viewBox="0 0 114.86453 75.966316"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.4 (dcaf3e7d9e, 2026-05-05)"
+   sodipodi:docname="pointing hand.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#505050"
+     bordercolor="#eeeeee"
+     borderopacity="1"
+     inkscape:showpageshadow="0"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#505050"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.48308203"
+     inkscape:cx="78.661588"
+     inkscape:cy="103.50209"
+     inkscape:window-width="1880"
+     inkscape:window-height="1052"
+     inkscape:window-x="0"
+     inkscape:window-y="0"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Layer 1"
+     inkscape:groupmode="layer"
+     id="layer1"
+     transform="translate(-186.94809,-522.1237)">
+    <path
+       id="path6-9"
+       style="fill:#ffffff;fill-opacity:1;stroke-width:11;stroke-linejoin:round"
+       d="m 261.61938,522.1237 c -11.55518,2.22968 -14.82241,2.30345 -18.38285,2.78019 -4.57473,0.61254 -8.24903,2.3616 -13.23899,4.02611 -6.50455,2.16974 -13.83053,1.98821 -21.23178,3.71293 -8.20952,1.9131 -15.45533,8.6152 -19.01434,16.167 -5.14925,13.7884 -3.04301,25.9068 4.98936,36.7456 8.47751,11.4395 27.28823,16.4859 46.32224,8.9875 0.0868,-0.034 0.17362,-0.069 0.26045,-0.1033 v 0 a 8.810811,8.810811 0 0 0 5.65701,-6.6595 8.810811,8.810811 0 0 0 0.14005,-1.9767 8.810811,8.810811 0 0 0 0.35553,0.073 8.810811,8.810811 0 0 0 10.26966,-7.0564 8.810811,8.810811 0 0 0 -1.35444,-6.5273 8.810811,8.810811 0 0 0 5.97638,-6.784 8.810811,8.810811 0 0 0 -7.05642,-10.2702 8.810811,8.810811 0 0 0 -0.61856,-0.077 l 0.006,-0.012 -0.41134,-0.038 a 8.810811,8.810811 0 0 0 -0.0124,-10e-4 l -1.02681,-0.095 c 5.94592,-3.3905 12.80335,-3.3106 20.283,-3.6054 6.60739,-0.2605 15.46103,-0.5803 21.45812,-0.5463 3.84753,0.022 6.64531,-2.1169 6.81406,-5.7996 0.16206,-3.5378 -1.79309,-6.3698 -5.86631,-6.7877 -7.50854,-0.7704 -13.97839,-1.1438 -19.54144,-1.2537 -6.50626,-0.1285 -14.63704,-0.092 -20.06441,0.2016 5.83509,-1.7713 8.56263,-9.25063 5.28856,-15.09783 z" />
+  </g>
+</svg>

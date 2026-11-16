@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -560,7 +561,7 @@
 	<section class="measure" style="display:grid;gap:20px">
 		{#if !picked.file && remembered}
 			<div class="actions">
-				<button class="btn" type="button" onclick={reopen}>{t('watch.openRemembered', { name: remembered.name })} <span class="arr">→</span></button>
+				<button class="btn" type="button" onclick={reopen}>{t('watch.openRemembered', { name: remembered.name })} <PointingHand /></button>
 				<button class="btn alt" type="button" onclick={changeVideo}>{t('watch.chooseAnotherVideo')}</button>
 			</div>
 		{:else if !picked.file}

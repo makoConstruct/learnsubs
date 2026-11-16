@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
@@ -32,7 +33,7 @@
 
 <div class="mast row">
 	<div class="actions" style="margin-block:24px 48px">
-		<a class="btn" href="/get">{t('nav.get')} <span class="arr">→</span></a>
+		<a class="btn" href="/get">{t('nav.get')} <PointingHand /></a>
 		<a class="btn alt" href="/listings">{t('site.home.browse')}</a>
 	</div>
 	<!-- <dl class="facts section">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PointingHand from '#lib/PointingHand.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
@@ -523,7 +524,7 @@
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 	</dl>
 	<div class="actions section">
-		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <span class="arr">→</span></a>
+		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <PointingHand /></a>
 		{#if audio.some((a) => a.number === audioTrack)}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
@@ -626,7 +627,7 @@
 			{#if tried && needsIdentity && identityMissing}<p class="caution" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {identityMissing === 'details' ? t('site.picker.missing') : t('make.get.needMatch')}</p>{/if}
 			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<div class="actions" style="margin-top:20px">
-				<button class="btn" type="submit">{t('make.get.make')} <span class="arr">→</span></button>
+				<button class="btn" type="submit">{t('make.get.make')} <PointingHand /></button>
 				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={() => { makingFor = null; separateFor = null; }}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
