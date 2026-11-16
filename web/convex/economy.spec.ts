@@ -156,7 +156,17 @@ describe('admission', () => {
 		expect(await t.run((ctx) => ctx.db.query('settings').first())).toEqual(before);
 		expect((await knobs(t)).freeAnon).toBe(2);
 	});
-	it('a failed free job gives its slot back, to either pool', async () => {
+	it('a free job that failed having spent something keeps its slot, from either pool', async () => {
+		const t = convexTest(schema, modules), id = await user(t);
+		await settings(t, { freeAnon: 1, freeAccount: 1 });
+		await end(t, await started(t), 'failed', 0.1);
+		expect((await knobs(t)).freeAnon).toBe(0);
+		const mine = await started(as(t, id));
+		await end(t, mine, 'failed', 0.1);
+		expect((await knobs(t)).freeAccount).toBe(0);
+		expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ freeUsed: 1 });
+	});
+	it('a free job that failed having spent nothing gives its slot back, to either pool', async () => {
 		const t = convexTest(schema, modules), id = await user(t);
 		await settings(t, { freeAnon: 1, freeAccount: 1 });
 		const anon = await started(t);
@@ -365,12 +375,17 @@ describe('settlement', () => {
 		expect(await job(t, jobId)).toMatchObject({ cost: 5 * USD, charged: high(0.5) });
 		expect(await balance(t, id)).toBe(10 * USD - high(0.5));
 	});
-	it('a failed paid job is debited nothing', async () => {
+	it('a failed paid job is debited what it spent, as a done one', async () => {
 		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
 		await end(t, jobId, 'failed', 0.3);
-		const j = await job(t, jobId);
-		expect(j).toMatchObject({ status: 'failed', cost: 300_000 });
-		expect(j.charged).toBeUndefined();
+		expect(await job(t, jobId)).toMatchObject({ status: 'failed', cost: 300_000, charged: 450_000 });
+		expect(await ledger(t)).toEqual([expect.objectContaining({ userId: id, delta: -450_000, kind: 'job', key: `job:${jobId}` })]);
+		expect(await balance(t, id)).toBe(10 * USD - 450_000);
+	});
+	it('a failed paid job that spent nothing is debited nothing', async () => {
+		const t = convexTest(schema, modules), { id, jobId } = await paidSetup(t);
+		await end(t, jobId, 'failed');
+		expect((await job(t, jobId)).charged).toBeUndefined();
 		expect(await ledger(t)).toEqual([]);
 		expect(await balance(t, id)).toBe(10 * USD);
 	});
@@ -408,19 +423,18 @@ describe('settlement', () => {
 			expect(await job(t, jobId)).toMatchObject({ skipped: { kind: 'gloss' } });
 			expect(await t.query(api.jobs.get, { jobId })).not.toHaveProperty('skippedCode');
 		});
-		it('is failed and charged nothing when both were, its source staying alone', async () => {
+		it('is failed and still charged when both were, its source staying alone', async () => {
 			const t = convexTest(schema, modules), { id, jobId } = await withSubtitles(t);
 			await deliver(t, jobId, [source(jobId), skipped('subtitles', 'es', 'subsCoverage'), skipped('gloss', 'en'), { type: 'failed', error: 'RuntimeError: no gloss' }]);
 			const j = await job(t, jobId);
-			expect(j).toMatchObject({ status: 'failed', cost: 100_000, error: 'RuntimeError: no gloss', skipped: { kind: 'gloss' }, entryId: expect.any(String) });
-			expect(j.charged).toBeUndefined();
-			expect(await ledger(t)).toEqual([]);
-			expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ balance: 10 * USD, held: 0 });
+			expect(j).toMatchObject({ status: 'failed', cost: 100_000, charged: 150_000, error: 'RuntimeError: no gloss', skipped: { kind: 'gloss' }, entryId: expect.any(String) });
+			expect(await ledger(t)).toEqual([expect.objectContaining({ userId: id, delta: -150_000, kind: 'job', key: `job:${jobId}` })]);
+			expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ balance: 10 * USD - 150_000, held: 0 });
 			expect(await t.run((ctx) => ctx.db.query('sources').collect())).toMatchObject([{ jobId, entryId: j.entryId }]);
 			expect(await translations(t)).toEqual([]);
 		});
 	});
-	it('a paid job is debited nothing however it fails: stopped without reporting, or a source that can\'t publish', async () => {
+	it('a paid job is debited what it spent however it fails: stopped without reporting, or a source that can\'t publish', async () => {
 		const t = convexTest(schema, modules), { id, jobId: stuck } = await paidSetup(t), refused = await started(as(t, id));
 		await t.mutation(internal.jobs.report, { jobId: stuck, events: [spend(0.2)] });
 		await t.mutation(internal.jobs.report, { jobId: refused, events: [spend(0.1), { ...source(refused), formatVersion: 3 }] });
@@ -428,12 +442,9 @@ describe('settlement', () => {
 		vi.advanceTimersByTime(7 * 3_600_000);
 		await t.mutation(internal.jobs.failStuck, {});
 		expect(await job(t, stuck)).toMatchObject({ errorCode: 'noReport' });
-		for (const jobId of [stuck, refused]) {
-			expect(await job(t, jobId)).toMatchObject({ status: 'failed' });
-			expect((await job(t, jobId)).charged).toBeUndefined();
-		}
-		expect(await ledger(t)).toEqual([]);
-		expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ balance: 10 * USD, held: 0 });
+		expect(await job(t, stuck)).toMatchObject({ status: 'failed', charged: 300_000 });
+		expect(await job(t, refused)).toMatchObject({ status: 'failed', charged: 150_000 });
+		expect(await t.run((ctx) => ctx.db.get(id))).toMatchObject({ balance: 10 * USD - 450_000, held: 0 });
 	});
 	it('finish records costs by kind for every job, free ones too', async () => {
 		const t = convexTest(schema, modules);

@@ -68,7 +68,7 @@ type Decision = { free: 'daily' | 'anon' } | { free: 'account'; left: number }
 	| { refuse: 'signIn'; account: number } | { refuse: 'credit'; available: number; usedUp?: true };
 
 /** Who pays for a generation whose estimate tops out at `high`: the day's allowance, then the anonymous pool, then the signed-in one (up to
- * freePerAccount of the caller's generations that didn't fail), then the caller's supporter, if their credit and this
+ * freePerAccount of the caller's generations, less those that failed having spent nothing), then the caller's supporter, if their credit and this
  * month's limit cover this high, then the caller, if their balance covers this high and
  * those of their other paid jobs still running. A signed-in caller who hasn't chosen spendFree pays first when their
  * credit or their supporter's covers it, leaving the free pools for those who can't. `available` is the balance less those highs; a signed-out caller is told
@@ -131,23 +131,25 @@ export async function costsOf(ctx: QueryCtx, jobId: Id<'jobs'>): Promise<{ costs
 	return { costs, cost: KINDS.reduce((s, k) => s + costs[k], 0) + Math.round(other * 1e6) };
 }
 
-/** A job's end (jobs.ts finish): record what it cost, give a failed free job's slot back to its pool (and its user),
- * release a paid one's held high from whoever pays (its payer, else its user, and its support), and debit a done paid
- * one cost × (1 + margin), capped at its estimate's high, once. Returns the job's patch. */
+/** A job's end (jobs.ts finish), done or failed alike: failing isn't a way to have work done free. Record what it cost,
+ * give a free job's slot back to its pool (and its user) only if it failed having spent nothing, release a paid one's
+ * held high from whoever pays (its payer, else its user, and its support), and debit a paid one cost × (1 + margin),
+ * capped at its estimate's high, once (a failed one only if that's above 0). Returns the job's patch. */
 export async function settle(ctx: MutationCtx, job: Doc<'jobs'>, status: 'done' | 'failed'): Promise<Partial<Doc<'jobs'>>> {
 	const { costs, cost } = await costsOf(ctx, job._id);
-	if (status === 'failed' && job.free) await takeFree(ctx, job.free, -1);
+	const unspent = status === 'failed' && cost === 0;
+	if (unspent && job.free) await takeFree(ctx, job.free, -1);
 	// A wiped account has nothing to adjust or debit; throwing here would roll back the report batch's spend rows.
 	const user = job.userId && await ctx.db.get(job.userId);
-	if (user && status === 'failed' && job.free === 'account') await ctx.db.patch(user._id, { freeUsed: Math.max(0, (user.freeUsed ?? 0) - 1) });
+	if (user && unspent && job.free === 'account') await ctx.db.patch(user._id, { freeUsed: Math.max(0, (user.freeUsed ?? 0) - 1) });
 	if (job.margin === undefined || !job.estimate) return { costs, cost };
 	const high = job.estimate.high, payerId = job.payer ?? job.userId, payer = payerId && await ctx.db.get(payerId);
-	const charged = status === 'done' ? Math.min(Math.round(cost * (1 + job.margin)), high) : 0;
+	const charged = Math.min(Math.round(cost * (1 + job.margin)), high);
 	const support = job.supportId && await ctx.db.get(job.supportId);
 	if (support) await ctx.db.patch(support._id, { held: Math.max(0, support.held - high), ...spending(support, charged) });
 	if (!payer) return { costs, cost };
 	await ctx.db.patch(payer._id, { held: Math.max(0, (payer.held ?? 0) - high) });
-	if (status !== 'done') return { costs, cost };
+	if (unspent) return { costs, cost };
 	// A debit past the balance is still owed: only concurrent starts can get there (decide checks the rest).
 	await post(ctx, { userId: payer._id, delta: 0 - charged, kind: 'job', key: `job:${job._id}`, jobId: job._id }, { allowNegative: true });
 	return { costs, cost, charged };

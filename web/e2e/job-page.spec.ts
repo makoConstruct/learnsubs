@@ -42,9 +42,9 @@ test('a failed job says why in the viewer\'s language, keeping the English detai
 });
 
 for (const [kind, job] of [['an unknown code', { errorCode: 'somethingNew', error: 'Refused: something new' }], ['an old job\'s English error', { error: 'ValueError: the audio is 10.0 min long' }]] as const)
- test(`a failed job with ${kind} says something went wrong, and nothing was charged`, async ({ page }) => {
+ test(`a failed job with ${kind} says something went wrong`, async ({ page }) => {
   await open(page, { status: 'failed', ...job });
-  await expect(intro(page)).toContainText('Something went wrong while making it. Nothing was charged. Report a problem and we’ll see the details.');
+  await expect(intro(page)).toContainText('Something went wrong while making it. Report a problem and we’ll see the details.');
   await expect(page.getByText(job.error)).toHaveCount(0);
  });
 
@@ -54,7 +54,7 @@ test('a failed addition links to its entry and to Get a learnsub; a failed new l
  await expect(page.getByRole('link', { name: 'Entry 0007' })).toHaveAttribute('href', '/entry/7');
  await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
  await open(page, { status: 'failed', errorCode: 'noReport' });
- await expect(intro(page)).toContainText('Processing stopped without saying why. Nothing was charged.');
+ await expect(intro(page)).toContainText('Processing stopped without saying why.');
  await expect(page.getByRole('link', { name: /^Entry/ })).toHaveCount(0);
  await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get');
 });

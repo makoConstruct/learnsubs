@@ -331,7 +331,7 @@ describe('job endings', () => {
 		check();
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('keeps the source when the job then fails, and charges nothing', async () => {
+	it('keeps the source when the job then fails, and charges what it spent', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
 		// A paid job, as economy.ts admit leaves one: its high held against the balance.
 		const userId = await t.run((ctx) => ctx.db.insert('users', { balance: 5_000_000, held: 1_000_000 }));
@@ -340,9 +340,8 @@ describe('job endings', () => {
 		await deliver(t, jobId, [source(jobId), skipped('gloss', 'en'), { type: 'failed', error: 'RuntimeError: the gloss could not be written' }]);
 		const ended = (await job(t, jobId))!, entryId = ended.entryId!;
 		expect(ended).toMatchObject({ status: 'failed', error: 'RuntimeError: the gloss could not be written', cost: 250_000, skipped: { kind: 'gloss' } });
-		expect(ended).not.toHaveProperty('charged');
-		expect(await rows(t, 'ledger')).toEqual([]);
-		expect(await t.run((ctx) => ctx.db.get(userId))).toMatchObject({ balance: 5_000_000, held: 0 });
+		expect(ended).toMatchObject({ charged: 375_000 });
+		expect(await t.run((ctx) => ctx.db.get(userId))).toMatchObject({ balance: 5_000_000 - 375_000, held: 0 });
 		// Its entry stays, with its source alone, its key and its file: it opens, and a later job can add its gloss.
 		expect(await rows(t, 'entries')).toMatchObject([{ _id: entryId, no: 1 }]);
 		expect(await rows(t, 'sources')).toMatchObject([{ entryId, jobId, object: objectOf(jobId, 'source') }]);
