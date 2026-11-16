@@ -411,6 +411,32 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(third[0].start, 2.9)
         self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line"), (1, "next-line")])
 
+    def test_a_line_held_back_from_the_next_lines_words_is_not_looked_for_before_its_own_cue(self):
+        # Link Click S01E03, 8:27 to 8:30: 放马过来吧 ("Bring it on"), 可恶 ("Damn it") and 都认真做好防守 ("Tighten your
+        # defense"). 可恶 was first found at 8:29.54, past its cue (8:28.30-8:29.20, shifted) in the third line's words,
+        # and looked for again up to its cue's end: it came back at 8:27.84 (0.14), 0.46 s before its cue started, in
+        # the first line's words, and the two overlapped by 0.46 s. The transcript heard it at 8:28.53, in its cue.
+        said = {}
+        self.say(said, 50, "fangma")  # 1.0 s: the first line, heard
+        self.say(said, 77, "kewu", p=0.15)  # 1.54 s: something faint that reads as the second line, in the first's
+        self.say(said, 118, "ba", p=0.03)  # 2.36 s: not the 吧, after its cue's end
+        self.say(said, 150, "dourenzhen")  # 3.0 s: the third line
+        self.say(said, 151, "kewu", p=0.3)  # 3.02 s: and what the second line was first found on, among its words
+        cues_words = [((1.0, 2.0), cue("fangma", "ba")), ((2.0, 2.9), cue("kewu")), ((2.9, 4.0), cue("dourenzhen"))]
+        a = aligner()
+        em = self.quiet(300, said)
+        a.align_cue(em, FRAME_S, 2.0, 2.9, cues_words[1][1])
+        self.assertGreater(cues_words[1][1][0].start, 2.9)  # as it was first found: after its cue, in the third line
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0] * 3)
+        first, second, third = (words for _, words in cues_words)
+        self.assertGreaterEqual(second[0].start, 2.0)  # not back at 1.54 s, before its cue
+        self.assertLessEqual(second[0].end, 2.9)
+        self.assertLessEqual(first[1].end, second[0].start)  # and the first line ends before it
+        self.assertEqual(third[0].start, 3.0)
+        # the third line was found in what the second was first heard as, after the second's cue: left where it was
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]],
+                         [(0, "next-line"), (1, "next-line"), (2, "after-earlier-cue")])
+
     def test_a_heard_end_past_its_cue_stays(self):
         # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most
         said = {}

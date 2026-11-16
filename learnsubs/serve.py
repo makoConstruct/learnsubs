@@ -52,8 +52,9 @@ ENGINES = {
     # frames: each line from its first found word to its last (2: the words looked for around the middle of the shifts
     # that fit the line, not the first; 3: which lines are held to their cues, ctc/engine.py align_lines: a line's end
     # checked against the next line as that one ends up, and an earlier line's words counted up to its own cue's end,
-    # and a line unheard after its cue looked for inside it)
-    "align-subtitles": "shown-3 frames-3 words-2",
+    # and a line unheard after its cue looked for inside it; 4: a line held back from the next line's words is looked
+    # for no earlier than its own cue, and the line before it ends where it then starts)
+    "align-subtitles": "shown-3 frames-4 words-2",
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",
