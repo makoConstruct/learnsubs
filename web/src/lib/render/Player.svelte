@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import { displayPlan as plan } from './pagination';
+	import { still, translationOnly } from './plan';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
@@ -169,7 +170,12 @@
 		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
 	});
 	let blocks = $derived(plan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
-	let topBlocks = $derived(plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
+	// Over the gloss, the provided subtitles are their translated text alone and still: the gloss below carries the spoken
+	// words, their readings and the lighting up.
+	const topAlone = $derived(dual && learnsub?.translations[selectedTranslation]?.kind === 'gloss' && learnsub.translations[topTranslation]?.kind === 'subtitles');
+	let topBlocks = $derived(topAlone
+		? plan(topUnits, translationOnly(shownTh), topLang, sizedLimits(sizes)).map(still)
+		: plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));

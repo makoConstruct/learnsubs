@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME, type Unit } from './learnsub';
-import { plan, visible } from './plan';
+import { plan, still, translationOnly, visible } from './plan';
 import { displayPlan, paginate, PUNCTUATION, type PageLimits } from './pagination';
 import registry from '../../../../learnsubs/langs/languages.json' with { type: 'json' };
 import { learnsubAss } from './build';
@@ -177,6 +177,22 @@ describe('display pagination', () => {
 			expect(html).toContain('dir="rtl"');
 			expect(html).toContain('مَرْحَبًا');
 			expect(html).toContain('marhaban');
+		}
+	});
+
+	it('draws a translation alone and still: no src line, no readings, the same look all through', () => {
+		const unit = dialogue();
+		unit.src_words.forEach(w => { w.above = 'ABOVE'; w.below = 'below'; });
+		const th = { ...theme, show_above: true, show_below: true };
+		const blocks = displayPlan([unit], translationOnly(th), 'en', limits).map(still);
+		for (const block of blocks) {
+			expect(block.srcLines.length + block.belowLines.length).toBe(0);
+			expect(block.sharp).toBeNull();
+			const at = (time: number) => render(Subtitles, { props: { blocks: [block], theme: th, time, lang: 'ja', trLang: 'en' } }).body;
+			const html = at(block.t0 + 0.01);
+			expect(html).toContain('sentence.');
+			for (const word of ['one', 'two', 'ABOVE', 'below']) expect(html).not.toContain(word);
+			expect(at(block.t1 - 0.01)).toBe(html);
 		}
 	});
 
