@@ -280,6 +280,19 @@ class FilmTest(unittest.TestCase):
             self.assertFalse((self.d / "vocabulary.json").exists())
             self.assertEqual((self.notes, self.printed.getvalue(), self.asked), ([], "", []))
 
+    def test_a_name_is_read_as_the_translation_spells_it(self):
+        """单 is dān, and Shàn as a surname; 仇 chóu, and Qiú. (No line of the two films has such a name: made up,
+        with real surnames.)"""
+        lang = self.film([(1000, 2000, "单雨来了"), (5000, 6000, "仇英呢"), (9000, 10_000, "陆光")],
+                         [(1000, 2000, "Shan Yu is here."), (5000, 6000, "Where's Qiu Ying?"), (9000, 10_000, "Lu Guang.")])
+        self.assertEqual([(w.surface, w.above, w.roman) for w in lang.tokenize("单雨来了")][0], ("单雨", "shànyǔ", "shanyu"))
+        self.assertEqual([(w.surface, w.above) for w in lang.tokenize("仇英呢")][0], ("仇英", "qiúyīng"))
+        self.assertEqual([(w.surface, w.above) for w in ZH.tokenize("仇英呢")][0], ("仇英", "chóuyīng"))
+        self.assertEqual(self.record()["names"], [
+            {"name": "单雨", "by": "translation", "spelt": "Shan Yu", "places": 1, "read": "shànyǔ"},
+            {"name": "仇英", "by": "translation", "spelt": "Qiu Ying", "places": 1, "read": "qiúyīng"},
+            {"name": "陆光", "by": "translation", "spelt": "Lu Guang", "places": 1}])  # read as usual: not said
+
     def test_the_model_lists_names_and_judges_each_guessed_word(self):
         self.listed, self.verdicts = LISTED, VERDICTS
         lang = self.film(E01 + GUESSED, E01_EN)

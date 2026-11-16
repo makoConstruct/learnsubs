@@ -8,7 +8,8 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
 1. The names its translation spells (translation_names; free). A supplied translation in Latin letters writes a name
    as capitalised words, "Cheng Xiaoshi", "Quede": a run of the source's characters near one in time that the words
    spell is that name. The two files needn't be lined up: the matches pile up at their offset (offset), which is
-   traced, as a second opinion on the sync.
+   traced, as a second opinion on the sync. A name is read as it is spelt: where pypinyin reads a character of it
+   another way than the spelling has (单 dān in a name spelt "Shan"), the reading the spelling has is taken.
 2. The names the gloss model lists (NAMES; about $0.0002 a film). It reads the lines, told the names of 1 as the
    translation writes them, and lists the names: only those the lines write, that could be one (Lang.nameable) and
    hold no name already known are taken (accepted). On the two films that added 朱总 (Boss Zhu) and 香花草 (a herb).
@@ -285,7 +286,7 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
 
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
     "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
-    lines spell it, or write it}], "declined": [{"name", "why"}] (accepted's), "words": [{"word", "places", "line",
+    lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual}], "declined": [{"name", "why"}] (accepted's), "words": [{"word", "places", "line",
     "t0", "t1": the first line it is in, "parts": what it is split into (itself: one word), "by": "model" or
     "frequency", "edge": the free rule's number, where it decided}]}."""
     if getattr(lang, "knowing", None) is None:
@@ -343,6 +344,14 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
             words[word] = guess["parts"]
     record["words"] = asked
 
+    # A name the translation spells is read as it spells it (单 as shàn in a name spelt "Shan"): said where that
+    # isn't the name's usual reading
+    tokenize, usual = lang.knowing(names, words), lang.knowing(dict.fromkeys(names, ""), words)
+    for name in record["names"]:
+        read = "".join(w.above for w in tokenize(name["name"]))
+        if read != "".join(w.above for w in usual(name["name"])):
+            name["read"] = read
+
     (d / "vocabulary.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
     if tr:
         trace.note("vocab.offset", **record["offset"], names=len(found["names"]))
@@ -354,4 +363,4 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
     if failed:
         print(f"  the film's own words: the model wasn't asked about {' or '.join(failed)}: the free rules "
               "decided those", flush=True)
-    return replace(lang, tokenize=lang.knowing(names, words))
+    return replace(lang, tokenize=tokenize)

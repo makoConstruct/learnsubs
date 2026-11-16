@@ -138,14 +138,16 @@ def _in_context(c: str, before: str, after: str, line_before: str) -> str | None
 _VOWEL_START = "aoeāáǎàōóǒòēéěè"
 
 
-def _above(word: str, after: str, before: str, next_word: str, line_before: str) -> str:
+def _above(word: str, after: str, before: str, next_word: str, line_before: str, said: list[str] | None = None) -> str:
     """The pinyin learners see over `word` (its analysis form; `after`: the line after it, for numbers): pypinyin's,
     with polyphones it read alone read from their neighbours (_in_context: `before`, the word before it, "" across a
     mark; `next_word`, likewise after it; `line_before`, the line before it), erhua as an r on the syllable before
     (哪儿 nǎr, 事儿 shìr; 女儿 nǚ'ér keeps its syllable), and an apostrophe before a syllable starting with a, o or e
-    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are pypinyin's."""
-    syllables = _SAID_AS.get(word) or _pinyin(word, Style.TONE, after)
-    if word not in _SAID_AS and _HAN.fullmatch(word) and len(syllables) == len(word):
+    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are pypinyin's. `said`: its syllables, for a name of the
+    film's that its translation spells otherwise than pypinyin reads it (_as_spelt)."""
+    said = said or _SAID_AS.get(word)
+    syllables = said or _pinyin(word, Style.TONE, after)
+    if not said and _HAN.fullmatch(word) and len(syllables) == len(word):
         for i, alone in enumerate(_alone(word)):
             if alone and (r := _in_context(word[i], word[:i] or before, word[i + 1:] or next_word,
                                            line_before + word[:i])):
@@ -216,9 +218,9 @@ def shown(text: str) -> tuple[str, list[str]]:
     return ("\n".join(rows), names) if rows else (text, [])
 
 
-def _words(text: str, cut) -> list[Word]:
+def _words(text: str, cut, said: dict | None = None) -> list[Word]:
     """The words of `text` as `cut` splits its analysis form (jieba.cut, or a film's own: knowing), each with its
-    readings."""
+    readings. said: the syllables of the film's names that aren't read as pypinyin reads them (_as_spelt), by name."""
     a = _analysis(text)
     words: list[Word] = []
     lead = ""
@@ -236,13 +238,15 @@ def _words(text: str, cut) -> list[Word]:
             continue
         k = start + piece.find(core)
         cores.append((k, k + len(core)))
-        words.append(Word(lead + piece, core, "", _roman(a[k:k + len(core)], a[k + len(core):]), ""))
+        name = said and said.get(a[k:k + len(core)])
+        words.append(Word(lead + piece, core, "", _letters("".join(name)) if name else
+                          _roman(a[k:k + len(core)], a[k + len(core):]), ""))
         lead = ""
     for n, (w, (k, e)) in enumerate(zip(words, cores)):
         w.surface = w.surface.strip()
         before = a[cores[n - 1][0]:k] if n and cores[n - 1][1] == k else ""  # the word just before, with nothing between
         after = a[e:cores[n + 1][1]] if n + 1 < len(cores) and cores[n + 1][0] == e else ""
-        reading = _above(a[k:e], a[e:], before, after, a[:k])
+        reading = _above(a[k:e], a[e:], before, after, a[:k], said and said.get(a[k:e]))
         w.above = reading if reading != a[k:e] else ""
     return words
 
@@ -378,12 +382,34 @@ def unglued(word: str, names=(), sure: bool = False) -> tuple[list[str], int]:
     return parts, edge
 
 
+def _as_spelt(name: str, key: str) -> list[str] | None:
+    """The syllables of a name as its translation spells it (`key`, a-z), where that isn't how pypinyin reads it: a
+    character whose usual reading the spelling doesn't have is read by the one it has (单 as shàn for "Shan", not dān;
+    仇 as qiú for "Qiu"). The spelling picks the reading; its tone is pypinyin's for that reading. None where the
+    name is read as usual, or the key doesn't spell it."""
+    usual = _pinyin(name, Style.TONE)
+    if len(usual) != len(name) or _letters("".join(usual)) == key:
+        return None
+
+    def read(i: int, rest: str) -> list[str] | None:
+        if i == len(name):
+            return [] if not rest else None
+        mine = (_letters(usual[i]), usual[i])  # as it is read in this name, before the character's other readings
+        for plain, toned in (mine, *_readings(name[i])):
+            if plain and rest.startswith(plain) and (after := read(i + 1, rest[len(plain):])) is not None:
+                return [toned, *after]
+        return None
+
+    return read(0, key)
+
+
 def knowing(names: dict, words: dict | None = None):
     """`tokenize` for a film whose own words are known (vocab.py), as its lines write them.
 
     names: each a word wherever it stands, whatever the dictionary says (程小时 Cheng Xiaoshi, not 程|小时 "Cheng,
     hours"; 问|乔苓 "ask Qiao Ling", not 问乔苓), with the key its translation spells it by (a-z; "" for a name the
-    translation doesn't spell).
+    translation doesn't spell), which its reading follows where pypinyin reads a character of it another way
+    (_as_spelt): the pinyin over the name, and the letters the aligner matches, since the spelling is how it is said.
     words: the words jieba guessed in the film (guessed), each with its parts in order: itself when it is one word
     (床戏), else what it is cut into (这|张; a part that is no dictionary word is kept as given). One that isn't
     listed, or whose parts don't spell it, goes by unglued.
@@ -392,6 +418,7 @@ def knowing(names: dict, words: dict | None = None):
     Names and guesses are matched on the simplified copy, and the words keep the characters as written."""
     own = {_analysis(name): key for name, key in names.items()}
     mine = _film(frozenset(own))
+    said = {name: syllables for name, key in own.items() if key and (syllables := _as_spelt(name, key))}
     cuts = {}  # a guessed word, in analysis form: the lengths of its parts
     for word, parts in (words or {}).items():
         if parts and all(isinstance(p, str) and p for p in parts) and "".join(parts) == word:
@@ -407,7 +434,7 @@ def knowing(names: dict, words: dict | None = None):
                 yield tok[at:at + n]
                 at += n
 
-    return lambda text: _words(text, cut)
+    return lambda text: _words(text, cut, said)
 
 
 compare_key = roman  # a transcript and subtitles are compared as toneless pinyin

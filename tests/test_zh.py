@@ -316,6 +316,34 @@ class FilmWordsTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(ZH.spelt([name], {key}), [(0, 0, len(name), key)])
 
+    def test_a_names_reading_follows_its_translations_spelling(self):
+        """A character read otherwise in a name than pypinyin reads it, with real people's surnames (no line of the
+        two films has one). The spelling has no tones: it picks the reading, and the tone is pypinyin's for it."""
+        for name, spelt, usual, read in (
+                ("单田芳", "shantianfang", "dāntiánfāng", "shàntiánfāng"),  # Shan Tianfang, the storyteller
+                ("曾国藩", "zengguofan", "céngguófān", "zēngguófān"),  # Zeng Guofan
+                ("解晓东", "xiexiaodong", "jiěxiǎodōng", "xièxiǎodōng"),  # Xie Xiaodong, the singer
+                ("仇英", "qiuying", "chóuyīng", "qiúyīng"),  # Qiu Ying, the painter
+                ("朴树", "piaoshu", "pǔshù", "piáoshù"),  # Pu Shu the singer, were his name read as the surname Piao
+                ("乐进", "yuejin", "lèjìn", "yuèjìn")):  # Yue Jin, the general
+            with self.subTest(name=name):
+                line = f"{name}来了"  # ... has come
+                self.assertEqual("".join(w.above for w in ZH.tokenize(name)), usual)
+                word = ZH.knowing({name: spelt}, {})(line)[0]
+                self.assertEqual((word.core, word.above, word.roman), (name, read, spelt))
+                self.assertEqual(ZH.knowing({name: ""}, {})(line)[0].above, usual)  # a name nobody spelt
+
+    def test_a_name_read_as_usual_keeps_pypinyins_reading(self):
+        film = ZH.knowing({"程小时": "chengxiaoshi", "乔苓": "qiaoling", "乐毅": "yueyi", "华罗庚": "hualuogeng"}, {})
+        self.assertEqual([w.above for w in film("程小时 乔苓 乐毅 华罗庚")],
+                         ["chéngxiǎoshí", "qiáolíng", "yuèyì", "huáluógēng"])
+        self.assertEqual(film("一定得问乔苓要加班费")[1].above, "děi")  # the line's other readings as they were
+        # a spelling that isn't the name's by any reading changes nothing
+        self.assertEqual(ZH.knowing({"乔苓": "luguang"}, {})("乔苓")[0].above, "qiáolíng")
+
+    def test_a_reading_by_the_spelling_keeps_the_apostrophe_between_syllables(self):
+        self.assertEqual(ZH.knowing({"单安": "shanan"}, {})("单安")[0].above, "shàn'ān")  # (made up)
+
     def test_the_plain_tokenizer_and_jiebas_dictionary_are_as_they_were(self):
         import jieba
         before = cut(ZH.tokenize, "程小时 一定得问乔苓要加班费")
