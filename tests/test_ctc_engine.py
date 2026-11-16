@@ -311,6 +311,30 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(cues_words[1][1][0].start, 2.4)
         self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line")])
 
+    def test_a_line_held_back_into_its_cue_is_not_put_on_the_line_befores_unheard_end(self):
+        # Link Click S01E01, 9:05: 你赶紧忙吧 ("Hurry and get on with your work") and 拜拜 ("bye-bye"). The first line's
+        # 吧 scored 0.00 and was put at 9:06.30-9:06.38, after its cue's end (9:06.03); 拜拜 was first found at 9:06.92,
+        # past its own cue (9:06.20-9:06.42) in the line after's words, and held back into it: on top of the 吧, which
+        # had been checked while 拜拜 was still after it. The two lines overlapped by 0.18 s.
+        said = {}
+        self.say(said, 60, "mang")
+        self.say(said, 115, "ba", p=0.03)  # 2.3 s: something that isn't the 吧, 0.3 s after its cue's end
+        self.say(said, 136, "baibai", p=0.05, step=2)  # 2.72 s: nor this the 拜拜, 0.28 s after its cue's end
+        self.say(said, 145, "wode")  # 2.9 s: the line after
+        cues_words = [((1.0, 2.0), cue("mang", "ba")), ((2.2, 2.44), cue("baibai")), ((2.9, 4.0), cue("wode"))]
+        a = aligner()
+        em = self.quiet(300, said)
+        for (s, e), words in cues_words[:2]:
+            a.align_cue(em, FRAME_S, s, e, words)
+        self.assertEqual((cues_words[0][1][1].start, cues_words[1][1][0].start), (2.3, 2.72))  # as they were
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0] * 3)
+        first, second, third = (words for _, words in cues_words)
+        self.assertLessEqual(first[1].end, 2.0)
+        self.assertGreaterEqual(second[0].start, 2.2 - engine.BEFORE_S)
+        self.assertLessEqual(second[0].end, 2.44)
+        self.assertEqual(third[0].start, 2.9)
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line"), (1, "next-line")])
+
     def test_a_heard_end_past_its_cue_stays(self):
         # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most
         said = {}

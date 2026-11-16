@@ -227,7 +227,9 @@ class CtcAligner:
         - "before-cue": its first word was found before its own cue (by more than BEFORE_S) and the model didn't hear
           it there: a word it didn't hear lands anywhere in the window. It is looked for again from its cue's start.
         - "next-line": its last word was found past its cue's end, unheard, in the next line's words (a line the file
-          starts after this one ends). It is looked for again up to its cue's end.
+          starts after this one ends). It is looked for again up to its cue's end. The lines are checked from the last
+          back, each against the next as it ends up (你赶紧忙吧 | 拜拜, "Hurry and get on with your work" | "bye-bye":
+          拜拜 was held back into its cue, onto the unheard 吧 that had been checked while 拜拜 was still after it).
 
         A heard word outside its cue that is nobody else's stays where it is: a late-timed file, a shift that lags a
         drift, speech that runs on after its cue. Lines whose cues overlap in the file may share audio.
@@ -273,7 +275,9 @@ class CtcAligner:
                     found = place(k)
                 found = from_cue(k, found)
             heard_until.append(max((w.end for w in found if w.score >= HEARD), default=None))
-        for k in range(len(cues_words) - 1):
+        # From the last line back: a line held back into its cue here starts earlier than it did, which the line
+        # before it is then checked against.
+        for k in reversed(range(len(cues_words) - 1)):
             if cues_words[k + 1][0][0] < cues_words[k][0][1]:
                 continue
             found, after = ([w for w in cues_words[i][1] if w.score is not None] for i in (k, k + 1))

@@ -42,8 +42,9 @@ ENGINES = {
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source); frames: each line from its first found word to its last (2: the
-    # words looked for around the middle of the shifts that fit the line, not the first)
-    "align-subtitles": "shown-2 frames-2",
+    # words looked for around the middle of the shifts that fit the line, not the first; 3: which lines are held to
+    # their cues, ctc/engine.py align_lines: a line's end checked against the next line as that one ends up)
+    "align-subtitles": "shown-2 frames-3",
     "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
     "gloss": "prompt-1",  # after gloss.MODEL
     "pair": "overlap-2",
