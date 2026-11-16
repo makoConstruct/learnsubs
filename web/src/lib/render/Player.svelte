@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import { displayPlan as plan } from './pagination';
+	import { still, translationOnly } from './plan';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
@@ -169,7 +170,12 @@
 		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
 	});
 	let blocks = $derived(plan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
-	let topBlocks = $derived(plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
+	// Over the gloss, the provided subtitles are their translated text alone and still: the gloss below carries the spoken
+	// words, their readings and the lighting up.
+	const topAlone = $derived(dual && learnsub?.translations[selectedTranslation]?.kind === 'gloss' && learnsub.translations[topTranslation]?.kind === 'subtitles');
+	let topBlocks = $derived(topAlone
+		? plan(topUnits, translationOnly(shownTh), topLang, sizedLimits(sizes)).map(still)
+		: plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
@@ -279,8 +285,9 @@
 
 	// The chat panel: shown or not, and in fullscreen over the picture or beside it (narrowing it), at a width the
 	// viewer drags. Kept in this browser.
-	// Tight display: the film at its own height, with no black bars, so the settings under it stay in view. Kept in this browser.
-	let tight = $state((() => { try { return localStorage.getItem('player-tight') === '1'; } catch { return false; } })());
+	// Tight display (on unless turned off): no black bars above and below the film, so the settings under it stay in view.
+	// The film is never taller than the window allows; one too tall for it keeps its bars at the sides. Kept in this browser.
+	let tight = $state((() => { try { return localStorage.getItem('player-tight') !== '0'; } catch { return true; } })());
 	$effect(() => { try { localStorage.setItem('player-tight', tight ? '1' : '0'); } catch { /* private window */ } });
 	const chatPrefs = (() => { try { return JSON.parse(localStorage.getItem('cowatch-chat') ?? '{}'); } catch { return {}; } })();
 	let chatOn = $state(chatPrefs.on ?? true), chatBeside = $state(chatPrefs.beside ?? false), chatWidth = $state(chatPrefs.width ?? 320);
@@ -653,8 +660,8 @@
 	.source { font-size: 14px; }
 	/* Windowed, the film takes the page's width and the window's height under the header and the controls. */
 	video-player { display: block; margin-top: 8px; }
-	.learn-player:not(:fullscreen):not(.expanded) .viewport { flex: none; height: max(180px, calc(100dvh - var(--player-head) - 88px)); aspect-ratio: auto; }
-	.learn-player.tight:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); }
+	.learn-player:not(:fullscreen):not(.expanded) .viewport { --fit-h: max(180px, calc(100dvh - var(--player-head) - 88px)); flex: none; height: var(--fit-h); aspect-ratio: auto; }
+	.learn-player.tight:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); max-height: var(--fit-h); }
 	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: var(--player-frame); color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
 	/* The chat, when there is one, runs the stage's full height beside the picture and its controls. */
 	.stage { display: flex; min-height: 0; }

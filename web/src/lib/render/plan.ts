@@ -227,3 +227,8 @@ export function visible(blocks: Block[], t: number) {
 	for (let k = lo - 1; k >= 0 && t - blocks[k].t0 < 120; k--) if (t < blocks[k].t1) out.push(blocks[k]);
 	return out.reverse();
 }
+
+/** The theme for a translation shown alone: no src line and no reading aids. */
+export const translationOnly = (th: Theme): Theme => ({ ...th, show_src: false, show_above: false, show_below: false });
+/** `b` with its translated words shown plainly and still: fully lit, as words with nothing to link to are. */
+export const still = (b: Block): Block => ({ ...b, sharp: null, trAct: b.trAct.map(() => () => 1) });
