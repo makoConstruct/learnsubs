@@ -72,8 +72,8 @@ def moved_note(moved: dict, reference: str) -> str:
 
 def moved_windows(time_map, windows) -> list[list[int]]:
     """Song windows ([start, end] ms) on the timeline the subtitles were moved to by `time_map` (sync.TimeMap): each
-    part of a window in one segment is mapped as a cue starting there would be (TimeMap.apply: removed when it ends
-    at or before 0, its start clamped at 0), so a window across a cut becomes its parts, whose union is the song on
+    part of a window in one segment is mapped as a cue starting there would be (TimeMap.window: removed when it ends
+    at or before 0, its start clamped at 0, where a cue is dropped once its midpoint is before 0), so a window across a cut becomes its parts, whose union is the song on
     the audio. Known limit: a window inside a stretch the audio lacks (subtitle time inserted at a cut) can't be told
     from any other, since time_map's segments cover all subtitle time; it is mapped like the rest and may land on
     real speech, which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive).
@@ -82,7 +82,7 @@ def moved_windows(time_map, windows) -> list[list[int]]:
     for start, end in windows:
         for segment in time_map.segments:
             lo, hi = max(start, segment.sub_from_ms), min(end, segment.sub_to_ms)
-            if lo < hi and (window := time_map.apply(lo, hi)):
+            if lo < hi and (window := time_map.window(lo, hi)):
                 out.append(list(window))
     return sorted(out)
 
@@ -152,7 +152,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     other_subs = None if other is None else pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8"))
     starts = [] if other_subs is None else sorted(e.start for e in other_subs if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
-    songs = song_windows(subs, sung := song_styles(subs))  # before the signs, songs among them, are taken out
+    # before the signs, songs among them, are taken out; captions: twinned styles taken for signs, not songs
+    songs = song_windows(subs, sung := song_styles(subs, captions := {}))
     if signs:
         n = count()
         if traced:
@@ -176,8 +177,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
-               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed, marks=marks,
-               kept=kept)
+               ruby_styles=sorted(had), caption_styles=captions, joined=pieces, songs=songs, dropped=dropped,
+               changed=changed, marks=marks, kept=kept)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
@@ -447,9 +448,17 @@ def _bins(starts, t0, t1) -> int:
     return len({min(9, 10 * (s - t0) // max(t1 - t0, 1)) for s in starts})
 
 
-def song_styles(subs) -> set[str]:
+def song_styles(subs, captions: dict | None = None) -> set[str]:
     """The ASS styles that are songs' lyrics, typeset or not: named for a song (OP02_English, ED_Romaji, Insert Song),
-    or bunched in the songs and shown only at the times of another style's lines (a lyric in two scripts)."""
+    or bunched in the songs and shown only at the times of another style's lines (a lyric in two scripts).
+    A style bunched and twinned so whose rows are mostly on-screen text (text.on_screen: in capitals) is a caption
+    over a sign, not a lyric: Link Click S01E01's English "News" style, 186 of its 269 rows in capitals ("FEMALE BODY
+    FOUND IN RIVER", "PHOTO OF DECEASED"; the rest "Breaking News"), shown over a newscast with the "Signs" style. As a
+    song it put a song window over the newsreader's line. No lyric seen has a row in capitals: the twinned endings of
+    Evangelion 1.0 (EDE, EDR: "It's only love", "moshimo negai hitotsu dake kanau nara"), and every named song style
+    of the corpus and the test media (Link Click's, Clannad's, The Apothecary Diaries', Violet Evergarden's, Koupen-chan's).
+    captions, when given, gets each such style: {style: {"rows", "on_screen"}}. sign_styles counts them as signs."""
+    from .text import on_screen
     events = [e for e in subs if not e.is_comment]
     if not events:
         return set()
@@ -461,7 +470,14 @@ def song_styles(subs) -> set[str]:
                                      for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", s))}
     twinned = {s for s, shown in times.items() if len(shown) >= 3 and _bins((a for a, _ in shown), t0, t1) < 5
                and any(other != s and shown <= also for other, also in times.items())}
-    return named | twinned
+    found = {}
+    for s in twinned - named:
+        texts = [t for e in events if e.style == s and (t := e.plaintext.strip())]
+        if (n := sum(on_screen(t) for t in texts)) > len(texts) / 2:
+            found[s] = {"rows": len(texts), "on_screen": n}
+    if captions is not None:
+        captions.update(found)
+    return named | twinned - set(found)
 
 
 def song_windows(subs, styles: set[str], gap=5000) -> list[list[int]]:
@@ -491,7 +507,8 @@ def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
         lines[e.style] = lines.get(e.style, 0) + 1
         if re.search(r"\\(?:pos|move)\(|\\[kK][fo]?\d", e.text):
             typeset[e.style] = typeset.get(e.style, 0) + 1
-    songs = song_styles(subs)
+    songs = song_styles(subs, captions := {})
+    songs |= set(captions)  # signs however they are typeset, as when they were taken for songs (analyse.ts agrees)
     styles = {s for s, n in lines.items() if typeset.get(s, 0) > n / 2 and s not in songs}
     if not styles:
         return songs, set()

@@ -23,14 +23,16 @@ import sys
 
 from . import reading
 from .reading import Reading, clock, span
-from .tracks import OWN_MS
+from .tracks import OWN_MS, segment_at
 
 TRANSLATIONS = ("subtitles", "gloss")
 
 # Every rule a decision can be of, in the order they are listed: what it did, and where it is decided.
 RULES = {
-    "sync": "a subtitle file put on the audio (or on the source's lines), or left where it was (sync.py)",
-    "styles": "the styles of a subtitle file taken for signs, songs or furigana (ingest.as_srt)",
+    "sync": "a subtitle file put on the audio (or on the source's lines), or left where it was, and each line the move "
+            "dropped, where it would have gone (sync.py)",
+    "styles": "the styles of a subtitle file taken for signs, songs or furigana, and the signs shown as a lyric is "
+              "(caption_styles: rows and those in capitals) (ingest.as_srt)",
     "sign": "a line of a sign style taken out (ingest.as_srt)",
     "song-style": "a line of a song style taken out (ingest.as_srt)",
     "furigana": "a line of a furigana style taken out (ingest.as_srt)",
@@ -165,12 +167,22 @@ def _reader(r: Reading, v: str) -> list[dict]:
                                 values={k: fit.get(k) for k in ("rate", "lag_s", "z", "z0", "shift_s") if k in fit}
                                 | {"segments": len(m.get("segments") or [])}, threshold=fit.get("thresholds"),
                                 side=m.get("side")))
+            for x in m.get("dropped") or []:
+                # A line the map dropped, where it would have gone on the audio (the file's time when in no segment)
+                at = x.get("at")
+                d = decision("sync", v, reason="dropped", t0=at[0] if at else x.get("t0"),
+                             t1=at[1] if at else x.get("t1"), text=x.get("text", ""), why=x.get("why"),
+                             values={"file": [x.get("t0"), x.get("t1")]}, side=m.get("side"),
+                             timeline=None if at else "file")
+                d["english"] = [d["text"]] if m.get("side") == "tr" else english_at(r, v, d["t0"], d["t1"])
+                out.append(d)
     reads = {}  # side: its last reading (the translation is read for the source, and again as a translation)
     for stage, key in (("read", (v, None)), ("text", (v, "subtitles"))):
         for read in r.data(stage, *key).get("read") or []:
             reads[read.get("side")] = read
     for side, read in reads.items():
-        styles = {k: read[k] for k in ("sign_styles", "song_styles", "ruby_styles") if read.get(k)}
+        # caption_styles: of sign_styles, those shown only with another style, as a lyric is, but in capitals
+        styles = {k: read[k] for k in ("sign_styles", "song_styles", "ruby_styles", "caption_styles") if read.get(k)}
         if styles:
             out.append(decision("styles", v, text=f"the {side} file", values=styles, side=side))
         if read.get("joined"):
@@ -551,10 +563,31 @@ def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict]
 
 # Everything at a moment.
 
+def source_sync(r: Reading, v: str) -> tuple[list[dict], dict]:
+    """How variant v's source file was moved onto the audio, as its trace has it (sync.map): the segments (none when
+    it wasn't moved), and the lines the move dropped by (t0, t1, text) in the file's time."""
+    for m in r.data("sync", v, None).get("maps") or []:
+        if m.get("side") == "src" and m.get("moved"):
+            return m.get("segments") or [], {(x.get("t0"), x.get("t1"), flat(x.get("text"))): x
+                                             for x in m.get("dropped") or []}
+    return [], {}
+
+
+def on_audio(t0: int, t1: int, segments: list[dict], dropped: dict | None = None) -> tuple[int, int] | None:
+    """A span of a moved file on the audio, through the segment holding its start (sync.TimeMap.apply, unclamped);
+    for a line the move dropped, where it would have gone. None when the file wasn't moved or no segment holds it."""
+    if dropped is not None:
+        return tuple(dropped["at"]) if dropped.get("at") else None
+    if (s := segment_at(segments, t0)) is None:
+        return None
+    return tuple(round(t / s["rate"] - s["lag_s"] * 1000) for t in (t0, t1))
+
+
 def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) -> list[dict]:
     """Everything within `around` ms either side of `at`, in time order: rows {"t0", "t1", "what", "variant", "id",
     "text", "detail": [lines said under it]}. what: "cue" (a line of the spoken-language file as it was read, with
-    what the reader did to it), "dropped" (a line the reader or the transcript's making took out), "line" (a source
+    what the reader did to it; where the file's sync put it, with its time in the file, when the file was moved: a
+    line the sync dropped where it would have gone, and why), "dropped" (a line the reader or the transcript's making took out), "line" (a source
     line, with its words and its English), "translation" (a line of a translation), "unit" (a merged unit), "page",
     "compare" (a pair of the two sources that isn't equal) and "decision"."""
     lo, hi = at - around, at + around
@@ -567,11 +600,21 @@ def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) 
 
     for v in variants_of(r, variant):
         shown = {ref: i for i in r.items(f"{v}.src.lines") for ref in i["from"]}
-        for i in filter(within, r.items(f"{v}.src.raw")):
+        segments, synced_out = source_sync(r, v)
+        for i in r.items(f"{v}.src.raw"):
             a, line = i["attrs"], shown.get(f"{v}.src.raw/{i['id']}")
+            out = synced_out.get((i["t0"], i["t1"], flat(i["text"])))
+            file_at, on = (i["t0"], i["t1"]), on_audio(i["t0"], i["t1"], segments, out)
+            if on is not None:  # the file's cue where its sync put it, beside the line it became
+                i = {**i, "t0": on[0], "t1": on[1]}
+            if not within(i):
+                continue
             did = (f"changed ({a['why']}): the file has {flat(a.get('was'))}" if a.get("why") else None)
-            where = f"read as line {line['id']}" if line else "not a line of the source (dropped, or joined to another)"
-            row("cue", v, i, detail=[did, where], id=f"{v}.src.raw/{i['id']}")
+            where = f"read as line {line['id']}" if line else \
+                f"dropped by the sync: {out.get('why')}" if out else \
+                "not a line of the source (dropped, or joined to another)"
+            row("cue", v, i, detail=[did, where, f"in the file at {span(*file_at)}" if on is not None else None],
+                id=f"{v}.src.raw/{i['id']}")
         for id in (f"{v}.src.dropped", f"{v}.dropped"):
             for i in filter(within, r.items(id)):
                 row("dropped", v, i, detail=[f"why: {i['attrs'].get('why')}"], id=f"{id}/{i['id']}")
@@ -622,8 +665,10 @@ def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) 
                                  f"dt {d['dt_ms']:+d} ms" if d["dt_ms"] is not None else None,
                                  f"score {d['score']}" if d["score"] is not None else None,
                                  f"notes {', '.join(d['notes'])}" if d["notes"] else None]))]})
-    # What a row above already says: a line taken out (but of the translation's file, which has no row), a cue changed.
-    said_above = (*READER_RULES.values(), "song", "silence", "unsupported", "hallucination", "label", "reading", "split")
+    # What a row above already says: a line taken out (but of the translation's file, which has no row), a cue changed
+    # or dropped by the sync.
+    said_above = (*READER_RULES.values(), "song", "silence", "unsupported", "hallucination", "label", "reading", "split",
+                  "sync")
     for d in decisions(r, variant):
         if d["rule"] in ("check", "merge-gap") or d["t0"] is None or not (d["t0"] <= hi and d["t1"] >= lo) \
                 or d["rule"] in said_above and d.get("side") != "tr":
@@ -692,7 +737,8 @@ def values_text(d: dict) -> str:
 
 
 TIMES = ("boundary_ms", "cut_ms", "cue_start_ms")  # values that are times on the audio's timeline (ms)
-SPANS = ("first_found", "own", "translation_at")  # and those that are spans of it ([start, end], ms)
+# And those that are spans of it ([start, end], ms), or ("file") of a subtitle file's own timeline, before its sync.
+SPANS = ("first_found", "own", "translation_at", "file")
 
 
 def value_text(key: str, x) -> str:
