@@ -141,8 +141,9 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
     guard = aligner.align_lines(em, frame_s, cues_words, offsets)
     bounds = guard.pop("bounds")
-    print(f"  {guard['before_cue']} of {guard['lines']} lines first found before their cue; {len(guard['moved'])} held "
-          f"to their cue or off a neighbour's words")
+    left = sum(m["why"] == "after-earlier-cue" for m in guard["moved"])
+    print(f"  {guard['before_cue']} of {guard['lines']} lines first found before their cue; {len(guard['moved']) - left} "
+          f"held to their cue or off a neighbour's words, {left} left where an earlier line's last word ran on")
     trace.note("align.guard", **guard)
     written = []  # of the words a file's reading says otherwise (align.said), those matched as written after all
     for i, ((s, e), (_, words)) in enumerate(zip(spans, cues_words)):
