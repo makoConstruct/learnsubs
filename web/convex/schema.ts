@@ -78,7 +78,9 @@ export default defineSchema({
 		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
-	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job')), key: v.string(), jobId: v.optional(v.id('jobs')) })
+	// A gift's line has the other account's email (economy.ts gift).
+	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job'), v.literal('gift')), key: v.string(),
+		jobId: v.optional(v.id('jobs')), email: v.optional(v.string()) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
 	// An account paying for another's generations (supports.ts), up to `limit` a calendar month (UTC). The supported
 	// account is its email, which may not have signed up yet. `spent` is what was charged in `month` ('YYYY-MM'), `held`

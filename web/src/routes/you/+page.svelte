@@ -13,6 +13,7 @@
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
 	import SignIn from '#lib/SignIn.svelte';
+	import GiftIcon from '#lib/GiftIcon.svelte';
 	import { account } from '#lib/auth.svelte.ts';
 	import { usd } from '#lib/money.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -82,6 +83,20 @@
 		supportError = '';
 		try { await run(); } catch (e) { supportError = errorText(e); }
 	}
+	// Giving credit to another account (economy.ts gift), typed in dollars. The key makes a resent gift a no-op.
+	let giving = $state(false), giftEmail = $state(''), giftAmount = $state(''), giftBusy = $state(false), giftError = $state('');
+	let giftKey = crypto.randomUUID();
+	async function giftSend() {
+		giftError = '';
+		const amount = micros(giftAmount);
+		if (!Number.isSafeInteger(amount) || amount <= 0) return;
+		giftBusy = true;
+		try {
+			await client.mutation(api.economy.gift, { email: giftEmail.trim(), amount, key: giftKey });
+			giftKey = crypto.randomUUID(); giftEmail = giftAmount = ''; giving = false;
+		} catch (e) { giftError = errorText(e); }
+		giftBusy = false;
+	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
@@ -116,6 +131,18 @@
 				<p class="small"><label><input type="checkbox" checked={!me.data.spendFree} onchange={(e) => client.mutation(api.economy.setSpendFree, { on: !e.currentTarget.checked })} /> {t('site.you.conserveFree')}</label>
 					<br /><span class="dim">{t('site.you.conserveFreeHelp')}</span></p>
 			{/if}
+			{#if me.data.available > 0}
+				{#if giving}
+					<form class="enter" onsubmit={(e) => { e.preventDefault(); giftSend(); }}>
+						<input type="email" autocomplete="off" placeholder={t('site.you.email')} aria-label={t('site.you.email')} required bind:value={giftEmail} oninput={() => (giftKey = crypto.randomUUID())} />
+						<input type="number" min="0.01" max={me.data.available / 1e6} step="0.01" placeholder={t('site.you.amount')} aria-label={t('site.you.amount')} required bind:value={giftAmount} oninput={() => (giftKey = crypto.randomUUID())} />
+						<div class="row"><button class="btn small gift" disabled={giftBusy}><GiftIcon />{t('site.you.gift')}</button></div>
+					</form>
+					{#if giftError}<p class="error small" role="alert">{giftError}</p>{/if}
+				{:else}
+					<p class="small"><button class="linkbtn gift" onclick={() => (giving = true)}><GiftIcon />{t('site.you.gift')}</button></p>
+				{/if}
+			{/if}
 		{:else}
 			<p class="dim small">{t('make.job.loading')}</p>
 		{/if}
@@ -125,7 +152,7 @@
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
 				<tbody>{#each statement.data as line (line._id)}
 					<tr><td>{day(line._creationTime)}</td>
-						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else if line.kind === 'gift'}{t(line.delta < 0 ? 'site.you.lineGiftTo' : 'site.you.lineGiftFrom', { email: line.email ?? '' })}{:else}{t('site.you.lineGrant')}{/if}</td>
 						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
 				{/each}</tbody>
 			</table></div>
@@ -233,6 +260,7 @@
 	.enter { display:grid; gap:8px; max-width:420px; }
 	.enter input, .enter textarea { font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
+	.gift { display:inline-flex; align-items:center; gap:6px; }
 	.supporting { margin-block:0 16px; }
 	.supporting .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; margin-top:4px; }
 	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }

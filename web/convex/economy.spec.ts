@@ -98,6 +98,29 @@ describe('the ledger', () => {
 	});
 });
 
+describe('gifts', () => {
+	const gk = 'gift-key-1';
+	it('move credit to another account by email, once a key, and show on both statements', async () => {
+		const t = convexTest(schema, modules), ana = await user(t, 3 * USD), bo = await user(t, 0, 'bo@example.com');
+		await as(t, ana).mutation(api.economy.gift, { email: ' Bo@Example.com ', amount: USD, key: gk });
+		await as(t, ana).mutation(api.economy.gift, { email: 'bo@example.com', amount: USD, key: gk });
+		expect([await balance(t, ana), await balance(t, bo)]).toEqual([2 * USD, USD]);
+		expect(await as(t, ana).query(api.economy.statement, {})).toMatchObject([{ delta: -USD, kind: 'gift', email: 'bo@example.com' }]);
+		expect(await as(t, bo).query(api.economy.statement, {})).toMatchObject([{ delta: USD, kind: 'gift', email: 'ana@example.com' }]);
+	});
+	it('give only what is available, to someone else who has signed up', async () => {
+		const t = convexTest(schema, modules), ana = await user(t, 3 * USD, 'ana@example.com', { held: 2 * USD });
+		await user(t, 0, 'bo@example.com');
+		const give = (email: string, amount: number) => as(t, ana).mutation(api.economy.gift, { email, amount, key: gk });
+		await expect(give('bo@example.com', 2 * USD)).rejects.toMatchObject({ data: { code: 'gift.tooMuch' } });
+		await expect(give('ana@example.com', USD / 2)).rejects.toMatchObject({ data: { code: 'gift.self' } });
+		await expect(give('cy@example.com', USD / 2)).rejects.toMatchObject({ data: { code: 'site.noAccount' } });
+		await expect(give('bo@example.com', 0)).rejects.toMatchObject({ data: { code: 'gift.amount' } });
+		await expect(t.mutation(api.economy.gift, { email: 'bo@example.com', amount: 1, key: gk })).rejects.toMatchObject({ data: { code: 'gift.signedOut' } });
+		expect(await ledger(t)).toEqual([]);
+	});
+});
+
 describe('admission', () => {
 	it('the anonymous pool is used first, by anyone, without signing in', async () => {
 		const t = convexTest(schema, modules);

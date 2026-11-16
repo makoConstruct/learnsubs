@@ -5,7 +5,8 @@ import type { MutationCtx, QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
 import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from './settings';
 import { KINDS, fit, predict, predicted, range, type Estimator, type Kind, type Q, type Row } from './estimator';
-import { userError } from './errors';
+import { fault, userError } from './errors';
+import { normal } from './auth';
 import { room, spending, supportOf } from './supports';
 import { lang, type jobKind } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
@@ -16,7 +17,7 @@ import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
 // is integer µUSD ($1 = 1,000,000).
 
 type JobKind = Infer<typeof jobKind>;
-type Line = { userId: Id<'users'>; delta: number; kind: 'grant' | 'job'; key: string; jobId?: Id<'jobs'> };
+type Line = { userId: Id<'users'>; delta: number; kind: 'grant' | 'job' | 'gift'; key: string; jobId?: Id<'jobs'>; email?: string };
 
 /** Post a ledger line once and keep the user's balance in step. False if this key was already posted. A debit that
  * would overdraw is refused unless `allowNegative` (a finished job's cost is owed even if it overran). */
@@ -160,7 +161,8 @@ export const me = query({
 	handler: async (ctx) => {
 		const userId = await getAuthUserId(ctx);
 		const user = userId && (await ctx.db.get(userId));
-		return user ? { email: user.email ?? '', balance: user.balance ?? 0, spendFree: !!user.spendFree } : null;
+		// available: what can be spent or given, the balance less the highs of their paid jobs still running.
+		return user ? { email: user.email ?? '', balance: user.balance ?? 0, available: (user.balance ?? 0) - (user.held ?? 0), spendFree: !!user.spendFree } : null;
 	}
 });
 
@@ -218,9 +220,9 @@ export const statement = query({
 		const userId = await getAuthUserId(ctx);
 		if (!userId) return [];
 		const lines = await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', userId)).order('desc').take(50);
-		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId }) => {
+		return Promise.all(lines.map(async ({ _id, _creationTime, delta, kind, jobId, email }) => {
 			const job = jobId && await ctx.db.get(jobId);
-			return { _id, _creationTime, delta, kind, jobId, ...(job && { title: job.title, ...jobTitles(job, display), ...glossTarget(job) }) };
+			return { _id, _creationTime, delta, kind, jobId, ...(email !== undefined && { email }), ...(job && { title: job.title, ...jobTitles(job, display), ...glossTarget(job) }) };
 		}));
 	}
 });
@@ -238,6 +240,27 @@ export const history = query({
 			const entryNo = status === 'done' && job.entryId ? (await ctx.db.get(job.entryId))?.no : undefined;
 			return { _id, _creationTime, title, ...jobTitles(job, display), ...glossTarget(job), status, estimate, charged, free: !!free, entryNo };
 		}));
+	}
+});
+
+/** Give `amount` µUSD of the caller's credit to the account with `email`. Only what's available goes: the balance less
+ * the highs of the caller's paid jobs still running. `key`, made by the page for each gift, makes a resend a no-op. */
+export const gift = mutation({
+	args: { email: v.string(), amount: v.number(), key: v.string() },
+	handler: async (ctx, a) => {
+		const userId = await getAuthUserId(ctx), me = userId && await ctx.db.get(userId);
+		if (!me) throw fault('gift.signedOut');
+		if (!Number.isSafeInteger(a.amount) || a.amount <= 0) throw fault('gift.amount');
+		if (!/^[\w-]{8,64}$/.test(a.key)) throw fault('gift.key');
+		const email = normal(a.email);
+		const them = await ctx.db.query('users').withIndex('email', (q) => q.eq('email', email)).first();
+		if (!them) throw userError('site.noAccount');
+		if (them._id === me._id) throw fault('gift.self');
+		const key = `gift:${me._id}:${a.key}`;
+		if (await ctx.db.query('ledger').withIndex('by_key', (q) => q.eq('key', `${key}:from`)).first()) return;
+		if ((me.balance ?? 0) - (me.held ?? 0) < a.amount) throw fault('gift.tooMuch');
+		await post(ctx, { userId: me._id, delta: -a.amount, kind: 'gift', key: `${key}:from`, email });
+		await post(ctx, { userId: them._id, delta: a.amount, kind: 'gift', key: `${key}:to`, email: me.email ?? '' });
 	}
 });
 
