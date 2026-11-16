@@ -243,7 +243,7 @@ below).
 | lang | reading aids shown |
 |---|---|
 | ja | furigana over the word, romaji line |
-| zh | pinyin over the word (pypinyin) |
+| zh | pinyin over the word (pypinyin; neutral tones from CC-CEDICT) |
 | ko, hi | romanization line (uroman for ko, the LLM for hi) |
 | ru, uk | stress marks in the word |
 | ar, fa, he | vowel marks in the word, transliteration line |

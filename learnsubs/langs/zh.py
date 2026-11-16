@@ -3,11 +3,14 @@
 Words are jieba's (one word per character scored the same top-1 with Jev, but blurrier: docs/language-support.md).
 Learners get pinyin with tone marks over each word (Word.above); the aligner gets it without tones. Numbers in
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
-same-length simplified copy of the text (_analysis) and words keep the characters as written.
+same-length simplified copy of the text (_analysis) and words keep the characters as written. Learners' neutral tones
+are CC-CEDICT's (zh_neutral.json, built by learnsubs/zh_neutral.py; CC BY-SA 4.0, ATTRIBUTIONS.md).
 """
 import functools
+import json
 import logging
 import re
+from pathlib import Path
 
 import cn2an
 import warnings
@@ -80,10 +83,19 @@ def _pinyin(text: str, style, after: str = "") -> list[str]:
 _HAN = re.compile(r"[㐀-鿿]+")
 # Words pypinyin reads wrong, for the learner only (the aligner keeps pypinyin's letters): 冲着 aimed at (他们都是冲着你来的
 # "It's because of you!"), 自见 shows itself (书读百遍 其义自见 "a book read a hundred times reveals its meaning").
-_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"]}
-# What comes before 得 "must" (děi): an adverb (就得等一等 "you must wait", 一定得问 "must ask") or who must
+_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"], "倒楣": ["dǎo", "méi"], "还款": ["huán", "kuǎn"]}
+# What comes before 得 "must" (děi): an adverb (就得等一等 "you must wait", 一定得问 "must ask") or who must (这得看情况
+# "that depends")
 _MODAL = set("就 还 也 都 总 非 可 又 先 一定 必须 肯定 还是 总是 迟早 早晚 务必".split())
-_SUBJECT = set("我 你 他 她 它 您 咱 俺 我们 你们 他们 她们 它们 咱们 大家 人家 自己".split())
+_SUBJECT = set("我 你 他 她 它 您 咱 俺 我们 你们 他们 她们 它们 咱们 大家 人家 自己 这 那".split())
+# What 还 gives back (huán): 还书 return a book, 还钱 pay the money back; and adverbs 还 "still" (hái) doesn't follow:
+# 赶紧还回去 give it back quickly
+_GIVEN_BACK = set("书 钱 账 贷 贷款 债务 人情".split())
+_PROMPTLY = set("赶紧 赶快 尽快 按时 准时 及时 立刻 立即 快点".split())
+# How long: 长 cháng after a degree word (很长 very long, 多长 how long), not zhǎng grow
+_DEGREE = set("很 太 真 好 挺 更 最 多 老 蛮 够 这么 那么 非常 特别 比较 有点 有点儿 越来越".split())
+# Verbs 干 gān dry follows: 晒干 dry in the sun, 擦干 wipe dry (干 'do' is gàn)
+_DRY = set("晒擦吹拧吸烤榨喝抽弄晾烘")
 # jieba's tags of a word 地 makes an adverb of (偷偷地 secretly, 慌地, 黑灯瞎火地 in the dark): adjective, adverb, state
 # word, idiom
 _ADVERBIAL = ("a", "ad", "d", "z", "i")
@@ -124,15 +136,62 @@ def _in_context(c: str, before: str, after: str, line_before: str) -> str | None
         return "zháo"
     if c == "为" and before and before[-1] in _AS:
         return "wéi"
-    if c == "挨" and after and after[0] not in "着个近家边在":  # 挨领导批评 ái told off; 挨着, 挨个 āi beside, in turn
+    # 挨领导批评 ái told off; 挨着, 挨个, 紧挨 āi beside, in turn, right next to
+    if c == "挨" and after and after[0] not in "着个近家边在" and before[-1:] != "紧":
         return "ái"
     if c == "缝" and not (before and before[-1] in "条道个丝点的"):  # 自己缝的 féng sewn; 一条缝 fèng a crack
         return "féng"
     if c == "喽":  # 又来吸血喽 lou, the particle (喽啰 lóu is a phrase)
         return "lou"
-    if c == "还" and after[:1] in ("清", "完") and after not in _STILL:  # 还清欠的债, 没还完 pay off
+    if c == "还" and (after[:1] in ("清", "完") and after not in _STILL  # 还清欠的债, 没还完 pay off
+                      or after in _GIVEN_BACK or before in _PROMPTLY):
         return "huán"
+    if c == "长" and before in _DEGREE:
+        return "cháng"
+    if c == "干" and before[-1:] in _DRY and after[:1] not in ("什", "嘛", "吗", "啥"):  # not 喝 干什么 drink, why
+        return "gān"
+    if c == "行" and re.search(r"[干做入进转][这那哪]$", line_before):  # 干这行 do this line of work; 这行 alone is "this works"
+        return "háng"
     return None
+
+
+@functools.cache
+def _neutral_words() -> tuple[dict[str, list[str] | None], int]:
+    """CC-CEDICT's words with a neutral syllable that it reads one way only (zh_neutral.json), names holding one of
+    them as None (left as pypinyin reads them), and the longest's length."""
+    data = json.loads(Path(__file__).with_name("zh_neutral.json").read_text())
+    words = {**{w: p.split() for w, p in data["words"].items()}, **dict.fromkeys(data["names"])}
+    return words, max(map(len, words))
+
+
+# What 个 is neutral after (yí ge, liǎng ge, jǐ ge, měi ge, as learners' textbooks write it); 这个 那个 哪个 already are
+_COUNT = set("一二两三四五六七八九十百千万零〇几半每") | set("0123456789")
+
+
+def _neutral(word: str, syllables: list[str], before: str, after: str) -> list[str]:
+    """`syllables` with the neutral tones a learner should see: CC-CEDICT's, for the longest stretch of `word` it has
+    (朋友 péngyou, 时候 shíhou, 麻烦 máfan), 东西 "thing" (dōngxi; not 东西南北, 东西方, 东西走向 "east-west"), and 个
+    after a number (一个 yí ge, 两个 liǎng ge). A syllable only loses its tone, so the letters the aligner gets stay; 一
+    and 不 keep pypinyin's tones."""
+    words, longest = _neutral_words()
+    out, i = list(syllables), 0
+    while i < len(word):
+        for j in range(min(len(word), i + longest), i + 1, -1):
+            if word[i:j] in words:
+                for k in range(i, j) if (r := words[word[i:j]]) else ():
+                    n = r[k - i]
+                    if word[k] not in "一不" and n != out[k] and to_normal(out[k], v_to_u=True) == n:
+                        out[k] = n
+                i = j
+                break
+        else:
+            i += 1
+    if word.endswith("东西") and out[-1] == "xī" and after[:1] not in tuple("南北方向部走两长宽"):
+        out[-1] = "xi"
+    for k, c in enumerate(word):
+        if c == "个" and out[k] == "gè" and (word[k - 1] if k else before[-1:]) in _COUNT:
+            out[k] = "ge"
+    return out
 
 
 _VOWEL_START = "aoeāáǎàōóǒòēéěè"
@@ -143,8 +202,9 @@ def _above(word: str, after: str, before: str, next_word: str, line_before: str,
     with polyphones it read alone read from their neighbours (_in_context: `before`, the word before it, "" across a
     mark; `next_word`, likewise after it; `line_before`, the line before it), erhua as an r on the syllable before
     (哪儿 nǎr, 事儿 shìr; 女儿 nǚ'ér keeps its syllable), and an apostrophe before a syllable starting with a, o or e
-    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are pypinyin's. `said`: its syllables, for a name of the
-    film's that its translation spells otherwise than pypinyin reads it (_as_spelt)."""
+    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are CC-CEDICT's where pypinyin gives a full tone (_neutral).
+    `said`: its syllables, for a name of the film's that its translation spells otherwise than pypinyin reads it
+    (_as_spelt): they are shown as given, with no rule over them."""
     said = said or _SAID_AS.get(word)
     syllables = said or _pinyin(word, Style.TONE, after)
     if not said and _HAN.fullmatch(word) and len(syllables) == len(word):
@@ -152,6 +212,7 @@ def _above(word: str, after: str, before: str, next_word: str, line_before: str,
             if alone and (r := _in_context(word[i], word[:i] or before, word[i + 1:] or next_word,
                                            line_before + word[:i])):
                 syllables[i] = r
+        syllables = _neutral(word, syllables, before, after)
     if (len(syllables) > 1 and word.endswith("儿") and syllables[-1] in ("ér", "er")
             and not word.endswith(_ER)):
         syllables = [*syllables[:-2], syllables[-2] + "r"]
