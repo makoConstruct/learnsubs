@@ -261,6 +261,15 @@ class FilmWordsTest(unittest.TestCase):
         self.assertEqual(cut(ZH.knowing({"雀德": "quede"}, {}), "希望我们能在雀德游戏后天公布第三季度财报之前"),
                          "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
 
+    def test_a_line_with_no_name_or_guess_in_it_is_cut_as_it_was(self):
+        """Take-out's very good now: with S01E01's six names known, 可好|了 had become 可好了."""
+        film = ZH.knowing(dict.fromkeys(["程小时", "乔苓", "陆光", "雀德", "朱总", "胡某"], ""), {})
+        for line in ("现在的外卖做得可好了", "你只有12个小时", "希望我们能在后天公布第三季度之前",
+                     "据警方调查 死者生前担任财务相关工作"):
+            with self.subTest(line=line):
+                self.assertEqual(cut(film, line), cut(ZH.tokenize, line))
+        self.assertEqual(cut(film, "现在的外卖做得可好了"), "现在|的|外卖|做|得|可好|了")
+
     def test_the_guessed_words_are_those_in_no_dictionary_once_the_names_are_words(self):
         self.assertEqual(ZH.guessed("一定得问乔苓要加班费"), ["问乔苓"])
         self.assertEqual(ZH.guessed("一定得问乔苓要加班费", {"乔苓"}), [])

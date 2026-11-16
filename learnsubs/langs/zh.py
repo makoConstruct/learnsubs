@@ -290,8 +290,12 @@ def _film(names: frozenset) -> "jieba.Tokenizer":
     words added: jobs share a process, and one film's 小时 isn't another's."""
     mine = jieba.Tokenizer()
     mine.initialize()
+    total = mine.total
     for name in sorted(names):
         mine.add_word(name, 10 ** 6)  # as common as 是: the name wins wherever its characters stand together
+    # The words' count as it was: counting the names in makes every other word rarer, and a cut with fewer words win
+    # where no name is (with six names, 做得可好了 "it's made really well" went from 可好|了 to 可好了)
+    mine.total = total
     return mine
 
 
