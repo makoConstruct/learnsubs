@@ -222,20 +222,45 @@ class CtcAligner:
         side, then holds a line to its cue where what put it outside is no evidence:
 
         - "earlier-line": its first word was found in audio the model heard (HEARD) as the words of a line the file
-          ends before this one starts. It is looked for again from where those words end. (だから, "so", found at 0.996
-          on the だ that ends the line before.)
+          ends before this one starts, before that line's cue (moved by its shift) ended. It is looked for again from
+          where those words end, or from that cue's end if they run past it. (だから, "so", found at 0.996 on the だ
+          that ends the line before.)
+        - "after-earlier-cue": its first word was found in such a line's heard words, but after that line's cue had
+          ended: in a last word that ran on past its cue. It stays where it was found, and the earlier line's last
+          word gives way ("next-line"). Such a word took a letter from this line: of 第一 ("First,", diyi) the model
+          wrote d and i, and the last i was matched 0.8 s later on the i of 你 (ni), which starts 你只有12个小时 ("you
+          only have 12 hours"); 你 was then held off it, 0.1 s late.
         - "before-cue": its first word was found before its own cue (by more than BEFORE_S) and the model didn't hear
           it there: a word it didn't hear lands anywhere in the window. It is looked for again from its cue's start.
-        - "next-line": its last word was found past its cue's end, unheard, in the next line's words (a line the file
-          starts after this one ends). It is looked for again up to its cue's end.
+        - "after-cue": all of it was found after its own cue had ended and the model heard none of it there. It is
+          looked for again up to its cue's end, after the line's end is checked against the next line. (出来接客了,
+          "Come out and see the customer": 0.01, put 0.18 s after its cue ended, 1.25 s after the transcript heard
+          it. On six films 4 lines were so, every word of them under 0.03; the transcript has 3 inside their cues and
+          not the fourth, 林贞, "Lin Zhen"; no line with a heard word was all after its cue.)
+        - "next-line": its last word was found past its cue's end in the next line's words (a line the file starts
+          after this one ends), heard or not. It is looked for again up to its cue's end. The lines are checked from
+          the last back, each against the next as it ends up (你赶紧忙吧 | 拜拜, "Hurry and get on with your work" |
+          "bye-bye": 拜拜 was held back into its cue, onto the unheard 吧 that had been checked while 拜拜 was still
+          after it).
 
         A heard word outside its cue that is nobody else's stays where it is: a late-timed file, a shift that lags a
         drift, speech that runs on after its cue. Lines whose cues overlap in the file may share audio.
 
+        The earlier line's cue end is where a line found in its words is held or left, from the 126 such lines of six
+        films (four Japanese, two Mandarin, 2026-11-16), each judged by the transcript's start for the same word.
+        Found before that cue's end: 34 were nearer it held, 5 farther, 18 not judged. After it: 2 nearer, 56 farther
+        (held 0.06 to 1.18 s later), 9 neither, 2 not judged. Nearest the end on either side: 2 ms before it, right
+        to hold (你负责给我带路, "you lead the way": its 你 on the n that ends 照片, 0.6 s early), and 26 ms after,
+        wrong to (您可算是救了我一命, "you've saved my life": 0.14 s later held). Held from the cue's end rather than
+        the end of a word that ran past it, 5 more lines start within 0.1 s of the transcript. And a last word that
+        ran past its cue into the next line ended, by the transcript, no more than 0.1 s after its cue's end in 68
+        of 71 (a median 0.16 and 0.36 s before it on the two Mandarin films).
+
         cues_words: [((start_s, end_s) in the file, words)]; offsets: each line's shift. Returns {"lines": lines with a
         found word, "before_cue": how many of those were first found before their own cue (a file that fits has few:
-        2 to 5 in 100; lines of another cut, 30 to 50), "moved": [{"line", "why", "was": [start, end] of the words
-        as first found}], "bounds": [(not_before, not_after)] as each line was last aligned}."""
+        2 to 5 in 100; lines of another cut, 30 to 50), "moved": every line decided on, held or left, [{"line", "why",
+        "was": [start, end] of the words as first found}] (a line left and then held is listed as held), "bounds":
+        [(not_before, not_after)] as each line was last aligned}."""
         spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
         bounds = [[None, None] for _ in cues_words]
         moved, heard_until, before_cue, lines = {}, [], 0, 0
@@ -248,7 +273,8 @@ class CtcAligner:
             return [w for w in words if w.score is not None]
 
         def hold(k, why, found) -> None:
-            moved.setdefault(k, {"line": k, "why": why, "was": [min(w.start for w in found), max(w.end for w in found)]})
+            if moved.get(k, {"why": "after-earlier-cue"})["why"] == "after-earlier-cue":  # a line left, then held
+                moved[k] = {"line": k, "why": why, "was": [min(w.start for w in found), max(w.end for w in found)]}
 
         def from_cue(k, found) -> list:
             """The line again from its cue's start, if its first word is unheard before it."""
@@ -259,31 +285,43 @@ class CtcAligner:
             bounds[k][0] = max(spans[k][0], bounds[k][0] or 0.0)
             return place(k)
 
+        def to_cue(k, found) -> list:
+            """The line again up to its cue's end, if all of it was found after that and none of it heard."""
+            if not found or min(w.start for w in found) < spans[k][1] or any(w.score >= HEARD for w in found):
+                return found
+            hold(k, "after-cue", found)
+            bounds[k][1] = spans[k][1]
+            return from_cue(k, place(k))
+
         for k, ((s, _), _) in enumerate(cues_words):
             found = place(k)
             if found:
                 lines += 1
                 first = min(w.start for w in found)
                 before_cue += first < spans[k][0] - BEFORE_S
-                taken = max((heard_until[j] for j in range(k) if heard_until[j] is not None and cues_words[j][0][1] <= s),
-                            default=None)
+                earlier = [j for j in range(k) if heard_until[j] is not None and cues_words[j][0][1] <= s]
+                taken = max((min(heard_until[j], spans[j][1]) for j in earlier), default=None)
                 if taken is not None and first < taken:
                     hold(k, "earlier-line", found)
                     bounds[k][0] = taken
                     found = place(k)
+                elif any(first < heard_until[j] for j in earlier):
+                    moved[k] = {"line": k, "why": "after-earlier-cue", "was": [first, max(w.end for w in found)]}
                 found = from_cue(k, found)
             heard_until.append(max((w.end for w in found if w.score >= HEARD), default=None))
-        for k in range(len(cues_words) - 1):
-            if cues_words[k + 1][0][0] < cues_words[k][0][1]:
-                continue
-            found, after = ([w for w in cues_words[i][1] if w.score is not None] for i in (k, k + 1))
-            last = max(found, key=lambda w: w.end, default=None)
-            if last is None or not after or last.score >= HEARD:
-                continue
-            if last.end > spans[k][1] + BEFORE_S and last.end > min(w.start for w in after):
-                hold(k, "next-line", found)
-                bounds[k][1] = spans[k][1]
-                from_cue(k, place(k))
+        # From the last line back: a line held back into its cue here starts earlier than it did, which the line
+        # before it is then checked against.
+        for k in reversed(range(len(cues_words))):
+            found = [w for w in cues_words[k][1] if w.score is not None]
+            if k + 1 < len(cues_words) and cues_words[k + 1][0][0] >= cues_words[k][0][1]:
+                last = max(found, key=lambda w: w.end, default=None)
+                after = [w for w in cues_words[k + 1][1] if w.score is not None]
+                if last is not None and after and last.end > spans[k][1] + BEFORE_S \
+                        and last.end > min(w.start for w in after):
+                    hold(k, "next-line", found)
+                    bounds[k][1] = spans[k][1]
+                    found = from_cue(k, place(k))
+            to_cue(k, found)
         return {"lines": lines, "before_cue": int(before_cue), "moved": [moved[k] for k in sorted(moved)],
                 "bounds": [tuple(b) for b in bounds]}
 

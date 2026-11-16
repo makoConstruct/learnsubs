@@ -240,6 +240,55 @@ class EngineTest(unittest.TestCase):
         self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(1, "earlier-line", 2.44)])
         self.assertEqual((guard["lines"], guard["before_cue"]), (2, 1))
 
+    def test_a_line_found_after_the_line_befores_cue_ended_stays_and_that_lines_last_word_gives_way(self):
+        # Link Click S01E01, 0:12 and 0:13: 第一 ("First,") and 你只有12个小时 ("you only have 12 hours"). The model
+        # wrote d and i at 0:12.87 and 0:12.95 and no more of 第一 (diyi), whose last i was matched on the i of 你 (ni)
+        # at 0:13.73: a word of 0.88 s scoring 0.67, heard, that ran 0.33 s past its cue's end (0:13.42). 你, found at
+        # 0:13.67 (0.95; the transcript has it at 0:13.64), was held off that word, to 0:13.77.
+        said = {}
+        self.say(said, 60, "di")  # 1.2 s
+        end = self.say(said, 100, "ni")  # 2.0 s: 0.3 s after the first line's cue ended
+        self.say(said, 120, "zhiyou")
+        em = self.quiet(300, said)
+        cues_words = [((1.0, 1.7), cue("diyi")), ((2.0, 3.2), cue("ni", "zhiyou"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 1.0, 1.7, cues_words[0][1])
+        first = cues_words[0][1][0]
+        self.assertEqual((first.start, first.end), (1.2, round(end * FRAME_S, 3)))  # as it was: to the end of 你
+        self.assertGreaterEqual(first.score, engine.HEARD)
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        second = cues_words[1][1]
+        self.assertEqual((second[0].start, second[0].score), (2.0, 0.9))
+        self.assertEqual(first.start, 1.2)
+        self.assertLessEqual(first.end, 1.7)
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]],
+                         [(0, "next-line", 1.2), (1, "after-earlier-cue", 2.0)])
+
+    def test_a_line_on_an_earlier_lines_words_is_looked_for_again_from_that_lines_cue_end(self):
+        # Link Click S01E01, 2:23 and 2:24: 你要敢撵我走 ("If you dare throw me out") and 我就原地上吊 ("I'll hang myself
+        # right here"). The second line's 我 (wo) was found at 2:24.06 (0.985) on the first line's 我, 0.28 s before
+        # that line's cue ended (2:24.34). The first line's last word 走 (zou) took its u from the second line's own
+        # 我, which the model wrote "wu" at 2:24.70, and so ran to 2:24.78, 0.44 s past its cue: looked for again from
+        # there, the second line started at 2:24.80 (0.08 s late by the transcript); from the cue's end, at 2:24.70.
+        said = {}
+        self.say(said, 70, "wo")  # 1.4 s: the first line's
+        self.say(said, 78, "zou", p=0.85)
+        self.say(said, 115, "wu", p=0.95)  # 2.3 s: the second line's own 我, as the model wrote it
+        self.say(said, 122, "jiu")
+        em = self.quiet(300, said)
+        cues_words = [((1.0, 1.9), cue("wo", "zou")), ((1.96, 3.0), cue("wo", "jiu"))]
+        a = aligner()
+        for (s, e), words in cues_words:
+            a.align_cue(em, FRAME_S, s, e, words)
+        self.assertEqual(cues_words[0][1][1].end, 2.38)  # as they were: 走 to the u of the second line's 我,
+        self.assertEqual(cues_words[1][1][0].start, 1.4)  # which was found on the first line's
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        first, second = (words for _, words in cues_words)
+        self.assertEqual(second[0].start, 2.3)
+        self.assertEqual((first[1].start, first[1].end), (1.56, 1.7))
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]],
+                         [(0, "next-line", 1.4), (1, "earlier-line", 1.4)])
+
     def test_a_line_unheard_before_its_cue_is_looked_for_from_its_cue(self):
         # Chainsmoker Cat S01E01, 7:30: バイトオオオッ！ ("You temp!!!"), shown from 7:30.72. Its words scored 0.000
         # to 0.001 and were put at 7:30.24-7:30.66, on the sound before it (the model wrote う at 7:30.30, 0.47).
@@ -273,6 +322,33 @@ class EngineTest(unittest.TestCase):
         guard = aligner().align_lines(self.quiet(400, said), FRAME_S, cues_words, [0.0])
         self.assertEqual(cues_words[0][1][0].start, 1.96)
         self.assertEqual((guard["moved"], guard["before_cue"]), ([], 0))
+
+    def test_a_line_unheard_and_all_after_its_cue_is_looked_for_inside_it(self):
+        # Link Click S01E01, 21:00: 出来接客了 ("Come out and see the customer"), shown 21:00.62 to 21:01.67. Its words
+        # scored 0.01 and were put from 21:01.82, after its cue had ended; the transcript heard it at 21:00.6. (And
+        # Ghost in the Shell S01E01, 12:06: もう イヤだ！, "I've had enough!", 0.00, put at 12:08.64 after a cue that
+        # ends 12:08.5; the transcript heard its 嫌だ at 12:07.25.)
+        said = {}
+        self.say(said, 155, "chulaijieke", p=0.03, step=2)  # 3.1 s: something that isn't it, after its cue's end
+        em = self.quiet(400, said)
+        cues_words = [((2.0, 3.0), cue("chulai", "jieke"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 2.0, 3.0, cues_words[0][1])
+        self.assertEqual(cues_words[0][1][0].start, 3.1)  # as it was
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0])
+        first, last = cues_words[0][1]
+        self.assertGreaterEqual(first.start, 2.0)
+        self.assertLessEqual(last.end, 3.0)
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(0, "after-cue", 3.1)])
+
+    def test_a_line_heard_after_its_cue_stays_there(self):
+        # a file timed early: the line is said 0.1 s after its cue ends, and nothing else was heard there
+        said = {}
+        self.say(said, 155, "chulaijieke", step=2)  # 3.1 s
+        cues_words = [((2.0, 3.0), cue("chulai", "jieke"))]
+        guard = aligner().align_lines(self.quiet(400, said), FRAME_S, cues_words, [0.0])
+        self.assertEqual(cues_words[0][1][0].start, 3.1)
+        self.assertEqual(guard["moved"], [])
 
     def test_a_shift_moves_the_cue_the_line_is_held_to(self):
         said = {}
@@ -310,6 +386,30 @@ class EngineTest(unittest.TestCase):
         self.assertLessEqual(cues_words[0][1][1].end, 2.1)
         self.assertEqual(cues_words[1][1][0].start, 2.4)
         self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line")])
+
+    def test_a_line_held_back_into_its_cue_is_not_put_on_the_line_befores_unheard_end(self):
+        # Link Click S01E01, 9:05: 你赶紧忙吧 ("Hurry and get on with your work") and 拜拜 ("bye-bye"). The first line's
+        # 吧 scored 0.00 and was put at 9:06.30-9:06.38, after its cue's end (9:06.03); 拜拜 was first found at 9:06.92,
+        # past its own cue (9:06.20-9:06.42) in the line after's words, and held back into it: on top of the 吧, which
+        # had been checked while 拜拜 was still after it. The two lines overlapped by 0.18 s.
+        said = {}
+        self.say(said, 60, "mang")
+        self.say(said, 115, "ba", p=0.03)  # 2.3 s: something that isn't the 吧, 0.3 s after its cue's end
+        self.say(said, 136, "baibai", p=0.05, step=2)  # 2.72 s: nor this the 拜拜, 0.28 s after its cue's end
+        self.say(said, 145, "wode")  # 2.9 s: the line after
+        cues_words = [((1.0, 2.0), cue("mang", "ba")), ((2.2, 2.44), cue("baibai")), ((2.9, 4.0), cue("wode"))]
+        a = aligner()
+        em = self.quiet(300, said)
+        for (s, e), words in cues_words[:2]:
+            a.align_cue(em, FRAME_S, s, e, words)
+        self.assertEqual((cues_words[0][1][1].start, cues_words[1][1][0].start), (2.3, 2.72))  # as they were
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0] * 3)
+        first, second, third = (words for _, words in cues_words)
+        self.assertLessEqual(first[1].end, 2.0)
+        self.assertGreaterEqual(second[0].start, 2.2 - engine.BEFORE_S)
+        self.assertLessEqual(second[0].end, 2.44)
+        self.assertEqual(third[0].start, 2.9)
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line"), (1, "next-line")])
 
     def test_a_heard_end_past_its_cue_stays(self):
         # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most
