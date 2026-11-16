@@ -142,5 +142,49 @@ class PolyphonesTest(unittest.TestCase):
                 self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
 
 
+class ShownTest(unittest.TestCase):
+    """What a supplied line shows a learner: what isn't said is taken out and named, as clean takes it out for the
+    aligner. Lines of Bilibili's Link Click files (zh-Hant unless said)."""
+
+    def test_a_signs_translation_in_brackets_above_the_line(self):
+        for text, said in (
+                # (No. 1 in online players 3 quarters running) / get their core financial data early
+                ("(連續3季全球遊戲線上人數第一)\n提早拿到他們的核心財務數據", "提早拿到他們的核心財務數據"),
+                ("(媽媽)\n媽媽跟你說聲對不起", "媽媽跟你說聲對不起"),  # (Mom) / Mom wants to say sorry
+                ("(夏林麵館)\n林貞 你別動", "林貞 你別動"),  # (Xia Lin Noodles) / Lin Zhen, don't move
+                ("(硬臥票 百頓至襄莊)\n你儘管鬧啊", "你儘管鬧啊")):  # (sleeper ticket, Baidun to Xiang Zhuang) / go on, make a scene
+            with self.subTest(text):
+                self.assertEqual(ZH.shown(text), (said, ["bracket"]))
+                self.assertEqual(ZH.clean(text), said)
+
+    def test_speaker_dashes(self):
+        for text, said, dashes in (
+                ("- 接下來是社會時事 - 就你廢話多", "接下來是社會時事 就你廢話多", 2),  # Next, society news / You talk too much
+                ("-我 -聽我的", "我 聽我的", 2),  # I— / Listen to me
+                ("- 陸光 - 死者生前在雀德遊戲擔任財務相關工作", "陸光 死者生前在雀德遊戲擔任財務相關工作", 2),
+                ("接下来是社会时事 -就你废话多", "接下来是社会时事 就你废话多", 1),  # zh-Hans
+                ("我... -听我的", "我... 听我的", 1)):  # zh-Hans
+            with self.subTest(text):
+                self.assertEqual(ZH.shown(text), (said, ["label"] * dashes))
+                self.assertEqual(ZH.clean(text), said)
+
+    def test_lyric_rows_and_notes(self):
+        # a row of a song under a line said (each row is Link Click's), and a note left in a row
+        self.assertEqual(ZH.shown("♪潛越時間的深海♪\n林貞 你別動"), ("林貞 你別動", ["lyric"]))
+        self.assertEqual(ZH.shown("- ♪why ya mind overclouded♪\n林貞 你別動"), ("林貞 你別動", ["lyric"]))
+        self.assertEqual(ZH.shown("林貞 你別動 ♪"), ("林貞 你別動", ["note"]))
+
+    def test_a_line_of_nothing_said_is_left_for_load_cues(self):
+        for text in ("(夏林麵館)", "♪潛越時間的深海♪", "(#02 祕方)"):
+            with self.subTest(text):
+                self.assertEqual(ZH.shown(text), (text, []))
+                self.assertEqual(ZH.clean(text), "")
+
+    def test_what_is_said_stays(self):
+        for text in ("你只有12小時", "林貞 你別動", "连上Wi-Fi就好", "相差 2 - 3 天", "气温 -5度", "他說 ——我不去", "陸光\n你說句話呀"):
+            with self.subTest(text):
+                self.assertEqual(ZH.shown(text), (text, []))
+
+
 if __name__ == "__main__":
     unittest.main()

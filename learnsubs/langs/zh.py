@@ -165,24 +165,49 @@ def roman(text: str) -> str:
 
 
 _START_DASH = r"^\s*[-–—－]\s*"
+_BRACKETS = re.compile(r"[\[【［][^\]】］]*[\]】］]|[(（][^)）]*[)）]")
+_MID_DASH = re.compile(r"(?<=(\S))\s+[-–—－](?![-–—－\d])\s*(?=(\S))")
 
 
-def _mid_dash(m: re.Match) -> str:
-    return m[0] if m[1].isdigit() and m[2].isdigit() else " "  # 相差 2 - 3 天: a range, not a speaker
+def _rows(text: str) -> tuple[list[str], list[str]]:
+    """The rows of `text` (split by "\\n") that are said, and what was taken out, one name a piece: "bracket" (a note in
+    brackets of either width: a sign's translation, a sound, a speaker), "lyric" (a row ♪…♪, also behind a speaker
+    dash), "note" (a music note left in a row), "label" (a speaker's dash, at a row's start or a single one after a
+    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus)."""
+    text, n = _BRACKETS.subn("", text)  # a note may go on over the next row
+    rows, names = [], ["bracket"] * n
+    for row in text.split("\n"):
+        row = row.strip()
+        if re.fullmatch(r"[♪♫].*[♪♫]|[♪♫]", re.sub(_START_DASH, "", row)):
+            names.append("lyric")
+            continue
+        row, n = re.subn(r"[♪♫]", "", row)
+        names += ["note"] * n
+        row, n = re.subn(_START_DASH, "", row)
+        names += ["label"] * n
+        mid = [m for m in _MID_DASH.finditer(row) if not (m[1].isdigit() and m[2].isdigit())]  # 相差 2 - 3 天: a range
+        names += ["label"] * len(mid)
+        for m in reversed(mid):
+            row = row[:m.start()] + " " + row[m.end():]
+        if row := row.strip(" 　"):
+            rows.append(row)
+    return rows, names
 
 
 def clean(text: str) -> str:
-    """Sound cues and speaker notes in brackets of either width, lyric lines (♪…♪: a song's, often the English
-    original, also behind a speaker dash), music notes, dialogue dashes (at a line's start, or a single one after a
-    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus);
-    lines joined."""
-    text = re.sub(r"[\[【［][^\]】］]*[\]】］]|[(（][^)）]*[)）]|{[^}]*}", "", text).replace("\\N", "\n")
-    lines = [l.strip() for l in text.split("\n")]
-    lines = [l for l in lines if not re.fullmatch(r"[♪♫].*[♪♫]|[♪♫]", re.sub(_START_DASH, "", l))]
-    lines = [re.sub(r"[♪♫]", "", l) for l in lines]
-    lines = [re.sub(_START_DASH, "", l) for l in lines]
-    lines = [re.sub(r"(?<=(\S))\s+[-–—－](?![-–—－\d])\s*(?=(\S))", _mid_dash, l).strip(" 　") for l in lines]
-    return " ".join(l for l in lines if l)
+    """What is said in a line: its rows without tags and what _rows takes out (sound cues and speaker notes in
+    brackets, lyric rows, music notes, dialogue dashes), joined by spaces."""
+    return " ".join(_rows(re.sub(r"{[^}]*}", "", text).replace("\\N", "\n"))[0])
+
+
+def shown(text: str) -> tuple[str, list[str]]:
+    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece
+    (_rows: "bracket", "lyric", "note", "label"): Bilibili's traditional Chinese files put a sign's translation in
+    brackets above the line said under it ((連續3季全球遊戲線上人數第一)\\n提早拿到他們的核心財務數據) and two speakers on
+    one row behind dashes (- 接下來是社會時事 - 就你廢話多), which a learner would read as said. A line of nothing but
+    those is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
+    rows, names = _rows(text)
+    return ("\n".join(rows), names) if rows else (text, [])
 
 
 def tokenize(text: str) -> list[Word]:
