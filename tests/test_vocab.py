@@ -10,9 +10,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from learnsubs import credentials, langs, trace, vocab
-from learnsubs.text import Cue
+from learnsubs import credentials, langs, source_timing, trace, vocab
+from learnsubs.text import Cue, load_cues
 from tests.debug_stubs import srt
+from tests.test_source_timing import heard
 
 ZH = langs.get("zh")
 
@@ -105,6 +106,66 @@ class TranslationNamesTest(unittest.TestCase):
         self.assertFalse(vocab.latin("ja"))
         self.assertFalse(vocab.latin("ru"))
         self.assertFalse(vocab.latin("und"))
+
+
+# The transcript of S01E02 where it names someone the English spells: the transcriber wrote Lin Zhen four ways and
+# Xiang Zhuang two
+E02T = [(44560, 49300, "哦，雨夏，林真。"), (224170, 225850, "雨夏，别纠结了。"), (312830, 315339, "林真，你这拿的是什么呀？"),
+        (435359, 438400, "陆光，你尝不到实在可惜哦。"), (702345, 706450, "哎，原来这张照片是林真拍的。"),
+        (712760, 713040, "林震，"), (938150, 939490, "香庄？"), (939910, 942840, "哎呦，香庄可是个好地方哈。"),
+        (958895, 962655, "也就是说，林真经常去香庄，是因为"), (974745, 979650, "林珍在汤面里加的应该是香花草粉。"),
+        (979650, 982050, "这种植物只生长在香庄。"), (984569, 986930, "香庄，香花草？"),
+        (1043214, 1047155, "嘿，这张不就是林臻的手机屏保吗？"), (1082395, 1087033, "林震，可真有你的。"),
+        (1122370, 1125409, "哎，要不就叫夏林面馆，怎么样？"),
+        (1155260, 1161080, "在我们乡庄，长辈们就爱拿香花草磨成的粉撒在饭菜里。")]
+E02_EN = [(45400, 46400, "It's Yu Xia..."), (46400, 47360, "and Lin Zhen."), (223870, 226120, "Yu Xia, I think that's enough."),
+          (312710, 315090, "Lin Zhen, what's that?"), (435250, 438630, "Too bad you can't have some, Lu Guang!"),
+          (703520, 705940, "Lin Zhen took this?"), (712610, 713780, "Lin Zhen."), (938210, 939420, '"Xiang Zhuang"?'),
+          (959190, 962860, "So that means, Lin Zhen goes to Xiang Zhuang..."),
+          (975330, 979370, "Miss Lin Zhen must've used\nthe powder of fragrant flowers for her soup."),
+          (979960, 982250, "It only grows in Xiang Zhuang."), (984340, 987220, "Did you say Xiang Zhuang fragrant flowers?"),
+          (1044360, 1046650, "It's the wallpaper from Lin Zhen's phone!"), (1085440, 1087610, "You're a genius, Lin Zhen!"),
+          (1122180, 1125480, 'How about we call it the "Xialin Noodle Shop"?'),
+          (1155050, 1160680, "Back in Xiang Zhuang, the older folks liked to sprinkle\nthe powder of fragrant flowers on their food.")]
+# S01E01's: Cheng Xiaoshi twice as 程小时 and once as 程笑时; Quede as 缺德 "wicked" twice and 确德 once
+E01T = [(126839, 127600, "哎，程笑时，"), (175550, 181310, "希望我们能在缺德游戏后天公布第三季度财报之前，提早拿到他们的核心财务数据。"),
+        (258270, 259270, "你只有十二个小时。"), (1031150, 1035150, "程小时，程小时，别干傻事了。"),
+        (1086485, 1090524, "昨日，缺德游戏因财报数据作假而遭停牌，"),
+        (1275710, 1279909, "据警方调查，死者生前在确德游戏担任财务相关工作，")]
+E01T_EN = [(126810, 128110, "Hey, Cheng Xiaoshi!"),
+           (175700, 181660, "wants us to obtain Quede Games' financial data\nbefore their third quarterly report two days from now."),
+           (258200, 259900, "You only get twelve hours, Xiaoshi."),  # (the name added here, for the test)
+           (1032470, 1035260, "Cheng Xiaoshi, calm down!"),
+           (1087070, 1090910, "Yesterday, Quede Games was suspended\ndue to fraudulent financial reports."),
+           (1275630, 1280350, "According to the police, the deceased worked\nin the financial department at Quede Games.")]
+
+
+class RespellingsTest(unittest.TestCase):
+    def changes(self, src, tr):
+        src = cues(src)
+        found = vocab.translation_names(ZH, src, cues(tr))
+        return [(src[c["line"]].text, c["from"], c["to"]) for c in vocab.respellings(ZH, src, found["places"])]
+
+    def test_a_name_written_several_ways_is_written_as_it_is_most_often(self):
+        self.assertEqual(self.changes(E02T, E02_EN), [
+            ("林震，", "林震", "林真"), ("林珍在汤面里加的应该是香花草粉。", "林珍", "林真"),
+            ("嘿，这张不就是林臻的手机屏保吗？", "林臻", "林真"), ("林震，可真有你的。", "林震", "林真"),
+            ("在我们乡庄，长辈们就爱拿香花草磨成的粉撒在饭菜里。", "乡庄", "香庄")])
+
+    def test_a_dictionary_word_is_never_rewritten_nor_written_in_a_names_place(self):
+        """缺德 "wicked" may be what was said, and it isn't counted as a way Quede is written: 确德 is the only one.
+        The 小时 "hours" a line of the English with "Xiaoshi" in it stands over stays."""
+        self.assertEqual(self.changes(E01T, E01T_EN), [("哎，程笑时，", "程笑时", "程小时")])
+
+    def test_a_tie_is_left(self):
+        self.assertEqual(self.changes([l for l in E02T if "林真" not in l[2] and "林珍" not in l[2]], E02_EN),
+                         [("嘿，这张不就是林臻的手机屏保吗？", "林臻", "林震"), ("在我们乡庄，长辈们就爱拿香花草磨成的粉撒在饭菜里。", "乡庄", "香庄")])
+        self.assertEqual(self.changes([l for l in E02T if "林" in l[2] and "林真，你" not in l[2] and "林震，可" not in l[2]
+                                       and "原来" not in l[2] and "也就是说" not in l[2]], E02_EN), [])  # one each of four
+
+    def test_only_where_the_translation_spells_it(self):
+        far = [*E02T, (500_000, 501_000, "林震来了")]  # no "Lin Zhen" in the English near it
+        self.assertNotIn("林震来了", [text for text, _, _ in self.changes(far, E02_EN)])
 
 
 class AnswersTest(unittest.TestCase):
@@ -292,6 +353,67 @@ class FilmTest(unittest.TestCase):
             {"name": "单雨", "by": "translation", "spelt": "Shan Yu", "places": 1, "read": "shànyǔ"},
             {"name": "仇英", "by": "translation", "spelt": "Qiu Ying", "places": 1, "read": "qiúyīng"},
             {"name": "陆光", "by": "translation", "spelt": "Lu Guang", "places": 1}])  # read as usual: not said
+
+    def transcript(self, lines, without=()):
+        """transcript.json for a transcript's lines: the transcriber's words, a character each (as it gives Chinese),
+        but for the lines in `without`."""
+        words = [w for a, b, text in lines if text not in without for w in heard(text, a / 1000, (b - a) / 1000 / len(text))]
+        (self.d / "transcript.json").write_text(json.dumps({"model": "m", "words": words, "segments": []},
+                                                           ensure_ascii=False), encoding="utf-8")
+
+    def test_a_transcripts_names_are_written_one_way_before_its_words_are_timed(self):
+        self.transcript(E02T)
+        before = json.loads((self.d / "transcript.json").read_text(encoding="utf-8"))["words"]
+        lang = self.film(E02T, E02_EN, transcribed=True)
+        lines = [c.text for c in load_cues(self.d / "src.srt", ZH.clean)]
+        self.assertEqual([now for (_, _, was), now in zip(E02T, lines) if was != now],
+                         ["林真，",  # Lin Zhen. (was 林震)
+                          "林真在汤面里加的应该是香花草粉。",  # Miss Lin Zhen must've used the powder ... (was 林珍)
+                          "嘿，这张不就是林真的手机屏保吗？",  # It's the wallpaper from Lin Zhen's phone! (was 林臻)
+                          "林真，可真有你的。",  # You're a genius, Lin Zhen! (was 林震)
+                          "在我们香庄，长辈们就爱拿香花草磨成的粉撒在饭菜里。"])  # Back in Xiang Zhuang, ... (was 乡庄)
+        # letter for letter in the transcriber's words, each at the time it had
+        after = json.loads((self.d / "transcript.json").read_text(encoding="utf-8"))["words"]
+        self.assertEqual([(w["start"], w["end"]) for w in after], [(w["start"], w["end"]) for w in before])
+        self.assertEqual("".join(w["word"] for w in after), "".join(c for line in lines for c in line if c.isalnum()))
+        record = self.record()
+        self.assertEqual(record["respelt"][0], {"line": 5, "t0": 712760, "t1": 713040, "text": "林震，", "now": "林真，",
+                                                "names": [["林震", "林真"]]})
+        self.assertEqual((len(record["respelt"]), record["left"]), (5, []))
+        self.assertEqual([n["kind"] for n in self.notes], ["vocab.offset", "vocab.names", "vocab.respelt", "vocab.words"])
+        self.assertEqual(self.notes[2]["lines"], record["respelt"])
+        self.assertIn("9 names the translation spells, written one way in 5 lines, 0 more", self.printed.getvalue())
+        self.assertEqual(load_cues(self.d / "kept" / "src.before-names.srt", ZH.clean)[5].text, "林震，")
+        # the words are then timed from the rewritten transcript, none left untimed
+        with contextlib.redirect_stdout(io.StringIO()):
+            source_timing.asr_section(self.d, lang)
+        aligned = json.loads((self.d / "src_aligned.json").read_text(encoding="utf-8"))
+        self.assertEqual(aligned["timing"]["untimed_words"], 0)
+        self.assertEqual([(w["surface"], w["start"]) for w in aligned["cues"][5]["words"]], [("林真，", 712.76)])
+
+    def test_the_model_reads_the_lines_as_they_are_rewritten(self):
+        self.transcript(E02T)
+        self.listed, self.verdicts = [], {}
+        self.film(E02T, E02_EN, transcribed=True)
+        self.assertIn("\n林真，可真有你的。\n", self.prompts()[0])
+        self.assertNotIn("林震", self.prompts()[0])
+
+    def test_supplied_subtitles_are_never_rewritten(self):
+        self.film(E02T, E02_EN)
+        self.assertEqual([c.text for c in load_cues(self.d / "src.srt", ZH.clean)], [text for _, _, text in E02T])
+        self.assertEqual((self.record()["respelt"], [n["kind"] for n in self.notes]),
+                         ([], ["vocab.offset", "vocab.names", "vocab.words"]))
+
+    def test_a_line_the_transcribers_words_dont_write_is_left_as_it_is(self):
+        self.transcript(E02T, without=("林震，",))
+        self.film(E02T, E02_EN, transcribed=True)
+        lines = [c.text for c in load_cues(self.d / "src.srt", ZH.clean)]
+        self.assertEqual((lines[5], lines[13]), ("林震，", "林真，可真有你的。"))
+        record = self.record()
+        self.assertEqual(len(record["respelt"]), 4)
+        self.assertEqual(record["left"], [{"line": 5, "t0": 712760, "t1": 713040, "text": "林震，", "now": "林真，",
+                                           "names": [["林震", "林真"]],
+                                           "why": "the transcriber's words don't write the line once"}])
 
     def test_the_model_lists_names_and_judges_each_guessed_word(self):
         self.listed, self.verdicts = LISTED, VERDICTS

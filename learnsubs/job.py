@@ -449,7 +449,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).
         from . import vocab
-        lang = vocab.film(lang, d, tr_language=job_languages(job)[1], spend=readings_spend)
+        lang = vocab.film(lang, d, transcribed=transcribed, tr_language=job_languages(job)[1], spend=readings_spend)
         if transcribed:
             from .source_timing import asr_section
             asr_section(d, lang, spend=readings_spend)

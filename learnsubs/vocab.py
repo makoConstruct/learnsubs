@@ -10,6 +10,9 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
    spell is that name. The two files needn't be lined up: the matches pile up at their offset (offset), which is
    traced, as a second opinion on the sync. A name is read as it is spelt: where pypinyin reads a character of it
    another way than the spelling has (单 dān in a name spelt "Shan"), the reading the spelling has is taken.
+   And in a transcript, the places one spelling matched are one name, which the transcriber may have written several
+   ways (林真, 林震, 林珍, 林臻 for "Lin Zhen"): they are written as the one written most often (respellings,
+   rewrite), in src.srt and in the transcriber's words, before the model reads the lines and the words are timed.
 2. The names the gloss model lists (NAMES; about $0.0002 a film). It reads the lines, told the names of 1 as the
    translation writes them, and lists the names: only those the lines write, that could be one (Lang.nameable) and
    hold no name already known are taken (accepted). On the two films that added 朱总 (Boss Zhu) and 香花草 (a herb).
@@ -27,8 +30,9 @@ for again with a seed, an offline run counts a request it lacks and stops (crede
 fails never fails the job: what it didn't answer goes by 4, and one line of the log says so.
 
 film returns the Lang whose `tokenize` knows them, writes them to vocabulary.json in the job's directory, and notes
-them for the debugger (vocab.offset, vocab.names, vocab.words: the rules names-offset, name and word of
-`decisions`). The lines themselves (transcribe.sentence_cues' cuts) were made before, by the plain tokenizer.
+them for the debugger (vocab.offset, vocab.names, vocab.respelt, vocab.words: the rules names-offset, name, respelt
+and word of `decisions`). The lines themselves (transcribe.sentence_cues' cuts) were made before, by the plain
+tokenizer.
 """
 import asyncio
 import hashlib
@@ -150,6 +154,72 @@ def translation_names(lang, src, tr) -> dict:
             names[name] = {"key": key, "spelt": written[key], "places": n}
     places = [(i, a, b, key) for i, a, b, key in places if src[i].text[a:b] in names]
     return {"names": names, "places": places, "offset_ms": off, "pile": pile, "rest": rest}
+
+
+def respellings(lang, src, places) -> list[dict]:
+    """The places where a transcript writes a name another way than it writes it most often: {"line", "start",
+    "end", "from", "to", "key"} each. places: translation_names', where the lines write what the translation spells.
+
+    The places one spelling of the translation matched are one name (the longest name at a place is the one there).
+    Where the transcriber wrote it several ways that are no dictionary word (林真 4 times, 林震 twice, 林珍 and 林臻
+    for "Lin Zhen"; 香庄 6 times and 乡庄 once for "Xiang Zhuang"; 程小时 twice and 程笑时 once), they are all to be
+    written as the one written most often, when one is: a tie is left. Only at those places, never wherever the
+    characters stand; never a dictionary word (缺德 "wicked", heard twice for Quede and 确德 once, and the 小时
+    "hours" of 12个小时), which may be what was said; and only for as many characters, so that each keeps the time
+    the transcriber gave it."""
+    longest: dict[tuple, tuple] = {}  # (line, a character's place): the longest name written over it
+    for i, a, b, key in places:
+        for p in range(a, b):
+            if b - a > longest.get((i, p), (0,))[0]:
+                longest[i, p] = (b - a, a, b, key)
+    there = sorted({(i, a, b, key) for (i, p), (_, a, b, key) in longest.items() if p == a})
+    ways: dict[str, Counter] = {}
+    for i, a, b, key in there:
+        if lang.nameable(src[i].text[a:b]):
+            ways.setdefault(key, Counter())[src[i].text[a:b]] += 1
+    out = []
+    for i, a, b, key in there:
+        written, (most, n) = src[i].text[a:b], (ways.get(key) or Counter({"": 0})).most_common(1)[0]
+        if (written != most and written in ways.get(key, ()) and len(written) == len(most)
+                and sum(m == n for m in ways[key].values()) == 1):
+            out.append({"line": i, "start": a, "end": b, "from": written, "to": most, "key": key})
+    return out
+
+
+def rewrite(d: Path, lang, src, changes: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Writes a transcript's names one way (`changes`: respellings'), in d/src.srt and, letter for letter, in the
+    transcriber's words that the lines' words take their times from (transcript.json: source_timing.respell), before
+    the words are timed. Returns the changes made, a line each: {"line", "t0", "t1", "text": as it was, "now",
+    "names": [[from, to]]}, and those left, with why: a line the transcriber's words don't write once, as a line
+    must be written to be timed, or that isn't one line of the file as it is."""
+    import pysubs2
+
+    from .source_timing import respell
+    transcript = json.loads((d / "transcript.json").read_text())
+    subs = pysubs2.load(str(d / "src.srt"))
+    by_line: dict[int, list[dict]] = {}
+    for change in changes:
+        by_line.setdefault(change["line"], []).append(change)
+    made, left = [], []
+    for i, line in by_line.items():
+        cue, now = src[i], src[i].text
+        for c in line:  # as many characters: the places stay
+            now = now[:c["start"]] + c["to"] + now[c["end"]:]
+        about = {"line": i, "t0": cue.start, "t1": cue.end, "text": cue.text, "now": now,
+                 "names": [[c["from"], c["to"]] for c in line]}
+        events = [e for e in subs if e.start == cue.start and e.text == cue.text]
+        if len(events) != 1:
+            left.append({**about, "why": "not one line of the file as it is written"})
+        elif not respell(transcript.get("words", []), cue.start, cue.end, cue.text, now):
+            left.append({**about, "why": "the transcriber's words don't write the line once"})
+        else:
+            events[0].text = now
+            made.append(about)
+    if made:
+        trace.keep(d / "src.srt", "src.before-names")
+        subs.save(str(d / "src.srt"))
+        (d / "transcript.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=1))
+    return made, left
 
 
 def _n(n: int, what: str) -> str:
@@ -279,16 +349,19 @@ def accepted(lang, listed: list[str], text: str, known) -> tuple[list[str], list
     return names, declined
 
 
-def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
+def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
-    language with no such rules. spend: called with each request's cost as it is paid.
+    language with no such rules. transcribed: the lines are a transcript's (with d/transcript.json), whose names are
+    first written one way (respellings, rewrite); supplied subtitles are never rewritten. spend: called with each
+    request's cost as it is paid.
 
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
     "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
-    lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual}], "declined": [{"name", "why"}] (accepted's), "words": [{"word", "places", "line",
-    "t0", "t1": the first line it is in, "parts": what it is split into (itself: one word), "by": "model" or
-    "frequency", "edge": the free rule's number, where it decided}]}."""
+    lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual}], "declined":
+    [{"name", "why"}] (accepted's), "respelt" and "left" (rewrite's), "words": [{"word", "places", "line", "t0", "t1":
+    the first line it is in, "parts": what it is split into (itself: one word), "by": "model" or "frequency", "edge":
+    the free rule's number, where it decided}]}."""
     if getattr(lang, "knowing", None) is None:
         return lang
     src = load_cues(d / "src.srt", lang.clean)
@@ -299,6 +372,12 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
               "names": [{"name": name, "by": "translation", "spelt": n["spelt"], "places": n["places"]}
                         for name, n in found["names"].items()]}
     tally, failed = Tally(spend), []
+
+    # A transcript's names, written one way, before anything reads its lines for their words
+    respelt, left = [], []
+    if transcribed and (changes := respellings(lang, src, found["places"])):
+        respelt, left = rewrite(d, lang, src, changes)
+        src = load_cues(d / "src.srt", lang.clean)
 
     # The names the model lists, told how the translation writes those it spells
     texts = [c.text for c in src]
@@ -312,7 +391,7 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
     for name in listed:
         names[name] = ""
         record["names"].append({"name": name, "by": "model", "places": sum(name in text for text in texts)})
-    record["declined"] = declined
+    record.update(declined=declined, respelt=respelt, left=left)
 
     # The model's verdict on each word the tokenizer still guesses, with the first line it is in
     guesses: dict[str, dict] = {}
@@ -356,10 +435,13 @@ def film(lang, d: Path, *, tr_language: str = "en", spend=lambda usd: None):
     if tr:
         trace.note("vocab.offset", **record["offset"], names=len(found["names"]))
     trace.note("vocab.names", names=record["names"], declined=declined)
+    if respelt or left:
+        trace.note("vocab.respelt", lines=respelt, left=left)
     trace.note("vocab.words", words=record["words"])
     split = sum(len(parts) > 1 for parts in words.values())
-    print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells, {len(listed)} more the "
-          f"model lists; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}", flush=True)
+    one_way = f", written one way in {_n(len(respelt), 'line')}" if respelt else ""
+    print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells{one_way}, {len(listed)} "
+          f"more the model lists; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}", flush=True)
     if failed:
         print(f"  the film's own words: the model wasn't asked about {' or '.join(failed)}: the free rules "
               "decided those", flush=True)
