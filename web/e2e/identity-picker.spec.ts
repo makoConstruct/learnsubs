@@ -121,7 +121,7 @@ test('selecting an existing series clearly replaces the unverified fallback and 
  await page.goto(`${base}identity-test`);
  await page.getByRole('button', { name: /薬屋のひとりごと — use existing/ }).click();
  await expect(page.getByRole('button', { name: /薬屋のひとりごと — selected/ })).toHaveAttribute('aria-pressed', 'true');
- await expect(page.getByText('Using existing library series:', { exact: true })).toBeVisible();
+ await expect(page.getByText('Using a series already in the archive:', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Continue without a match', exact: true })).toHaveCount(0);
  expect(await page.evaluate(() => (window as any).selected.draft)).toEqual({ title: '薬屋のひとりごと', kind: 'series', existingId: 'apothecary-series', seasonNumber: 1, episodeNumber: 5 });
  expect(await page.evaluate(() => (window as any).calls.map((c: any) => c.name))).toEqual(['metadata:request']);
@@ -143,7 +143,7 @@ test('choosing the library while Wikidata is searching clears busy state and ign
  await expect(page.getByText('#5 · 97 min', { exact: true })).toBeVisible();
  await page.getByRole('button', { name: 'Moon — use existing', exact: true }).click();
  await page.evaluate(() => (window as any).release());
- await expect(page.getByText('Using existing library film:', { exact: true })).toBeVisible();
+ await expect(page.getByText('Using a film already in the archive:', { exact: true })).toBeVisible();
  await expect(page.getByRole('button', { name: 'Search Wikidata', exact: true })).toBeEnabled();
  expect(await page.evaluate(() => (window as any).selected.draft)).toEqual({ title: 'Moon', kind: 'movie', existingId: 'local-moon' });
 });

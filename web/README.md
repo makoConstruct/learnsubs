@@ -19,8 +19,7 @@ npm test              # the renderer port against render.py's output, and the fi
   SRT, WebVTT and ASS a viewer gives a new job, or a video embeds, into the same canonical text as pysubs2.
 - `src/lib/i18n/`: the site's words. `t('area.key', params)` in components; English in `messages/en/<area>.json`
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
-  used, or written twice. After changing English, update the languages kept in step with it by hand (`EVERY_CHANGE` in
-  `scripts/catalogue.ts`, which reads `"site": "every"` from `languages.json`; the others in batches: CLAUDE.md, "Translating the site"), then
+  used, or written twice. The other catalogues are brought up to date in batches (CLAUDE.md, "Translating the site"), and
   `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each; `scripts/catalogue.spec.ts` runs
   the same check in `npm test`. Server
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. An error nobody
@@ -117,14 +116,14 @@ Deployment env (`npx convex env set ...`): `R2_BUCKET R2_ENDPOINT R2_ACCESS_KEY_
 `PIPELINE_URL PIPELINE_SECRET`, and `LIBRARY_KEY_SECRET` and `COWATCH_SIGNING_JWK` (cowatch's Ed25519 private JWK,
 `convex/cowatchKey.ts`), which a release checks and creates if missing.
 
-## Library identity and reuse configuration
+## Archive identity and reuse configuration
 
 Creation looks up Wikidata from the editable filename title and search language, with the UI language as a second
 search. A direct QID or Wikidata link also works. The initial video probe supplies runtime independently of the selected
 audio track. An exact title/alias plus corroborating year, film runtime, or explicit episode hint can preselect a single
 supported candidate; competing candidates, contradictory evidence, and unknown types require review. Runtime tolerance
 is the larger of two minutes or 5%; series runtimes do not prove episode identity. Create confirms the displayed selection.
-No work is written during lookup. Selecting an existing library identity reuses it; identical titles alone never merge works.
+No work is written during lookup. Selecting an existing archive identity reuses it; identical titles alone never merge works.
 
 Filename parsing provides editable episode hints; `- 02` supplies episode 2 without inventing a season. Missing numbers
 must be entered explicitly, and season zero represents specials. Provider errors and no results both allow an explicit

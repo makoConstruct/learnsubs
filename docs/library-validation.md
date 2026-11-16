@@ -132,20 +132,20 @@ Provider Pinyin is not claimed to satisfy GB/T 16159-2012. Other mapped qualifie
 Hepburn, Korean systems, ISO 9, ISO 15919, ALA-LC, Wylie, THL, IAST, Thai and Georgian
 romanization, plus generic Latin-script transliteration.
 
-An administrator may select a Latin-script provider alias as a title reading in Library identity.
+An administrator may select a Latin-script provider alias as a title reading in Archive identity.
 This requires an explicit choice because aliases can also be translations. It cannot introduce
 arbitrary text. The choice survives refresh only for the same QID, native title and language while
 the alias remains in the provider data. Clearing it restores the designated provider reading.
 No generated readings are published or generation service introduced by this change.
 
-Library browse and creation suggestions search romanizations without accents; automatic identity
+Archive browse and creation suggestions search romanizations without accents; automatic identity
 ranking retains its original exact-title rules. The normal broker is reused, with a versioned lookup
 key to refresh normalized snapshots; cached raw entities already retain the required qualifiers.
 
 Behavioral tests cover provider title association, Japanese/Mandarin/Korean/Russian examples,
 Cantonese exclusion, portable backup roundtrips, accent-insensitive search, unchanged auto-matching,
 admin authorization and alias validation, refresh persistence, and native/romanized/translated
-rendering in the library and creation picker. Browser tests for player/co-watch/peer-relay/transport
+rendering in the archive and creation picker. Browser tests for player/co-watch/peer-relay/transport
 also require a running application server and `PLAYWRIGHT_TEST_BASE_URL`; invoking the entire
 suite without that setup produced 46 setup failures, 49 passes and 3 optional skips.
 
@@ -156,10 +156,10 @@ modifier letters such as `ʼ` and `ʿ`, which must be preserved in legitimate pr
 ## Creation selection clarity
 
 Wikidata lookup now runs only from Search Wikidata or a non-composing Enter keypress. Local
-library suggestions still update with the title input. Search progress/completion and retry are
-explicit, and choosing an existing work highlights it, states that the library identity is in use,
+archive suggestions still update with the title input. Search progress/completion and retry are
+explicit, and choosing an existing work highlights it, states that the archive identity is in use,
 and hides the unverified fallback. Change selection restores the choice of matching or continuing
-without a match. Pending provider responses cannot replace a subsequent library/manual choice.
+without a match. Pending provider responses cannot replace a subsequent archive/manual choice.
 
 Creation now reuses the player's English subtitle ranking. The local Apothecary S01E02 file has
 track 4 `Signs & Songs` (default, not forced) followed by track 5 `Dialogue`; the actual MKV parser
@@ -174,7 +174,7 @@ invalidation behavior.
 ### Screen-only metadata search and optional language filter (2026-10-19)
 
 - Reproduced the jmzbook screenshot: the previous allow-by-default classifier exposed light-novel volumes as unknown screen types.
-- Lookup now requires positive video ancestry. Film, series and other video are supported through creation, library browsing, job snapshots and portable metadata; music videos and video albums retain the other classification. Season groupings remain represented by a series plus season/episode numbers.
+- Lookup now requires positive video ancestry. Film, series and other video are supported through creation, archive browsing, job snapshots and portable metadata; music videos and video albums retain the other classification. Season groupings remain represented by a series plus season/episode numbers.
 - Title search uses the broker for Wikidata CirrusSearch `inlabel`, across all label/alias languages by default. An optional modal restricts title language only when applied. Lookup cache version 3 avoids reusing old normalization; cached unknown results are also suppressed.
 - Creation defaults to TV/anime. Provider selections set the type. Runtime ranks candidates, but automatic series matching requires a provider qualifier that identifies an episode duration; unscoped or aggregate series runtimes do not independently verify a match.
 - Regression tests were observed failing for unknown/non-video classification, other identity persistence, modal/default behavior and aggregate runtimes before the fixes.

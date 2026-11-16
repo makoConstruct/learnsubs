@@ -352,11 +352,10 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(by("align", "none"), ["mi"])
         self.assertEqual(by("influence", "set"), sorted(langs.SPOKEN))
 
-    def test_a_gloss_target_or_site_language_says_only_what_is_known(self):
+    def test_a_gloss_target_says_only_what_is_known(self):
         sampled = sorted(code for code, e in langs.REGISTRY.items() if "gloss" in e)
         self.assertEqual(sampled, sorted("sr ka sq ga lo km my de am mn".split()))
         self.assertEqual({langs.REGISTRY[code]["gloss"] for code in sampled}, {"sample"})
-        self.assertEqual({e["site"] for e in langs.REGISTRY.values() if "site" in e}, {"every"})
 
     def test_the_language_notes_hold_the_generated_table(self):
         from learnsubs.langs.__main__ import table

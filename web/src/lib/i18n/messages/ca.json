@@ -452,7 +452,6 @@
 	"site.entry.kickerNo": "Entrada {no}",
 	"site.entry.loading": "Carregant…",
 	"site.entry.notFound": "No hi ha cap entrada amb aquest número.",
-	"site.entry.search": "Cerca a la biblioteca",
 	"site.entry.viewTitle": "Mostra el títol i les versions disponibles",
 	"site.entry.unresolved": "Títol sense resoldre",
 	"site.entry.running": "Durada",

@@ -71,7 +71,7 @@ was live, because deleting is the one step that can't be undone; the code that d
 Each web release opens every entry from its layers before the site goes live, and any it can't open stops the release.
 See `web/README.md`.
 
-## Library identity and compatible copies
+## Archive identity and compatible copies
 
 `works` identifies films by confirmed title and TV episodes by parent series, season, and episode. `entries` remain
 individual learnsub versions; `files` identifies physical copies. Creation parses editable filename hints, then
@@ -287,7 +287,7 @@ three runtimes read it. A spoken language's `spoken` record holds what the pipel
 its transcriber and aligner where they aren't the usual ones, how its numbers are spelled, the stock phrases an ASR
 model invents over music, and its reading aids. A language written with spaces between words needs nothing else
 (`langs/spaced.py` reads the record); Japanese and Chinese also bring a module with their tokenizer and cleaning.
-The cost estimate, the player's reading switches and the catalogue checker's tier list are derived from the same
+The cost estimate and the player's reading switches are derived from the same
 record, and a fixture for each spoken language (`tests/langs/<code>.json`) holds what it does. Adding a spaced
 language is a record, its place in the `spoken` list and a fixture.
 
@@ -316,7 +316,7 @@ its English, is in its language's script and, for the languages kept in step, wa
 unit tests run the same check on every catalogue (`web/scripts/catalogue.spec.ts`), so CI stops a change that breaks
 one; a translated message that still can't be read shows its English. Server errors a
 person sees are codes, shown in their language. Arabic, Hebrew, Persian, Pashto and Urdu readers get the site right to
-left. The console and library admin stay English.
+left. The console and archive admin stay English.
 
 **A fault nobody can act on is a code, not a message** (2026-11-11). What stopped a connection when watching
 together, what was wrong with a peer's film details, and a server error the site's own pages can't cause (a bad
@@ -327,13 +327,11 @@ with the code after it. The code goes to Connection diagnostics and problem repo
 whatever the viewer's language. This took 81 of 785 messages out of all 77 catalogues. A message is for something
 the viewer can do something about.
 
-**The catalogues are in two tiers** (decided 2026-11-10). The languages marked `"site": "every"` in
-`languages.json` (`EVERY_CHANGE` in `web/scripts/catalogue.ts` reads them) are brought up to date in the same change
-as their English. The others are brought up to
-date a whole catalogue at a time, in batches: until then a new message shows in English and a reworded one keeps its
-older translation, and the checker counts both as behind, not as problems. Keeping 77 catalogues in step with every
-change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-11-10, and a whole-catalogue read keeps a
-language's terms more consistent than message-by-message edits.
+**The catalogues are brought up to date in batches** (decided 2026-11-10; from 2026-11-16 with no language kept in
+step with every change). A change to English changes English only: until the next batch a new message shows in English
+and a reworded one keeps its older translation, and the checker counts both as behind, not as problems. Keeping 77
+catalogues in step with every change was 29% of all lines inserted in the repository from 2026-10-25 to 2026-11-10;
+twenty of them kept in step still made a one-word change in English a change in 20 languages.
 
 **Serbian is written in Latin script** (decided 2026-11-10): it is the more common script for general and web use.
 Both scripts are kept, and the viewer chooses. A language's registry entry can name a `second` script that text in its

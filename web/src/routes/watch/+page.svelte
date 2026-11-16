@@ -504,7 +504,7 @@
 		<div class="kicker"><a href="/listings">{t('nav.listings')}</a> / {t('site.entry.kicker')}</div>
 		<h1>{t('site.notFound')}</h1>
 		<p class="intro">{t('site.entry.notFound')}</p>
-		<p><a href="/listings">{t('site.entry.search')}</a></p>
+		<p><a href="/listings">{t('site.listings.searchLabel')}</a></p>
 	</div>
 {:else}
 

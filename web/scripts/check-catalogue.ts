@@ -1,7 +1,6 @@
-/** Checks the translated catalogues against English (catalogue.ts `review`): every message present, parsing, taking the
- * same arguments, written in its language's script and from the English as it is now. Languages outside EVERY_CHANGE may
- * be behind: their missing and older messages are counted, not problems. Lists messages left identical to English, which
- * may be untranslated.
+/** Checks the translated catalogues against English (catalogue.ts `review`): every message parsing, taking the same
+ * arguments and written in its language's script. A catalogue may be behind until its next batch: its missing and
+ * older messages are counted, not problems. Lists messages left identical to English, which may be untranslated.
  *
  *   node --import tsx scripts/check-catalogue.ts [--behind] [code ...]     --behind: name the messages that are behind
  */

@@ -40,7 +40,7 @@
 	}
 </script>
 <section class="section">
-	<h2>Library identity</h2>
+	<h2>Archive identity</h2>
 	<p class="dim small measure">Review unverified entries or correct an existing identity. Attaching metadata updates the existing work; linking moves only this entry. Playback URLs stay the same.</p>
 	<div class="actions">
 		<label class="small">Entry number <input class="number" type="number" min="1" step="1" bind:value={no} aria-label="Entry number to correct" oninput={() => { generation++; target = null; selection = null; busy = false; }} /></label>
