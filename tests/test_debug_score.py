@@ -1,0 +1,446 @@
+"""The scorecard (learnsubs/debug/score.py): a job's numbers from its bundle and job directory as they are, the
+invariants that fail it outright, and what moved against the job before, on jobs written straight to disk
+(debug_fake.FakeJob)."""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from learnsubs.debug import __main__ as cli
+from learnsubs.debug import score
+from learnsubs.debug.tracks import item
+
+from debug_fake import FIT, PAIRS, SUBTITLES, SUMMARY, TRANSCRIPT, FakeJob, film
+
+
+class Temp(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.runs = Path(temp.name)
+        self.run = self.runs / "film"
+
+    def scored(self, n=None, versus="prev") -> dict:
+        return score.scored(self.run, n, versus)
+
+    def main(self, *args) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["score", "film", f"--runs={self.runs}", *args])
+        return code, out.getvalue(), err.getvalue()
+
+    def failed(self, c: dict) -> dict:
+        """The invariants a scorecard fails: {name: detail}."""
+        return {i["name"]: i["detail"] for i in c["invariants"] if not i["pass"]}
+
+
+class CardTest(Temp):
+    def test_a_source_s_lines_are_counted_with_their_overlaps_told_apart(self):
+        film(self.run).write()
+        c = self.scored()
+        sources = {v: {k: x for k, x in s.items() if k != "detail"} for v, s in c["sources"].items()}
+        self.assertEqual(sources["subtitles"], {
+            "lines": 5, "words": 5, "over_limit": 0, "under_short": 1, "longest_s": 2.0, "overlaps": 1,
+            "overlaps_file": 1, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
+        self.assertEqual(sources["transcript"], {
+            "lines": 3, "words": 3, "over_limit": 0, "under_short": 0, "longest_s": 1.95, "overlaps": 0,
+            "overlaps_file": 0, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
+        self.assertEqual((c["run"], c["job"], c["state"], c["lang"], c["target"], c["source"]),
+                         ("film", 1, "done", "ja", "en", "both"))
+        self.assertEqual(c["film"], {"path": "/films/a.mkv", "duration_ms": 60000, "clip": None})
+
+    def test_lines_whose_start_has_no_reason_are_counted_and_any_more_of_them_is_worse(self):
+        """The bundle joins each transcript line to the transcriber's note of why it starts there: a line it finds
+        none for says "unknown", which is a fault of the join (or of the trace), and none is expected."""
+        film(self.run).write()
+        c = self.scored()
+        self.assertEqual((c["sources"]["subtitles"]["unknown_starts"], c["sources"]["transcript"]["unknown_starts"]), (0, 0))
+        self.assertEqual(score.MEASURES["unknown_starts"], ("lower", 0, 0))
+        lost = [(t0, t1, text, {"reason": "unknown"}) for t0, t1, text in TRANSCRIPT[:2]] + [TRANSCRIPT[2]]
+        film(self.run, 2, transcript=lost).write()
+        c = self.scored()
+        self.assertEqual(c["sources"]["transcript"]["unknown_starts"], 2)
+        self.assertEqual(c["against"]["worse"], [{"key": "source.transcript.unknown_starts", "before": 0, "now": 2,
+                                                  "delta": 2, "better": "lower", "tolerance": 0}])
+        self.assertEqual((self.failed(c), c["status"]), ({}, 2))  # not an invariant: the job itself is sound
+        self.assertIn("  starts with no reason noted (boundaries.lines \"unknown\"): subtitles 0, transcript 2",
+                      score.text(c).splitlines())
+        job = film(self.run, 3)  # a bundle without the track doesn't say
+        tracks = job.put("source", "transcript")["tracks"]
+        tracks[:] = [t for t in tracks if t["id"] != "transcript.boundaries.lines"]
+        job.write()
+        c = self.scored()
+        self.assertIsNone(c["sources"]["transcript"]["unknown_starts"])
+        self.assertIn("  starts with no reason noted (boundaries.lines \"unknown\"): subtitles 0, transcript n/a",
+                      score.text(c).splitlines())
+        self.assertEqual([r["key"] for r in c["against"]["worse"] + c["against"]["better"]], [])
+
+    def test_a_translation_s_units_and_pages_are_counted(self):
+        film(self.run).write()
+        c = self.scored()
+        self.assertEqual(c["translations"]["subtitles/subtitles"], {
+            "units": 5, "no_translation": 1, "no_source": 1, "longest_unit_s": 3.0, "pages": 5, "pages_short": 1,
+            "pages_long": 1})
+        self.assertEqual(c["translations"]["subtitles/gloss"], {
+            "units": 5, "no_translation": 0, "no_source": 0, "longest_unit_s": 2.0, "pages": 5, "pages_short": 1,
+            "pages_long": 0})
+        self.assertEqual(list(c["translations"]), ["subtitles/subtitles", "subtitles/gloss", "transcript/subtitles",
+                                                   "transcript/gloss"])
+
+    def test_what_each_rule_decided_is_counted_from_the_trace_and_the_stages_data(self):
+        film(self.run).write()
+        rules = self.scored()["rules"]
+        self.assertEqual(rules["subtitles"], {
+            "sound-line": {"n": 2, "by": {}}, "repeat": {"n": 1, "by": {}},
+            "first_found_before_cue": {"n": 2, "of": 5}})
+        self.assertEqual(rules["transcript"], {
+            "song-window": {"n": 1, "by": {"untranslated": 1}}, "song": {"n": 2, "by": {}}, "join": {"n": 1, "by": {}},
+            "declined": {"n": 2, "by": {"opener": 1, "runs on": 1}}, "pause": {"n": 1, "by": {}},
+            "song_spans": [[20000, 24000]]})
+        self.assertEqual(rules["subtitles/subtitles"], {
+            "merge": {"n": 1, "by": {"crossed": 1}}, "merge-refused": {"n": 1, "by": {"one-sided": 1}},
+            "merge-gap": {"n": 1, "by": {"gap": 1}}})
+
+    def test_the_job_s_checks_the_comparison_and_the_spend_are_reported(self):
+        film(self.run).write()
+        c = self.scored()
+        self.assertEqual(c["checks"], [{"stage": "align", "variant": "subtitles", "translation": None, **FIT}])
+        cmp = c["compare"]
+        self.assertEqual({k: cmp[k] for k in ("disagreements", "different", "only-written", "only-heard", "equal",
+                                              "homophones", "heard_frac", "dt_abs_p90_ms")},
+                         {"disagreements": 2, "different": 1, "only-written": 1, "only-heard": 0, "equal": 2,
+                          "homophones": 1, "heard_frac": 0.8, "dt_abs_p90_ms": 400})
+        self.assertEqual(cmp["strict"], SUMMARY["strict"])
+        self.assertEqual((cmp["apart_share"], cmp["apart"]), (0.5, {"n": 1, "of": 2}))  # 100 and 400 ms apart
+        # the supplied lines start at 1.0, 3.5, 6.0, 7.0 and 8.8 s, the heard ones at 1.1, 3.6 and 7.05 s
+        self.assertEqual(cmp["starts_agree"], {"subtitles": {"share": 0.6, "n": 3, "of": 5},
+                                               "transcript": {"share": 1.0, "n": 3, "of": 3}})
+        self.assertEqual(c["spend"], {"total": 0.03, "estimated": False,
+                                      "stages": {"influence.subtitles.gloss": 0.02, "transcribe.transcript": 0.01}})
+
+    def test_a_sound_job_passes_every_invariant(self):
+        film(self.run).write()
+        c = self.scored()
+        self.assertEqual(self.failed(c), {})
+        self.assertEqual([i["name"] for i in c["invariants"]], [
+            "the bundle is valid", "no stage failed", "no source line over 7 s",
+            "nothing unsaid in shown text or words", "no overlap alignment made",
+            "no song line dropped over a subtitle's dialogue line"])
+        self.assertEqual((c["status"], c["against"]), (0, None))
+
+    def test_a_job_recorded_before_a_number_was_there_reads_as_not_having_it(self):
+        # Lines with no cue of their own noted, a comparison without its kinds or pairs, no pages (no node), no trace.
+        job = FakeJob(self.run, 1)
+        job.source("subtitles", [(1000, 3000, "こんにちは")])
+        job.source("transcript", [(1100, 3000, "こんにちは。")])
+        for track in job.put("source", "subtitles")["tracks"]:
+            for i in track["items"]:
+                i["attrs"] = {}
+        job.translation("subtitles", "gloss", [(1000, 3000, [0], "Hello")], pages=[])
+        job.put("pages", "subtitles", "gloss")["tracks"] = []
+        job.put("compare")["data"]["summary"] = {"equal": 1, "different": 0, "only-written": 0, "only-heard": 0,
+                                                 "heard_frac": 1.0, "dt_abs_p90_ms": 100}
+        job.write()
+        for v in ("subtitles", "transcript"):
+            (self.run / "job.1" / v / "trace.jsonl").unlink()
+        c = self.scored()
+        self.assertEqual(self.failed(c), {})
+        cmp = c["compare"]
+        self.assertEqual((cmp["disagreements"], cmp["different"], cmp["homophones"], cmp["apart_share"]),
+                         (None, None, None, None))
+        self.assertEqual(cmp["strict"], {"equal": 1, "different": 0, "only-written": 0, "only-heard": 0})
+        self.assertEqual(c["translations"]["subtitles/gloss"]["pages"], None)
+        code, out, _ = self.main()
+        self.assertEqual(code, 0)
+        self.assertIn("n/a", out)
+
+    def test_a_run_of_one_source_has_no_comparison_and_its_song_invariant_says_it_is_not_told(self):
+        job = FakeJob(self.run, 1, variants=["transcript"])
+        job.source("transcript", TRANSCRIPT)
+        job.write()
+        c = self.scored()
+        self.assertIsNone(c["compare"])
+        self.assertEqual(c["invariants"][-1], {"name": "no song line dropped over a subtitle's dialogue line",
+                                               "pass": True, "detail": ["not told: the run isn't of both sources"]})
+        self.assertIn("SOURCES COMPARED: not compared", score.text(c))
+
+
+class InvariantTest(Temp):
+    def test_a_bundle_that_does_not_validate_fails(self):
+        job = film(self.run)
+        job.add(("source", "subtitles"), "subtitles.extra", [item(0, 0, 1, "", {}, ["subtitles.src.lines/99"])])
+        job.write()
+        c = self.scored()
+        self.assertEqual(list(self.failed(c)), ["the bundle is valid"])
+        self.assertIn("refers to subtitles.src.lines/99, which isn't there", self.failed(c)["the bundle is valid"][0])
+        self.assertEqual(c["status"], 1)
+
+    def test_a_failed_stage_fails(self):
+        job = film(self.run)
+        job.set("text", "transcript", "gloss", state="failed", error="Offline: the run is offline, and 2 gloss requests")
+        job.write()
+        self.assertEqual(self.failed(self.scored()), {"no stage failed": [
+            "transcript/gloss/text: Offline: the run is offline, and 2 gloss requests"]})
+        film(self.run, 2, state="failed").write()
+        self.assertEqual(self.failed(self.scored()), {"no stage failed": ["the run is failed"]})
+
+    def test_a_line_over_the_limit_fails_in_either_source(self):
+        from learnsubs.transcribe import MAX_CUE_S
+        long = round(MAX_CUE_S * 1000) + 100
+        film(self.run, transcript=[*TRANSCRIPT, (30000, 30000 + long, "長い長い")]).write()
+        c = self.scored()
+        self.assertEqual(self.failed(c), {f"no source line over {MAX_CUE_S:g} s": ["transcript 0:30.0 7.1 s: 長い長い"]})
+        self.assertEqual((c["sources"]["transcript"]["over_limit"], c["status"]), (1, 1))
+        film(self.run, 2, transcript=[*TRANSCRIPT, (30000, 30000 + long - 100, "長い")]).write()  # at the limit
+        self.assertEqual(self.failed(self.scored(versus="none")), {})
+
+    def test_what_is_not_said_fails_in_shown_text_and_in_words(self):
+        marked = "‎こんにちは"
+        film(self.run, subtitles=[
+            (1000, 3000, "（男）今日は"), (3500, 5000, "行く(いく)"), (6000, 6500, "[笑い]"), (7000, 8000, "ＭＡＮ［小声］"),
+            (9000, 9900, "MAN: hello"), (11000, 12000, "- 田中：はい"), (13000, 14000, marked),
+            (15000, 16000, "Note: he left"), (17000, 18000, "「はい」と３時：ちょうど"),
+            (19000, 20000, "一緒に", {"words": [("（一緒", 19000, 19500, 0.9), ("に", 19500, 20000, 0.9)]})]).write()
+        c = self.scored()
+        s = c["sources"]["subtitles"]
+        self.assertEqual([(x["line"], x["what"]) for x in s["detail"]["unsaid_lines"]], [
+            (0, ["brackets"]), (1, ["brackets"]), (2, ["brackets"]), (3, ["brackets"]), (4, ["label"]), (5, ["label"]),
+            (6, ["invisible"])])
+        # each line above is also its one word; the last line's text is clean and its first word isn't
+        self.assertEqual([(x["line"], x["what"]) for x in s["detail"]["unsaid_words"]], [
+            (0, ["brackets"]), (1, ["brackets"]), (2, ["brackets"]), (3, ["brackets"]), (6, ["invisible"]),
+            (9, ["brackets"])])
+        self.assertEqual((s["unsaid_lines"], s["unsaid_words"], c["status"]), (7, 6, 1))
+        self.assertEqual(len(self.failed(c)["nothing unsaid in shown text or words"]), 13)
+
+    def test_direction_marks_are_text_where_the_script_is_written_right_to_left(self):
+        self.assertEqual(score.unsaid("‏مرحبا", rtl=True), [])
+        self.assertEqual(score.unsaid("‏مرحبا", rtl=False), ["invisible"])
+        self.assertEqual(score.unsaid("می‌خواهم"), [])  # a zero-width non-joiner is spelling
+        self.assertEqual(score.unsaid("﻿hello", rtl=True), ["invisible"])
+        self.assertTrue(score.right_to_left("ar"))
+        self.assertFalse(score.right_to_left("ja"))
+        self.assertFalse(score.right_to_left(None))
+
+    def test_an_overlap_alignment_made_fails_and_one_the_file_has_does_not(self):
+        # the second line is shown from 2.9 s, before the first ends, though its cue starts at 3.5 s
+        made = [SUBTITLES[0], (2900, 5000, "どこへ行きますか", {"own": [3500, 5000]}), *SUBTITLES[2:]]
+        film(self.run, subtitles=made).write()
+        c = self.scored()
+        s = c["sources"]["subtitles"]
+        self.assertEqual((s["overlaps"], s["overlaps_file"], s["overlaps_made"]), (2, 1, 1))
+        self.assertEqual(self.failed(c), {"no overlap alignment made": [
+            "subtitles 0:01.0 over the next by 100 ms: 今日はいい天気ですね  |  どこへ行きますか"]})
+
+    def test_a_song_line_dropped_over_a_subtitle_s_dialogue_line_fails(self):
+        job = film(self.run)
+        job.put("transcribe", "transcript")["tracks"][0]["items"].append(
+            item(9, 4000, 4800, "どこへ", {"why": "song: one of 5 lines over 50 s that no line of the translation overlaps"}))
+        job.put("transcribe", "transcript")["tracks"][0]["items"].append(
+            item(10, 4000, 4800, "どこへ", {"why": "unsupported"}))  # dropped, but not as a song
+        job.write()
+        self.assertEqual(self.failed(self.scored()), {"no song line dropped over a subtitle's dialogue line": [
+            "0:04.0 どこへ  |  the subtitles' line 0:03.5: どこへ行きますか"]})
+
+    def test_failed_invariants_are_listed_first_and_the_exit_status_is_1(self):
+        film(self.run, subtitles=[(1000, 3000, "（男）今日は"), *SUBTITLES[1:]]).write()
+        code, out, _ = self.main()
+        self.assertEqual(code, 1)
+        lines = out.splitlines()
+        self.assertEqual(lines[1], "SCORE: 1 INVARIANT FAILED")
+        at = lines.index("INVARIANTS: 5 pass, 1 fail")
+        self.assertEqual(lines[at + 1:at + 4], ["  FAIL  nothing unsaid in shown text or words (2)",
+                                                "        subtitles 0:01.0 brackets: '（男）今日は'",
+                                                "        subtitles 0:01.0 brackets: '（男）今日は'"])
+        self.assertTrue(lines[at + 4].startswith("  pass  "))
+
+
+class AgainstTest(Temp):
+    def test_the_same_job_again_moved_nothing(self):
+        film(self.run).write()
+        film(self.run, 2).write()
+        c = self.scored()
+        self.assertEqual(c["against"], {"job": 1, "comparable": True, "why": [], "worse": [], "better": [],
+                                        "changed": []})
+        self.assertEqual(c["status"], 0)
+
+    def test_a_number_that_moved_the_wrong_way_past_its_tolerance_is_said_and_the_exit_status_is_2(self):
+        film(self.run).write()
+        short = [(30000 + 1000 * k, 30300 + 1000 * k, "はい") for k in range(4)]  # clear of the song
+        film(self.run, 2, subtitles=[*SUBTITLES, *short]).write()  # 1 line under 0.5 s, then 5: its tolerance is 3
+        c = self.scored()
+        self.assertEqual([r for r in c["against"]["worse"] if r["key"] == "source.subtitles.under_short"], [
+            {"key": "source.subtitles.under_short", "before": 1, "now": 5, "delta": 4, "better": "lower",
+             "tolerance": 3}])
+        self.assertEqual(c["status"], 2)
+        code, out, _ = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("SCORE: ", out.splitlines()[1])
+        self.assertIn("moved the wrong way past tolerance", out.splitlines()[1])
+        self.assertRegex(out, r"  worse, past tolerance:\n    source\.subtitles\.under_short +1 -> 5 +"
+                              r"\(\+4; lower is better, tolerance 3\)")
+
+    def test_a_number_that_moved_the_wrong_way_within_its_tolerance_is_not_said(self):
+        film(self.run).write()
+        short = [(30000 + 1000 * k, 30300 + 1000 * k, "はい") for k in range(3)]
+        film(self.run, 2, subtitles=[*SUBTITLES, *short]).write()  # 1, then 4
+        versus = self.scored()["against"]
+        self.assertNotIn("source.subtitles.under_short", [r["key"] for r in versus["worse"] + versus["better"]])
+        # the gloss's pages, a page a line, went from 1 flashed to 4: past their tolerance of 2
+        self.assertIn("translation.subtitles/gloss.pages_short", [r["key"] for r in versus["worse"]])
+
+    def test_what_moved_the_right_way_is_said_and_what_is_only_reported_is_listed_as_changed(self):
+        film(self.run).write()
+        apart = [SUBTITLES[0], SUBTITLES[1], SUBTITLES[2], (7000, 8700, "駅まで歩きます"), SUBTITLES[4]]  # no overlap now
+        film(self.run, 2, subtitles=apart, summary={**SUMMARY, "heard_frac": 0.9}).write()
+        versus = self.scored()["against"]
+        self.assertEqual({r["key"]: (r["before"], r["now"]) for r in versus["better"]}, {
+            "source.subtitles.overlaps": (1, 0), "compare.heard_frac": (0.8, 0.9)})
+        self.assertEqual({r["key"]: (r["before"], r["now"], r["better"]) for r in versus["changed"]}, {
+            "source.subtitles.overlaps_file": (1, 0, None)})
+        self.assertEqual(versus["worse"], [])
+
+    def test_a_rule_that_decided_nothing_before_counts_as_0(self):
+        film(self.run, rules=False).write()
+        film(self.run, 2).write()
+        changed = {r["key"]: (r["before"], r["now"]) for r in self.scored()["against"]["changed"]}
+        self.assertEqual(changed["rule.transcript.song"], (0, 2))
+        self.assertEqual(changed["rule.transcript.declined.opener"], (0, 1))
+        self.assertEqual(changed["rule.subtitles/subtitles.merge"], (0, 1))
+        self.assertNotIn("rule.subtitles/subtitles.merge.crossed", changed)  # a rule with one reason is its count
+
+    def test_a_check_that_fails_now_is_worse_whatever_its_number_did(self):
+        film(self.run).write()
+        job = film(self.run, 2)
+        job.set("align", "subtitles", checks=[{**FIT, "value": 0.2, "pass": False}])
+        job.write()
+        worse = {r["key"]: (r["before"], r["now"]) for r in self.scored()["against"]["worse"]}
+        self.assertEqual(worse, {"check.subtitles.alignment.fit": (0.9, 0.2), "checks_failed": (0, 1)})
+
+    def test_jobs_made_from_different_inputs_are_not_compared(self):
+        film(self.run).write()
+        short = [(30000 + 1000 * k, 30300 + 1000 * k, "はい") for k in range(9)]
+        for n, made, why in (
+                (2, {"film": "/films/b.mkv"}, ["the film file: '/films/a.mkv', then '/films/b.mkv'"]),
+                (3, {"chosen": {"lang": "ja", "audioTrack": 0, "srcSubs": 2, "trSubs": 0}},
+                 ["the spoken-language subtitles: 1, then 2"]),
+                (4, {"files": {"audio.wav": 1000, "src.subs": 250, "tr.subs": 100}},
+                 ["the extracted src.subs: 200 bytes, then 250"]),
+                (5, {"options": {"target": "de"}}, ["the gloss's language: 'en', then 'de'"])):
+            with self.subTest(n):
+                film(self.run, n, subtitles=[*SUBTITLES, *short], **made).write()
+                c = self.scored(n, versus="1")
+                self.assertEqual(c["against"], {"job": 1, "comparable": False, "why": why, "worse": [], "better": [],
+                                                "changed": []})
+                self.assertEqual(c["status"], 0)
+                out = score.text(c)
+                self.assertIn("AGAINST JOB 1: not compared, the two were made from different inputs\n    " + why[0], out)
+
+    def test_the_job_compared_with_is_the_one_before_or_the_one_named_or_none(self):
+        film(self.run).write()
+        film(self.run, 2).write()
+        film(self.run, 4).write()
+        self.assertEqual(self.scored()["against"]["job"], 2)  # of job 4, the newest: the last before it with a bundle
+        self.assertEqual(self.scored(2)["against"]["job"], 1)
+        self.assertIsNone(self.scored(1)["against"])
+        self.assertEqual(self.scored(versus="1")["against"]["job"], 1)
+        self.assertIsNone(self.scored(versus="none")["against"])
+        code, out, _ = self.main("--job=2", "--against=none")
+        self.assertEqual((code, out.splitlines()[0]), (0, "film job 2 (2026-11-16 10:02 UTC, done), against no job"))
+
+    def test_a_failed_invariant_outweighs_what_moved(self):
+        film(self.run).write()
+        short = [(30000 + 1000 * k, 30300 + 1000 * k, "（はい）") for k in range(9)]
+        film(self.run, 2, subtitles=[*SUBTITLES, *short]).write()
+        c = self.scored()
+        self.assertTrue(c["against"]["worse"])
+        self.assertEqual(c["status"], 1)
+
+
+class MeasuresTest(Temp):
+    def test_every_number_of_a_scorecard_has_its_direction_and_tolerance_in_the_one_table(self):
+        film(self.run).write()
+        numbers = score.numbers(self.scored())
+        self.assertGreater(len(numbers), 60)
+        self.assertEqual(sorted({score.measure_name(k) for k in numbers} - set(score.MEASURES)), [])
+        for name, (better, amount, share) in score.MEASURES.items():
+            with self.subTest(name):
+                self.assertIn(better, ("lower", "higher", None))
+                self.assertGreaterEqual(amount, 0)
+                self.assertTrue(0 <= share < 1)
+        self.assertEqual(score.measure("check.subtitles.some.new.check"), (None, 0, 0))  # reported, until it is named
+
+    def test_an_invariant_s_number_has_no_tolerance(self):
+        for name in ("over_limit", "overlaps_made", "unsaid_lines", "unsaid_words", "checks_failed"):
+            self.assertEqual(score.MEASURES[name], ("lower", 0, 0), name)
+
+    def test_a_tolerance_is_an_amount_or_a_share_of_what_it_was_whichever_is_more(self):
+        film(self.run).write()
+        before = self.scored()
+        now = json.loads(json.dumps(before))
+        before["sources"]["subtitles"]["under_short"], now["sources"]["subtitles"]["under_short"] = 30, 41
+        self.assertEqual(score.against(now, before)["worse"], [
+            {"key": "source.subtitles.under_short", "before": 30, "now": 41, "delta": 11, "better": "lower",
+             "tolerance": 9.9}])
+        now["sources"]["subtitles"]["under_short"] = 39
+        self.assertEqual(score.against(now, before)["worse"], [])
+
+
+class CommandTest(Temp):
+    def test_the_text_says_every_part_within_120_columns(self):
+        film(self.run, engines={"pair": "overlap-2"}).write()
+        film(self.run, 2).write()
+        code, out, err = self.main()
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines[0], "film job 2 (2026-11-16 10:02 UTC, done), against job 1")
+        self.assertEqual(lines[1], "SCORE: ok")
+        for heading in ("INVARIANTS: 6 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
+                        "are only reported", "RULES (what each decided; `decisions RUN --rule=NAME` lists them)",
+                        "CHECKS: 1 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
+            self.assertIn(heading, lines)
+        self.assertEqual([line for line in lines if len(line) > 120], [])
+        self.assertIn("  subtitles        5      5     0       1    2.00s                 1            1            0"
+                      "               0      0", lines)
+        self.assertIn("  subtitles/subtitles        5               1          1    3.00s       5       1      1", lines)
+        self.assertIn("  pass  subtitles              alignment.fit                0.9 >= 0.25", lines)
+        self.assertIn("  disagreements 2 (different 1, only-written 1, only-heard 0); homophones 1; equal 2, spelling 0, "
+                      "sound 0", lines)
+        self.assertIn("SPEND: $0.0300: influence.subtitles.gloss $0.0200, transcribe.transcript $0.0100", lines)
+        self.assertIn("  engines  the code's: pair = overlap-2", score.text(self.scored(1)).splitlines())
+        self.assertIn("  transcript            song-window 1, song 2, join 1, declined 2 (opener 1, runs on 1), pause 1,",
+                      lines)
+
+    def test_json_is_the_scorecard(self):
+        film(self.run).write()
+        film(self.run, 2).write()
+        code, out, _ = self.main("--json")
+        c = json.loads(out)
+        self.assertEqual((code, c["job"], c["against"]["job"], c["status"]), (0, 2, 1, 0))
+        self.assertEqual(set(c), {"run", "job", "created", "state", "film", "lang", "target", "tr_language", "source",
+                                  "variants", "engines", "git", "inputs", "sources", "translations", "rules", "checks",
+                                  "compare", "spend", "invariants", "against", "status"})
+
+    def test_a_run_or_a_job_that_is_not_there_says_so(self):
+        film(self.run).write()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["score", "nothing", f"--runs={self.runs}"])
+        self.assertEqual((code, out.getvalue()), (1, ""))
+        self.assertIn("no run 'nothing'", err.getvalue())
+        code, out, err = self.main("--job=7")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("film has no bundle for job 7 (it has: 1)", err)
+
+    def test_a_run_is_named_or_given_by_its_directory(self):
+        film(self.run).write()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = cli.main(["score", str(self.run), "--json"])
+        self.assertEqual((code, json.loads(out.getvalue())["run"]), (0, "film"))
+
+
+if __name__ == "__main__":
+    unittest.main()

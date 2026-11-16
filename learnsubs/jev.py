@@ -11,7 +11,7 @@ from pathlib import Path
 
 import httpx
 
-from .credentials import provider
+from .credentials import provider, sending
 
 MODEL = "jev-latest"
 CACHE = Path("work/cache/jev")
@@ -30,6 +30,7 @@ class Jev:
         self.input_tokens = 0
         self.calls = 0
         self.cached = 0
+        self.asking = {}  # request key: the answer on its way, which a second asker of the same request waits for
         CACHE.mkdir(parents=True, exist_ok=True)
 
     async def close(self):
@@ -47,17 +48,32 @@ class Jev:
         res = json.loads(path.read_text()) if path.exists() else None
         if res is not None and "answers" in res:
             self.cached += 1
+        elif key in self.asking:
+            # The same request is being asked (two units alike: 部長! = "Department head!" twice in a film): one answer,
+            # paid for once, and the same for both, as it would be from the cache a moment later.
+            res = await self.asking[key]
+            self.cached += 1
         else:
-            res = await self._post(body)
-            usage = res.get("usage", {})
-            cost = usage.get("cost", 0) or 0
-            self.cost += cost
-            self.spend(cost)
-            self.input_tokens += usage.get("input_tokens", 0) or 0
-            self.calls += 1
-            if not isinstance(res.get("answers"), dict):  # an error in a 200: not cached, so it is asked again
-                raise RuntimeError(f"Jev answered without answers: {json.dumps(res)[:300]}")
-            path.write_text(json.dumps(res, ensure_ascii=False))
+            self.asking[key] = asyncio.get_running_loop().create_future()
+            try:
+                sending("jev")  # an offline run (the debugger's) stops here: the question is counted, not asked
+                res = await self._post(body)
+                usage = res.get("usage", {})
+                cost = usage.get("cost", 0) or 0
+                self.cost += cost
+                self.spend(cost)
+                self.input_tokens += usage.get("input_tokens", 0) or 0
+                self.calls += 1
+                if not isinstance(res.get("answers"), dict):  # an error in a 200: not cached, so it is asked again
+                    raise RuntimeError(f"Jev answered without answers: {json.dumps(res)[:300]}")
+                path.write_text(json.dumps(res, ensure_ascii=False))
+                self.asking[key].set_result(res)
+            except BaseException as e:
+                self.asking[key].set_exception(e)
+                self.asking[key].exception()  # retrieved here: with no second asker it would be reported as lost
+                raise
+            finally:
+                del self.asking[key]
         self.cost_all += res.get("usage", {}).get("cost", 0) or 0
         return res["answers"]
 

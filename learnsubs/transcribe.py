@@ -28,7 +28,7 @@ from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
 from .langs import CLAUSE_MARKS, SENTENCE_MARKS
 from .text import canon, clean_tr, load_cues, on_screen_lines, spoken_tr
-from .credentials import provider
+from .credentials import Offline, provider, sending
 
 # Where the transcriber's answers are kept, by what was asked (transcribe_clip), and taken from instead of asking again:
 # set for a job (job.job_caches), not otherwise.
@@ -284,6 +284,7 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
         if kept.exists():
             answer = json.loads(kept.read_bytes())
             return {**answer, "usage": {**(answer.get("usage") or {}), "cost": 0}}
+    sending("transcribe")  # an offline run (the debugger's) stops here: the clip is counted, not sent
     base, token = provider()
     for attempt in range(ATTEMPTS):
         if attempt:
@@ -342,11 +343,16 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
                   if supported(max(a, c), min(b, e), sound, subtitles, songs)]
     _note_sound(sound, chunks, subtitles, songs)
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
+    unsent = None  # in an offline run (the debugger's): the first clip that wasn't in the cache
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
             if k % 50 == 0 and len(chunks) > 50:
                 print(f"  transcribing chunk {k}/{len(chunks)}", flush=True)
-            j = transcribe_clip(client, wav, a, b, lang, prompt)
+            try:
+                j = transcribe_clip(client, wav, a, b, lang, prompt)
+            except Offline as e:  # the rest are still looked for, so that the error counts every clip it lacks
+                unsent = unsent or e
+                continue
             cost = j.get("usage", {}).get("cost", 0) or 0
             res["cost"] += cost
             spend(cost)
@@ -355,6 +361,8 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
             for w in j.get("words", []):
                 if w.get("type") not in ("audio_event", "spacing") and not EVENT.fullmatch(w["word"]):
                     res["words"].append({**w, "start": a + w["start"], "end": a + w["end"]})
+    if unsent is not None:
+        raise unsent
     res = filter_silence(res, sound, subtitles, songs)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res
@@ -407,10 +415,14 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     it opens isn't made: a piece of up to SNAP letters that ends at a clause's mark ("石川、", "Oh,"), when the speech
     goes on within OPENER_GAP_S. Nor one that would cut a phrase in two while it is being said: at no mark, the next
     word within RUN_ON_S, when the pieces either side fit in max_s together. Each cut not made is noted
-    (transcribe.declined: where, the text either side, why, the cut).
+    (transcribe.declined: where, the text either side, why, the cut, and `measured` beside `limits`: what the rule
+    measured and what it was held to, by the same names).
     `whys`, a list, is given why each cue starts where it does, as the trace's transcribe.boundary has it: "segment"
     (the transcriber's own), "translation" (a cut), "pause" (the speech stopped before it, and no line of the
-    translation starts there) or "punctuation" (a split at a sentence's or clause's end)."""
+    translation starts there) or "punctuation" (a split at a sentence's or clause's end). The trace's boundary at a
+    pause, the speech's own or a cut that fell in it, has `pause` too: {"s": the silence measured, "after": what the
+    speech had reached ("sentence", "clause" or "word"), "limit": PAUSE_S or LONG_PAUSE_S, whichever that is held
+    to}."""
     text, a, b = seg["text"].strip(), seg["start"], seg["end"]
     # The place in `cuts` as given of each cut inside the segment, which its boundary names
     places = [k for k, t in enumerate(cuts) if a < t < b]
@@ -503,9 +515,16 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             why = (f"runs on: at no mark, the next word {gap(k):.2f} s later, the two pieces "
                    f"{at(k1 - 1, True) - at(k0, False):.2f} s together")
         if why:
-            trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
-                       next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
-                       cut={"index": place, "t": _ms(t)})
+            if trace.active():  # with what was measured and the limits it was held to, by the same names
+                if why.startswith("opener"):
+                    measured = {"letters": k - k0, "gap_s": round(on, 3)}
+                    limits = {"letters": SNAP, "gap_s": OPENER_GAP_S}
+                else:
+                    measured = {"gap_s": round(gap(k), 3), "together_s": round(at(k1 - 1, True) - at(k0, False), 3)}
+                    limits = {"gap_s": RUN_ON_S, "together_s": max_s}
+                trace.note("transcribe.declined", t=_ms(at(k, False)), text=before.strip(),
+                           next=text[pos[k]:pos[k1] if k1 < total else None].strip(), why=why,
+                           cut={"index": place, "t": _ms(t)}, measured=measured, limits=limits)
             continue
         made[k] = (place, t)
     ks = sorted(made)
@@ -513,7 +532,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
-    cues, cut_at = [], []  # each cue, and for the trace the translation's cut it starts at
+    cues, cut_at, paused_at = [], [], []  # each cue, and for the trace the translation's cut and the pause it starts at
     given, whys = whys, []  # why each cue starts where it does (the trace's transcribe.boundary)
     for i, part in enumerate(parts):
         n = len(cues)
@@ -526,14 +545,21 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             cut = made[part[3]] if i else None
             whys += ["segment" if not i else "translation" if cut else "pause"] + ["punctuation"] * (len(cues) - n - 1)
             cut_at += [cut] + [None] * (len(cues) - n - 1)
+            paused_at += [part[3] if i and part[3] in pauses else None] + [None] * (len(cues) - n - 1)
     out = [(max(a, s0), min(b, max(s1, s0 + 0.2)), t) for s0, s1, t, *_ in cues]
     if given is not None:
         given += whys
     for k, ((start, _, _), why) in enumerate(zip(out, whys) if trace.active() else ()):
         # A translation boundary names the cut it was made at: its place in `cuts` as given, and its time unsnapped.
+        # One at a pause (the speech's own, or a cut that fell in it) says how long the pause was measured, what the
+        # speech had reached and the limit that is for.
         cut = cut_at[k] if k < len(cut_at) else None
+        paused = paused_at[k] if k < len(paused_at) else None
+        end = ends(text[:pos[paused]]) if paused is not None else None
         trace.note("transcribe.boundary", t=_ms(start), why=why,
-                   **({"cut": {"index": cut[0], "t": _ms(cut[1])}} if cut is not None else {}))
+                   **({"cut": {"index": cut[0], "t": _ms(cut[1])}} if cut is not None else {}),
+                   **({"pause": {"s": round(pauses[paused], 3), "after": end or "word",
+                                 "limit": PAUSE_S if end == "sentence" else LONG_PAUSE_S}} if paused is not None else {}))
     return out
 
 

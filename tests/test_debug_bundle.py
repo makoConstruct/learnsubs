@@ -286,6 +286,60 @@ class MovedTranslationTest(Temp):
         self.assertEqual((point["from"][1:], "cut_ms" in point["attrs"], "unlinked" in point["attrs"]), ([], False, False))
 
 
+class BoundaryJoinTest(unittest.TestCase):
+    """Why a transcript line starts where it does is the transcriber's note for that line: the one noted at the
+    line's own cue (the time the transcript gave it, which source.frames has), not the note nearest where its words
+    then framed it."""
+
+    def points(self, lines, notes, framed=True) -> list[tuple]:
+        """The boundaries of a transcript whose layer has `lines` ((own start, shown start, text)) and whose trace
+        has the boundary `notes` ((t, why)): each line's (shown start, reason)."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        d = Path(temp.name)
+        (d / "layers").mkdir()
+        (d / "layers" / "source.json").write_text(json.dumps({
+            "texts": [text for _, _, text in lines], "cues": [[shown, shown + 900, 0] for _, shown, _ in lines],
+            "shifts": []}), encoding="utf-8")
+        records = [("transcribe", {"kind": "transcribe.boundary", "t": t, "why": why}) for t, why in notes]
+        if framed:
+            records.append(("align", {"kind": "source.frames", "lines": [
+                {"own": [own, own + 2000], "by": "words"} for own, _, _ in lines]}))
+        job = SimpleNamespace(variant="transcript", d=d, records=records, transcribed=True, hybrid=False, events=[])
+        c = {"tracks": [], "matchings": [], "data": {}}
+        tracks.Variant(job).source(c)
+        made = {t["id"]: t["items"] for t in c["tracks"]}
+        return [(i["t0"], i["attrs"]["reason"]) for i in made["transcript.boundaries.lines"]]
+
+    def test_a_line_framed_away_from_its_cue_keeps_its_boundary(self):
+        # the second line's words start 0.76 s after its cue; the third's cue is 1 ms off its note (the file's
+        # times are cut to the millisecond, the note's rounded)
+        notes = [(26600, "segment"), (64210, "translation"), (70610, "pause"), (88030, "punctuation")]
+        lines = [(26600, 26600, "a"), (64209, 64970, "b"), (70609, 70609, "c"), (88030, 88400, "d")]
+        self.assertEqual(self.points(lines, notes), [(26600, "segment"), (64970, "translation"), (70609, "pause"),
+                                                     (88400, "punctuation")])
+
+    def test_a_line_takes_its_own_note_not_a_nearer_one(self):
+        # two lines cut 30 ms apart, the first framed 40 ms late: nearest in time, it would take the second's note
+        notes = [(5000, "segment"), (5030, "pause"), (9000, "translation")]
+        lines = [(5000, 5040, "a"), (5030, 5045, "b"), (9000, 9000, "c")]
+        self.assertEqual([why for _, why in self.points(lines, notes)], ["segment", "pause", "translation"])
+
+    def test_a_note_whose_line_was_left_out_goes_to_no_line_and_a_line_without_a_note_says_unknown(self):
+        notes = [(1000, "segment"), (2000, "pause"), (3000, "translation"), (4000, "segment")]  # 2 s: left out as a song's
+        lines = [(1000, 1300, "a"), (3000, 3500, "b"), (3900, 3900, "c")]  # the last one's cue has no note
+        self.assertEqual([why for _, why in self.points(lines, notes)], ["segment", "translation", "unknown"])
+
+    def test_two_lines_of_one_start_take_the_notes_of_that_start_in_order(self):
+        notes = [(1000, "segment"), (1000, "pause")]
+        self.assertEqual([why for _, why in self.points([(1000, 1100, "a"), (1000, 1200, "b")], notes)], ["segment", "pause"])
+
+    def test_a_job_recorded_before_lines_were_framed_is_joined_by_the_layer_s_own_times(self):
+        notes = [(1000, "segment"), (2001, "translation")]
+        self.assertEqual(self.points([(None, 1000, "a"), (None, 2000, "b")], notes, framed=False),
+                         [(1000, "segment"), (2000, "translation")])
+
+
 class TextJoinTest(unittest.TestCase):
     def test_in_order_by_text_inferred_unless_exact_and_unique(self):
         lines = ["Hello.", "What?", "Fine.", "What?", "Bye now."]

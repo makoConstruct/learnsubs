@@ -9,7 +9,8 @@ grows, at most once a second, and once at the end with the run's state.
 What a run is asked (the command line's flags, the fields of the server's POST /runs) is a dict of these, each only when
 given: lang, native, learning, originals (a list of codes), audioTrack, srcSubs and trSubs (a track's number among the
 film's subtitles, a file's path, or None for none), trLanguage, target, source, from and to (seconds), run (its name),
-localAlign, hybrid ("module:function"), relay, and cap (dollars) and minutes, the relay's grant's.
+localAlign, hybrid ("module:function"), relay, and cap (dollars) and minutes, the relay's grant's, and offline (nothing
+is paid for: run.run's offline; never with relay).
 
 With relay, Launch mints the grant as it starts (relay_client.grant) and the run's paid calls go through the relay
 (relay_client.relayed), its alignment too unless localAlign; the options record the grant's cap and expiry, never its
@@ -34,7 +35,7 @@ DECISIONS = ("lang", "audioTrack", "srcSubs", "trSubs", "source")  # what select
 NUMBER, SUBS = (int, float), (int, str, type(None))
 TYPES = {"lang": str, "native": str, "learning": str, "originals": list, "audioTrack": int, "srcSubs": SUBS,
          "trSubs": SUBS, "trLanguage": str, "target": str, "source": str, "from": NUMBER, "to": NUMBER, "run": str,
-         "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER}
+         "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER, "offline": bool}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a run's name: a directory of the runs root
 BUILD_EVERY_S = 1.0
 
@@ -104,7 +105,8 @@ def plan(film, asked: dict, runs: Path) -> dict:
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
     translation language it can't name, a clip that isn't one, a grant's cap or minutes past Convex's maxima or without
-    relay, and a hybrid that names no function (hybrids.check, in a process of its own) or isn't of both sources."""
+    relay, an offline run that is relayed, and a hybrid that names no function (hybrids.check, in a process of its own)
+    or isn't of both sources."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -118,6 +120,8 @@ def plan(film, asked: dict, runs: Path) -> dict:
             hybrids.check(asked["hybrid"])
         except hybrids.Unavailable as e:
             raise Refused(str(e)) from None
+    if asked.get("offline") and asked.get("relay"):
+        raise Refused("--offline pays for nothing and --relay pays with the site's key: give one of them")
     if not asked.get("relay") and any(asked.get(k) is not None for k in ("cap", "minutes")):
         raise Refused("--cap and --minutes are the relay's grant's: give --relay too")
     if asked.get("cap") is not None and not 0 < asked["cap"] <= MAX_CAP_USD:
@@ -186,7 +190,8 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
     options = {"lang": lang, "target": target, "trLanguage": tr_language, "source": source,
                "hybrid": asked.get("hybrid"), "relay": relay, "native": native,
                "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
-               "align": "relay" if relay and not asked.get("localAlign") else "local"}
+               "align": "relay" if relay and not asked.get("localAlign") else "local",
+               **({"offline": True} if asked.get("offline") else {})}
     grant = {"cap_usd": asked.get("cap", DEFAULT_CAP_USD), "minutes": asked.get("minutes", DEFAULT_MINUTES)} \
         if relay else None
     return {"name": name, "run_dir": Path(runs) / name, "film": film, "select": sel, "options": options, "clip": clip,
@@ -283,7 +288,8 @@ class Launch:
         try:
             with self.relayed() as relay:
                 run.run(self.run_dir, p["options"], aligner=self.aligner, hybrid=p["options"]["hybrid"],
-                        local_align=p["options"]["align"] == "local", n=self.n)
+                        local_align=p["options"]["align"] == "local", n=self.n,
+                        offline=bool(p["options"].get("offline")))
         except Exception as e:
             traceback.print_exc()
             self.error = f"{type(e).__name__}: {e}"

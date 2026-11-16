@@ -166,16 +166,18 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         join_fragments(subs, typeset, line_height(subs))
         tally.append(f"{pieces} typeset pieces joined into {pieces - n + count()} lines ({', '.join(sorted(typeset))})")
     changed = []  # source lines whose text was changed, as the trace has them
+    kept = [] if traced else None  # lines of sounds alone that were kept, and why: worked out only for the trace
     if lang is not None:  # the spoken language's own subtitles, as the source
         if lang.code == "ja":
             from .langs.ja import normalize_sdh
             normalize_sdh(subs)
-        tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {})
+        tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {}, kept)
     dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
-               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed, marks=marks)
+               ruby_styles=sorted(had), joined=pieces, songs=songs, dropped=dropped, changed=changed, marks=marks,
+               kept=kept)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
@@ -227,14 +229,17 @@ def _dropped(e, why: str) -> dict:
     return {"t0": e.start, "t1": e.end, "text": e.plaintext, "why": why}
 
 
-def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dict) -> list[str]:
+def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dict,
+                  kept: list | None = None) -> list[str]:
     """The spoken language's own subtitles as the source is shown and aligned from them: a line's rows shown again
     are kept once (shown_on); what the language's rules say SDH adds that isn't said is taken out of the text (Lang.shown:
     speaker labels, readings); and lines of sounds alone (Lang.noise) with no translation of their own are taken out
     (sounds_alone; `other`, the translation's subtitles, None without them). Adds the lines taken out to `dropped` and
     those whose text changed to `changed`, as the trace has them (the text as the file has it; a changed line's times
     and text, `now`, as src.srt has them), the readings taken out of the lines that stay to `readings` (by the line's
-    shown text: given_readings), and returns the log's tally."""
+    shown text: given_readings), and returns the log's tally. `kept`, when a list (a recording is open), is given the
+    lines of sounds alone that stay, as the trace has them: sounds_alone's, and with "by": "not lined up" those kept
+    because the translation covers less than LINED_UP of the source's dialogue (its share, and that limit)."""
     from .text import canon
     originals, why, tally = {id(e): e.plaintext for e in subs}, {}, []
     given, found = getattr(lang, "given", None), {}
@@ -260,10 +265,13 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
         if counts:
             tally.append(" and ".join(f"{n} {w}{'s' * (n != 1)}" for w, n in sorted(counts.items())) + " taken out")
     if getattr(lang, "noise", None) and other is not None:
-        sounds, share = sounds_alone(subs, lang, other)
+        sounds, share = sounds_alone(subs, lang, other, kept)
         if sounds and share < LINED_UP:
             tally.append(f"{lines(len(sounds))} of sounds alone kept: the translation covers {share:.0%} of the "
                          f"source's dialogue, less than the {LINED_UP:.0%} that tells what it leaves out")
+            if kept is not None:
+                kept += [{"t0": e.start, "t1": e.end, "text": e.plaintext, "by": "not lined up", "share": round(share, 3),
+                          "limit": {"share": LINED_UP}} for e in sounds]
         elif sounds:
             gone = {id(e) for e in sounds}
             subs.events = [e for e in subs if id(e) not in gone]
@@ -357,7 +365,7 @@ def _outside(start: int, end: int, spans) -> list[tuple[int, int]]:
     return parts
 
 
-def sounds_alone(subs, lang, other) -> tuple[list, float]:
+def sounds_alone(subs, lang, other, kept: list | None = None) -> tuple[list, float]:
     """The source's lines that are only sounds a voice makes (lang.noise of their cleaned text) with no translation of
     their own, and the share of the source's dialogue time the translation's lines with words cover (below LINED_UP,
     the lines are kept). `other`: the translation, on its own timeline; its lines with words count (not a sound cue
@@ -367,7 +375,13 @@ def sounds_alone(subs, lang, other) -> tuple[list, float]:
     source's lines with words cover less than OWN_SHARE of it and the sound is under the rest ("Yes, sir." over ええ;
     "- Let's do it! / - Huh?" over 行くわよ and then はあ？); or it starts and ends with the sound (TIMED_MS) over words
     that started UNDER_WAY_MS or more before it ("Sheesh!" with あ～あ！, shown above a line still on screen). A grunt
-    under another speaker's translated line, or under the tail of the line before's translation, has none."""
+    under another speaker's translated line, or under the tail of the line before's translation, has none.
+
+    `kept`, when a list (given only while a recording is open: nothing of it is worked out otherwise), is given each
+    line of sounds that has a translation of its own, as the trace's ingest.read has it: {"t0", "t1", "text" (the
+    line as it is shown), "by": "uncovered" (the first condition) or "timed" (the second), "share" (of the
+    translation line, how much the source's lines with words cover), "limit" (what it met: {"share": OWN_SHARE}, or
+    {"timed_ms", "under_way_ms"}), "tr": the translation line that is its own ({"t0", "t1", "text"})}."""
     from .text import on_screen_lines, spoken_tr
     # A translation line that is on-screen text (all capitals: text.on_screen_lines) isn't said either.
     shown = [e for e in other if not e.is_comment]
@@ -377,16 +391,33 @@ def sounds_alone(subs, lang, other) -> tuple[list, float]:
     share = subtitle_overlap(said, [(e.start, e.end) for e, _ in lines])
     words = [(e.start, e.end) for e, text in lines if not lang.noise(text)]
 
-    def own(e, a, b):
+    def own(e, a, b) -> str:
+        """By which condition the translation line from a to b is the sound line's own: "uncovered", "timed", or ""."""
         over = [(c, d) for c, d in words if c < b and a < d]
         free = _outside(a, b, over)
         if sum(d - c for c, d in free) > (1 - OWN_SHARE) * (b - a) and any(c < e.end and e.start < d for c, d in free):
-            return True
-        return (abs(a - e.start) <= TIMED_MS and abs(b - e.end) <= TIMED_MS
-                and all(c <= a - UNDER_WAY_MS for c, _ in over))
+            return "uncovered"
+        return "timed" if (abs(a - e.start) <= TIMED_MS and abs(b - e.end) <= TIMED_MS
+                           and all(c <= a - UNDER_WAY_MS for c, _ in over)) else ""
 
-    return [e for e, text in lines if lang.noise(text)
-            and not any(a < e.end and e.start < b and own(e, a, b) for a, b in said)], share
+    def noted(e, a, b, by) -> dict:
+        """The trace's entry for a sound line kept by the translation line from a to b (see `kept`)."""
+        free = sum(d - c for c, d in _outside(a, b, [(c, d) for c, d in words if c < b and a < d]))
+        line = next(x for x in shown if (x.start, x.end) == (a, b))
+        limit = {"share": OWN_SHARE} if by == "uncovered" else {"timed_ms": TIMED_MS, "under_way_ms": UNDER_WAY_MS}
+        return {"t0": e.start, "t1": e.end, "text": e.plaintext, "by": by, "share": round(1 - free / (b - a), 3),
+                "limit": limit, "tr": {"t0": a, "t1": b, "text": line.plaintext}}
+
+    alone = []
+    for e, text in lines:
+        if not lang.noise(text):
+            continue
+        mine = next(((a, b, by) for a, b in said if a < e.end and e.start < b and (by := own(e, a, b))), None)
+        if mine is None:
+            alone.append(e)
+        elif kept is not None:
+            kept.append(noted(e, *mine))
+    return alone, share
 
 
 def ruby_styles(subs) -> set[str]:

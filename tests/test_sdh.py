@@ -286,11 +286,64 @@ class SDHTests(unittest.TestCase):
 
     def test_sounds_are_kept_without_a_translation_to_tell(self):
         self.assertEqual(len(self.shown([(0, 1000, 'ハア… ハアッ！'), (1000, 2000, 'うっ ううっ！')])), 2)
+        self.assertEqual(self.read['kept'], [])  # nothing was decided of them
 
     def test_sounds_are_kept_when_the_translation_does_not_line_up(self):
         # Subtitles for another release: the translation covers too little of the source to say what it leaves out.
         self.assertEqual(len(self.shown([(0, 1000, 'ハア… ハアッ！'), (5000, 60000, '研究所の中央コンピュータ用')],
                                         other=[(70000, 80000, 'Elsewhere.')])), 2)
+        self.assertEqual(self.read['kept'], [{'t0': 0, 't1': 1000, 'text': 'ハア… ハアッ！', 'by': 'not lined up',
+                                              'share': 0.0, 'limit': {'share': ingest.LINED_UP}}])
+
+    # A line of sounds that is kept is noted with the translation line that is its own, and by which condition.
+
+    def test_a_sound_kept_under_a_translation_the_words_cover_less_than_half_of_is_noted_with_that_share(self):
+        # "- Let's do it! / - Huh?" (19:49.689 to 19:51.566): the words' line ends 0.751 s into its 1.877 s
+        self.shown([(1187896, 1190440, '（草薙）\\Nトグサ 分かった？　行くわよ'), (1190690, 1191900, '（トグサ）はあ？')],
+                   other=[(1187937, 1189439, 'Togusa, did you get that?'), (1189689, 1191566, "- Let's do it!\\N- Huh?")])
+        self.assertEqual(self.read['kept'], [{
+            't0': 1190690, 't1': 1191900, 'text': 'はあ？', 'by': 'uncovered', 'share': 0.4,
+            'limit': {'share': ingest.OWN_SHARE},
+            'tr': {'t0': 1189689, 't1': 1191566, 'text': "- Let's do it!\n- Huh?"}}])
+        self.assertEqual(self.read['dropped'], [])
+
+    def test_a_sound_kept_with_a_translation_timed_to_it_is_noted_with_the_limits_it_met(self):
+        # "Sheesh!" starts 42 ms after あ～あ！ and ends with it, all of it over words on screen for two seconds by then
+        self.shown([(600726, 601726, '{\\an8}（バトー）さあ？\\N研究所の中央コンピュータ用\\N暗号鍵の管理者が…'),
+                    (601727, 603895, '研究所の中央コンピュータ用\\N暗号鍵の管理者が…'), (602811, 603895, '{\\an8}あ～あ！')],
+                   other=[(600851, 602019, 'Hell if I know.'), (602853, 603895, 'Sheesh!')])
+        self.assertEqual(self.read['kept'], [{
+            't0': 602811, 't1': 603895, 'text': 'あ～あ！', 'by': 'timed', 'share': 1.0,
+            'limit': {'timed_ms': ingest.TIMED_MS, 'under_way_ms': ingest.UNDER_WAY_MS},
+            'tr': {'t0': 602853, 't1': 603895, 'text': 'Sheesh!'}}])
+
+    def test_a_sound_taken_out_is_not_among_those_kept(self):
+        self.shown([(707540, 708670, 'うんっ… あっ…'), (707750, 709840, 'ヘイ！　邪魔 邪魔')],
+                   other=[(707749, 708750, 'Hey!'), (708959, 710085, 'Make yourself scarce.')])
+        self.assertEqual((self.read['kept'], [d['why'] for d in self.read['dropped']]), ([], ['sounds']))
+
+    def test_what_is_kept_is_worked_out_only_while_a_recording_is_open_and_changes_nothing_read(self):
+        from unittest.mock import patch
+        events = [(1187896, 1190440, '（草薙）\\Nトグサ 分かった？　行くわよ'), (1190690, 1191900, '（トグサ）はあ？'),
+                  (1195000, 1196000, 'うっ')]
+        other = [(1187937, 1189439, 'Togusa, did you get that?'), (1189689, 1191566, "- Let's do it!\\N- Huh?")]
+        asked, real = [], ingest.sounds_alone
+
+        def sounds_alone(subs, lang, other, kept=None):
+            asked.append(kept is not None)
+            return real(subs, lang, other, kept)
+
+        with patch.object(ingest, 'sounds_alone', sounds_alone):
+            recorded, _ = self.convert(events, other=other)
+            temp = tempfile.TemporaryDirectory()
+            self.addCleanup(temp.cleanup)
+            plain = Path(temp.name)
+            write(plain / 'native.srt', events)
+            write(plain / 'tr.subs', other)
+            ingest.as_srt(plain / 'native.srt', plain / 'src.srt', lang=LANG, other=plain / 'tr.subs')
+        self.assertEqual(asked, [True, False])
+        self.assertEqual((plain / 'src.srt').read_bytes(), (recorded / 'src.srt').read_bytes())
+        self.assertFalse((plain / 'trace.jsonl').exists())
 
 
 class GivenReadingsTest(unittest.TestCase):

@@ -8,13 +8,29 @@ docs/superpowers/specs/2026-11-15-learnsub-debugger-design.md).
                                                 run (fetch.py); FILM is the file the job was made from
     python -m learnsubs.debug jobs [N]          the site's latest N jobs (20) and their IDs
 
+and what a pipeline round reads a run with (docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md), each from
+the run's bundle and job directory as they are, as text or --json:
+
+    python -m learnsubs.debug score RUN [--against=prev|N|none]      the scorecard of a job: invariants, what moved
+                                                                     against the job before, every number (score.py)
+    python -m learnsubs.debug decisions RUN [--rule=NAME]            every decision the stages traced (query.py)
+    python -m learnsubs.debug decisions RUN --against=prev|N         those the job makes that an earlier job of the run
+                                                                     didn't, and those it no longer makes
+    python -m learnsubs.debug disagreements RUN [--kind=K]           the two sources' pairs that aren't equal
+    python -m learnsubs.debug show RUN --at=M:SS [--span=S]          everything at a moment, in time order
+    python -m learnsubs.debug corpus list | run [NAMES] | score | decisions
+                                                                     the film list (corpus.json beside the films), each
+                                                                     film run from both sources, every film's score,
+                                                                     and the rules' decisions film by film (corpus.py)
+
 A run first prints the choice it will start on (each decision, its rule, and whether a flag changed it) and, at a
 terminal, asks before it starts (--yes doesn't). It prints its stages as they change, then its bundle, what validate found wrong with it and what it spent; it exits
 0 when it ended done and its bundle is sound, else 1. The paid calls use OPENROUTER_API_KEY from the environment
 (uv run --env-file .env python -m learnsubs.debug ...), or with --relay the deployed site's key, through the relay on
 the pipeline's Modal app, under a grant minted with the deploy key in the main checkout's env file (relay_client.py).
 Runs are kept in work/debug/<run>/; --run=NAME on a run that is there runs it again, paying only for requests that
-changed."""
+changed. With --offline nothing is paid for: a request whose answer isn't in the run's cache is not sent, and the
+stage that needed it fails, saying how many weren't there (run.run's offline)."""
 import argparse
 import json
 import sys
@@ -83,6 +99,10 @@ def parser() -> argparse.ArgumentParser:
                    help="make the paid calls with the deployed site's key, through the relay on the pipeline's Modal "
                         "app, under a grant minted with the deploy key in the main checkout's env file; its spend "
                         "counts toward the site's hourly cap")
+    p.add_argument("--offline", action="store_true",
+                   help="pay for nothing: a paid answer that isn't in the run's cache (paid/) is not asked for, and the "
+                        "stage that needed it fails, saying how many weren't there; supplied subtitles are aligned on "
+                        "this machine's CPU. Not with --relay")
     p.add_argument("--cap", type=float, metavar="USD", help="with --relay: the grant's cap (default 5, at most 50)")
     p.add_argument("--minutes", type=float, metavar="N",
                    help="with --relay: how long the grant lasts (default 60, at most 240)")
@@ -174,6 +194,16 @@ def main(argv=None) -> int:
     if argv[:1] == ["jobs"]:
         from . import fetch
         return fetch.list_main(argv[1:])  # jobs [N] [--env=FILE]
+    if argv[:1] == ["score"]:
+        from . import score
+        return score.main(argv[1:])
+    if argv and argv[0] in ("show", "decisions", "disagreements"):
+        from . import query
+        return {"show": query.main_show, "decisions": query.main_decisions,
+                "disagreements": query.main_disagreements}[argv[0]](argv[1:])
+    if argv[:1] == ["corpus"]:
+        from . import corpus
+        return corpus.main(argv[1:])
     args = parser().parse_args(argv)
     out = sys.stdout  # the terminal's: while the job runs, sys.stdout is its log (report.LogLines)
     runs = (args.runs or launch.default_runs()).resolve()
@@ -195,12 +225,19 @@ def main(argv=None) -> int:
     if not agreed(args):
         print("not started", file=out)
         return 1
+    return made(planned, out)[0]
+
+
+def made(planned: dict, out) -> tuple[int, float]:
+    """A planned run (launch.plan's) made, its stages printed on `out` as they change, then its bundle, what validate
+    found wrong with it and what it spent. Returns the command's exit status (0: it ended done and its bundle is
+    sound; 130: interrupted; else 1) and what it spent, in dollars. (corpus.py makes each film with this.)"""
     started = time.monotonic()
     try:
         run = launch.Launch(planned, on_build=Progress(out, planned["run_dir"])).start()
     except launch.Refused as e:  # the relay's grant could not be minted
         print(f"refused: {e}", file=sys.stderr)
-        return 1
+        return 1, 0.0
     if planned["options"]["relay"]:
         o = planned["options"]
         print(f"relayed, under a grant of ${o['capUsd']:g} until {o['expires']}; alignment {o['align']}", file=out,
@@ -209,7 +246,7 @@ def main(argv=None) -> int:
         run.watch()
     except KeyboardInterrupt:  # watch has ended the bundle as failed
         print("interrupted", file=sys.stderr)
-        return 130
+        return 130, 0.0
     manifest = bundle.load_json(run.bundle / "manifest.json") if run.bundle else None
     problems = bundle.validate(run.bundle) if run.bundle else ["no bundle was made"]
     spent = sum(s["usd"] for s in manifest["stages"]) if manifest else 0.0
@@ -218,7 +255,7 @@ def main(argv=None) -> int:
     print(f"bundle {run.bundle}", file=out)
     print("valid" if not problems else "problems:\n" + "\n".join(f"  {p}" for p in problems), file=out)
     print(f"{run.state} in {time.monotonic() - started:.1f}s, spent ${spent:.4f}", file=out, flush=True)
-    return 0 if run.state == "done" and not problems else 1
+    return (0 if run.state == "done" and not problems else 1), spent
 
 
 if __name__ == "__main__":
