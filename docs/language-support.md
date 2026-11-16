@@ -308,6 +308,46 @@ registry, and Claude read the lines. Cost: $0.002.
   and Serbian is stored in Cyrillic with Latin made from it.
 - These ten are the gloss targets marked `"gloss": "sample"` in `languages.json`. Nothing was checked for the other 68.
 
+## Chinese words: a film's own (2026-11-16)
+
+jieba splits a Chinese line into the words a learner sees, and knows only its dictionary. On Link Click S01E01 and
+S01E02 (Bilibili's simplified subtitles and the transcript of the same audio, 1468 lines) it guessed 147 different
+words that are in no dictionary. Claude labelled each: a name (陆光, Lu Guang: 65 places in the lines), a name glued
+to a neighbour (问乔苓, "ask" and Qiao Ling: 8), a real word (床戏, "bed scene"; 财报, "financial report": 35), two
+words glued (这新, "this" and "new": 175), or either way (not counted). And it cut 程小时 (Cheng Xiaoshi, the lead)
+as 程|小时, "Cheng, hours". `learnsubs/vocab.py` now finds a film's own words before its lines are split
+(DESIGN.md, "Languages"). Against those labels:
+
+| | names kept | glued names set right | real words kept | glues split |
+|---|---|---|---|---|
+| jieba alone | 65 of 65 | 2 of 8 | 35 of 35 | 0 of 175 |
+| the names the English spells, and the free rule (no model) | 65 | 6 | 33 | 132 |
+| with the model's names and its verdicts, as the runs of that day paid for them | 65 | 8 | 34 | 170 |
+
+- **Names from the translation.** A run of 2 to 4 characters is a name when a capitalised word of an English line
+  within 3 s of it (or two or three in a row) is its toneless pinyin by any reading of each character, and the English
+  never writes that word in lower case. Found: 程小时 乔苓 陆光 雀德, and 乔苓 予夏 夏林 林贞 襄庄 陆光, nothing
+  else; in the transcripts also the transcriber's spellings (程笑时, 乔玲, 林真, 林震, 林珍, 林臻, 香庄, 乡庄, 雨夏,
+  确德, and 缺德, "wicked", for Quede). The files needn't be lined up: Bilibili's raw file against the English gave 16
+  matches at +35.33 s and 23 at +35.45 s, against 2 and 3 in the next densest 2 s. Tested on English only: a language
+  that capitalises every noun (German) has not been tried, and a dubbed film's Western names that are also pinyin
+  ("Nina", ni na; "Lena", le na) could make a name of 你那 or 了那 where the line and the name happen to meet.
+- **The model's names** (DeepSeek V4 Flash, one request a film, about $0.00015): 朱总 (Boss Zhu, 12 lines) and 香花草
+  (a herb, 5), 艾玛 (Emma), and in the transcripts what the transcriber made of things (祝总, 巧玲, 乔琳, 卢光; also
+  池春菊, which is 吃春卷, "eating spring rolls", misheard). Declined: 乔苓姐, 雀德游戏, 夏林面馆 (they hold a name
+  already known), 光光 and 缺德 (dictionary words), 女寝那一碗 (five characters).
+- **The model's verdicts are not the same twice.** The same request, asked 5 times, kept 26, 28, 32, 31 and 32 of the
+  35 real words and split 171, 166, 165, 162 and 168 of the 175 glues: 财报 is one word in one answer and 财|报 in the
+  next. So each word is asked about twice ($0.0003 to $0.0006 an asking) and split when two of three say so: the two
+  answers and the free rule (the commoner of the word's first and last characters is in jieba's dictionary over 30000
+  times). By any two of the five answers that kept 31 to 34 and split 165 to 171. Still wrong in the runs: 等会 ("in
+  a while") is split, 别慌, 太贼, 太忙 and 带厚 stay glued, and a set phrase is cut into single characters (其|义|自|现).
+- **A transcript's names are written one way**: 林震 (twice), 林珍 and 林臻 became 林真, 乡庄 became 香庄 and 程笑时
+  became 程小时, 6 lines, each character keeping the time the transcriber gave it.
+- The words of 219 of the 1468 lines changed (60 of 451, 58 of 335, 47 of 352, 54 of 330). The four Japanese films of
+  the corpus came out file for file as before. Cost: $0.004 for the runs' answers and $0.007 for asking again, with
+  and without the names told, to see how the verdicts vary.
+
 ## Per language
 
 What each spoken language uses and what was checked for it, as its record in `learnsubs/langs/languages.json` says
