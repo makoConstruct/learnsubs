@@ -232,6 +232,11 @@ class CtcAligner:
           only have 12 hours"); 你 was then held off it, 0.1 s late.
         - "before-cue": its first word was found before its own cue (by more than BEFORE_S) and the model didn't hear
           it there: a word it didn't hear lands anywhere in the window. It is looked for again from its cue's start.
+        - "after-cue": all of it was found after its own cue had ended and the model heard none of it there. It is
+          looked for again up to its cue's end, after the line's end is checked against the next line. (出来接客了,
+          "Come out and see the customer": 0.01, put 0.18 s after its cue ended, 1.25 s after the transcript heard
+          it. On six films 4 lines were so, every word of them under 0.03; the transcript has 3 inside their cues and
+          not the fourth, 林贞, "Lin Zhen"; no line with a heard word was all after its cue.)
         - "next-line": its last word was found past its cue's end in the next line's words (a line the file starts
           after this one ends), heard or not. It is looked for again up to its cue's end. The lines are checked from
           the last back, each against the next as it ends up (你赶紧忙吧 | 拜拜, "Hurry and get on with your work" |
@@ -280,6 +285,14 @@ class CtcAligner:
             bounds[k][0] = max(spans[k][0], bounds[k][0] or 0.0)
             return place(k)
 
+        def to_cue(k, found) -> list:
+            """The line again up to its cue's end, if all of it was found after that and none of it heard."""
+            if not found or min(w.start for w in found) < spans[k][1] or any(w.score >= HEARD for w in found):
+                return found
+            hold(k, "after-cue", found)
+            bounds[k][1] = spans[k][1]
+            return from_cue(k, place(k))
+
         for k, ((s, _), _) in enumerate(cues_words):
             found = place(k)
             if found:
@@ -298,17 +311,17 @@ class CtcAligner:
             heard_until.append(max((w.end for w in found if w.score >= HEARD), default=None))
         # From the last line back: a line held back into its cue here starts earlier than it did, which the line
         # before it is then checked against.
-        for k in reversed(range(len(cues_words) - 1)):
-            if cues_words[k + 1][0][0] < cues_words[k][0][1]:
-                continue
-            found, after = ([w for w in cues_words[i][1] if w.score is not None] for i in (k, k + 1))
-            last = max(found, key=lambda w: w.end, default=None)
-            if last is None or not after:
-                continue
-            if last.end > spans[k][1] + BEFORE_S and last.end > min(w.start for w in after):
-                hold(k, "next-line", found)
-                bounds[k][1] = spans[k][1]
-                from_cue(k, place(k))
+        for k in reversed(range(len(cues_words))):
+            found = [w for w in cues_words[k][1] if w.score is not None]
+            if k + 1 < len(cues_words) and cues_words[k + 1][0][0] >= cues_words[k][0][1]:
+                last = max(found, key=lambda w: w.end, default=None)
+                after = [w for w in cues_words[k + 1][1] if w.score is not None]
+                if last is not None and after and last.end > spans[k][1] + BEFORE_S \
+                        and last.end > min(w.start for w in after):
+                    hold(k, "next-line", found)
+                    bounds[k][1] = spans[k][1]
+                    found = from_cue(k, place(k))
+            to_cue(k, found)
         return {"lines": lines, "before_cue": int(before_cue), "moved": [moved[k] for k in sorted(moved)],
                 "bounds": [tuple(b) for b in bounds]}
 
