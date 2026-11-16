@@ -187,6 +187,7 @@ class PipelineTranslationsTest(unittest.TestCase):
 
         def align(_, directory, lang, spend):
             self.aligned += 1
+            self.aligned_lang = lang
             spend(0.004)  # a reading aid
             self.src_at_align = (directory / "src.srt").read_bytes()
             loaded = load_cues(directory / "src.srt", lang.clean)
@@ -404,6 +405,29 @@ class PipelineTranslationsTest(unittest.TestCase):
         with patch.object(job, "make_source", lambda *args: make_source(*args, aligner=given)):
             self.produce(english=True, gpu_seconds=3600)
         self.assertEqual([usd for kind, usd, _ in self.spent if kind == "align"], [1.0])
+
+    def source_words(self, source):
+        from learnsubs.timings import rebuild
+        return [rebuild(source["texts"][w["cue"]], w["runs"]) for w in source["words"]]
+
+    def test_a_chinese_films_names_are_words_of_its_source(self):
+        """Cheng Xiaoshi, calm down! (Link Click S01E01, transcribed): 程小时 is one word, not 程|小时 "Cheng, hours",
+        by the name its English spells (vocab.py)."""
+        uploaded, _ = self.produce(english=True, native=False, lang=langs.get("zh"), said="程小时，别干傻事了。",
+                                   translation=SRT.format("Cheng Xiaoshi, calm down!"))
+        self.assertEqual(self.source_words(uploaded["source"])[0], "程小时，")
+        # Step 2 makes its translations from those words, and never splits the source again
+        self.assertEqual({tuple(u["src"]) for u in uploaded["gloss"]["units"]},
+                         {tuple(range(len(uploaded["source"]["words"])))})
+        uploaded, _ = self.produce(english=False, native=False, lang=langs.get("zh"), said="程小时，别干傻事了。")
+        self.assertEqual(self.source_words(uploaded["source"])[:2], ["程", "小时，"])  # with no translation to spell it
+
+    def test_supplied_chinese_subtitles_are_aligned_by_the_films_own_tokenizer(self):
+        self.produce(english=True, lang=langs.get("zh"), source=SRT.format("程小时"),
+                     translation=SRT.format("Cheng Xiaoshi, calm down!"))
+        self.assertEqual([w.surface for w in self.aligned_lang.tokenize("程小时")], ["程小时"])
+        self.produce(english=True)  # a language without such rules is aligned as it is
+        self.assertIs(self.aligned_lang, LANG)
 
     def test_source_subtitles_much_longer_than_claimed_fail_before_any_paid_work(self):
         with self.assertRaisesRegex(ValueError, "the source subtitles have 307 characters of dialogue"):

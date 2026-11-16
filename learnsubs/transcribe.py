@@ -624,6 +624,8 @@ def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float
             _note_dropped(seg["start"], seg["end"], seg["text"], "hallucination")
             continue
         whys = []
+        # The language's plain tokenizer: the film's own words (vocab.py) are found from these lines, once they exist.
+        # So a cut can still fall inside a name the dictionary splits (程|小时), where no mark or pause is nearer.
         for k, (a, b, text) in enumerate(sentence_cues(seg, res["words"], cuts=cuts, tokenize=lang.tokenize,
                                                        last=seg is res["segments"][-1], whys=whys)):
             if not supported(a, b, res["sound"], res["subtitle_support"], songs):

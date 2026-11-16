@@ -17,6 +17,7 @@ with warnings.catch_warnings():  # jieba 0.42 has invalid escapes in its regexes
     import jieba
 from opencc import OpenCC
 from pypinyin import Style, load_phrases_dict, pinyin
+from pypinyin.contrib.tone_convert import to_normal
 from pypinyin.seg.mmseg import seg as _seg
 
 from ..text import Word, _core
@@ -155,6 +156,11 @@ def _above(word: str, after: str, before: str, next_word: str, line_before: str)
     return "".join(("'" + s if i and s[:1] in _VOWEL_START else s) for i, s in enumerate(syllables))
 
 
+def _letters(syllables: str) -> str:
+    """Pinyin as the aligner's a-z: no tones, ü as u."""
+    return re.sub(r"[^a-z]", "", to_normal(syllables, v_to_u=True).lower().replace("ü", "u"))
+
+
 def _roman(a: str, after: str = "") -> str:
     return re.sub(r"[^a-z]", "", "".join(_pinyin(a, Style.NORMAL, after)).lower().replace("ü", "u"))
 
@@ -210,13 +216,15 @@ def shown(text: str) -> tuple[str, list[str]]:
     return ("\n".join(rows), names) if rows else (text, [])
 
 
-def tokenize(text: str) -> list[Word]:
+def _words(text: str, cut) -> list[Word]:
+    """The words of `text` as `cut` splits its analysis form (jieba.cut, or a film's own: knowing), each with its
+    readings."""
     a = _analysis(text)
     words: list[Word] = []
     lead = ""
     end = 0
     cores = []  # where each word's core is in `a`: (start, end)
-    for tok in jieba.cut(a):
+    for tok in cut(a):
         start, end = end, end + len(tok)
         piece = text[start:end]
         core = _core(piece)
@@ -237,6 +245,169 @@ def tokenize(text: str) -> list[Word]:
         reading = _above(a[k:e], a[e:], before, after, a[:k])
         w.above = reading if reading != a[k:e] else ""
     return words
+
+
+def tokenize(text: str) -> list[Word]:
+    return _words(text, jieba.cut)
+
+
+# ---------- a film's own words (vocab.py) ----------
+
+# jieba knows its dictionary. A run of characters it can't match it hands to an HMM, which guesses where the words are:
+# that keeps an unknown name whole (陆光 Lu Guang, 林贞 Lin Zhen, 襄庄 Xiang Zhuang) and finds slang (床戏 bed scene, 剧透
+# spoiler, 爆红 go viral), and it glues neighbours into words that don't exist (问乔苓 "ask" + Qiao Ling, 这新 "this" +
+# "new", 本台会 "this station" + "will"). And a name made of a dictionary word is cut at it: 程小时 (Cheng Xiaoshi) as
+# 程|小时 "hours". On Link Click S01E01 and S01E02 it guessed 147 words: 65 places of names kept whole, 2 of 8 names
+# glued to a neighbour right, 35 of 35 real words, 0 of 175 glues split. With a film's names and a verdict on each
+# guess (vocab.py): 65, 8, 33 and 171.
+_RUN = re.compile(r"[一-鿿]+")
+# A guessed word nobody judged is split when the commoner of its first and last characters is in the dictionary more
+# often than this: 这新 (261791), 我土, 找个 are split, 床戏, 剧透 and 林真 stay. Glues from 2351 (粉洒 "powder
+# sprinkled") up are below it and stay glued; names and words up to 19988 (林真 Lin Zhen), 南琴 at 24296 and 女寝 "girls'
+# dorm" at 27951 are kept, and 等会 "in a while" and 两人 "the two" (195934, 313209) are wrongly split.
+GLUED = 30000
+
+
+def _dictionary() -> dict:
+    """jieba's own dictionary, word: how often (0 for the start of a word that isn't one). Never written to: every
+    job in the process splits with it."""
+    jieba.dt.check_initialized()
+    return jieba.dt.FREQ
+
+
+def _is_guess(tok: str, known: dict) -> bool:
+    """Whether jieba guessed this token: more than one character, all Han, and no word of `known` (a dictionary)."""
+    return len(tok) > 1 and not known.get(tok) and _RUN.fullmatch(tok) is not None
+
+
+@functools.lru_cache(maxsize=2)
+def _film(names: frozenset) -> "jieba.Tokenizer":
+    """A tokenizer of its own for a film, with its names (in analysis form) as words. Not jieba's shared one with
+    words added: jobs share a process, and one film's 小时 isn't another's."""
+    mine = jieba.Tokenizer()
+    mine.initialize()
+    for name in sorted(names):
+        mine.add_word(name, 10 ** 6)  # as common as 是: the name wins wherever its characters stand together
+    return mine
+
+
+@functools.cache
+def _readings(ch: str) -> tuple[tuple[str, str], ...]:
+    """Every reading pypinyin has for a character, the usual one first, each (toneless a-z, with its tone): 单 dan
+    dān, chan chán, shan shàn. Not a sound without a vowel (嗯 n, ng; 呣 m): no name is spelt with one, and "Han"
+    would be 哈嗯 "ha, mm"."""
+    out = []
+    for toned in pinyin(ch, style=Style.TONE, heteronym=True, v_to_u=True)[0]:
+        plain = _letters(toned)
+        if re.search("[aeiou]", plain) and plain not in (p for p, _ in out):
+            out.append((plain, toned))
+    return tuple(out)
+
+
+def _spells(chars: str, key: str) -> bool:
+    """Whether `key` (a-z) is the toneless pinyin of `chars`, by any reading of each."""
+    if not chars:
+        return not key
+    return any(key.startswith(plain) and _spells(chars[1:], key[len(plain):]) for plain, _ in _readings(chars[0]))
+
+
+def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
+    """Where lines of a film write what its translation spells in pinyin: (line, start, end, key) for each run of 2 to
+    4 Han characters in a line of `texts` that a key is the toneless pinyin of. keys: a-z, each a word the translation
+    writes with a capital, or two or three of them in a row joined ("chengxiaoshi", "quede"). By any reading of each
+    character: a name's 乐 may be Yue, 曾 Zeng, 解 Xie, 单 Shan. The places are the line's own; the characters are
+    compared simplified (_analysis), so 陸光 is Lu Guang too."""
+    heads: dict[str, list[str]] = {}  # a first syllable: the keys that start with it
+    for key in keys:
+        for n in range(1, min(len(key), 6) + 1):
+            heads.setdefault(key[:n], []).append(key)
+    found = set()
+    for i, text in enumerate(texts):
+        a = _analysis(text)
+        for run in _RUN.finditer(a):
+            chars, at = run.group(), run.start()
+            for k in range(len(chars) - 1):
+                for first, _ in _readings(chars[k]):
+                    for key in heads.get(first, ()):
+                        for n in (2, 3, 4):
+                            if k + n <= len(chars) and _spells(chars[k + 1:k + n], key[len(first):]):
+                                found.add((i, at + k, at + k + n, key))
+    return sorted(found)
+
+
+def nameable(word: str) -> bool:
+    """Whether a string a film's lines write can be a name the tokenizer must be told: 2 to 4 Han characters that are
+    no word of the dictionary (朱总 Boss Zhu, 香花草; not 缺德 "wicked", nor 女寝那一碗, a dish's five)."""
+    a = _analysis(word)
+    return 2 <= len(a) <= 4 and _RUN.fullmatch(a) is not None and not _dictionary().get(a)
+
+
+def _own(names) -> frozenset:
+    return frozenset(_analysis(n) for n in names)
+
+
+def guessed(text: str, names=()) -> list[str]:
+    """The words of `text` jieba guessed (the HMM's, in no dictionary), as the line writes them, once the film's
+    `names` are words: what vocab.py asks the model about. With 乔苓 known, 问乔苓 is no guess any more."""
+    mine, a, out, end = _film(_own(names)), _analysis(text), [], 0
+    for tok in mine.cut(a):
+        start, end = end, end + len(tok)
+        if _is_guess(tok, mine.FREQ):
+            out.append(text[start:end])
+    return out
+
+
+def _unglue(a: str, mine, sure: bool = False) -> tuple[list[str], int]:
+    """unglued, of a word in analysis form, by a film's tokenizer."""
+    known = _dictionary()
+    edge = max(known.get(a[0], 0), known.get(a[-1], 0))
+    return (list(mine.cut(a, HMM=False)) if sure or edge > GLUED else [a]), edge
+
+
+def unglued(word: str, names=(), sure: bool = False) -> tuple[list[str], int]:
+    """What becomes of a guessed word nobody judged, and the number it was decided on: how often the dictionary has
+    the commoner of its first and last characters. Over GLUED, the word is taken for neighbours glued together and
+    cut into the dictionary's words and the film's `names` (这新 as 这|新, 我土, 找个); otherwise it stays (床戏, 剧透,
+    林真). sure: it is known not to be one word (the model said so, and gave no parts that spell it), and is cut
+    whatever the number."""
+    cut, edge = _unglue(_analysis(word), _film(_own(names)), sure)
+    parts, at = [], 0
+    for part in cut:
+        parts.append(word[at:at + len(part)])
+        at += len(part)
+    return parts, edge
+
+
+def knowing(names: dict, words: dict | None = None):
+    """`tokenize` for a film whose own words are known (vocab.py), as its lines write them.
+
+    names: each a word wherever it stands, whatever the dictionary says (程小时 Cheng Xiaoshi, not 程|小时 "Cheng,
+    hours"; 问|乔苓 "ask Qiao Ling", not 问乔苓), with the key its translation spells it by (a-z; "" for a name the
+    translation doesn't spell).
+    words: the words jieba guessed in the film (guessed), each with its parts in order: itself when it is one word
+    (床戏), else what it is cut into (这|张; a part that is no dictionary word is kept as given). One that isn't
+    listed, or whose parts don't spell it, goes by unglued.
+
+    Everything else is tokenize's: the same simplified copy, numerals, readings, polyphones and erhua (_words).
+    Names and guesses are matched on the simplified copy, and the words keep the characters as written."""
+    own = {_analysis(name): key for name, key in names.items()}
+    mine = _film(frozenset(own))
+    cuts = {}  # a guessed word, in analysis form: the lengths of its parts
+    for word, parts in (words or {}).items():
+        if parts and all(isinstance(p, str) and p for p in parts) and "".join(parts) == word:
+            cuts[_analysis(word)] = [len(p) for p in parts]
+
+    def cut(a: str):
+        for tok in mine.cut(a):
+            if not _is_guess(tok, mine.FREQ):
+                yield tok
+                continue
+            at = 0
+            for n in cuts.get(tok) or map(len, _unglue(tok, mine)[0]):
+                yield tok[at:at + n]
+                at += n
+
+    return lambda text: _words(text, cut)
 
 
 compare_key = roman  # a transcript and subtitles are compared as toneless pinyin
