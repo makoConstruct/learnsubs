@@ -263,7 +263,7 @@ def tokenize(text: str) -> list[Word]:
 # "new", 本台会 "this station" + "will"). And a name made of a dictionary word is cut at it: 程小时 (Cheng Xiaoshi) as
 # 程|小时 "hours". On Link Click S01E01 and S01E02 it guessed 147 words: 65 places of names kept whole, 2 of 8 names
 # glued to a neighbour right, 35 of 35 real words, 0 of 175 glues split. With a film's names and a verdict on each
-# guess (vocab.py): 65, 8, 33 and 171.
+# guess (vocab.py): 65, 8, 31 to 34 and 165 to 171, by which two answers of the model's they are.
 _RUN = re.compile(r"[一-鿿]+")
 # A guessed word nobody judged is split when the commoner of its first and last characters is in the dictionary more
 # often than this: 这新 (261791), 我土, 找个 are split, 床戏, 剧透 and 林真 stay. Glues from 2351 (粉洒 "powder
