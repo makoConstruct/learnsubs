@@ -5,6 +5,7 @@ Learners get pinyin with tone marks over each word (Word.above); the aligner get
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
 same-length simplified copy of the text (_analysis) and words keep the characters as written.
 """
+import functools
 import logging
 import re
 
@@ -16,6 +17,7 @@ with warnings.catch_warnings():  # jieba 0.42 has invalid escapes in its regexes
     import jieba
 from opencc import OpenCC
 from pypinyin import Style, load_phrases_dict, pinyin
+from pypinyin.seg.mmseg import seg as _seg
 
 from ..text import Word, _core
 
@@ -74,6 +76,85 @@ def _pinyin(text: str, style, after: str = "") -> list[str]:
     return [p[0] for p in pinyin(_numerals(text, after), style=style, errors="ignore", v_to_u=True)]
 
 
+_HAN = re.compile(r"[㐀-鿿]+")
+# Words pypinyin reads wrong, for the learner only (the aligner keeps pypinyin's letters): 冲着 aimed at (他们都是冲着你来的
+# "It's because of you!"), 自见 shows itself (书读百遍 其义自见 "a book read a hundred times reveals its meaning").
+_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"]}
+# What comes before 得 "must" (děi): an adverb (就得等一等 "you must wait", 一定得问 "must ask") or who must
+_MODAL = set("就 还 也 都 总 非 可 又 先 一定 必须 肯定 还是 总是 迟早 早晚 务必".split())
+_SUBJECT = set("我 你 他 她 它 您 咱 俺 我们 你们 他们 她们 它们 咱们 大家 人家 自己".split())
+# jieba's tags of a word 地 makes an adverb of (偷偷地 secretly, 慌地, 黑灯瞎火地 in the dark): adjective, adverb, state
+# word, idiom
+_ADVERBIAL = ("a", "ad", "d", "z", "i")
+_AS = set("列立视称选评定改分誉封奉拜引化变转沦认结推尊传合划任命占")  # verbs 为 wéi "as" follows: 列为, 占为己有
+# Words after 还 that make it still (hái), not pay back (huán): 还清楚 still clear, 还完全 still completely
+_STILL = set("清楚 清醒 清白 清净 清晰 清新 清淡 清闲 清静 清凉 清爽 清早 清晨 完全 完美 完整 完成 完善 完蛋 完毕".split())
+# Words ending in 儿 where it is a syllable of its own (child, person), not erhua: 女儿 nǚ'ér, 婴儿, 混血儿
+_ER = ("女儿", "婴儿", "孤儿", "幼儿", "胎儿", "健儿", "宠儿", "男儿", "孩儿", "患儿", "弃儿", "少儿", "育儿", "混血儿",
+       "新生儿")
+
+
+@functools.cache
+def _tags() -> dict:
+    import jieba.posseg  # its dictionary's tags: loaded the first time a lone 地 is read
+    return jieba.posseg.dt.word_tag_tab
+
+
+def _alone(word: str) -> list[bool]:
+    """Whether pypinyin reads each character of `word` (Han characters only) on its own: no phrase of its dictionary
+    covers it, so it gets the character's commonest reading whatever the sense."""
+    return [len(piece) == 1 for piece in _seg.cut(word) for _ in piece]
+
+
+def _in_context(c: str, before: str, after: str, line_before: str) -> str | None:
+    """The reading of a polyphone `c` that pypinyin read alone, from its neighbours: `before` and `after`, the word
+    (or the part of its own word) just before and after it, "" across a mark or a space; `line_before`, all of the
+    line before it. None where the neighbours don't tell: pypinyin's commonest reading stays. Each from lines of
+    Link Click S01E01 and S01E02 (tests/test_zh.py)."""
+    if c == "得":  # 做得可好了 de; 就得等一等 děi; 嫁了得了 and 得到 dé
+        if not before or not after or after[0] in "了到":
+            return None
+        return "děi" if before in _MODAL or before in _SUBJECT else "de"
+    if c == "地":  # 偷偷地给你送过来 de; 地儿 dìr, 原地 (a phrase)
+        if before and after and after[0] != "儿" and (
+                _tags().get(before) in _ADVERBIAL or (len(before) > 1 and before[-1] == before[-2])):
+            return "de"
+    if c == "着" and (after.startswith("急") or line_before.endswith("个正")):  # 着急 anxious, 抓个正着 red-handed
+        return "zháo"
+    if c == "为" and before and before[-1] in _AS:
+        return "wéi"
+    if c == "挨" and after and after[0] not in "着个近家边在":  # 挨领导批评 ái told off; 挨着, 挨个 āi beside, in turn
+        return "ái"
+    if c == "缝" and not (before and before[-1] in "条道个丝点的"):  # 自己缝的 féng sewn; 一条缝 fèng a crack
+        return "féng"
+    if c == "喽":  # 又来吸血喽 lou, the particle (喽啰 lóu is a phrase)
+        return "lou"
+    if c == "还" and after[:1] in ("清", "完") and after not in _STILL:  # 还清欠的债, 没还完 pay off
+        return "huán"
+    return None
+
+
+_VOWEL_START = "aoeāáǎàōóǒòēéěè"
+
+
+def _above(word: str, after: str, before: str, next_word: str, line_before: str) -> str:
+    """The pinyin learners see over `word` (its analysis form; `after`: the line after it, for numbers): pypinyin's,
+    with polyphones it read alone read from their neighbours (_in_context: `before`, the word before it, "" across a
+    mark; `next_word`, likewise after it; `line_before`, the line before it), erhua as an r on the syllable before
+    (哪儿 nǎr, 事儿 shìr; 女儿 nǚ'ér keeps its syllable), and an apostrophe before a syllable starting with a, o or e
+    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are pypinyin's."""
+    syllables = _SAID_AS.get(word) or _pinyin(word, Style.TONE, after)
+    if word not in _SAID_AS and _HAN.fullmatch(word) and len(syllables) == len(word):
+        for i, alone in enumerate(_alone(word)):
+            if alone and (r := _in_context(word[i], word[:i] or before, word[i + 1:] or next_word,
+                                           line_before + word[:i])):
+                syllables[i] = r
+    if (len(syllables) > 1 and word.endswith("儿") and syllables[-1] in ("ér", "er")
+            and not word.endswith(_ER)):
+        syllables = [*syllables[:-2], syllables[-2] + "r"]
+    return "".join(("'" + s if i and s[:1] in _VOWEL_START else s) for i, s in enumerate(syllables))
+
+
 def _roman(a: str, after: str = "") -> str:
     return re.sub(r"[^a-z]", "", "".join(_pinyin(a, Style.NORMAL, after)).lower().replace("ü", "u"))
 
@@ -109,6 +190,7 @@ def tokenize(text: str) -> list[Word]:
     words: list[Word] = []
     lead = ""
     end = 0
+    cores = []  # where each word's core is in `a`: (start, end)
     for tok in jieba.cut(a):
         start, end = end, end + len(tok)
         piece = text[start:end]
@@ -120,12 +202,15 @@ def tokenize(text: str) -> list[Word]:
                 lead += piece
             continue
         k = start + piece.find(core)
-        a_core, after = a[k:k + len(core)], a[k + len(core):]
-        reading = "".join(_pinyin(a_core, Style.TONE, after))
-        words.append(Word(lead + piece, core, "", _roman(a_core, after), "", above=reading if reading != a_core else ""))
+        cores.append((k, k + len(core)))
+        words.append(Word(lead + piece, core, "", _roman(a[k:k + len(core)], a[k + len(core):]), ""))
         lead = ""
-    for w in words:
+    for n, (w, (k, e)) in enumerate(zip(words, cores)):
         w.surface = w.surface.strip()
+        before = a[cores[n - 1][0]:k] if n and cores[n - 1][1] == k else ""  # the word just before, with nothing between
+        after = a[e:cores[n + 1][1]] if n + 1 < len(cores) and cores[n + 1][0] == e else ""
+        reading = _above(a[k:e], a[e:], before, after, a[:k])
+        w.above = reading if reading != a[k:e] else ""
     return words
 
 

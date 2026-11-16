@@ -157,21 +157,21 @@ class ChineseScriptsTest(unittest.TestCase):
         words = tokenize("（音乐）你好，ＡＩ １２個小時！")
         self.assertEqual([(w.surface, w.core) for w in words], [
             ("（音乐）", "音乐"), ("你好，", "你好"), ("ＡＩ", "ＡＩ"), ("１２", "１２"), ("個", "個"), ("小時！", "小時")])
-        self.assertEqual(words[3].above, "shíèr")
+        self.assertEqual(words[3].above, "shí'èr")
 
     def test_years_are_read_digit_by_digit(self):
         readings = lambda t: [k for _, k in self.words(t)]
-        self.assertEqual(readings("2023年"), ["èrlíngèrsān", "nián"])
+        self.assertEqual(readings("2023年"), ["èrlíng'èrsān", "nián"])
         self.assertEqual(readings("1998年"), ["yījiǔjiǔbā", "nián"])
-        self.assertEqual(readings("2023年12月"), ["èrlíngèrsān", "nián", "shíèr", "yuè"])
-        self.assertEqual(readings("在2023 年的时候")[:3], ["zài", "èrlíngèrsān", "nián"])
+        self.assertEqual(readings("2023年12月"), ["èrlíng'èrsān", "nián", "shí'èr", "yuè"])
+        self.assertEqual(readings("在2023 年的时候")[:3], ["zài", "èrlíng'èrsān", "nián"])
         self.assertEqual(zh.roman("2023年"), "erlingersannian")
         self.assertEqual(zh.roman("2023年12月"), "erlingersannianshieryue")
         self.assertEqual(zh.roman("1980年代"), "yijiubalingniandai")
         # A duration, or a number we can't tell from one, stays a number: two-digit years (98年) are left too.
         for text, reading in (("3年", "sān"), ("过了3年", "sān"), ("10年前", "shí"), ("98年", "jiǔshíbā"),
                               ("80年代", "bāshí"), ("999年", "jiǔbǎijiǔshíjiǔ"), ("3000年", "sānqiān"),
-                              ("12023年", "yīwànèrqiānlíngèrshísān")):
+                              ("12023年", "yīwàn'èrqiānlíng'èrshísān")):
             self.assertIn(reading, readings(text), text)
         self.assertEqual(readings("三年"), ["sānnián"])
         self.assertEqual(zh.roman("3年"), "sannian")
@@ -192,7 +192,7 @@ class ChineseScriptsTest(unittest.TestCase):
         self.assertEqual(tokenize("3")[0].roman, "san")
         self.assertEqual(zh.roman("3.5元"), "sandianwuyuan")
         words = tokenize("１２個小時")
-        self.assertEqual((words[0].surface, words[0].core, words[0].above), ("１２", "１２", "shíèr"))
+        self.assertEqual((words[0].surface, words[0].core, words[0].above), ("１２", "１２", "shí'èr"))
         self.assertEqual([(w.surface, w.above) for w in tokenize("Wi-Fi 6")], [("Wi-", ""), ("Fi", ""), ("6", "liù")])
 
     def test_analysis_keeps_positions(self):

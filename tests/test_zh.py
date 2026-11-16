@@ -1,0 +1,146 @@
+"""Mandarin (learnsubs/langs/zh.py): the pinyin learners see over a word, from real lines of Link Click S01E01 and
+S01E02 (Bilibili's simplified track and the transcript of the same audio), with the English shown with them."""
+import unittest
+
+from learnsubs import langs
+
+ZH = langs.get("zh")
+
+
+def read(text: str) -> dict[str, list[str]]:
+    """Each word's core -> its readings over the line, in order."""
+    out: dict[str, list[str]] = {}
+    for w in ZH.tokenize(text):
+        out.setdefault(w.core, []).append(w.above)
+    return out
+
+
+class PolyphonesTest(unittest.TestCase):
+    """A polyphone pypinyin reads on its own, with no phrase around it to tell its sense, is read from its neighbours
+    in the line. Only what the learner sees changes: the aligner's toneless letters (roman) stay as they were."""
+
+    def check(self, cases):
+        for text, core, above in cases:
+            with self.subTest(text=text, core=core):
+                self.assertIn(above, read(text)[core])
+
+    def test_de_after_a_verb_is_the_complement_mark(self):
+        self.check([
+            ("现在的外卖做得可好了", "得", "de"),  # Take-out's very good now.
+            ("嗯，干得不错。", "干得", "gànde"),  # Not bad.
+            ("她现在过得好不好", "过得", "guòde"),  # how she's doing
+            ("你不想干有得是人想", "得", "de"),  # Plenty of people would love to be in your position.
+            ("没了 解释得很到位", "得", "de"),  # No, I got all of it.
+            ("这哪是我能控制得住的", "得", "de"),  # Not like I did this on purpose!
+            ("没想到现在还变得阴阳怪气", "变得", "biànde"),  # You're saying some pretty weird things!
+        ])
+
+    def test_dei_after_an_adverb_or_a_subject_is_must(self):
+        self.check([
+            ("有时候就得等一等", "得", "děi"),  # You need to wait at times
+            ("一定得问乔苓要加班费", "得", "děi"),  # remind me to ask Qiao to pay us overtime!
+        ])
+
+    def test_de_that_was_right_stays(self):
+        self.check([
+            ("小姑娘就找个好人嫁了得了", "得", "dé"),  # You're better off finding a decent guy to marry instead.
+            ("小姑娘就找个好人嫁了得了", "了", "le"),
+            ("我才懒得管他", "懒得", "lǎnde"),  # I wouldn't give that guy so much as a glance
+            ("记得把会议室整理一下", "记得", "jìde"),  # remember to tidy up the meeting room
+            ("来得真不是时候", "来得", "láide"),  # Her mother just had to call now.
+            ("觉得太土呢，就放家里穿，", "觉得", "juéde"),  # Wear them indoors if they're too rustic.
+            ("怪不得他天天说加班", "怪不得", "guàibùdé"),  # No wonder he's always going overtime!
+            ("还好罪有应得", "罪有应得", "zuìyǒuyīngdé"),  # They got what they deserved
+        ])
+
+    def test_ai_is_suffering_and_ai_beside_stays(self):
+        self.check([
+            ("挨你们领导批评了吧", "挨", "ái"),  # I just heard your boss.
+            ("让你挨领导批评了", "挨", "ái"),  # you got into some kind of trouble with your boss
+            ("我们从全国挑了不同地域的风味 挨个试了一遍", "挨个", "āigè"),  # We tried regional flavors
+        ])
+
+    def test_de_after_an_adverb_is_the_adverb_mark(self):
+        self.check([
+            ("偏要炸个春卷偷偷地给你送过来", "偷偷地", "tōutōude"),  # she wanted to make you some spring rolls
+            ("所以她这才着急忙慌地想要夺回秘方", "慌地", "huāngde"),  # That's why she's so anxious
+            ("啊，爸，我-黑灯瞎火地作妖呢。", "地作", "dezuò"),  # Um, Pa, I— (what mischief, in the dark)
+        ])
+
+    def test_di_the_place_stays(self):
+        self.check([
+            ("我就原地上吊", "原地", "yuándì"),  # I'll just let myself rot here
+            ("地沟油黑心肉哇", "地沟油", "dìgōuyóu"),  # All hogwash oil and stale meat!
+            ("你这种外地来的我见多了", "外地", "wàidì"),  # People like you
+            ("当地人会把它们晒干磨成粉", "当地人", "dāngdìrén"),  # The locals dry it and grind it
+            ("哎 记者朋友们 厨房重地 都小心点", "重地", "zhòngdì"),  # Everyone, be careful in the kitchen.
+            ("以后每年都要在此时此地留个影", "此时此地", "cǐshícǐdì"),  # We should do this every year.
+        ])
+
+    def test_huan_is_paying_back(self):
+        self.check([
+            ("不是为了还清欠包租婆的债", "还", "huán"),  # If it weren't for my debt with the landlady
+            ("我可是在帮你还债", "还债", "huánzhài"),  # I'm helping so you can pay me back
+            ("那你还给我", "还给", "huángěi"),  # Give it back, then!
+            ("你还在生我的气么", "还", "hái"),  # You're still mad at me?
+            ("我还差锅汤没熬完呢", "还", "hái"),  # I'm still busy with the stew.
+        ])
+        # Oh, nobody gets to leave before their debt's settled: still (hái) not paid off (huán)
+        self.assertEqual(read("债还没还完呢 谁都不许走人")["还"], ["hái", "huán"])
+
+    def test_zhao_in_zhaoji_and_zhengzhao(self):
+        self.check([
+            ("所以她这才着急忙慌地想要夺回秘方", "着", "zháo"),  # That's why she's so anxious
+            ("被我抓个正着", "着", "zháo"),  # Well, look what we have here! (caught red-handed)
+            ("刚听你说着急去火车站，", "着急", "zháojí"),  # you're in a hurry to get to the train station
+            ("我会一直陪着你", "着", "zhe"),  # I'll be here to guide you through it.
+            ("还愣着干什么", "着", "zhe"),  # What're you waiting for?
+            ("跟着我说", "跟着", "gēnzhe"),  # Calm down and repeat after me.
+            ("觉着太土呢就放家里穿", "觉着", "juézhe"),  # Wear them indoors if they're too rustic.
+        ])
+
+    def test_feng_sewing_lou_wei_chong_xian(self):
+        self.check([
+            ("她偏说自己缝的最暖和", "缝", "féng"),  # she insisted that these things were warmer from home
+            ("包租婆又来吸血喽", "喽", "lou"),  # And the landlady's here again.
+            ("那我们就干脆就把这碗面列为镇馆之宝 怎么样", "列为", "lièwéi"),  # how about we make this our signature dish?
+            ("那我们干脆就把这碗面立为镇馆之宝，怎么样？", "立为", "lìwéi"),
+            ("这是我们的共有财产 谁都没资格占为己有", "占为己有", "zhànwéijǐyǒu"),  # you've got no right to keep it!
+            ("为达目的", "为", "wèi"),  # for the sake of this mission
+            ("当你成为她", "成为", "chéngwéi"),  # When you become her,
+            ("他们都是冲着你来的", "冲着", "chòngzhe"),  # It's because of you!
+            ("俗话说 书读百遍 其义自见", "自见", "zìxiàn"),  # it takes a hundred tries for a book to reveal its meaning
+            ("你这种外地来的我见多了", "见", "jiàn"),
+        ])
+
+    def test_erhua_joins_the_syllable_before(self):
+        self.check([
+            ("快说突破口在哪儿吧", "哪儿", "nǎr"),  # Get to the point...
+            ("店里还一堆事儿没收拾呢", "事儿", "shìr"),  # We still have a lot of work to do.
+            ("原来在那儿", "那儿", "nàr"),  # There it is!
+            ("这儿不能停车啊 快开门", "这儿", "zhèr"),  # I can't park here, so hurry up!
+            ("还记得大学那会儿物资匮乏", "那会儿", "nàhuìr"),  # Remember back in college?
+            ("等会儿乔苓那丫头来了", "等会儿", "děnghuìr"),  # When Qiao Ling comes back
+            ("地儿不大 可却是好山好水 风景秀丽", "地儿", "dìr"),  # It isn't big
+            ("是您女儿", "女儿", "nǚ'ér"),  # it's your daughter!
+            ("是您儿子", "儿子", "érzi"),  # It's your son
+            ("成天吊儿郎当的", "吊儿郎当", "diào'erlángdāng"),  # You're just playing around every day!
+        ])
+
+    def test_an_apostrophe_before_a_syllable_starting_with_a_o_or_e(self):
+        self.check([
+            ("你只有12个小时", "12", "shí'èr"),  # you only get twelve hours.
+            ("第二", "第二", "dì'èr"),  # Second,
+            ("方案", "方案", "fāng'àn"),
+        ])
+
+    def test_the_aligner_keeps_its_letters(self):
+        for text, roman in (("有时候就得等一等", "youshihoujiudedengyideng"), ("不是为了还清欠包租婆的债", "bushiweilehaiqingqianbaozupodezhai"),
+                            ("快说突破口在哪儿吧", "kuaishuotupokouzainaerba"), ("俗话说 书读百遍 其义自见", "suhuashuoshudubaibianqiyizijian"),
+                            ("被我抓个正着", "beiwozhuagezhengzhe")):
+            with self.subTest(text):
+                self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
+
+
+if __name__ == "__main__":
+    unittest.main()
