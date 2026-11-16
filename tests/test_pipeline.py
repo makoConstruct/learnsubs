@@ -435,8 +435,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual({tuple(u["src"]) for u in uploaded["gloss"]["units"]},
                          {tuple(range(len(uploaded["source"]["words"])))})
         # what the model was asked about the film's words is spent as reading aids are
-        self.assertEqual(self.vocab_asked, 2)
-        self.assertEqual(self.spent[:3], [("transcribe", 0.03, True), ("readings", 0.0001, False), ("readings", 0.0001, False)])
+        self.assertEqual(self.vocab_asked, 3)  # its names, and the words it guessed twice
+        self.assertEqual(self.spent[:5], [("transcribe", 0.03, True), *[("readings", 0.0001, False)] * 3, ("gloss", 0.01, True)])
         uploaded, _ = self.chinese(english=False, native=False, said="程小时，别干傻事了。")
         self.assertEqual(self.source_words(uploaded["source"])[:2], ["程", "小时，"])  # with no translation to spell it
 

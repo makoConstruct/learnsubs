@@ -242,14 +242,15 @@ LISTED = ["程小时", "陆光", "光光", "乔苓", "乔苓姐", "雀德", "EMM
 class FilmTest(unittest.TestCase):
     """vocab.film on a job's directory: src.srt, and tr.srt when the supplied translation was read. The model is
     answered here: `listed`, the names it lists, and `verdicts`, by word (one it has none for is left out of its
-    answer); None for either: its request fails. `asked`: the requests it was sent."""
+    answer), `second` those of its second asking where they aren't the same; None for either of the first two: its
+    request fails. `asked`: the requests it was sent."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.d = Path(tmp.name) / "job"
         self.d.mkdir()
-        self.listed, self.verdicts, self.asked, self.unusable = None, None, [], 0
+        self.listed, self.verdicts, self.second, self.asked, self.unusable = None, None, None, [], 0
         test = self
 
         async def post(client, sem, body, what):
@@ -265,9 +266,11 @@ class FilmTest(unittest.TestCase):
             else:
                 if test.verdicts is None:
                     raise RuntimeError("vocab: 503 busy, 5 times")
-                words = []
+                words, verdicts = [], test.verdicts
+                if body.get("seed", 0) >= vocab.SECOND and test.second is not None:
+                    verdicts = test.second
                 for i, word in re.findall(r"^(\d+): (\S+)   in: ", prompt, re.M):
-                    verdict = test.verdicts.get(word)
+                    verdict = verdicts.get(word)
                     if verdict is not None:
                         words.append({"i": int(i), "one": True} if verdict is True else
                                      {"i": int(i), "one": False, "parts": verdict})
@@ -315,9 +318,9 @@ class FilmTest(unittest.TestCase):
         self.assertEqual([w["word"] for w in record["words"]], ["财报", "因财报", "这新来", "坑爹"])
         self.assertEqual(record["words"][2:], [
             {"word": "这新来", "places": 2, "line": "这新来的", "t0": 700_000, "t1": 701_000, "parts": ["这", "新", "来"],
-             "by": "frequency", "edge": 261791},
+             "by": "frequency", "edge": 261791, "said": [None, None]},
             {"word": "坑爹", "places": 1, "line": "坑爹啊", "t0": 800_000, "t1": 801_000, "parts": ["坑爹"],
-             "by": "frequency", "edge": 3182}])
+             "by": "frequency", "edge": 3182, "said": [None, None]}])
         self.assertEqual((record["words"][0]["places"], record["words"][0]["parts"]), (1, ["财报"]))
         kinds = {n["kind"]: n for n in self.notes}
         self.assertEqual(kinds["vocab.offset"]["ms"], 30)
@@ -434,14 +437,15 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(cut(lang.tokenize, "不不不不用了朱总"), "不|不|不|不用|了|朱总")
         self.assertEqual(cut(lang.tokenize, "昨日新闻雀德游戏因财报数据做假而遭停牌"),
                          "昨日|新闻|雀德|游戏|因|财报|数据|做|假|而|遭|停牌")
-        self.assertIn("4 names the translation spells, 1 more the model lists; 6 words guessed, 4 split; $0.00040",
+        self.assertEqual(record["words"][0]["said"], ["one", "one"])  # asked twice
+        self.assertIn("4 names the translation spells, 1 more the model lists; 6 words guessed, 4 split; $0.00060",
                       self.printed.getvalue())
-        self.assertEqual(self.spent, [0.0002, 0.0002])
+        self.assertEqual(self.spent, [0.0002, 0.0002, 0.0002])
 
     def test_what_the_model_is_asked(self):
         self.listed, self.verdicts = LISTED, VERDICTS
         self.film(E01 + GUESSED, E01_EN)
-        names, words = self.prompts()
+        names, words, again = self.prompts()
         self.assertIn("These are lines of a Chinese film, in order.", names)
         self.assertIn("The film's English translation writes these names: Cheng Xiaoshi, Qiao Ling, Lu Guang, Quede. "
                       "Each is in the lines, perhaps written in more than one way", names)
@@ -452,8 +456,9 @@ class FilmTest(unittest.TestCase):
         self.assertIn("\n0: 财报   in: 希望我们能在雀德游戏后天公布第三季度财报之前\n1: 因财报   in: 昨日新闻雀德游戏因财报数据做假而遭停牌\n"
                       "2: 床戏   in: 你说的有戏不会指的是床戏吧\n3: 这张   in: 这张是EMMA前天晚上十点\n", words)
         self.assertNotIn("问乔苓", words)
-        self.assertEqual([(b["model"], b["max_tokens"], b["temperature"]) for b in self.asked],
-                         [(vocab.MODEL, 3000, 0), (vocab.MODEL, 8000, 0)])
+        self.assertEqual([(b["model"], b["max_tokens"], b["temperature"], b.get("seed")) for b in self.asked],
+                         [(vocab.MODEL, 3000, 0, None), (vocab.MODEL, 8000, 0, None), (vocab.MODEL, 8000, 0, 10)])
+        self.assertEqual(words, again)  # the same question, asked twice: its answers differ
 
     def test_without_a_translation_the_model_is_asked_without_a_hint(self):
         self.listed, self.verdicts = ["乔苓", "朱总"], {}
@@ -465,24 +470,24 @@ class FilmTest(unittest.TestCase):
         self.listed, self.verdicts = LISTED, VERDICTS
         self.film(E01 + GUESSED, E01_EN)
         first = self.record()
-        self.assertEqual(len(self.asked), 2)
+        self.assertEqual(len(self.asked), 3)
         self.film(E01 + GUESSED, E01_EN)
-        self.assertEqual((len(self.asked), self.spent, self.record()), (2, [], first))
-        self.assertEqual(len(list(vocab.CACHE.glob("*.json"))), 2)
+        self.assertEqual((len(self.asked), self.spent, self.record()), (3, [], first))
+        self.assertEqual(len(list(vocab.CACHE.glob("*.json"))), 3)
 
     def test_many_guessed_words_are_asked_about_in_batches(self):
         self.listed, self.verdicts = LISTED, VERDICTS
         with patch.object(vocab, "BATCH", 4):
             self.film(E01 + GUESSED, E01_EN)
-        self.assertEqual(len(self.asked), 3)
-        self.assertIn("\n0: 想傍个   in: 想傍个男人坐享其成\n1: 奶狗   in: 奶狗不都叫汪汪么\n", self.prompts()[2])
+        self.assertEqual(len(self.asked), 5)  # its names, and two batches twice
+        self.assertIn("\n0: 想傍个   in: 想傍个男人坐享其成\n1: 奶狗   in: 奶狗不都叫汪汪么\n", self.prompts()[3])
         self.assertEqual({w["word"]: w["parts"] for w in self.record()["words"]}["奶狗"], ["奶", "狗"])
 
     def test_an_answer_that_cant_be_used_is_asked_for_again_with_a_seed(self):
         self.listed, self.verdicts, self.unusable = LISTED, VERDICTS, 1
         self.film(E01 + GUESSED, E01_EN)
-        self.assertEqual([b.get("seed") for b in self.asked], [None, 1, None])
-        self.assertEqual(len(list(vocab.CACHE.glob("*.json"))), 2)  # the unusable one isn't kept
+        self.assertEqual([b.get("seed") for b in self.asked], [None, 1, None, 10])
+        self.assertEqual(len(list(vocab.CACHE.glob("*.json"))), 3)  # the unusable one isn't kept
         self.assertEqual(self.record()["names"][-1]["name"], "朱总")
         del self.asked[:]
         with credentials.offline() as unsent:  # an offline run finds the answer where the paid run kept it
@@ -498,8 +503,20 @@ class FilmTest(unittest.TestCase):
         self.film(E01 + GUESSED, E01_EN)  # paid for
         with credentials.offline() as unsent:
             lang = self.film(E01 + GUESSED, E01_EN)
-        self.assertEqual((unsent, len(self.asked)), ({}, 2))
+        self.assertEqual((unsent, len(self.asked)), ({}, 3))
         self.assertEqual(cut(lang.tokenize, "不不不不用了朱总"), "不|不|不|不用|了|朱总")
+
+    def test_where_the_two_askings_differ_the_free_rule_decides(self):
+        self.listed, self.verdicts = [], VERDICTS
+        self.second = {**VERDICTS, "财报": ["财", "报"], "这张": True, "床戏": ["床", "戏"]}
+        lang = self.film(E01 + GUESSED, E01_EN)
+        words = {w["word"]: w for w in self.record()["words"]}
+        self.assertEqual((words["财报"]["parts"], words["财报"]["by"], words["财报"]["said"]), (["财报"], "frequency", ["one", "split"]))
+        self.assertEqual((words["这张"]["parts"], words["这张"]["by"]), (["这", "张"], "frequency"))
+        self.assertEqual((words["床戏"]["parts"], words["床戏"]["by"]), (["床戏"], "frequency"))
+        self.assertEqual((words["奶狗"]["parts"], words["奶狗"]["by"]), (["奶", "狗"], "model"))  # both split it
+        self.assertEqual(cut(lang.tokenize, "希望我们能在雀德游戏后天公布第三季度财报之前"),
+                         "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
 
     def test_a_model_that_fails_never_fails_the_job(self):
         lang = self.film(E01 + GUESSED, E01_EN)  # both requests fail
@@ -529,13 +546,74 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(words["奶狗"]["by"], "model")
         self.assertNotIn("wasn't asked", self.printed.getvalue())
 
-    def test_parts_that_dont_spell_the_word_are_not_used_and_the_dictionary_cuts_it(self):
-        self.listed, self.verdicts = [], {**VERDICTS, "想傍个": ["想", "傍", "个", "男人"], "床戏": ["床戏"]}
+    def test_parts_of_something_else_than_the_word_are_no_verdict_on_it(self):
+        self.listed, self.verdicts = [], {**VERDICTS, "财报": ["财报", "数据"], "想傍个": ["想", "傍", "个", "男人"]}
         lang = self.film(E01 + GUESSED, E01_EN)
         words = {w["word"]: w for w in self.record()["words"]}
-        self.assertEqual((words["想傍个"]["parts"], words["想傍个"]["by"]), (["想", "傍", "个"], "model"))
-        self.assertEqual(words["床戏"]["parts"], ["床", "戏"])  # not one word, it said, and gave no parts
-        self.assertEqual(cut(lang.tokenize, "想傍个男人坐享其成"), "想|傍|个|男人|坐享其成")
+        self.assertEqual((words["财报"]["parts"], words["财报"]["by"], words["财报"]["edge"]), (["财报"], "frequency", 14647))
+        self.assertEqual((words["想傍个"]["parts"], words["想傍个"]["by"]), (["想", "傍", "个"], "frequency"))
+        self.assertEqual(cut(lang.tokenize, "希望我们能在雀德游戏后天公布第三季度财报之前"),
+                         "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
+
+
+class JudgedTest(unittest.TestCase):
+    """What becomes of a guessed word by the model's verdicts on it, one from each of its two askings, and the free
+    rule: split when two of the three say so. With verdicts it gave for S01E01's and S01E02's lines."""
+
+    def judged(self, word, *verdicts):
+        return vocab.judged(ZH, word, list(verdicts), {})
+
+    def test_where_both_askings_agree_that_is_the_verdict(self):
+        one, split = (True, None), (False, ["这", "张"])
+        self.assertEqual(self.judged("床戏", one, one), {"parts": ["床戏"], "by": "model", "said": ["one", "one"]})  # bed scene
+        self.assertEqual(self.judged("这张", split, split), {"parts": ["这", "张"], "by": "model", "said": ["split", "split"]})
+        self.assertEqual(self.judged("这新", one, one)["parts"], ["这新"])  # whatever the free rule would say
+        self.assertEqual(self.judged("粉洒", (False, ["粉", "洒"]), (False, ["粉", "洒"]))["parts"], ["粉", "洒"])
+        # a part that is no dictionary word is kept as given: 傍个 "latch onto a"; the first asking's parts
+        self.assertEqual(self.judged("想傍个", (False, ["想", "傍个"]), (False, ["想", "傍", "个"]))["parts"], ["想", "傍个"])
+
+    def test_where_they_differ_the_free_rule_decides(self):
+        """财报 "financial report" was one word in one answer and 财|报 in the next, to the same request; so were
+        割袍 "cut the robe" (of 割袍断义, to break off a friendship) and the glue 这新 "this, new"."""
+        one = (True, None)
+        self.assertEqual(self.judged("财报", one, (False, ["财", "报"])),
+                         {"parts": ["财报"], "by": "frequency", "said": ["one", "split"], "edge": 14647})
+        self.assertEqual(self.judged("割袍", (False, ["割", "袍"]), one)["parts"], ["割袍"])
+        self.assertEqual(self.judged("这新", (False, ["这", "新"]), one),
+                         {"parts": ["这", "新"], "by": "frequency", "said": ["split", "one"], "edge": 261791})
+        # split as the asking that split it did: 有|娘生, where the dictionary alone gives 有|娘|生
+        self.assertEqual(ZH.unglued("有娘生")[0], ["有", "娘", "生"])
+        self.assertEqual(self.judged("有娘生", one, (False, ["有", "娘生"]))["parts"], ["有", "娘生"])
+
+    def test_a_word_only_one_asking_judged_is_split_when_the_free_rule_says_so_too(self):
+        """Of 财报 in the transcript one answer was 财|报 and the other of something else (财报|数据)."""
+        self.assertEqual(self.judged("财报", (False, ["财", "报"]), (False, ["财报", "数据"])),
+                         {"parts": ["财报"], "by": "frequency", "said": ["split", None], "edge": 14647})
+        self.assertEqual(self.judged("这新", None, (False, ["这", "新"]))["parts"], ["这", "新"])
+        self.assertEqual(self.judged("这新", (True, None), None),
+                         {"parts": ["这新"], "by": "frequency", "said": ["one", None], "edge": 261791})
+
+    def test_a_word_neither_judged_goes_by_the_free_rule_alone(self):
+        self.assertEqual(self.judged("财报", None, None),
+                         {"parts": ["财报"], "by": "frequency", "said": [None, None], "edge": 14647})
+        self.assertEqual(self.judged("这新", None, None)["parts"], ["这", "新"])
+        self.assertEqual(vocab.judged(ZH, "这新", [], {})["parts"], ["这", "新"])  # the model wasn't asked
+
+    def test_parts_as_long_as_the_word_cut_it_at_their_lengths(self):
+        """后面该千嘛啊 "what do we do next": the file writes 千 "thousand" for 干 "do", and the model mends it."""
+        split = (False, ["该", "干嘛"])
+        self.assertEqual(self.judged("该千嘛", split, split)["parts"], ["该", "千嘛"])
+
+    def test_parts_of_something_else_are_no_verdict(self):
+        """财报, in 第三季度财报之前 "before the third quarter's report": it answered 财报|数据 "report, data"."""
+        other = (False, ["财报", "数据"])
+        self.assertEqual(self.judged("财报", other, other)["said"], [None, None])
+        self.assertEqual(self.judged("财报", (False, ["财报"]), (False, ["财", ""]))["said"], [None, None])
+
+    def test_not_one_word_and_no_parts_at_all_is_cut_by_the_dictionary(self):
+        none = (False, None)
+        self.assertEqual(self.judged("财报", none, none), {"parts": ["财", "报"], "by": "model", "said": ["split", "split"]})
+        self.assertEqual(self.judged("想傍个", none, (False, ["想", "傍个"]))["parts"], ["想", "傍个"])
 
 
 if __name__ == "__main__":

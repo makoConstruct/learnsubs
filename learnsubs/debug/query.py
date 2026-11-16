@@ -61,8 +61,9 @@ RULES = {
     "name": "a name of the film's, made a word: spelt by the translation, or listed by the model; and a name the "
             "model listed that was declined (vocab.py)",
     "respelt": "a transcript line whose name is written as the transcript writes it most often, or left (vocab.rewrite)",
-    "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict, or by "
-            "how common the characters at its edges are (vocab.py, langs/zh.py GLUED)",
+    "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict where its "
+            "two askings agree (said), else by how common the characters at its edges are (vocab.judged, langs/zh.py "
+            "GLUED)",
     "said": "a word aligned as the file's reading says it is said (ingest.source_words)",
     "written": "a word with a reading matched as written after all (align.align_said)",
     "guard": "a supplied line whose words were looked for again, held to its cue or off a neighbour (ctc/engine.py)",
@@ -353,7 +354,7 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
             split = len(parts) > 1
             d = decision("word", v, reason=("split" if split else "one word") + (", by frequency" if by == "frequency" else ""),
                          t0=w.get("t0"), t1=w.get("t1"), text=w.get("word", ""), next="|".join(parts) if split else None,
-                         why=f"in: {flat(w.get('line'))}", values={k: w.get(k) for k in ("places", "edge")})
+                         why=f"in: {flat(w.get('line'))}", values={k: w.get(k) for k in ("places", "said", "edge")})
             d["english"] = english_at(r, v, d["t0"], d["t1"])
             out.append(d)
     return out

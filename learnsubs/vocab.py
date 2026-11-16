@@ -17,13 +17,14 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
    translation writes them, and lists the names: only those the lines write, that could be one (Lang.nameable) and
    hold no name already known are taken (accepted). On the two films that added 朱总 (Boss Zhu) and 香花草 (a herb).
    It is not asked for other "words": asked twice, it listed different ones, and long phrases.
-3. The model's verdict on each word the tokenizer still guesses once those names are words (WORDS; about $0.0005):
-   one word as used in its line, or else its parts in order, which are used only if they spell the word.
-4. For a guess with no verdict (the model failed, or left it out), Lang.unglued, the free rule.
+3. The model's verdict on each word the tokenizer still guesses once those names are words (WORDS; asked twice,
+   about $0.001): one word as used in its line, or else its parts in order (judged).
+4. Where the two askings differ or only one judged a word, Lang.unglued, the free rule, decides; and it alone for
+   a guess with no verdict (the model failed, or left it out).
 
 Against the labels of the 147 words jieba guessed on the two films (65 places of names, 8 of names glued to a
 neighbour, 35 of real words, 175 of glues), 1 and 4 alone keep and set right 65, 6, 33 and 132; with 2 and 3, 65, 8,
-33 and 171.
+31 to 34 and 165 to 171, by which two answers of the model's they are (judged).
 
 The model's answers are kept by request (CACHE, as readings.py keeps its own), an answer that can't be used is asked
 for again with a seed, an offline run counts a request it lacks and stops (credentials.sending), and a model that
@@ -235,12 +236,13 @@ def latin(code: str) -> bool:
 
 # ---------- the model's two questions ----------
 
-async def _ask(client, sem, prompt: str, max_tokens: int, read, tally: Tally):
+async def _ask(client, sem, prompt: str, max_tokens: int, read, tally: Tally, seed: int = 0):
     """What `read` makes of the model's answer to `prompt` (None for an answer that can't be used: it is asked for
-    again, twice, with a seed; None when none could). An answer that could be used is kept by its request, and not
-    asked for again."""
+    again, twice, with the next seeds; None when none could). An answer that could be used is kept by its request,
+    and not asked for again. seed: of the request, when not 0: a second asking of one prompt is another request."""
     body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
-            "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": max_tokens, **EXTRA}
+            "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": max_tokens, **EXTRA,
+            **({"seed": seed} if seed else {})}
     for attempt in range(3):
         path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
         if path.exists():
@@ -248,7 +250,7 @@ async def _ask(client, sem, prompt: str, max_tokens: int, read, tally: Tally):
         elif is_offline() and attempt < 2:
             # An offline run (the debugger's): an answer that couldn't be used was never kept, so the run that paid
             # asked again, and kept that answer under the next seed's request (as readings._batch looks for it).
-            body["seed"] = attempt + 1
+            body["seed"] = seed + attempt + 1
             continue
         else:
             sending("vocab")  # an offline run stops here: the request is counted, not asked
@@ -261,7 +263,7 @@ async def _ask(client, sem, prompt: str, max_tokens: int, read, tally: Tally):
         if answer is not None:
             path.write_text(json.dumps(res))
             return answer
-        body["seed"] = attempt + 1
+        body["seed"] = seed + attempt + 1
     return None
 
 
@@ -306,13 +308,14 @@ async def _together(requests) -> tuple[list, str | None]:
     return [None if isinstance(a, Exception) else a for a in answers], failed
 
 
-async def _asked(prompts: list[tuple[str, int, object]], tally: Tally) -> tuple[list, str | None]:
-    """The answers to `prompts` ((prompt, max_tokens, read), as _ask takes them), asked together: _together's."""
+async def _asked(prompts: list[tuple], tally: Tally) -> tuple[list, str | None]:
+    """The answers to `prompts` ((prompt, max_tokens, read) or (..., seed), as _ask takes them), asked together:
+    _together's."""
     CACHE.mkdir(parents=True, exist_ok=True)
     sem = asyncio.Semaphore(8)
     base, token = provider()  # gloss.post asks at base
     async with httpx.AsyncClient(timeout=300, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
-        return await _together([_ask(client, sem, prompt, limit, read, tally) for prompt, limit, read in prompts])
+        return await _together([_ask(client, sem, *prompt[:3], tally, *prompt[3:]) for prompt in prompts])
 
 
 def ask(prompts, tally: Tally) -> tuple[list, str | None]:
@@ -349,6 +352,62 @@ def accepted(lang, listed: list[str], text: str, known) -> tuple[list[str], list
     return names, declined
 
 
+ASKINGS = 2  # how often each guessed word is asked about
+SECOND = 10  # the seed of the second asking's request (the first has none, and 1 and 2 when it is asked again)
+
+
+def _said(word: str, verdict) -> list[str] | None:
+    """One asking's verdict on a guessed word ((whether it is one word, its parts as given), or None), as its parts:
+    [word] for one word; [] for not one word with no parts at all; None for no verdict.
+
+    Parts that spell the word are its parts (这|张; 因|财报; 想|傍个, a part that is no dictionary word kept as
+    given). Parts that don't spell it but are as long cut it at their lengths: the model mends a character as it
+    answers (该|干嘛 "should, do what" for the file's 该千嘛, which is cut 该|千嘛). Parts that fit neither way are of
+    something else than the word, and no verdict on it: of 财报 "financial report", in 第三季度财报之前 "before the
+    third quarter's report", it once answered 财报|数据 "report, data"."""
+    one, parts = verdict or (None, None)
+    if one:
+        return [word]
+    if one is not False:
+        return None
+    if not isinstance(parts, list):
+        return []
+    if len(parts) < 2 or not all(isinstance(p, str) and p for p in parts) or sum(map(len, parts)) != len(word):
+        return None
+    cut, at = [], 0
+    for p in parts:
+        cut.append(word[at:at + len(p)])
+        at += len(p)
+    return cut
+
+
+def judged(lang, word: str, verdicts: list, names) -> dict:
+    """What becomes of a guessed word by the model's verdicts on it, one from each asking (_said takes them):
+    {"parts": itself when it stays one word, "by": "model" or "frequency", "said": what each asking said ("one",
+    "split" or None), "edge": the free rule's number, where it had a say}.
+
+    The model is asked twice because it doesn't answer the same request the same way: asked 5 times about the words
+    guessed on Link Click S01E01 and S01E02, it kept 26, 28, 32, 31 and 32 of the 35 places of real words (财报
+    "financial report" is one word in one answer and 财|报 in the next; so is 割袍 of 割袍断义, "to break off a
+    friendship") and split 171, 166, 165, 162 and 168 of the 175 of glues. So a word is split when two of three say
+    so: the two askings and the free rule (Lang.unglued: is a very common character at the word's edge). Where the
+    askings agree, that is the verdict, and the free rule has no say; where they differ, or only one judged the word,
+    the free rule decides. By any two of those five answers that kept 31 to 34 of the 35 and split 165 to 171 of the
+    175. A word neither asking judged goes by the free rule alone, as every word does when the model can't be asked.
+    A split is the first asking's that gave parts, and the dictionary's cut when none did."""
+    said = [_said(word, v) for v in verdicts]
+    about = {"said": [None if s is None else "one" if s == [word] else "split" for s in said]}
+    heard = [s for s in said if s is not None]
+    splits = [s for s in heard if s != [word]]
+    agreed = len(heard) > 1 and len(splits) in (0, len(heard))
+    free, edge = lang.unglued(word, names)
+    split = len(splits) + (len(free) > 1) >= 2 if heard else len(free) > 1
+    parts = [word]
+    if split:
+        parts = next((s for s in splits if s), None) or (free if len(free) > 1 else lang.unglued(word, names, sure=True)[0])
+    return {"parts": parts, "by": "model" if agreed else "frequency", **about, **({} if agreed else {"edge": edge})}
+
+
 def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
@@ -360,8 +419,7 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
     lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual}], "declined":
     [{"name", "why"}] (accepted's), "respelt" and "left" (rewrite's), "words": [{"word", "places", "line", "t0", "t1":
-    the first line it is in, "parts": what it is split into (itself: one word), "by": "model" or "frequency", "edge":
-    the free rule's number, where it decided}]}."""
+    the first line it is in, and judged's "parts", "by", "said" and "edge"}]}."""
     if getattr(lang, "knowing", None) is None:
         return lang
     src = load_cues(d / "src.srt", lang.clean)
@@ -402,25 +460,18 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     asked = list(guesses.values())
     known = KNOWN.format(names=", ".join(names)) if names else ""
     batches = [asked[k:k + BATCH] for k in range(0, len(asked), BATCH)]
-    answers, why = ask([(WORDS.format(L=lang.name, known=known, items="\n".join(
-        f"{i}: {g['word']}   in: {g['line']}" for i, g in enumerate(batch))), 8000, _judged(len(batch)))
-        for batch in batches], tally)
+    prompts = [WORDS.format(L=lang.name, known=known, items="\n".join(
+        f"{i}: {g['word']}   in: {g['line']}" for i, g in enumerate(batch))) for batch in batches]
+    answers, why = ask([(prompt, 8000, _judged(len(batch)), k * SECOND)
+                        for prompt, batch in zip(prompts, batches) for k in range(ASKINGS)], tally)
     if why or None in answers:
         failed.append(f"the words it guessed ({why or 'no answer could be read'})")
     words = {}
-    for batch, verdicts in zip(batches, answers):
+    for n, batch in enumerate(batches):
+        askings = answers[n * ASKINGS:(n + 1) * ASKINGS]
         for i, guess in enumerate(batch):
-            word = guess["word"]
-            one, parts = (verdicts or {}).get(i, (None, None))
-            if one:
-                guess.update(parts=[word], by="model")
-            elif (one is False and isinstance(parts, list) and len(parts) > 1
-                  and all(isinstance(p, str) and p for p in parts) and "".join(parts) == word):
-                guess.update(parts=parts, by="model")
-            else:  # no verdict: the free rule; or not one word, and no parts that spell it: cut by the dictionary
-                parts, edge = lang.unglued(word, names, sure=one is False)
-                guess.update(parts=parts, by="model" if one is False else "frequency", edge=edge)
-            words[word] = guess["parts"]
+            guess.update(judged(lang, guess["word"], [(a or {}).get(i) for a in askings], names))
+            words[guess["word"]] = guess["parts"]
     record["words"] = asked
 
     # A name the translation spells is read as it spells it (单 as shàn in a name spelt "Shan"): said where that

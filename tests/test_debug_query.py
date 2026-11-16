@@ -354,12 +354,14 @@ class VocabularyTest(Temp):
             left=[{"line": 7, "t0": 7050, "t1": 9000, "text": "林震，", "now": "林真，", "names": [["林震", "林真"]],
                    "why": "the transcriber's words don't write the line once"}])
         job.note("transcript", "vocab.words", words=[
-            {"word": "床戏", "places": 1, "line": "你说的有戏不会指的是床戏吧", "t0": 1100, "t1": 3000, "parts": ["床戏"], "by": "model"},
-            {"word": "这张", "places": 12, "line": "这张是EMMA前天晚上十点", "t0": 3600, "t1": 5000, "parts": ["这", "张"], "by": "model"},
+            {"word": "床戏", "places": 1, "line": "你说的有戏不会指的是床戏吧", "t0": 1100, "t1": 3000, "parts": ["床戏"], "by": "model",
+             "said": ["one", "one"]},
+            {"word": "这张", "places": 12, "line": "这张是EMMA前天晚上十点", "t0": 3600, "t1": 5000, "parts": ["这", "张"], "by": "model",
+             "said": ["split", "split"]},
             {"word": "这新", "places": 2, "line": "先让我看看这新的夜间模式拍没拍清楚", "t0": 7050, "t1": 9000,
-             "parts": ["这", "新"], "by": "frequency", "edge": 261791},
+             "parts": ["这", "新"], "by": "frequency", "said": ["split", "one"], "edge": 261791},
             {"word": "剧透", "places": 2, "line": "剧透可耻", "t0": 7050, "t1": 9000, "parts": ["剧透"], "by": "frequency",
-             "edge": 4703}])
+             "said": [None, None], "edge": 4703}])
         job.write()
         self.found = [d for d in query.decisions(self.read()) if d["rule"] in ("names-offset", "name", "respelt", "word")]
 
@@ -394,17 +396,21 @@ class VocabularyTest(Temp):
 
     def test_a_guessed_word_has_its_verdict_its_parts_and_the_line_it_is_in(self):
         self.assertEqual([(d["reason"], d["text"], d.get("next"), d["why"], d["values"], d["english"]) for d in self.of("word")], [
-            ("one word", "床戏", None, "in: 你说的有戏不会指的是床戏吧", {"places": 1, "edge": None}, ["line 0"]),
-            ("split", "这张", "这|张", "in: 这张是EMMA前天晚上十点", {"places": 12, "edge": None}, ["line 1"]),
-            ("split, by frequency", "这新", "这|新", "in: 先让我看看这新的夜间模式拍没拍清楚", {"places": 2, "edge": 261791},
-             ["line 2"]),
-            ("one word, by frequency", "剧透", None, "in: 剧透可耻", {"places": 2, "edge": 4703}, ["line 2"])])
+            ("one word", "床戏", None, "in: 你说的有戏不会指的是床戏吧", {"places": 1, "said": ["one", "one"], "edge": None},
+             ["line 0"]),
+            ("split", "这张", "这|张", "in: 这张是EMMA前天晚上十点", {"places": 12, "said": ["split", "split"], "edge": None},
+             ["line 1"]),
+            # the two askings differed, and the free rule decided
+            ("split, by frequency", "这新", "这|新", "in: 先让我看看这新的夜间模式拍没拍清楚",
+             {"places": 2, "said": ["split", "one"], "edge": 261791}, ["line 2"]),
+            ("one word, by frequency", "剧透", None, "in: 剧透可耻", {"places": 2, "said": [None, None], "edge": 4703},
+             ["line 2"])])
 
     def test_they_are_listed_and_counted_under_their_rules(self):
         code, out, _ = self.main("decisions", "--rule=word")
         self.assertEqual(code, 0)
         self.assertIn("== word, transcript: 4 (one word 1, split 1, split, by frequency 1, one word, by frequency 1)\n", out)
-        self.assertIn("[split] 这张  ->  这|张\n      en: line 1\n      in: 这张是EMMA前天晚上十点\n      on: places 12\n", out)
+        self.assertIn("[split] 这张  ->  这|张\n      en: line 1\n      in: 这张是EMMA前天晚上十点\n      on: places 12; said [\"split\", \"split\"]\n", out)
         code, out, _ = self.main("decisions", "--rule=name")
         self.assertIn("[translation] 单雨\n      en: Shan Yu\n      on: spelt \"Shan Yu\"; places 1; read \"shànyǔ\"\n", out)
         self.assertIn("[declined] 夏林面馆\n      holds the name 夏林\n", out)
