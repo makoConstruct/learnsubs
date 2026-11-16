@@ -393,6 +393,165 @@ class FragmentTest(unittest.TestCase):
         self.assertEqual(lines, [(926.39, 926.915, "泳いよ。")])
         [joined] = [n for n in notes if n["kind"] == "transcribe.joined"]
         self.assertEqual((joined["t"], joined["to"], joined["text"], joined["next"]), (926655, 926390, "泳い", "よ。"))
+        self.assertIn("the next word 0.13 s on", joined["why"])
+
+
+# Pairs of lines join_fragments was given, at a chunk's end (the segments touch, 0.00 s), each with its words (the
+# fragment's all, the next line's first), from the runs' transcript.json: Link Click S01E01 and S01E02 (Mandarin),
+# Ghost in the Shell S01E01 and S01E02 and Chainsmoker Cat S01E01 (Japanese). The pause is the next line's first word's
+# start less the fragment's last word's end.
+RAN_ON = {  # one line in the film's Japanese subtitles, and joined
+    # "I can't believe those clowns / dove that close to my damn Ghost." (a word cut in two: 揃っ|って), 0.10 s
+    "soroi": ([533.447, 534.25, "揃いも揃っ", "segment"],
+              [["揃", 533.447, 533.528], ["い", 533.728, 533.808], ["も", 533.808, 533.888], ["揃", 534.008, 534.087],
+               ["っ", 534.148, 534.228]],
+              [534.25, 536.609, "って、ゴースト近くまで潜ってきやがって。", "segment"],
+              [["っ", 534.33, 534.369], ["て", 534.37, 534.45]]),
+    # a yelp, "swim-" and its ending, 0.13 s
+    "oyoi": ([926.39, 926.655, "泳い", "segment"], OYOI[1], [926.655, 926.915, "よ。", "segment"], YO[1]),
+    # "Vacation's over." (終わっちゃっ|た), 0.15 s
+    "kyuka": ([573.859, 574.849, "休暇終わっちゃっ", "segment"],
+              [["休", 573.859, 573.939], ["暇", 574.059, 574.139], ["終", 574.419, 574.499], ["わ", 574.499, 574.559],
+               ["っ", 574.559, 574.618], ["ち", 574.619, 574.659], ["ゃ", 574.659, 574.698], ["っ", 574.699, 574.779]],
+              [574.85, 575.05, "た。", "segment"], [["た", 574.93, 575.01]]),
+    # "Give me that Ghost infiltration key." (侵入|キー, misheard), 0.17 s
+    "shinnyu": ([1306.91, 1307.639, "例の侵入", "segment"],
+                [["例", 1306.91, 1306.99], ["の", 1307.11, 1307.19], ["侵", 1307.27, 1307.35], ["入", 1307.47, 1307.55]],
+                [1307.639, 1308.3, "きよごぜ。", "segment"], [["き", 1307.719, 1307.8], ["よ", 1307.84, 1307.919]]),
+    # "This means that the whole 'orphanage gone rogue' thing was total BS, too.", 0.50 s
+    "korewa": ([166.571, 167.149, "これは", "translation"],
+               [["こ", 166.571, 166.649], ["れ", 166.691, 166.77], ["は", 166.77, 166.851]],
+               [167.15, 169.73, "施設の独走なんてのもでっち上げだぜ。", "segment"],
+               [["施", 167.35, 167.43], ["設", 167.47, 167.55]]),
+    # "A unit like us is a must in any era.", 0.53 s
+    "itsunojidai": ([889.58, 890.549, "いつの時代も", "translation"],
+                    [["い", 889.58, 889.66], ["つ", 889.7, 889.78], ["の", 889.78, 889.861], ["時", 889.981, 890.06],
+                     ["代", 890.06, 890.14], ["も", 890.221, 890.3]],
+                    [890.55, 892.975, "我々のような部隊は必要だ。", "segment"],
+                    [["我", 890.83, 890.909], ["々", 891.03, 891.11]]),
+}
+PAUSED = {  # a line each in the film's Chinese subtitles and in its English, joined before by the segments alone
+    # "They're on your mind?" | "Apparently, I'm not the only one." (two speakers), 0.88 s
+    "diannian": ([765.85, 767.41, "还惦记呢", "segment"],
+                 [["还", 766.29, 766.37], ["惦", 766.57, 766.65], ["记", 766.69, 766.77], ["呢", 766.85, 766.93]],
+                 [767.41, 769.53, "惦记他们的不光是我吧？", "segment"], [["惦", 767.81, 767.889], ["记", 768.01, 768.09]]),
+    # "I miss you." | "You didn't do anything stupid, did you?", 2.36 s
+    "xiangni": ([1176.99, 1178.75, "我想你们了", "segment"],
+                [["我", 1177.71, 1177.79], ["想", 1177.95, 1178.03], ["你", 1178.19, 1178.27], ["们", 1178.31, 1178.39],
+                 ["了", 1178.47, 1178.55]],
+                [1178.75, 1182.43, "你不会真做了什么傻事吧？", "segment"], [["你", 1180.91, 1180.99], ["不", 1181.07, 1181.15]]),
+    # "We might end up bothering you with your work." (its last words) | "What's wrong, sweetie?", 1.02 s
+    "gongzuo": ([1225.05, 1226.35, "工作嘛", "segment"],
+                [["。", 1225.05, 1225.05], ["工", 1225.17, 1225.25], ["作", 1225.33, 1225.409], ["嘛", 1225.57, 1225.649]],
+                [1226.35, 1227.189, "怎么了，宝宝，", "segment"], [["怎", 1226.67, 1226.73], ["么", 1226.73, 1226.79]]),
+    # "What a surprise, the owner's a woman." | "You're better off finding a decent guy to marry instead.", 0.89 s
+    "laoban": ([360.75, 362.68, "原来是女老板啊", "segment"],
+               [["原", 360.95, 361.03], ["来", 361.11, 361.19], ["是", 361.23, 361.31], ["女", 361.39, 361.469],
+                ["老", 361.63, 361.709], ["板", 361.75, 361.83], ["啊", 361.99, 362.07]],
+               [362.68, 364.8, "小姑娘就找个好人嫁了得了，", "segment"], [["小", 362.96, 363.039], ["姑", 363.16, 363.24]]),
+    # "you can start looking for clues." | "Ma'am, let's do a live demonstration." (主厨 "chef" heard as 楚楚), 0.77 s
+    "xiansuo": ([499.85, 501.859, "找找看有没有秘方的线索", "segment"],
+                [["找", 500.05, 500.13], ["找", 500.17, 500.25], ["看", 500.33, 500.41], ["有", 500.49, 500.569],
+                 ["没", 500.57, 500.65], ["有", 500.65, 500.729], ["秘", 500.77, 500.849], ["方", 500.93, 501.009],
+                 ["的", 501.05, 501.13], ["线", 501.17, 501.25], ["索", 501.29, 501.37]],
+                [501.86, 502.5, "楚楚。", "segment"], [["楚", 502.14, 502.219], ["楚", 502.22, 502.3]]),
+    # "Yeah." | "But unfortunately, nothing useful comes up in the next twelve hours.", 0.75 s
+    "shide": ([706.45, 707.44, "是的", "segment"], [["是", 706.61, 706.689], ["的", 706.77, 706.85]],
+              [707.44, 711.58, "但可惜的是，12小时内都没什么有价值的线索。", "segment"],
+              [["但", 707.6, 707.679], ["可", 707.8, 707.88]]),
+    # "No way!" | "Crap!" (你 "you"), 3.93 s
+    "buxing": ([1073.64, 1074.849, "不行，我", "segment"],
+               [["不", 1073.64, 1073.72], ["行", 1074.04, 1074.12], ["，", 1074.32, 1074.4], ["我", 1074.56, 1074.64]],
+               [1074.85, 1078.89, "你。", "segment"], [["你", 1078.57, 1078.65], ["。", 1078.85, 1078.89]]),
+}
+# "Um, Pa, I—" | "Why's your computer off?" (Link Click S01E01, two speakers): the transcriber ended it with a dash, 0.45 s
+BROKEN = ([535.66, 537.149, "啊，爸，我-", "segment"],
+          [["啊", 535.66, 535.74], ["，", 535.82, 535.9], ["爸", 536.06, 536.14], ["，", 536.3, 536.38], ["我", 536.7, 536.78],
+           ["-", 536.94, 537.02]],
+          [537.15, 538.309, "黑灯瞎火地作妖呢。", "segment"], [["黑", 537.23, 537.31], ["灯", 537.39, 537.47]])
+OPENED = {  # a single letter, or an opener: joined to what it opens when that runs on within OPENER_GAP_S
+    # "I'm sorry for the delay." (呃 "uh"; no line of its own in either track), 0.80 s
+    "e": ([640.475, 641.35, "呃", "segment"], [["呃", 640.595, 640.675]],
+          [641.35, 642.229, "抱歉于女士，", "segment"], [["抱", 641.47, 641.55], ["歉", 641.59, 641.67]]),
+    # "I guess if it's just a little messy, I'm willing to overlook it." (ま、 "well,"; one line in both tracks), 0.94 s
+    "ma_": ([657.072, 658.25, "ま、", "segment"], [["ま", 657.472, 657.552], ["、", 657.793, 657.872]],
+            [658.25, 661.8, "ちょっとくらい汚くても遊びに行ってあげようかな。", "segment"],
+            [["ち", 658.49, 658.53], ["ょ", 658.53, 658.609]]),
+}
+UNOPENED = {
+    # 嗯 "mm" | "Now! Push him away!" (no line of its own in either track; a 5.1 s line when joined), 3.78 s
+    "en": ([445.75, 447.695, "嗯", "segment"], [["嗯", 447.47, 447.55]],
+           [447.695, 452.735, "就是现在推开她。", "segment"], [["就", 451.335, 451.415], ["是", 451.415, 451.495]]),
+    # "Here." | "Let's eat together, just like old times." (那 "then", perhaps 拿 "take it"; no line of its own in the
+    # Chinese subtitles, a line of the English), 1.15 s
+    "na": ([404.52, 404.949, "那", "segment"], [["那", 404.52, 404.6]],
+           [404.95, 406.99, "老规矩，一起吃。", "segment"], [["老", 405.75, 405.829], ["规", 405.95, 406.03]]),
+    # "Well…" | "I guess that means he wasn't lying about that, anyway." (Ghost in the Shell S01E01; ま "well", one line
+    # with what follows in the Japanese subtitles, a line of its own in the English), 1.76 s
+    "ma": ([473.807, 474.85, "ま", "segment"], [["ま", 474.487, 474.566]],
+           [474.85, 479.13, "とりあえず、これは嘘じゃないみたいだし。", "segment"], [["と", 476.33, 476.41], ["り", 476.45, 476.529]]),
+}
+
+
+class FragmentPauseTest(unittest.TestCase):
+    """A fragment is joined to the line it runs into by the pause between their words: the transcriber's segments
+    touch at a chunk's end whatever was said either side of it."""
+
+    def joined(self, case, joiner=""):
+        line, heard, after, then = case
+        return [l[:3] for l in transcribe.join_fragments([list(line), list(after)], joiner, words(heard + then))]
+
+    def pause(self, case):
+        return round(case[3][0][1] - max(b for w, _, b in case[1] if transcribe._letters(w)), 2)
+
+    def test_the_pieces_of_a_word_or_a_phrase_the_chunks_cut_are_one_line(self):
+        for name, case in RAN_ON.items():
+            self.assertEqual(self.joined(case), [[case[0][0], case[2][1], case[0][2] + case[2][2]]], name)
+            self.assertLessEqual(self.pause(case), transcribe.FRAGMENT_GAP_S, name)
+
+    def test_a_line_the_next_follows_after_a_pause_stays_a_line(self):
+        for name, case in PAUSED.items():
+            self.assertEqual(self.joined(case), [case[0][:3], case[2][:3]], name)
+        self.assertLess(max(self.pause(c) for c in RAN_ON.values()), transcribe.FRAGMENT_GAP_S)
+        self.assertGreater(min(self.pause(c) for c in PAUSED.values()), transcribe.FRAGMENT_GAP_S)
+
+    def test_a_line_the_transcriber_ended_broken_off_stays_a_line(self):
+        self.assertEqual(self.joined(BROKEN), [BROKEN[0][:3], BROKEN[2][:3]])
+        self.assertLess(self.pause(BROKEN), transcribe.FRAGMENT_GAP_S)  # it is the dash that keeps it
+
+    def test_a_filler_or_an_opener_joins_what_it_opens_when_that_runs_on(self):
+        for name, case in OPENED.items():
+            self.assertEqual(len(self.joined(case)), 1, name)
+            self.assertGreater(self.pause(case), transcribe.FRAGMENT_GAP_S, name)
+        for name, case in UNOPENED.items():
+            self.assertEqual(len(self.joined(case)), 2, name)
+            self.assertGreater(self.pause(case), transcribe.OPENER_GAP_S, name)
+
+    def test_without_words_the_segments_gap_is_the_pause(self):
+        given = [[1.0, 1.4, "I was", "segment"], [1.4, 2.2, "going home.", "segment"]]
+        self.assertEqual(len(transcribe.join_fragments(given, " ")), 1)
+
+    def test_each_fragment_is_noted_joined_or_not_with_the_pause_it_was_decided_on(self):
+        from learnsubs import trace
+
+        def notes(case):
+            with tempfile.TemporaryDirectory() as temp:
+                with trace.recording(Path(temp)):
+                    self.joined(case)
+                return [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+
+        [kept] = notes(PAUSED["shide"])
+        self.assertEqual(kept["kind"], "transcribe.unjoined")
+        self.assertEqual((kept["t0"], kept["t1"], kept["text"], kept["next"]),
+                         (706450, 707440, "是的", "但可惜的是，12小时内都没什么有价值的线索。"))
+        self.assertEqual((kept["pause_s"], kept["limit_s"], kept["segments_s"]), (0.75, transcribe.FRAGMENT_GAP_S, 0.0))
+        self.assertIn("0.75 s", kept["why"])
+        [broken] = notes(BROKEN)
+        self.assertEqual(broken["kind"], "transcribe.unjoined")
+        self.assertIn("broken off", broken["why"])
+        [joined] = notes(OPENED["e"])
+        self.assertEqual(joined["kind"], "transcribe.joined")
+        self.assertIn("the next word 0.80 s on", joined["why"])
 
 
 # The same episode's opening theme as transcribed (5:41-7:06, Japanese then English, garbled), a line of dialogue

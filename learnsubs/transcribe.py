@@ -51,16 +51,34 @@ SONG_LINES, SONG_S = 5, 45.0
 SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stretches, the translation isn't a whole one
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
 # A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no
-# mark (or is an opener), and is joined to the next when that follows within JOIN_GAP_S. In Ghost in the Shell S01E01
-# the pieces of an utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to 1.04 s long;
-# another speaker follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't a fragment
-# is 1.76 s. By their words the fragments of that episode and S01E02 take 0.08 to 1.28 s ("壊れたロボットみたいに",
-# 1.54 s as a segment's piece).
-FRAGMENT_S, JOIN_GAP_S = 1.5, 0.1
+# mark (or is an opener), and is joined to the next when that is the next segment within JOIN_GAP_S. In Ghost in the
+# Shell S01E01 the pieces of an utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to
+# 1.04 s long; another speaker follows a line that was cut off at 0.24 s, and the shortest unfinished line that isn't
+# a fragment is 1.76 s. By their words the fragments of that episode and S01E02 take 0.08 to 1.28 s
+# ("壊れたロボットみたいに", 1.54 s as a segment's piece).
+# But segments touch at every chunk's end, whatever was said either side of it, so the next line's first word must
+# also follow the fragment's last within FRAGMENT_GAP_S (OPENER_GAP_S after an opener). Of the 21 joins the segments
+# alone made on six films (Link Click S01E01 and S01E02 in Mandarin; Ghost in the Shell S01E01 and S01E02, Chainsmoker
+# Cat S01E01, Hanamaru S01E01 in Japanese), the 7 pieces of a word or phrase, one line in the Japanese subtitles, go on
+# 0.10 to 0.53 s later ("泳い" + "よ。" 0.13 s; "いつの時代も" + "我々のような部隊は必要だ。", "in every era | a unit
+# like us is a must", 0.53 s); the 7 lines of two or more letters that the Chinese subtitles and the English both cut
+# after are followed 0.75 to 3.93 s later ("是的" + "但可惜的是", "Yes." | "But unfortunately", 0.75 s; "还惦记呢" +
+# "惦记他们的不光是我吧", "Still thinking about them?" | "I'm not the only one", two speakers, 0.88 s). The margin is
+# thin, 0.53 against 0.75 s. One more, "啊，爸，我-" ("Ah, Dad, I—") before another speaker's line 0.45 s on, the
+# transcriber ended with a dash (BROKEN_OFF): a line it marks broken off is never joined. Of the other 6, all a single
+# letter or an opener, see OPENER_GAP_S; "总" (a stray syllable) 0.23 s before "喂，卢光" ("Hey, Lu Guang") is joined,
+# with nothing to say whether it should be.
+FRAGMENT_S, JOIN_GAP_S, FRAGMENT_GAP_S = 1.5, 0.1, 0.65
+BROKEN_OFF = "-‐‑‒–—―"  # a line that ends with one of these (after its last letter) was broken off
 # A line of the translation doesn't cut an opener off what it opens (sentence_cues) when the speech goes on within
 # this. In the same episode the nine openers that run on do so within 0.24 to 0.96 s ("石川、" + "俺はどうも落ち着かねえ。",
 # one line in its Japanese subtitles too); "ああ、" (a sigh, a line of its own in both subtitle tracks) is 1.32 s
-# before what follows.
+# before what follows. A fragment that opens (join_fragments: one of up to SNAP letters at a clause's mark, or a single
+# letter, as a filler is) is joined to the next line within it too: "ま、" + "ちょっとくらい汚くても…" ("Well," + "if
+# it's just a little messy…", one line in both tracks) at 0.94 s, "呃" + "抱歉于女士" ("uh" + "sorry, Ms Yu") at 0.80 s;
+# not "嗯" ("mm") 3.78 s before "就是现在推开她" ("Now, push her away"), nor "那" 1.15 s before "老规矩，一起吃" ("Here." |
+# "Let's eat together, like old times", the English's cut), nor "ま" ("Well…", a line of its own in the English but
+# not in the Japanese subtitles) 1.76 s before "とりあえず、これは嘘じゃないみたいだし。".
 OPENER_GAP_S = 1.0
 # A segment is cut where its speech stops (sentence_cues): for PAUSE_S after a sentence's mark, for LONG_PAUSE_S between
 # any two words. Against the Japanese subtitle files of four episodes (does a cue of the file start there?): after a
@@ -681,34 +699,52 @@ def join_fragments(lines, joiner="", words=()) -> list[list]:
     "よ。"), or at a clause's when it is an opener of up to SNAP letters ("ま、": a longer one is a clause the
     transcriber ended itself, "単体では無害だけど、", a line of its own in the Japanese subtitles), when the next
     starts within JOIN_GAP_S of its end at the transcriber's own boundary ("segment": the audio is sent in chunks,
-    and a chunk's end can cut an utterance) and both fit in MAX_CUE_S. A boundary made on purpose stays (a line of
+    and a chunk's end can cut an utterance), its first word follows the fragment's last within FRAGMENT_GAP_S
+    (OPENER_GAP_S when the fragment is a single letter, as a filler is, or an opener: segments touch at a chunk's end
+    whatever the pause between their words) and both fit in MAX_CUE_S. A boundary made on purpose stays (a line of
     the translation starts there, the speech paused, or a long segment was split at a sentence's end), and so does
-    a short line that ends its sentence ("了解。"), whatever follows.
+    a short line that ends its sentence ("了解。"), whatever follows, and one the transcriber ended with a dash
+    (BROKEN_OFF: "啊，爸，我-", "Ah, Dad, I—", before another speaker).
     A line is as long as its words take, from its first one's start to its last one's end (`words`, the transcript's:
     those centred in it, as sentence_cues takes them), as it will be shown (frames.by_words): its segment can start
-    before them and run on to the chunk's end. Without words in it, as long as it is.
+    before them and run on to the chunk's end. Without words in either line, the pause is the segments' gap.
+    Each fragment the chunks cut is noted, as transcribe.joined or transcribe.unjoined, with the pause it was decided on.
     joiner: between the two texts (lang.joiner: nothing in Japanese, a space in English)."""
     timed = sorted(((w["start"] + w["end"]) / 2, w["start"], w["end"]) for w in words if _letters(w["word"]))
     mids = [m for m, _, _ in timed]
 
+    def said(line) -> list:
+        return timed[bisect_left(mids, line[0]):bisect_left(mids, line[1])]
+
     def spoken(line) -> float:
-        i, j = bisect_left(mids, line[0]), bisect_left(mids, line[1])
-        said = timed[i:j]
-        return min(line[1], max(e for _, _, e in said)) - max(line[0], said[0][1]) if said else line[1] - line[0]
+        heard = said(line)
+        return min(line[1], max(e for _, _, e in heard)) - max(line[0], heard[0][1]) if heard else line[1] - line[0]
+
+    def pause(prev, line) -> float:  # from the fragment's last word's end to the next line's first word's start
+        before, after = said(prev), said(line)
+        return after[0][1] - max(e for _, _, e in before) if before and after else line[0] - prev[1]
 
     out = []
     for line in lines:
         prev = out[-1] if out else None
         end = ends(prev[2]) if prev else "sentence"
-        if (line[3] == "segment" and (not end or end == "clause" and _letters(prev[2]) <= SNAP)
-                and (length := spoken(prev)) < FRAGMENT_S
-                and line[0] - prev[1] <= JOIN_GAP_S and line[1] - prev[0] <= MAX_CUE_S):
-            trace.note("transcribe.joined", t=_ms(line[0]), to=_ms(prev[0]), text=prev[2], next=line[2],
-                       why=f"fragment: {length:.2f} s, ends "
-                           f"{'at a clause' if end else 'mid-sentence'}, the next {line[0] - prev[1]:.2f} s on")
-            prev[1:3] = [line[1], prev[2] + joiner + line[2]]
-        else:
-            out.append(list(line))
+        opener = prev is not None and (end == "clause" and _letters(prev[2]) <= SNAP or not end and _letters(prev[2]) == 1)
+        if (line[3] == "segment" and (not end or opener) and (length := spoken(prev)) < FRAGMENT_S
+                and (gap := line[0] - prev[1]) <= JOIN_GAP_S and line[1] - prev[0] <= MAX_CUE_S):
+            heard, limit = pause(prev, line), OPENER_GAP_S if opener else FRAGMENT_GAP_S
+            broken = any(ch in BROKEN_OFF for ch in re.search(r"[\W_]*$", prev[2]).group())
+            what = (f"{'an opener' if opener else 'a fragment'}: {length:.2f} s, ends "
+                    f"{'broken off' if broken else 'at a clause' if end else 'mid-sentence'}")
+            if heard <= limit and not broken:
+                trace.note("transcribe.joined", t=_ms(line[0]), to=_ms(prev[0]), text=prev[2], next=line[2],
+                           why=f"{what}, the next word {heard:.2f} s on (at most {limit:g}), its segment {gap:.2f} s")
+                prev[1:3] = [line[1], prev[2] + joiner + line[2]]
+                continue
+            trace.note("transcribe.unjoined", t0=_ms(prev[0]), t1=_ms(line[0]), text=prev[2], next=line[2],
+                       why=f"{what}: a line the transcriber broke off" if broken else
+                           f"{what}, the next word {heard:.2f} s on, over {limit:g}, though its segment is {gap:.2f} s",
+                       pause_s=round(heard, 2), limit_s=limit, segments_s=round(gap, 2))
+        out.append(list(line))
     return out
 
 
