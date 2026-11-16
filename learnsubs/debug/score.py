@@ -570,12 +570,19 @@ def text(c: dict) -> str:
 
     limit = line_limit()
     out.append("")
-    out.append(f"SOURCES        lines  words  >{limit:g} s  <{SHORT_LINE_S:g} s  longest   overlap the next: in the file  "
-               "alignment's   unsaid: lines  words")
+    # A heading over every number, and over each group of them one more: the overlaps with the next line (all of
+    # them, those whose cues overlap in the file, those alignment made) and what is unsaid (lines, words).
+    labels = ["lines", "words", f">{limit:g} s", f"<{SHORT_LINE_S:g} s", "longest", "all", "in the file", "alignment's",
+              "lines", "words"]
+    widths = [5, 5, 4, 6, 7, 4, 11, 11, 6, 5]
+    columns = lambda xs: "  ".join(f"{x:>{w}}" for x, w in zip(xs, widths))
+    start = lambda k: 15 + sum(widths[:k]) + 2 * k  # where column k starts, after "  <source>    "
+    out.append(f"{'SOURCES':<{start(5)}}{'overlap the next:':<{start(8) - start(5)}}unsaid:")
+    out.append(" " * 15 + columns(labels))
     for v, s in c["sources"].items():
-        out.append(f"  {v:<12} {s['lines']:>5}  {s['words']:>5}  {s['over_limit']:>4}  {s['under_short']:>6}  "
-                   f"{s['longest_s']:>6.2f}s  {s['overlaps']:>16}  {s['overlaps_file']:>11}  {s['overlaps_made']:>11}  "
-                   f"{s['unsaid_lines']:>14}  {s['unsaid_words']:>5}")
+        out.append(f"  {v:<12} " + columns([s["lines"], s["words"], s["over_limit"], s["under_short"],
+                                            f"{s['longest_s']:.2f}s", s["overlaps"], s["overlaps_file"],
+                                            s["overlaps_made"], s["unsaid_lines"], s["unsaid_words"]]))
     out.append("  starts with no reason noted (boundaries.lines \"unknown\"): "
                + ", ".join(f"{v} {number(s['unknown_starts'])}" for v, s in c["sources"].items()))
     out.append("")

@@ -51,6 +51,18 @@ class CardTest(Temp):
                          ("film", 1, "done", "ja", "en", "both"))
         self.assertEqual(c["film"], {"path": "/films/a.mkv", "duration_ms": 60000, "clip": None})
 
+    def test_the_sources_table_has_a_heading_over_every_number(self):
+        """The overlaps are three numbers (all, those whose cues overlap in the file, those alignment made): each has
+        its heading, under one over the three, as the unsaid lines and words are under theirs."""
+        film(self.run).write()
+        lines = score.text(self.scored()).splitlines()
+        at = next(k for k, line in enumerate(lines) if line.startswith("SOURCES "))
+        self.assertEqual(lines[at:at + 4], [
+            "SOURCES                                             overlap the next:               unsaid:",
+            "               lines  words  >7 s  <0.5 s  longest   all  in the file  alignment's   lines  words",
+            "  subtitles        5      5     0       1    2.00s     1            1            0       0      0",
+            "  transcript       3      3     0       0    1.95s     0            0            0       0      0"])
+
     def test_lines_whose_start_has_no_reason_are_counted_and_any_more_of_them_is_worse(self):
         """The bundle joins each transcript line to the transcriber's note of why it starts there: a line it finds
         none for says "unknown", which is a fault of the join (or of the trace), and none is expected."""
@@ -402,8 +414,8 @@ class CommandTest(Temp):
                         "CHECKS: 1 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
             self.assertIn(heading, lines)
         self.assertEqual([line for line in lines if len(line) > 120], [])
-        self.assertIn("  subtitles        5      5     0       1    2.00s                 1            1            0"
-                      "               0      0", lines)
+        self.assertIn("  subtitles        5      5     0       1    2.00s     1            1            0       0      0",
+                      lines)
         self.assertIn("  subtitles/subtitles        5               1          1    3.00s       5       1      1", lines)
         self.assertIn("  pass  subtitles              alignment.fit                0.9 >= 0.25", lines)
         self.assertIn("  disagreements 2 (different 1, only-written 1, only-heard 0); homophones 1; equal 2, spelling 0, "
