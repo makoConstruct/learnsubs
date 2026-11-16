@@ -13,6 +13,8 @@ export function errorText(e: unknown): string {
 	if (data && typeof data === 'object' && typeof (data as { code?: unknown }).code === 'string') {
 		const { code, params } = data as { code: string; params?: Record<string, string | number> };
 		if (!(`error.${code}` in ENGLISH)) return general(code);
+		// A declined card's sentence points to the account page; as text, the link is its words (TopUp.svelte links them).
+		if (code === 'make.cardDeclined') return t('error.make.cardDeclined', { link: t('site.you.addCreditToAccount') });
 		return t(`error.${code}`, typeof params?.language === 'string' ? { ...params, language: languageName(params.language) } : params);
 	}
 	if (typeof data === 'string') return data;

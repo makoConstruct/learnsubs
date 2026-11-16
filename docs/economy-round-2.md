@@ -35,7 +35,18 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
     refuse a job, never lower its price.
   - **Adding a gloss on /watch shows its price too.** The offer is decided as addTranslation would (`addition: true`),
     and the button sends the high it shows as `upTo`.
-- **Credit comes in only through console grants.** There's no Stripe yet. Money is whole millionths of a dollar.
+- **Credit comes in by card (Stripe) and console grants.** Money is whole millionths of a dollar. Card payments
+  (`web/convex/stripe.ts`):
+  - **Add credit** on /you: at least $4, plus Stripe's fee estimated and shown (`cardFee` in `web/src/lib/money.ts`,
+    5.5% + $0.20, since this NZ account charges in USD). Without a saved card it's Stripe Checkout, which saves the card.
+  - **Auto top-up** (on by default): a job the available credit doesn't cover tops up from the saved card as it starts,
+    $10 or what it needs, whichever is more. The offer line says so first.
+  - **Monthly limit** ($24 by default, blank for none) counts every card payment, fee included. An auto top-up never
+    passes it and isn't made when under $4 of room is left: the offer line asks to top up anyway. A top-up you make
+    yourself isn't stopped by it.
+  - Each payment is credited once (`card:<PaymentIntent>`): from the charge's answer, from the page Checkout returns to,
+    or from the webhook (`/stripe` on the Convex site, event `payment_intent.succeeded`).
+  - Env: `STRIPE_KEY` (restricted), `STRIPE_PRODUCT_ID`, `STRIPE_WEBHOOK_SECRET`, and `SITE_URL` for Checkout's return.
 - **On the site:** /get shows one offer line by the Start button (free generations left, sign in, the estimated range
   and your balance, or not enough credit). The balance it shows is what's available: the balance less the tops of
   your paid jobs still running. A signed-out visitor, once the anonymous pool is empty, is told how many generations an

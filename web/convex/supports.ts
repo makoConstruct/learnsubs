@@ -59,7 +59,7 @@ export const add = mutation({
 		if (existing) { await ctx.db.patch(existing._id, { limit: a.limit }); return 'added'; }
 		const them = await ctx.db.query('users').withIndex('email', (q) => q.eq('email', email)).first();
 		if (them && !a.anyway && ((them.balance ?? 0) > 0
-			|| (await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', them._id)).filter((q) => q.eq(q.field('kind'), 'grant')).first())))
+			|| (await ctx.db.query('ledger').withIndex('by_user', (q) => q.eq('userId', them._id)).filter((q) => q.or(q.eq(q.field('kind'), 'grant'), q.eq(q.field('kind'), 'card'))).first())))
 			return 'hasCredit';
 		await ctx.db.insert('supports', { supporterId: me._id, email, limit: a.limit, month: monthNow(), spent: 0, held: 0 });
 		return them ? 'added' : 'notSignedUp';

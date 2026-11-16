@@ -38,6 +38,7 @@ import type * as relays from "../relays.js";
 import type * as reports from "../reports.js";
 import type * as settings from "../settings.js";
 import type * as signins from "../signins.js";
+import type * as stripe from "../stripe.js";
 import type * as supports from "../supports.js";
 import type * as upgrades from "../upgrades.js";
 import type * as webpush from "../webpush.js";
@@ -79,6 +80,7 @@ declare const fullApi: ApiFromModules<{
   reports: typeof reports;
   settings: typeof settings;
   signins: typeof signins;
+  stripe: typeof stripe;
   supports: typeof supports;
   upgrades: typeof upgrades;
   webpush: typeof webpush;

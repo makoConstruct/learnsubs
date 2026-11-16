@@ -14,6 +14,7 @@
 	import LatinScript from '#lib/LatinScript.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import GiftIcon from '#lib/GiftIcon.svelte';
+	import TopUp from '#lib/TopUp.svelte';
 	import { account } from '#lib/auth.svelte.ts';
 	import { usd } from '#lib/money.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -27,6 +28,14 @@
 	// A token whose account is gone (me is null) is as good as signed out: offer the sign-in form again.
 	const signedIn = $derived(account.signedIn && me.data !== null);
 	let entering = $state(false), enterError = $state(''); // finishing the link this page was opened with; the form is SignIn.svelte
+	// Back from Stripe's Checkout (TopUp.svelte): credit what it bought now, rather than waiting for the webhook.
+	onMount(() => {
+		const url = new URL(location.href), session = url.searchParams.get('paid');
+		if (!session) return;
+		url.searchParams.delete('paid');
+		replaceState(url, page.state);
+		client.action(api.stripe.claim, { session }).catch(() => {}); // the webhook credits it anyway
+	});
 	// Back from a sign-in link: its code signs in once.
 	onMount(async () => {
 		const url = new URL(location.href), code = url.searchParams.get('code');
@@ -97,6 +106,11 @@
 		} catch (e) { giftError = errorText(e); }
 		giftBusy = false;
 	}
+	// The most card payments may come to in a month, typed in dollars; blank is no limit.
+	function setLimit(dollars: string) {
+		const limit = dollars.trim() === '' ? null : micros(dollars);
+		if (limit === null || (Number.isSafeInteger(limit) && limit >= 0)) client.mutation(api.economy.setTopUp, { limit });
+	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
@@ -143,6 +157,15 @@
 					<p class="small"><button class="linkbtn gift" onclick={() => (giving = true)}><GiftIcon />{t('site.you.gift')}</button></p>
 				{/if}
 			{/if}
+			{#if me.data.cards}
+				<div class="cards">
+					<TopUp />
+					{#if me.data.card}<p class="small">{t('site.you.card', { last4: me.data.card })}</p>{/if}
+					<p class="small"><label><input type="checkbox" checked={me.data.autoTopUp} onchange={(e) => client.mutation(api.economy.setTopUp, { auto: e.currentTarget.checked })} /> {t('site.you.autoTopUp')}</label></p>
+					<p class="small row"><label for="topup-limit">{t('site.you.monthlyLimit')}</label>
+						<input id="topup-limit" class="limit" type="number" min="0" step="0.01" value={me.data.topUpLimit === null ? '' : me.data.topUpLimit / 1e6} onchange={(e) => setLimit(e.currentTarget.value)} /></p>
+				</div>
+			{/if}
 		{:else}
 			<p class="dim small">{t('make.job.loading')}</p>
 		{/if}
@@ -152,7 +175,7 @@
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
 				<tbody>{#each statement.data as line (line._id)}
 					<tr><td>{day(line._creationTime)}</td>
-						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else if line.kind === 'gift'}{t(line.delta < 0 ? 'site.you.lineGiftTo' : 'site.you.lineGiftFrom', { email: line.email ?? '' })}{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else if line.kind === 'card'}{t('site.you.lineCard')}{:else if line.kind === 'gift'}{t(line.delta < 0 ? 'site.you.lineGiftTo' : 'site.you.lineGiftFrom', { email: line.email ?? '' })}{:else}{t('site.you.lineGrant')}{/if}</td>
 						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
 				{/each}</tbody>
 			</table></div>
@@ -262,6 +285,8 @@
 	.enter .row { display:flex; gap:8px; flex-wrap:wrap; }
 	.gift { display:inline-flex; align-items:center; gap:6px; }
 	.supporting { margin-block:0 16px; }
+	.cards { margin-top:16px; }
+	.cards .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; }
 	.supporting .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; margin-top:4px; }
 	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }
 	.enter textarea.mono { font:13px var(--mono); resize:vertical; }

@@ -73,13 +73,21 @@ export default defineSchema({
 		// They let their free generations come from the free pools while their credit (or a supporter's) could pay;
 		// missing, it pays first, keeping those for people who can't (economy.ts decide).
 		spendFree: v.optional(v.boolean()),
+		// Card payments (stripe.ts): their Stripe customer and the card saved on it, whether a job they can't cover tops
+		// up from it (missing is on), the most their card payments may come to in a month (missing is TOPUP_LIMIT in
+		// src/lib/money.ts, null none), and what they came to, fee included, in `month` ('YYYY-MM', UTC).
+		customer: v.optional(v.string()),
+		card: v.optional(v.object({ id: v.string(), last4: v.string() })),
+		autoTopUp: v.optional(v.boolean()),
+		topUpLimit: v.optional(v.union(v.number(), v.null())),
+		cardMonth: v.optional(v.object({ month: v.string(), paid: v.number() })),
 		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
 		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() })),
 		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
-	// A gift's line has the other account's email (economy.ts gift).
-	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job'), v.literal('gift')), key: v.string(),
+	// A gift's line has the other account's email (economy.ts gift); a card payment's key is its PaymentIntent (stripe.ts).
+	ledger: defineTable({ userId: v.id('users'), delta: v.number(), kind: v.union(v.literal('grant'), v.literal('job'), v.literal('gift'), v.literal('card')), key: v.string(),
 		jobId: v.optional(v.id('jobs')), email: v.optional(v.string()) })
 		.index('by_key', ['key']).index('by_user', ['userId']),
 	// An account paying for another's generations (supports.ts), up to `limit` a calendar month (UTC). The supported

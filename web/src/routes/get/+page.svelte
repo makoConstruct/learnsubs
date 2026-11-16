@@ -36,6 +36,8 @@
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
+	import TopUp from '#lib/TopUp.svelte';
+	import CardDeclined from '#lib/CardDeclined.svelte';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors, type HeldFile } from '#lib/report/context.svelte.ts';
 	import { streamSummary } from '#lib/report/streams.ts';
@@ -76,7 +78,7 @@
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
 	let trSubs: SubSource = $state({ kind: 'none' }); // a translation, usually in the viewer's own language
-	let error = $state('');
+	let error = $state(''), declined = $state(false); // declined: a top-up's card was (make.cardDeclined)
 	let tried = $state(false), identityMissing = $state<'details' | 'choice' | null>(null); // Make was pressed while something still needed input: point at it
 	let making = $state(false);
 	// Until the job starts, closing the tab or the device sleeping would lose it: the browser asks first, and the screen stays on.
@@ -126,7 +128,7 @@
 		makingFor = row.entry;
 		audioTrack = row.audioTrack ?? audioTrack;
 		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; pickSubtitles(); }
-		error = '';
+		error = ''; declined = false;
 	}
 	$effect(() => {
 		const file = picked.file, numbers = textTracks.map((t) => t.number);
@@ -209,7 +211,7 @@
 		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
-		error = '';
+		error = ''; declined = false;
 		probing = true;
 		try {
 			const g = guessTitle(f.name);
@@ -361,9 +363,10 @@
 		const identity = family ? undefined : structuredClone($state.snapshot(selectedWork!.draft)), durationMinutes = minutes;
 		const sources = { src: srcSubs, tr: trSubs };
 		const shown = offer.data; // what Start was pressed on
+		const topUpKey = crypto.randomUUID(); // one top-up for this press of Start
 		const target = nativeLanguage.code, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
-		error = '';
+		error = ''; declined = false;
 		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = t('error.make.transcribeOff'));
@@ -412,8 +415,11 @@
 			const now = await client.query(api.economy.offer, { lang: selectedLang, minutes: durationMinutes, ...counts,
 				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none' });
 			if (active.signal.aborted) return;
-			if (now.kind === 'signIn' || now.kind === 'credit' || now.kind === 'paid' && (shown?.kind !== 'paid' || now.high > shown.high))
+			if (now.kind === 'signIn' || now.kind === 'credit' || now.kind === 'paid' && (shown?.kind !== 'paid' && shown?.kind !== 'topUp' || now.high > shown.high)
+				|| now.kind === 'topUp' && (shown?.kind !== 'topUp' || now.high > shown.high || now.amount > shown.amount))
 				return void (making = false);
+			// Not enough credit, and the card tops it up (economy.ts topUpOf): charged now, before any work, the amount shown.
+			if (now.kind === 'topUp') await client.action(api.stripe.charge, { amount: now.amount, key: topUpKey });
 			const s = streams(file, sources), summary = s && { streams: s };
 			jobId = await client.mutation(api.jobs.create, {
 				fp, size: file.size, lang: selectedLang, title: selectedTitle,
@@ -457,13 +463,14 @@
 			// start admits it again, minutes later: never at a high above the one accepted here (0: shown free). If the cost
 			// rose meanwhile it refuses (make.costChanged): the error shows, the offer line has the new figure, and the
 			// upload is cancelled (finally).
-			await client.mutation(api.jobs.start, { jobId, key, upTo: shown?.kind === 'paid' ? shown.high : 0 });
+			await client.mutation(api.jobs.start, { jobId, key, upTo: shown?.kind === 'paid' || shown?.kind === 'topUp' ? shown.high : 0 });
 			started = true;
 			if (!active.signal.aborted) goto(`/job/${jobId}`);
 		} catch (err) {
 			if (!active.signal.aborted) {
 				making = false;
 				error = errorText(err);
+				declined = (err as { data?: { code?: unknown } }).data?.code === 'make.cardDeclined';
 			}
 		} finally {
 			active.signal.removeEventListener('abort', abort);
@@ -501,7 +508,7 @@
 	{:else}<p class="error measure" role="alert">{#each t('make.get.seriesFailed', { library: '\u0001', different: '\u0002' }).split(/([\u0001\u0002])/) as part}{#if part === '\u0001'}<a href="/listings">{t('make.get.chooseSeries')}</a>{:else if part === '\u0002'}<a href="/get">{t('make.get.chooseDifferentLower')}</a>{:else}{part}{/if}{/each}</p>{/if}
 {/if}
 
-{#if error}<p class="error">{error} <ReportButton category="job" detail={error} /></p>{/if}
+{#if error}<p class="error">{#if declined}<CardDeclined />{:else}{error}{/if} <ReportButton category="job" detail={error} /></p>{/if}
 
 {#if view === 'choose'}
 	<section class="measure">
@@ -618,9 +625,15 @@
 					{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 					{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{t('make.get.offerSignIn')}
 					{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
+					{:else if o.kind === 'topUp'}{t('make.get.offerTopUp', { low: usd(o.low), high: usd(o.high), amount: usd(o.amount), fee: usd(o.fee) })}
 					{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 					{#if 'usedUp' in o && o.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}
 				</p>
+				<!-- Short of credit: top up here (Checkout opens beside this page, so the choices above stay). -->
+				{#if o.kind === 'credit'}
+					{#if o.pastLimit}<p class="small" style="margin-top:8px">{t('make.get.topUpPastLimit', { amount: usd(o.need) })}</p>{/if}
+					<div style="margin-top:8px"><TopUp need={o.need} back="/you" newTab /></div>
+				{/if}
 				<!-- Here, not on the account page: everything chosen above stays as it is while the link is opened. -->
 				{#if o.kind === 'signIn'}<SignIn />{/if}
 			{/if}

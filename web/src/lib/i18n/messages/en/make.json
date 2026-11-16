@@ -137,6 +137,8 @@
 	"make.get.offerSignIn": "Sign in to make a learnsub.",
 	"make.get.offerPaid": "Estimated cost {low}–{high}. You have {balance}. You’re charged what it actually costs, never more than {high}.",
 	"make.get.offerCredit": "This could cost up to {high}, and you have {balance}.",
+	"make.get.offerTopUp": "Estimated cost {low}–{high}. Your card will be charged {amount} plus a {fee} card fee first. You’re charged what it actually costs, never more than {high}.",
+	"make.get.topUpPastLimit": "The minimum top-up ({amount}) would push you past your monthly limit. Top up anyway?",
 	"make.get.make": "Make the learnsub",
 	"make.get.makeAnother": "Make another version",
 	"make.get.notMyVideo": "This doesn't match my video: make a separate learnsub",
@@ -162,5 +164,6 @@
 	"error.make.transcribeOff": "Transcribing audio is switched off for now. Add subtitles in the spoken language to make this one.",
 	"error.make.signIn": "Sign in to make a learnsub.",
 	"error.make.noCredit": "Not enough credit: this could cost up to {amount}.",
-	"error.make.costChanged": "This would now cost more than you were shown, so it hasn’t started. Check the cost and try again."
+	"error.make.costChanged": "This would now cost more than you were shown, so it hasn’t started. Check the cost and try again.",
+	"error.make.cardDeclined": "Your card couldn’t be charged. {link}."
 }

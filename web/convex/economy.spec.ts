@@ -723,7 +723,7 @@ describe('what /get and /you show', () => {
 		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'paid', low, high: high(0.5), balance: high(0.5) });
 		expect(await job(t, await started(ana))).toMatchObject({ margin: 0.5, estimate: { low, high: high(0.5) } });
 		// That job's high is now held, so the next one can't be covered, and the balance shown is what's left of it.
-		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0 });
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0, need: 4 * USD }); // need: the least top-up (MIN_TOPUP)
 		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit' } });
 		// Counted subtitles make it cheaper than the guess from minutes.
 		await pool(t, 'freeAccount', 0);
@@ -868,7 +868,7 @@ describe('what /get and /you show', () => {
 		await started(ana);
 		expect(await ana.query(api.economy.offer, ask)).toMatchObject({ kind: 'paid', balance: high(0.5) });
 		await started(ana);
-		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0 });
+		expect(await ana.query(api.economy.offer, ask)).toEqual({ kind: 'credit', high: high(0.5), balance: 0, need: 4 * USD }); // need: the least top-up (MIN_TOPUP)
 		expect(await balance(t, id)).toBe(3 * high(0.5));
 	});
 	it('history lists only the caller\'s jobs', async () => {

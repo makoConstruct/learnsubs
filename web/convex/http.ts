@@ -4,6 +4,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { sameSecret } from './settings';
 import { auth, normal } from './auth';
+import { credit, signedByStripe } from './stripe';
 
 const http = httpRouter();
 auth.addHttpRoutes(http);
@@ -26,6 +27,20 @@ http.route({
 			return new Response('bad request', { status: 400 });
 		if (!(await ctx.runMutation(internal.signins.ask, { email, ip, locale, wait }))) return new Response('too many', { status: 429 });
 		await ctx.runAction(api.auth.signIn, { provider: 'email', params: { email, redirectTo: '/you' } });
+		return new Response(null, { status: 204 });
+	})
+});
+
+// Stripe's events, signed with STRIPE_WEBHOOK_SECRET: a PaymentIntent of ours that succeeded is credited (stripe.ts),
+// once, however else it's seen. Other events, and other payments on the account, are acknowledged and ignored.
+http.route({
+	path: '/stripe',
+	method: 'POST',
+	handler: httpAction(async (ctx, req) => {
+		const secret = process.env.STRIPE_WEBHOOK_SECRET, body = await req.text();
+		if (!secret || !(await signedByStripe(body, req.headers.get('stripe-signature') ?? '', secret))) return new Response('unauthorized', { status: 401 });
+		const event = JSON.parse(body);
+		if (event.type === 'payment_intent.succeeded') await credit(ctx, event.data.object);
 		return new Response(null, { status: 204 });
 	})
 });

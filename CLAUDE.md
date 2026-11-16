@@ -1,26 +1,17 @@
 # learnsubs
 
-## Economic model: pre-economic phase (best effort)
+## Economic model: real money (since 2026-11-16)
 
-Accounts, credits, ledgers, unlocks, rewards and generation history are being designed and tested in rounds. Until the
-user says otherwise, this is pre-revenue and nobody has expectations: everything is built and carried over on a
-best-effort basis. Don't hold this work to the strictness real money will need later:
+The user announced the start of real money on 2026-11-16: credit is bought by card through Stripe live mode
+(`web/convex/stripe.ts`). Balances and ledger rows now hold what people paid for:
 
-- Credit balances, ledger rows, unlocks and history may be reset, migrated lossily or wiped between iterations. Don't
-  write backfills, continuity guarantees or compatibility shims for earlier economic data, and don't infer ownership
-  or attribution for existing jobs/entries.
-- Don't add reconciliation tooling, audit/provenance trails, receipt tables, reversal chains or multi-state
-  dispatch/settlement machines to make the money "correct". Cheap idempotency (deterministic keys, a sequence number
-  on the row) is fine; anything heavier needs the user's ask.
-- Prefer the leanest schema that lets the model be changed quickly. Drop or reshape fields instead of carrying
-  legacy variants alongside them.
-- Strictness starts when real money is taken (e.g. Stripe live mode). The user will announce that; agents don't
-  decide it has begun. Docs that describe strict requirements for real money are targets for later, not rules for
-  now.
-
-Still real now: provider spend (keep the console locks and spend alerts working), secrets and file keys, and what the
-public archive and job pages give away about people (fingerprints, filenames, logs). The people in a cowatch session
-are watching together and may see the film's details (title, fingerprint): don't hide them from each other.
+- Never reset, wipe or lossily migrate balances, ledger rows or users' card fields. A schema change to them carries
+  every row over.
+- Every card payment is credited exactly once (the ledger key `card:<PaymentIntent id>`), however many ways it's seen.
+  Never credit without a succeeded PaymentIntent of ours, or charge without the amount and fee the person was shown.
+- Money is still lean: don't add reconciliation tooling, audit trails, receipt tables or settlement machines unless
+  the user asks. Refunds and disputes are handled by hand in the Stripe dashboard for now.
+- Generation history, unlocks and the free pools stay best effort: they may still be reshaped between rounds.
 
 ## Admin
 

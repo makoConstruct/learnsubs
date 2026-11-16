@@ -38,6 +38,7 @@
 	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
+	import TopUp from '#lib/TopUp.svelte';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
 	import About from '#lib/cowatch/About.svelte';
@@ -262,7 +263,10 @@
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
 		adding = true; addError = '';
 		try {
-			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: offer.data?.kind === 'paid' ? offer.data.high : 0 });
+			// Short of credit, the card tops it up first (economy.ts topUpOf), as /get does.
+			const o = offer.data;
+			if (o?.kind === 'topUp') await client.action(api.stripe.charge, { amount: o.amount, key: crypto.randomUUID() });
+			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: o?.kind === 'paid' || o?.kind === 'topUp' ? o.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			await goto(`/job/${jobId}`);
@@ -335,6 +339,7 @@
 		addingSubs = true; subsError = '';
 		let jobId: Id<'jobs'> | undefined, started = false;
 		try {
+			if (shown.kind === 'topUp') await client.action(api.stripe.charge, { amount: shown.amount, key: crypto.randomUUID() });
 			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: subsLanguage ?? option.language, kind: 'subtitles', trChars: option.analysis.chars, srcChars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
@@ -342,7 +347,7 @@
 			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: body.size });
 			const put = await fetch(url, { method: 'PUT', body, signal: active.signal });
 			if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
-			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' ? shown.high : 0 });
+			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' || shown.kind === 'topUp' ? shown.high : 0 });
 			started = true;
 			await goto(`/job/${jobId}`);
 		} catch (err) {
@@ -489,9 +494,14 @@
 		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{signIn}
 		{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
+		{:else if o.kind === 'topUp'}{t('make.get.offerTopUp', { low: usd(o.low), high: usd(o.high), amount: usd(o.amount), fee: usd(o.fee) })}
 		{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 			{#if 'usedUp' in o && o.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}
 	</p>
+	{#if o.kind === 'credit'}
+		{#if o.pastLimit}<p class="small">{t('make.get.topUpPastLimit', { amount: usd(o.need) })}</p>{/if}
+		<TopUp need={o.need} back="/you" newTab />
+	{/if}
 	{#if o.kind === 'signIn'}<SignIn />{/if}
 {/snippet}
 {#snippet sourceChooser()}
