@@ -163,7 +163,8 @@ class FetchTest(Dir):
 
     def test_a_job_becomes_a_run_named_by_its_id_with_a_sound_bundle(self):
         events = [{"type": "stage", "id": "transcribe", "state": "done", "at": 5},
-                  {"type": "translation", "kind": "gloss", "key": "learnsubs/jobs/J1/gloss.lse", "language": "en", "at": 9},
+                  {"type": "translation", "kind": "gloss", "key": "learnsubs/jobs/J1/gloss.lse", "language": "en",
+                   "commit": "ab" * 20 + "-dirty", "at": 9},
                   {"type": "done", "at": 10}]
         packed = {"version": 1, "job": artefact.spec(JOB), "engines": {"pair": "overlap-2"}, "same": {}, "left_out": [],
                   "files": {"events.jsonl": "".join(json.dumps(e) + "\n" for e in events),
@@ -178,7 +179,7 @@ class FetchTest(Dir):
         self.assertEqual(bundle.validate(run_dir / "bundle.1"), [])
         m = bundle.load_json(run_dir / "bundle.1" / "manifest.json")
         self.assertEqual((m["state"], m["variants"], m["git"], m["engines"], m["options"]["lang"]),
-                         ("done", ["transcript"], {"commit": None, "dirty": None}, {"pair": "overlap-2"}, "ja"))
+                         ("done", ["transcript"], {"commit": "ab" * 20, "dirty": True}, {"pair": "overlap-2"}, "ja"))
         layer = next(s for s in m["stages"] if (s["id"], s["translation"]) == ("layer", "gloss"))
         self.assertEqual(layer["state"], "done")  # found by its kind: its key is where the site stored it
         self.assertNotIn("key", json.loads((run_dir / "job.1" / "transcript" / "job.json").read_text()))

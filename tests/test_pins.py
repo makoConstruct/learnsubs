@@ -48,3 +48,21 @@ class ImageSourcesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DeployedCommitTest(unittest.TestCase):
+    """The commit the deploy writes beside the code (web/scripts/deploy-release.ts), which each layer's event
+    carries."""
+
+    def test_the_commit_is_read_from_the_deploys_file_and_shipped_with_the_code(self):
+        import json
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            build = Path(d) / "build.json"
+            with patch.object(serve, "BUILD", build):
+                self.assertEqual(serve.built(), {})  # tests and the debugger: nothing deployed it
+                build.write_text(json.dumps({"commit": "ab" * 20 + "-dirty"}))
+                self.assertEqual(serve.built(), {"commit": "ab" * 20 + "-dirty"})
+        self.assertEqual(serve.BUILD.parent, Path(serve.__file__).parent)
+        self.assertFalse(serve.skip_source(serve.BUILD))

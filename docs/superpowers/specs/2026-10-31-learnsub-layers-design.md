@@ -45,9 +45,9 @@ work                the film or episode, as now
 ### New tables
 
 ```
-sources:      entryId, kind: 'transcript' | 'subtitles', object (R2 key), engine, anchorOffsetSeconds,
+sources:      entryId, kind: 'transcript' | 'subtitles', object (R2 key), engine, commit?, anchorOffsetSeconds,
               cues, words, jobId?
-translations: sourceId, entryId, kind: 'gloss' | 'subtitles', language, object (R2 key), engine,
+translations: sourceId, entryId, kind: 'gloss' | 'subtitles', language, object (R2 key), engine, commit?,
               cues, units, current: boolean, jobId?
 ```
 
@@ -133,7 +133,11 @@ or a file name. Default, first that applies:
 - **Engine version:** what produced the content. Changing it means paid generation, so migration never does it.
 
 Each stage keeps a hand-updated version string beside its code (model, prompt revision, parameters). The pipeline
-reports them with `done`, and they're written once, to the layer's row.
+reports them with each layer's event, and they're written once, to the layer's row, with `commit`: the commit the
+deployed pipeline was made from, which the deploy writes beside the code (`learnsubs/build.json`, not in git; "-dirty"
+after it when the package shipped differs from it). The strings say what changed; the commit says exactly what ran,
+including what no string was bumped for. CI deploys the pipeline only when its sources change, so layers made between
+two pipeline deploys share a commit. Layers from before 2026-11-16 have none.
 
 Nothing regenerates automatically, so an engine change can't cause spend. An improved engine applies to new layers; old
 ones keep working. Regenerating an existing layer is internal-only at first, from the console.

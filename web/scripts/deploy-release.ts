@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { runCommand } from './process';
 import { promisify } from 'node:util';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { admin } from './admin';
@@ -90,10 +90,18 @@ async function main() {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });
 			const modal = stdout.match(/^modal==[^\s;]+/m)?.[0];
 			if (!modal) throw new Error('The lockfile has no Modal version.');
-			// The CTC GPU app first: the pipeline's alignment calls it by name.
-			for (const app of ['learnsubs.ctc.remote', 'learnsubs.serve']) {
-				await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
-			}
+			// The commit each layer says it was made from (learnsubs/serve.py built), shipped beside the code and not in git:
+			// "-dirty" after it when the package differs from it, as ./deploy from a working tree can.
+			const commit = (await capture('git', ['rev-parse', 'HEAD'], { cwd: root })).stdout.trim();
+			const dirty = (await capture('git', ['status', '--porcelain', '--', 'learnsubs'], { cwd: root })).stdout.trim() !== '';
+			const build = resolve(root, 'learnsubs/build.json');
+			await writeFile(build, JSON.stringify({ commit: dirty ? `${commit}-dirty` : commit }) + '\n');
+			try {
+				// The CTC GPU app first: the pipeline's alignment calls it by name.
+				for (const app of ['learnsubs.ctc.remote', 'learnsubs.serve']) {
+					await command('uv', ['run', '--no-project', '--python', '3.12', '--with', modal, 'modal', 'deploy', '-m', app], root);
+				}
+			} finally { await rm(build, { force: true }); }
 			// Advertise new job formats only after their processing code is live.
 			await command('npx', ['convex', 'env', 'set', 'PIPELINE_FORMAT_VERSION', String(LAYERS_VERSION), '--prod']);
 		},
