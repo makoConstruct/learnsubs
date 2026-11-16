@@ -161,7 +161,7 @@ test('a learning language with no learnsubs yet is still the Spoken language sho
 test('Return to the first page after a load error keeps the filters', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).failing = ['library:browse']; });
 	await page.goto(`${base}listings?q=Moon&lang=ja&tr=de&after=film-1&after=film-2`);
-	await expect(page.getByRole('alert')).toHaveText('The library could not be loaded. The server is down.');
+	await expect(page.getByRole('alert')).toHaveText('The archive could not be loaded. The server is down.');
 	await expect(page.getByRole('link', { name: 'Return to the first page' })).toHaveAttribute('href', '/listings?q=Moon&lang=ja&tr=de');
 });
 test('Apply filters keeps a kind from the URL', async ({ page }) => {
@@ -171,9 +171,9 @@ test('Apply filters keeps a kind from the URL', async ({ page }) => {
 	await expect(page).toHaveURL(`${base}listings?q=Moon&lang=ja&kind=movie`);
 	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toMatchObject({ q: 'Moon', kind: 'movie', lang: 'ja' });
 });
-test('the library page is called Library, once', async ({ page }) => {
+test('the archive page is called Archive, once', async ({ page }) => {
 	await page.goto(`${base}listings`);
-	await expect(page.getByRole('heading', { name: 'Library', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Archive', exact: true })).toBeVisible();
 	await expect(page.locator('.mast .kicker')).toHaveCount(0);
 });
 test('an entry that fails to load says why, not that there is none', async ({ page }) => {
@@ -182,7 +182,7 @@ test('an entry that fails to load says why, not that there is none', async ({ pa
 	await expect(page.getByRole('alert')).toHaveText('The server is down.');
 	await expect(page.getByRole('heading', { name: 'Not found' })).toHaveCount(0);
 	await expect(page.getByText('There is no entry with that number.')).toHaveCount(0);
-	await expect(page.getByRole('link', { name: 'Search the library' })).toHaveAttribute('href', '/listings');
+	await expect(page.getByRole('link', { name: 'Search the archive' })).toHaveAttribute('href', '/listings');
 });
 test('an entry page dates its entry as the home and title pages do, and says which copy fits', async ({ page }) => {
 	await page.addInitScript(() => { (window as any).entryCreated = new Date(2026, 4, 3, 12).getTime(); });
@@ -196,7 +196,7 @@ test('an entry page dates its entry as the home and title pages do, and says whi
 test('/watch says so when its entry does not exist', async ({ page }) => {
 	await page.goto(`${base}watch?entry=404`);
 	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Search the library' })).toHaveAttribute('href', '/listings');
+	await expect(page.getByRole('link', { name: 'Search the archive' })).toHaveAttribute('href', '/listings');
 });
 test('listings default to the language the viewer is learning, and lang=all lists every language', async ({ page }) => {
 	const browse = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args);
@@ -262,7 +262,7 @@ test('the home page filters what was added by the learning language only when le
 });
 test('the home page does not ask for the archive totals it does not show', async ({ page }) => {
 	await page.goto(`${base}home-test`);
-	await expect(page.getByRole('link', { name: 'Browse the library' })).toHaveAttribute('href', '/listings');
+	await expect(page.getByRole('link', { name: 'Browse the archive' })).toHaveAttribute('href', '/listings');
 	expect(await page.evaluate(() => (window as any).queries.map((query: any) => query.name))).not.toContain('entries:totals');
 });
 

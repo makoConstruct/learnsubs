@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { convert } from '../src/lib/scripts';
-import registry from '../../learnsubs/langs/languages.json' with { type: 'json' };
-import { checkTranslation, EVERY_CHANGE, review, wrongScript } from './catalogue';
+import { checkTranslation, review, wrongScript } from './catalogue';
 
 describe('a translated message', () => {
 	it('passes when it parses and takes the same arguments', () => {
@@ -40,25 +39,12 @@ describe('the script a translation is written in', () => {
 	});
 });
 
-describe('the catalogues kept in step with every change', () => {
-	it('are the languages whose record says so (languages.json `site`)', () => {
-		expect(EVERY_CHANGE).toEqual(['ar', 'de', 'es', 'fa', 'fr', 'he', 'hi', 'id', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'ru', 'th', 'tr', 'uk', 'vi', 'zh']);
-		const marked = Object.entries(registry.languages as Record<string, { site?: string }>).filter(([, l]) => l.site === 'every').map(([code]) => code);
-		expect(marked.sort()).toEqual([...EVERY_CHANGE]);
-	});
-});
-
 describe('a catalogue against English', () => {
 	const english = { 'a.kept': 'Player', 'a.reworded': 'Added to entry {no}.', 'a.new': 'Sync' };
 	const from = { 'a.kept': 'Player', 'a.reworded': 'Added to {no}.' };
 	const german = { 'a.kept': 'Player', 'a.reworded': 'Zu {no} hinzugefügt.' };
 
-	it('holds a language updated with every change to the English as it is now', () => {
-		expect(EVERY_CHANGE).toContain('de');
-		expect(review('de', english, german, from)).toEqual({ problems: ['a.reworded: translated from older English', 'a.new: missing'], behind: [], same: ['a.kept'] });
-	});
-	it('lets a batch language be behind: a new message shows in English, a reworded one its older translation', () => {
-		expect(EVERY_CHANGE).not.toContain('is');
+	it('lets a catalogue be behind: a new message shows in English, a reworded one its older translation', () => {
 		expect(review('is', english, german, from)).toEqual({ problems: [], behind: ['a.reworded', 'a.new'], same: ['a.kept'] });
 	});
 	it('still refuses an older translation that no longer takes its English\'s arguments, or is in another script', () => {

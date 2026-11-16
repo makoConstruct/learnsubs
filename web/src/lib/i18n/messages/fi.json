@@ -452,7 +452,6 @@
 	"site.entry.kickerNo": "Merkintä {no}",
 	"site.entry.loading": "Ladataan…",
 	"site.entry.notFound": "Tällä numerolla ei ole merkintää.",
-	"site.entry.search": "Hae kirjastosta",
 	"site.entry.viewTitle": "Näytä nimike ja saatavilla olevat versiot",
 	"site.entry.unresolved": "Tunnistamaton nimike",
 	"site.entry.running": "Kesto",

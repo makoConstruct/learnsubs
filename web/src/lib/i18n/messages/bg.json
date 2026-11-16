@@ -452,7 +452,6 @@
 	"site.entry.kickerNo": "Запис {no}",
 	"site.entry.loading": "Зареждане…",
 	"site.entry.notFound": "Няма запис с този номер.",
-	"site.entry.search": "Търсене в библиотеката",
 	"site.entry.viewTitle": "Преглед на заглавието и наличните версии",
 	"site.entry.unresolved": "Неразпознато заглавие",
 	"site.entry.running": "Продължителност",
