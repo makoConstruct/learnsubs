@@ -70,6 +70,9 @@ export default defineSchema({
 		// didn't fail, and the estimate highs of their paid ones still running. Missing is 0.
 		freeUsed: v.optional(v.number()),
 		held: v.optional(v.number()),
+		// They let their free generations come from the free pools while their credit (or a supporter's) could pay;
+		// missing, it pays first, keeping those for people who can't (economy.ts decide).
+		spendFree: v.optional(v.boolean()),
 		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
 		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() })),
 		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback

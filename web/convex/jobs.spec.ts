@@ -921,7 +921,7 @@ describe('making a new source in a family', () => {
 		expect(await t.run((ctx) => ctx.db.query('jobProtectedKeys').collect())).toEqual([]);
 		expect(await rows(t, 'entries')).toEqual([]);
 	});
-	it('fails at publishing, without a charge or a new entry, when the entry went while it ran', async () => {
+	it('fails at publishing, charged what it spent but without a new entry, when the entry went while it ran', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t), jobId = await ask(t, entryId);
 		const { _id: user } = await t.run(async (ctx) => ({ _id: await ctx.db.insert('users', { balance: 1_000_000_000 } as never) }));
 		await started(t, jobId);
@@ -930,9 +930,7 @@ describe('making a new source in a family', () => {
 		await t.mutation(internal.entries.remove, { no: 1 });
 		await deliver(t, jobId, entryEvents(jobId));
 		const job = await row(t, jobId);
-		expect(job).toMatchObject({ status: 'failed' });
-		expect(job!.charged).toBeUndefined();
-		expect(await t.run((ctx) => ctx.db.query('ledger').collect())).toEqual([]);
+		expect(job).toMatchObject({ status: 'failed', charged: 1_000_000 });
 		expect(await rows(t, 'entries')).toEqual([]);
 		expect(await rows(t, 'sources')).toEqual([]);
 		expect(await t.run(async (ctx) => (await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'entry_no')).unique())?.value)).toBe(1);
