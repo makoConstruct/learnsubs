@@ -247,12 +247,18 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
 - A line is held to its cue where what put it outside is no evidence (`CtcAligner.align_lines`; decided 2026-11-16).
   A subtitle doesn't start after its speech: of the lines found before their own cue on three episodes, 17 of the 18
   a transcript could check were wrong. So a line whose first word was found in audio the model heard (0.1 or more) as
-  an earlier line's words is looked for again after them; one whose first word was found before its cue unheard,
-  again from its cue's start; one whose unheard last word ran past its cue into the next line's words, again up to
-  its cue's end. A heard word outside its cue that is nobody else's stays (speech does run on past a cue's end, and
-  a late-timed file's starts before it), and lines the file shows together may share audio. The share of lines first
-  found before their cue is the alignment's warning (`job.check_alignment`, above 15%): a few percent in files that
-  fit, a quarter and more when half a file is for another cut.
+  an earlier line's words, before that line's cue ended, is looked for again after them (from that cue's end, if they
+  run past it); one whose first word was found before its cue unheard, again from its cue's start; one whose last
+  word ran past its cue into the next line's words, heard or not, again up to its cue's end; one found wholly after
+  its cue, none of it heard, again inside it. An earlier line's words count only up to its own cue's end (decided
+  2026-11-16 on two Mandarin episodes, with the four Japanese): a last word that runs past its cue into the next
+  line has taken a letter from it (第一 "First," ending on the i of 你, which starts the next line), and of the 69
+  lines held off such a word a transcript had 56 nearer where they were first found and 2 farther, where of the 57
+  found before the earlier cue's end it had 34 nearer held and 5 farther. A heard word outside its cue that is
+  nobody else's stays (speech does run on past a cue's end, and a late-timed file's starts before it), and lines the
+  file shows together may share audio. The share of lines first found before their cue is the alignment's warning
+  (`job.check_alignment`, above 15%): a few percent in files that fit, a quarter and more when half a file is for
+  another cut.
 - An aligned line lasts at least as long as its last word takes to say, 30 ms a letter of its a-z pronunciation,
   within its cue and short of the next line's first found word (`frames.shortest`): the aligner times a word the
   model writes as one token at one 20 ms frame, so a line ended with its last word's start. Words keep their times.

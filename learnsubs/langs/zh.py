@@ -5,6 +5,7 @@ Learners get pinyin with tone marks over each word (Word.above); the aligner get
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
 same-length simplified copy of the text (_analysis) and words keep the characters as written.
 """
+import functools
 import logging
 import re
 
@@ -16,6 +17,7 @@ with warnings.catch_warnings():  # jieba 0.42 has invalid escapes in its regexes
     import jieba
 from opencc import OpenCC
 from pypinyin import Style, load_phrases_dict, pinyin
+from pypinyin.seg.mmseg import seg as _seg
 
 from ..text import Word, _core
 
@@ -74,6 +76,85 @@ def _pinyin(text: str, style, after: str = "") -> list[str]:
     return [p[0] for p in pinyin(_numerals(text, after), style=style, errors="ignore", v_to_u=True)]
 
 
+_HAN = re.compile(r"[㐀-鿿]+")
+# Words pypinyin reads wrong, for the learner only (the aligner keeps pypinyin's letters): 冲着 aimed at (他们都是冲着你来的
+# "It's because of you!"), 自见 shows itself (书读百遍 其义自见 "a book read a hundred times reveals its meaning").
+_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"]}
+# What comes before 得 "must" (děi): an adverb (就得等一等 "you must wait", 一定得问 "must ask") or who must
+_MODAL = set("就 还 也 都 总 非 可 又 先 一定 必须 肯定 还是 总是 迟早 早晚 务必".split())
+_SUBJECT = set("我 你 他 她 它 您 咱 俺 我们 你们 他们 她们 它们 咱们 大家 人家 自己".split())
+# jieba's tags of a word 地 makes an adverb of (偷偷地 secretly, 慌地, 黑灯瞎火地 in the dark): adjective, adverb, state
+# word, idiom
+_ADVERBIAL = ("a", "ad", "d", "z", "i")
+_AS = set("列立视称选评定改分誉封奉拜引化变转沦认结推尊传合划任命占")  # verbs 为 wéi "as" follows: 列为, 占为己有
+# Words after 还 that make it still (hái), not pay back (huán): 还清楚 still clear, 还完全 still completely
+_STILL = set("清楚 清醒 清白 清净 清晰 清新 清淡 清闲 清静 清凉 清爽 清早 清晨 完全 完美 完整 完成 完善 完蛋 完毕".split())
+# Words ending in 儿 where it is a syllable of its own (child, person), not erhua: 女儿 nǚ'ér, 婴儿, 混血儿
+_ER = ("女儿", "婴儿", "孤儿", "幼儿", "胎儿", "健儿", "宠儿", "男儿", "孩儿", "患儿", "弃儿", "少儿", "育儿", "混血儿",
+       "新生儿")
+
+
+@functools.cache
+def _tags() -> dict:
+    import jieba.posseg  # its dictionary's tags: loaded the first time a lone 地 is read
+    return jieba.posseg.dt.word_tag_tab
+
+
+def _alone(word: str) -> list[bool]:
+    """Whether pypinyin reads each character of `word` (Han characters only) on its own: no phrase of its dictionary
+    covers it, so it gets the character's commonest reading whatever the sense."""
+    return [len(piece) == 1 for piece in _seg.cut(word) for _ in piece]
+
+
+def _in_context(c: str, before: str, after: str, line_before: str) -> str | None:
+    """The reading of a polyphone `c` that pypinyin read alone, from its neighbours: `before` and `after`, the word
+    (or the part of its own word) just before and after it, "" across a mark or a space; `line_before`, all of the
+    line before it. None where the neighbours don't tell: pypinyin's commonest reading stays. Each from lines of
+    Link Click S01E01 and S01E02 (tests/test_zh.py)."""
+    if c == "得":  # 做得可好了 de; 就得等一等 děi; 嫁了得了 and 得到 dé
+        if not before or not after or after[0] in "了到":
+            return None
+        return "děi" if before in _MODAL or before in _SUBJECT else "de"
+    if c == "地":  # 偷偷地给你送过来 de; 地儿 dìr, 原地 (a phrase)
+        if before and after and after[0] != "儿" and (
+                _tags().get(before) in _ADVERBIAL or (len(before) > 1 and before[-1] == before[-2])):
+            return "de"
+    if c == "着" and (after.startswith("急") or line_before.endswith("个正")):  # 着急 anxious, 抓个正着 red-handed
+        return "zháo"
+    if c == "为" and before and before[-1] in _AS:
+        return "wéi"
+    if c == "挨" and after and after[0] not in "着个近家边在":  # 挨领导批评 ái told off; 挨着, 挨个 āi beside, in turn
+        return "ái"
+    if c == "缝" and not (before and before[-1] in "条道个丝点的"):  # 自己缝的 féng sewn; 一条缝 fèng a crack
+        return "féng"
+    if c == "喽":  # 又来吸血喽 lou, the particle (喽啰 lóu is a phrase)
+        return "lou"
+    if c == "还" and after[:1] in ("清", "完") and after not in _STILL:  # 还清欠的债, 没还完 pay off
+        return "huán"
+    return None
+
+
+_VOWEL_START = "aoeāáǎàōóǒòēéěè"
+
+
+def _above(word: str, after: str, before: str, next_word: str, line_before: str) -> str:
+    """The pinyin learners see over `word` (its analysis form; `after`: the line after it, for numbers): pypinyin's,
+    with polyphones it read alone read from their neighbours (_in_context: `before`, the word before it, "" across a
+    mark; `next_word`, likewise after it; `line_before`, the line before it), erhua as an r on the syllable before
+    (哪儿 nǎr, 事儿 shìr; 女儿 nǚ'ér keeps its syllable), and an apostrophe before a syllable starting with a, o or e
+    inside a word (12 shí'èr, 方案 fāng'àn). Neutral tones are pypinyin's."""
+    syllables = _SAID_AS.get(word) or _pinyin(word, Style.TONE, after)
+    if word not in _SAID_AS and _HAN.fullmatch(word) and len(syllables) == len(word):
+        for i, alone in enumerate(_alone(word)):
+            if alone and (r := _in_context(word[i], word[:i] or before, word[i + 1:] or next_word,
+                                           line_before + word[:i])):
+                syllables[i] = r
+    if (len(syllables) > 1 and word.endswith("儿") and syllables[-1] in ("ér", "er")
+            and not word.endswith(_ER)):
+        syllables = [*syllables[:-2], syllables[-2] + "r"]
+    return "".join(("'" + s if i and s[:1] in _VOWEL_START else s) for i, s in enumerate(syllables))
+
+
 def _roman(a: str, after: str = "") -> str:
     return re.sub(r"[^a-z]", "", "".join(_pinyin(a, Style.NORMAL, after)).lower().replace("ü", "u"))
 
@@ -84,24 +165,49 @@ def roman(text: str) -> str:
 
 
 _START_DASH = r"^\s*[-–—－]\s*"
+_BRACKETS = re.compile(r"[\[【［][^\]】］]*[\]】］]|[(（][^)）]*[)）]")
+_MID_DASH = re.compile(r"(?<=(\S))\s+[-–—－](?![-–—－\d])\s*(?=(\S))")
 
 
-def _mid_dash(m: re.Match) -> str:
-    return m[0] if m[1].isdigit() and m[2].isdigit() else " "  # 相差 2 - 3 天: a range, not a speaker
+def _rows(text: str) -> tuple[list[str], list[str]]:
+    """The rows of `text` (split by "\\n") that are said, and what was taken out, one name a piece: "bracket" (a note in
+    brackets of either width: a sign's translation, a sound, a speaker), "lyric" (a row ♪…♪, also behind a speaker
+    dash), "note" (a music note left in a row), "label" (a speaker's dash, at a row's start or a single one after a
+    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus)."""
+    text, n = _BRACKETS.subn("", text)  # a note may go on over the next row
+    rows, names = [], ["bracket"] * n
+    for row in text.split("\n"):
+        row = row.strip()
+        if re.fullmatch(r"[♪♫].*[♪♫]|[♪♫]", re.sub(_START_DASH, "", row)):
+            names.append("lyric")
+            continue
+        row, n = re.subn(r"[♪♫]", "", row)
+        names += ["note"] * n
+        row, n = re.subn(_START_DASH, "", row)
+        names += ["label"] * n
+        mid = [m for m in _MID_DASH.finditer(row) if not (m[1].isdigit() and m[2].isdigit())]  # 相差 2 - 3 天: a range
+        names += ["label"] * len(mid)
+        for m in reversed(mid):
+            row = row[:m.start()] + " " + row[m.end():]
+        if row := row.strip(" 　"):
+            rows.append(row)
+    return rows, names
 
 
 def clean(text: str) -> str:
-    """Sound cues and speaker notes in brackets of either width, lyric lines (♪…♪: a song's, often the English
-    original, also behind a speaker dash), music notes, dialogue dashes (at a line's start, or a single one after a
-    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus);
-    lines joined."""
-    text = re.sub(r"[\[【［][^\]】］]*[\]】］]|[(（][^)）]*[)）]|{[^}]*}", "", text).replace("\\N", "\n")
-    lines = [l.strip() for l in text.split("\n")]
-    lines = [l for l in lines if not re.fullmatch(r"[♪♫].*[♪♫]|[♪♫]", re.sub(_START_DASH, "", l))]
-    lines = [re.sub(r"[♪♫]", "", l) for l in lines]
-    lines = [re.sub(_START_DASH, "", l) for l in lines]
-    lines = [re.sub(r"(?<=(\S))\s+[-–—－](?![-–—－\d])\s*(?=(\S))", _mid_dash, l).strip(" 　") for l in lines]
-    return " ".join(l for l in lines if l)
+    """What is said in a line: its rows without tags and what _rows takes out (sound cues and speaker notes in
+    brackets, lyric rows, music notes, dialogue dashes), joined by spaces."""
+    return " ".join(_rows(re.sub(r"{[^}]*}", "", text).replace("\\N", "\n"))[0])
+
+
+def shown(text: str) -> tuple[str, list[str]]:
+    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece
+    (_rows: "bracket", "lyric", "note", "label"): Bilibili's traditional Chinese files put a sign's translation in
+    brackets above the line said under it ((連續3季全球遊戲線上人數第一)\\n提早拿到他們的核心財務數據) and two speakers on
+    one row behind dashes (- 接下來是社會時事 - 就你廢話多), which a learner would read as said. A line of nothing but
+    those is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
+    rows, names = _rows(text)
+    return ("\n".join(rows), names) if rows else (text, [])
 
 
 def tokenize(text: str) -> list[Word]:
@@ -109,6 +215,7 @@ def tokenize(text: str) -> list[Word]:
     words: list[Word] = []
     lead = ""
     end = 0
+    cores = []  # where each word's core is in `a`: (start, end)
     for tok in jieba.cut(a):
         start, end = end, end + len(tok)
         piece = text[start:end]
@@ -120,13 +227,72 @@ def tokenize(text: str) -> list[Word]:
                 lead += piece
             continue
         k = start + piece.find(core)
-        a_core, after = a[k:k + len(core)], a[k + len(core):]
-        reading = "".join(_pinyin(a_core, Style.TONE, after))
-        words.append(Word(lead + piece, core, "", _roman(a_core, after), "", above=reading if reading != a_core else ""))
+        cores.append((k, k + len(core)))
+        words.append(Word(lead + piece, core, "", _roman(a[k:k + len(core)], a[k + len(core):]), ""))
         lead = ""
-    for w in words:
+    for n, (w, (k, e)) in enumerate(zip(words, cores)):
         w.surface = w.surface.strip()
+        before = a[cores[n - 1][0]:k] if n and cores[n - 1][1] == k else ""  # the word just before, with nothing between
+        after = a[e:cores[n + 1][1]] if n + 1 < len(cores) and cores[n + 1][0] == e else ""
+        reading = _above(a[k:e], a[e:], before, after, a[:k])
+        w.above = reading if reading != a[k:e] else ""
     return words
 
 
 compare_key = roman  # a transcript and subtitles are compared as toneless pinyin
+
+
+# ---------- the source bench: two sources' words compared (debug/compare.py) ----------
+
+# Sentence-final particles written two ways for one word, as the one the bench counts them as: 机会么 and 机会吗 (any
+# chance?), 好啦 and 好了, 来嘞 and 来了, 好呀 and 好啊, 嘿呦 and 嘿哟. A word of one of them alone.
+_PARTICLE = {"么": "吗", "啦": "了", "嘞": "了", "呀": "啊", "哇": "啊", "呦": "哟"}
+# Sounds a voice makes: interjections only (嗯 hm, 呃 uh, 哼 hmph, 唉 sigh, 欸 hey), and ones that are also a
+# sentence-final particle (还有啊 "and also"), sounds only at the start of a clause (啊，爸 "ah, Dad")
+_SOUNDS = set("嗯呃哼唉欸诶嘿嗷哎噢喔咦唔嘶呜呸")
+_SOUNDS_OR_PARTICLES = set("啊呀哇哦嘞呦哟哈呵喽")
+
+
+def _written(core: str) -> str:
+    """A word's written form as the bench compares it: simplified (乾淨 干净), full width as half, Latin in lower case,
+    digits as numerals (12 and 十二), its marks taken out."""
+    return re.sub(r"[\W_]", "", _numerals(_analysis(core).lower()).replace("〇", "零"))
+
+
+def _plain(written: str) -> str:
+    """A written form without how its end was delivered: erhua's 儿 (哪儿 哪, 事儿 事; not 女儿) and a particle's other
+    spelling (么 吗, and 干吗 干嘛 "what for")."""
+    if len(written) > 1 and written.endswith("儿") and not written.endswith(_ER):
+        return written[:-1]
+    return "干嘛" if written == "干吗" else _PARTICLE.get(written, written)
+
+
+def compare_words(text: str, words: list[dict]) -> list[dict]:
+    """A line's words (src_aligned.json's, in order) as the source bench compares them (debug/compare.py), each
+    {"sound": its toneless pinyin (roman of its core; an interjection's own characters, so 欸 and 哎 are two sounds, not
+    a homophone), "written": _written, "loose": the toneless pinyin of _plain of it (哪儿 and 哪 are na, 么 and 吗 ma),
+    "lemma": _plain's characters, one each (so a run cut differently names the same word), "vocal": whether it is a
+    sound a voice makes (_SOUNDS, or _SOUNDS_OR_PARTICLES at a clause's start)}. Their characters tell 她 and 他 (she,
+    he), 一碗 and 一晚 (a bowl, a night) apart, where pinyin alone made them one."""
+    out, at = [], 0
+    for w in words:
+        core = w.get("core") or w.get("surface") or ""
+        found = text.find(core, at) if core else -1
+        start = (found < 0 and not out) or found == 0 or (found > 0 and not re.match(r"\w", text[found - 1]))
+        if found >= 0:
+            at = found + len(core)
+        written = _written(core)
+        plain = _plain(written)
+        cry = bool(written) and all(c in _SOUNDS for c in written)
+        out.append({"sound": written if cry else roman(core), "written": written,
+                    "loose": written if cry else roman(plain) or plain, "lemma": tuple(plain) or None,
+                    "vocal": cry or bool(written) and start and all(
+                        c in _SOUNDS or c in _SOUNDS_OR_PARTICLES for c in written)})
+    return out
+
+
+def same_word(a: dict, b: dict) -> bool:
+    """Whether two words (or runs of words) of compare_words that differ in how they are written are one word: the
+    same characters once erhua and a particle's spelling are set aside (哪儿 哪, 么 吗; traditional and simplified are
+    already one written form). Other characters for the same sound are a homophone (她 他, 程笑时 程小时)."""
+    return a["lemma"] is not None and a["lemma"] == b["lemma"]
