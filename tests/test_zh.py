@@ -186,5 +186,56 @@ class ShownTest(unittest.TestCase):
                 self.assertEqual(ZH.shown(text), (text, []))
 
 
+def aligned(lines) -> dict:
+    """A src_aligned.json value of (start, text) lines, a second each, its words spread evenly over it."""
+    cues = []
+    for start, text in lines:
+        words = ZH.tokenize(ZH.clean(text))
+        step = 1 / max(1, len(words))
+        cues.append({"start": start, "end": start + 1, "offset": 0, "text": ZH.clean(text), "words": [
+            {**vars(w), "start": start + k * step, "end": start + (k + 1) * step, "score": 1.0}
+            for k, w in enumerate(words)]})
+    return {"lang": "zh", "cues": cues}
+
+
+class SourceBenchTest(unittest.TestCase):
+    """The debugger's comparison of the subtitles (first) with the transcript, on lines of Link Click S01E01 and E02:
+    their characters tell words apart, not their toneless pinyin alone."""
+
+    def kinds(self, sub: str, heard: str) -> list[tuple]:
+        from learnsubs.debug.compare import compare, flat
+        a, b = aligned([(10, sub)]), aligned([(10, heard)])
+        w, h = flat(a), flat(b)
+        return [(w[p["sub"]][1]["core"] if p["sub"] is not None else None,
+                 h[p["heard"]][1]["core"] if p["heard"] is not None else None, p["kind"], *p.get("notes", ()))
+                for p in compare(a, b, ZH)["pairs"] if p["kind"] != "equal" or p.get("notes")]
+
+    def test_she_and_he_are_a_homophone(self):
+        # She's been harassing me! (the transcript wrote he)
+        self.assertEqual(self.kinds("是她老缠着我", "是他老缠着我。"), [("她", "他", "different", "homophone")])
+
+    def test_particle_spellings_and_erhua_are_one_word(self):
+        # Do we have any more chances left?
+        self.assertEqual(self.kinds("之后 还有机会么", "之后还有机会吗？"), [("么", "吗", "spelling")])
+        # Get to the point...
+        self.assertEqual(self.kinds("快说突破口在哪儿吧", "快说突破口在哪吧。"), [("哪儿", "哪", "spelling")])
+
+    def test_a_filler_the_subtitles_leave_out_is_a_sound(self):
+        # Now, push her away (the transcript hears 嗯 "mm" first); 啊 "ah" at a clause's start is a sound, at a
+        # clause's end a particle the subtitles left out
+        self.assertEqual(self.kinds("就是现在推开她", "嗯就是现在推开她。"), [(None, "嗯", "sound")])
+        self.assertEqual(self.kinds("爸", "啊，爸"), [(None, "啊", "sound")])
+        self.assertEqual(self.kinds("还有", "还有啊，"), [(None, "啊", "only-heard")])
+        # 欸 and 哎 are two sounds (Oh, right), not one sound written two ways
+        self.assertEqual(self.kinds("欸 对了", "哎，对了"), [("欸", "哎", "sound")])
+
+    def test_scripts_widths_and_numerals_are_one_written_form(self):
+        self.assertEqual(self.kinds("這裡是公司", "这里是公司"), [])  # This is the office
+        # First, you only get twelve hours (12|个 written, 十二个 heard: one run cut differently)
+        self.assertEqual(self.kinds("你只有12个小时", "第一，你只有十二个小时。"), [
+            (None, "第一", "only-heard"), ("12", "十二个", "equal", "split"), ("个", None, "equal", "split")])
+        self.assertEqual(self.kinds("你只有１２个小时", "你只有12个小时"), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -240,3 +240,59 @@ def tokenize(text: str) -> list[Word]:
 
 
 compare_key = roman  # a transcript and subtitles are compared as toneless pinyin
+
+
+# ---------- the source bench: two sources' words compared (debug/compare.py) ----------
+
+# Sentence-final particles written two ways for one word, as the one the bench counts them as: 机会么 and 机会吗 (any
+# chance?), 好啦 and 好了, 来嘞 and 来了, 好呀 and 好啊, 嘿呦 and 嘿哟. A word of one of them alone.
+_PARTICLE = {"么": "吗", "啦": "了", "嘞": "了", "呀": "啊", "哇": "啊", "呦": "哟"}
+# Sounds a voice makes: interjections only (嗯 hm, 呃 uh, 哼 hmph, 唉 sigh, 欸 hey), and ones that are also a
+# sentence-final particle (还有啊 "and also"), sounds only at the start of a clause (啊，爸 "ah, Dad")
+_SOUNDS = set("嗯呃哼唉欸诶嘿嗷哎噢喔咦唔嘶呜呸")
+_SOUNDS_OR_PARTICLES = set("啊呀哇哦嘞呦哟哈呵喽")
+
+
+def _written(core: str) -> str:
+    """A word's written form as the bench compares it: simplified (乾淨 干净), full width as half, Latin in lower case,
+    digits as numerals (12 and 十二), its marks taken out."""
+    return re.sub(r"[\W_]", "", _numerals(_analysis(core).lower()).replace("〇", "零"))
+
+
+def _plain(written: str) -> str:
+    """A written form without how its end was delivered: erhua's 儿 (哪儿 哪, 事儿 事; not 女儿) and a particle's other
+    spelling (么 吗, and 干吗 干嘛 "what for")."""
+    if len(written) > 1 and written.endswith("儿") and not written.endswith(_ER):
+        return written[:-1]
+    return "干嘛" if written == "干吗" else _PARTICLE.get(written, written)
+
+
+def compare_words(text: str, words: list[dict]) -> list[dict]:
+    """A line's words (src_aligned.json's, in order) as the source bench compares them (debug/compare.py), each
+    {"sound": its toneless pinyin (roman of its core; an interjection's own characters, so 欸 and 哎 are two sounds, not
+    a homophone), "written": _written, "loose": the toneless pinyin of _plain of it (哪儿 and 哪 are na, 么 and 吗 ma),
+    "lemma": _plain's characters, one each (so a run cut differently names the same word), "vocal": whether it is a
+    sound a voice makes (_SOUNDS, or _SOUNDS_OR_PARTICLES at a clause's start)}. Their characters tell 她 and 他 (she,
+    he), 一碗 and 一晚 (a bowl, a night) apart, where pinyin alone made them one."""
+    out, at = [], 0
+    for w in words:
+        core = w.get("core") or w.get("surface") or ""
+        found = text.find(core, at) if core else -1
+        start = (found < 0 and not out) or found == 0 or (found > 0 and not re.match(r"\w", text[found - 1]))
+        if found >= 0:
+            at = found + len(core)
+        written = _written(core)
+        plain = _plain(written)
+        cry = bool(written) and all(c in _SOUNDS for c in written)
+        out.append({"sound": written if cry else roman(core), "written": written,
+                    "loose": written if cry else roman(plain) or plain, "lemma": tuple(plain) or None,
+                    "vocal": cry or bool(written) and start and all(
+                        c in _SOUNDS or c in _SOUNDS_OR_PARTICLES for c in written)})
+    return out
+
+
+def same_word(a: dict, b: dict) -> bool:
+    """Whether two words (or runs of words) of compare_words that differ in how they are written are one word: the
+    same characters once erhua and a particle's spelling are set aside (哪儿 哪, 么 吗; traditional and simplified are
+    already one written form). Other characters for the same sound are a homophone (她 他, 程笑时 程小时)."""
+    return a["lemma"] is not None and a["lemma"] == b["lemma"]
