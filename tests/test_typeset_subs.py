@@ -118,6 +118,56 @@ class TypesetSubsTests(unittest.TestCase):
         events += "".join(event(100_000 + 70_000 * i, 102_000 + 70_000 * i, "Default", f"line {i}") for i in range(20))
         self.assertEqual([t for _, _, t in self.convert(events)], [f"line {i}" for i in range(20)])
 
+    def test_captions_shown_only_with_another_style_are_signs_not_songs(self):
+        """Link Click S01E01's English "Dialogue" track: a "News" style of on-screen captions over a newscast, bunched
+        (18:07.8 and 21:21.2 to 21:25.2) and shown only at the "Signs" style's times, as a lyric in two scripts is. 186
+        of its 269 rows are in capitals ("Breaking News" is the rest). As a song it put windows on dialogue: 18:07.8 to
+        18:14.5 over the newsreader's 昨日新闻雀德游戏因财报数据做假而遭停牌 ("Yesterday's news: Quede Games
+        suspended for faked financial data"), and the ending's from 21:21.2 for 21:29.3. It is a sign: dropped as one,
+        with no song window."""
+        news = [(1_087_770, 1_094_450, ["Breaking News", "QUEDE GAMES SUSPENDED DUE TO FRAUD"])]
+        news += [(1_281_170 + 40 * k, 1_281_210 + 40 * k, ["Breaking News", "FEMALE BODY FOUND IN RIVER",
+                                                           "PHOTO OF DECEASED"]) for k in range(100)]
+        events = "".join(event(a, b, "Signs", f"{{\\an7\\pos(571.2,{686.4 - k})\\p1}}m -90 -22 l 75 -22 75 23 -90 23")
+                         + "".join(event(a, b, "News", f"{{\\pos(564,{687 - k})\\blur0.8}}{t}") for t in texts)
+                         for k, (a, b, texts) in enumerate(news))  # the camera pans: each frame placed anew
+        ending = [(1_289_300 + 4000 * i, 1_293_000 + 4000 * i) for i in range(16)]
+        events += "".join(event(a, b, "Ending OverThink Bottom", f"{{\\pos(960,1000)}}Didn't answer that call {i}")
+                          for i, (a, b) in enumerate(ending))
+        events += "".join(event(20_000 + 65_000 * i, 22_000 + 65_000 * i, "Default", f"line {i}") for i in range(20))
+        events += "".join(event(25_000 + 65_000 * i, 26_000 + 65_000 * i, "Signs", f"{{\\pos({60 * i},{30 * i})}}sign {i}")
+                          for i in range(20))  # signs over the whole episode, as its 1099 rows are
+        events += event(1_087_070, 1_090_910, "Default", "Yesterday, Quede Games was suspended")
+        path = self.dir / "tr.subs"
+        path.write_text(HEADER + events, encoding="utf-8")
+        from learnsubs import trace
+        with contextlib.redirect_stdout(io.StringIO()), trace.recording(self.dir):
+            songs = ingest.as_srt(path, self.dir / "tr.srt")
+        self.assertEqual(songs, [[1_289_300, 1_353_000]])
+        self.assertEqual(len(pysubs2.load(str(self.dir / "tr.srt"))), 21)
+        [read] = [json.loads(x) for x in (self.dir / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+                  if '"ingest.read"' in x]
+        self.assertEqual((read["song_styles"], read["sign_styles"], read["caption_styles"]),
+                         (["Ending OverThink Bottom"], ["News", "Signs"], {"News": {"rows": 302, "on_screen": 201}}))
+        self.assertEqual({d["why"] for d in read["dropped"] if d["text"] == "Breaking News"}, {"sign"})
+
+    def test_a_lyric_in_two_scripts_stays_a_song_beside_captions(self):
+        """Evangelion 1.0's songs-and-signs track: its ending in English (EDE) and in romaji (EDR), each shown only at
+        the other's times, styles named for no song. No row is in capitals: a song, as before."""
+        lyrics = [("It's only love", "It's only love"),
+                  ("If I can be granted just one wish", "moshimo negai hitotsu dake kanau nara"),
+                  ("Let me sleep by your side, wherever that may be", "kimi no soba de nemurasete donna basho demo ii yo"),
+                  ("Beautiful world", "Beautiful world")]
+        ed = [(5_733_200 + 5000 * i, 5_737_700 + 5000 * i) for i in range(len(lyrics))]
+        events = "".join(event(a, b, "EDE", en) + event(a, b, "EDR", romaji) for (a, b), (en, romaji) in zip(ed, lyrics))
+        events += "".join(event(100_000 + 280_000 * i, 102_000 + 280_000 * i, "Default", f"line {i}") for i in range(20))
+        path = self.dir / "tr.subs"
+        path.write_text(HEADER + events, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            songs = ingest.as_srt(path, self.dir / "tr.srt")
+        self.assertEqual(songs, [[5_733_200, 5_752_700]])
+        self.assertEqual(len(pysubs2.load(str(self.dir / "tr.srt"))), 20)
+
     def test_a_character_named_like_a_song_keeps_its_lines(self):
         """"Ed" is a character's style; only OP/ED in capitals or lower case name a song."""
         events = "".join(event(100_000 + 70_000 * i, 102_000 + 70_000 * i, "Ed" if i % 3 else "Default", f"line {i}")

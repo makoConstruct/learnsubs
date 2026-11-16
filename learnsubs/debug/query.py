@@ -29,8 +29,10 @@ TRANSLATIONS = ("subtitles", "gloss")
 
 # Every rule a decision can be of, in the order they are listed: what it did, and where it is decided.
 RULES = {
-    "sync": "a subtitle file put on the audio (or on the source's lines), or left where it was (sync.py)",
-    "styles": "the styles of a subtitle file taken for signs, songs or furigana (ingest.as_srt)",
+    "sync": "a subtitle file put on the audio (or on the source's lines), or left where it was, and each line the move "
+            "dropped, where it would have gone (sync.py)",
+    "styles": "the styles of a subtitle file taken for signs, songs or furigana, and the signs shown as a lyric is "
+              "(caption_styles: rows and those in capitals) (ingest.as_srt)",
     "sign": "a line of a sign style taken out (ingest.as_srt)",
     "song-style": "a line of a song style taken out (ingest.as_srt)",
     "furigana": "a line of a furigana style taken out (ingest.as_srt)",
@@ -179,7 +181,8 @@ def _reader(r: Reading, v: str) -> list[dict]:
         for read in r.data(stage, *key).get("read") or []:
             reads[read.get("side")] = read
     for side, read in reads.items():
-        styles = {k: read[k] for k in ("sign_styles", "song_styles", "ruby_styles") if read.get(k)}
+        # caption_styles: of sign_styles, those shown only with another style, as a lyric is, but in capitals
+        styles = {k: read[k] for k in ("sign_styles", "song_styles", "ruby_styles", "caption_styles") if read.get(k)}
         if styles:
             out.append(decision("styles", v, text=f"the {side} file", values=styles, side=side))
         if read.get("joined"):

@@ -37,7 +37,9 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 # these as a job reports (source_engine, translation_engine): `modal deploy` loads this file without the packages
 # gloss.py imports.
 ENGINES = {
-    "transcribe": "speech-filter-2 lines-4",  # after the language's transcriber
+    # after the language's transcriber. lines-5: a translation's captions shown as a lyric is (in capitals) are no
+    # song, and leave the audio under them to be transcribed (ingest.song_styles)
+    "transcribe": "speech-filter-2 lines-5",
     # a transcript keeps the times its words came with; each line from its first timed word to its last
     "align-transcript": "transcriber-timestamps frames-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
