@@ -56,3 +56,6 @@ web/build/
 *~
 .DS_Store
 Thumbs.db
+
+# written by the pipeline deploy (web/scripts/deploy-release.ts) for the code it ships
+learnsubs/build.json

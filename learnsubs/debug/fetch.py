@@ -115,10 +115,21 @@ def fetch(film: Path, job_id: str, runs: Path, name: str | None = None, *, env_f
                "hybrid": None, "relay": False, "align": None}
     bundle.write_json(run_dir / "run.json", {
         "film": {"path": str(film), "length_ms": tracks.get("duration_ms"), "clip": None}, "stat": stat,
-        "options": options, "git": {"commit": None, "dirty": None},  # the deployed pipeline's, which it doesn't say
+        "options": options, "git": deployed(d),
         "engines": packed.get("engines") or {}, "launch": None, "job": about})
     bundle.build(run_dir, n, state="failed" if about["status"] == "failed" else "done")
     return run_dir, n
+
+
+def deployed(d: Path) -> dict:
+    """The deployed pipeline's commit, as the job's layer events carry it (serve.built), for run.json's `git`: unknown
+    for a job from before they did, or one that published nothing."""
+    events = d / "events.jsonl"
+    lines = events.read_text(encoding="utf-8").splitlines() if events.is_file() else []
+    commit = next((e["commit"] for e in map(json.loads, filter(None, lines)) if e.get("commit")), None)
+    if not commit:
+        return {"commit": None, "dirty": None}
+    return {"commit": commit.removesuffix("-dirty"), "dirty": commit.endswith("-dirty")}
 
 
 def main(film: Path, job_id: str, runs: Path, name: str | None, out=sys.stdout, *, env_file: Path | None = None) -> int:

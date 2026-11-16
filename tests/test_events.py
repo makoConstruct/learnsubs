@@ -8,11 +8,13 @@ import json
 import os
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from learnsubs.sealed import seal
 from tests import test_pipeline
 
 FILE = Path(__file__).parent / "events.json"
+COMMIT = "0123456789abcdef0123456789abcdef01234567"  # as the deploy writes it (serve.built), which Convex stores on each layer
 
 
 def written(made) -> str:
@@ -27,7 +29,11 @@ class EventsTest(unittest.TestCase):
     produce = test_pipeline.PipelineTranslationsTest.produce
 
     def made(self):
-        """{scenario: [batch, ...]}, the fake jobs' batches."""
+        """{scenario: [batch, ...]}, the fake jobs' batches, from code a deploy has said the commit of."""
+        with patch("learnsubs.serve.built", return_value={"commit": COMMIT}):
+            return self.scenarios()
+
+    def scenarios(self):
         lines = test_pipeline.lines
         made = {}
         # A new entry's subtitles and gloss: subtitles in trLanguage ("en"), a gloss in target.

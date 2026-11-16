@@ -472,7 +472,8 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
 def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind: str, engine: dict) -> dict:
     """The end of step 1, from an aligned source (src_aligned.json's value, of the lines in d/src.srt) to a published
     source layer: the layer (layers.source_layer), rebuilt as step 2 will (rebuilt), the align stage done, the layer
-    uploaded under role "source" and reported, alone, in a `source` event of `kind` with what made it (`engine`).
+    uploaded under role "source" and reported, alone, in a `source` event of `kind` with what made it (`engine`, and the
+    deployed commit: serve.built).
     Raises ValueError, with nothing published, for an aligned source that isn't the file's or a layer that can't be
     rebuilt. Returns the layer. (The debugger's runner publishes a hybrid source it made with this.)"""
     from .layers import source_layer
@@ -485,8 +486,10 @@ def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind:
 
     keys = upload_layers(rep, job["key"], {"source": source})
     rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
+    from .serve import built
     if not rep.send({"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"], "kind": kind,
-                     "engine": engine, "cues": len(source["cues"]), "words": len(source["words"])}, alone=True):
+                     "engine": engine, **built(), "cues": len(source["cues"]), "words": len(source["words"])},
+                    alone=True):
         raise RuntimeError("the source could not be reported")
     return source
 
@@ -513,7 +516,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     from .influence import DEFAULT_MODE, run_section, together
     from .layers import translation_layer
     from .pair import pair_section
-    from .serve import translation_engine
+    from .serve import built, translation_engine
     from .timings import export
 
     target, tr_language = job_languages(job)
@@ -652,7 +655,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             layer = layers[kind]
             key = upload_layers(rep, job["key"], {kind: layer})[kind]
             if not rep.send({"type": "translation", "key": key, "kind": kind, "language": language[kind],
-                             "engine": translation_engine(kind), "cues": len(layer["cues"]), "units": len(layer["units"])},
+                             "engine": translation_engine(kind), **built(), "cues": len(layer["cues"]),
+                             "units": len(layer["units"])},
                             alone=True):
                 raise RuntimeError(f"the {kind} could not be reported")
             rep.log("influence", f"{name(kind)}: {len(layer['units'])} units made", "ok")

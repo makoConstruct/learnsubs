@@ -12,7 +12,7 @@ are uploaded to the signed URLs <callback>/upload gives, by role ("source", "sub
 <callback>/resume what it has published, which a rerun after preemption builds on; a job that has ended (or not
 started) is answered 409, and its late rerun stops there.
 
-formatVersion 5 is the only one made: the layers, each named by an event of its own with what made it (ENGINES),
+formatVersion 5 is the only one made: the layers, each named by an event of its own with what made it (ENGINES, built),
 `source` and then a `translation` for each (`skipped` for one that failed), before `done`.
 
 The debugger's relay (relay.py) is a web endpoint of its own in this app, `relay` (web's URL with -relay for -web): its
@@ -22,6 +22,7 @@ Convex.
 Deploy:  by CI, or ./deploy pipeline, with the CTC app (ctc/remote.py) the alignment calls
 Secrets: the Modal secret "learnsubs" holds OPENROUTER_API_KEY and PIPELINE_SECRET.
 """
+import json
 import os
 from pathlib import Path
 
@@ -85,6 +86,19 @@ image = (modal.Image.debian_slim(python_version="3.12")
          .pip_install(*PACKAGES)
          .add_local_python_source("learnsubs", ignore=skip_source))
 secret = modal.Secret.from_name("learnsubs")
+
+
+BUILD = Path(__file__).with_name("build.json")  # the deploy's (web/scripts/deploy-release.ts), and not in git
+
+
+def built() -> dict:
+    """The commit the deployed code was made from, for each layer's event: {"commit": sha}, with "-dirty" after it when
+    the deploy shipped changes not in it (./deploy from a working tree); {} where nothing deployed it (tests, the
+    debugger). With ENGINES it says what made a layer: ENGINES what changed, the commit exactly what ran."""
+    try:
+        return {"commit": json.loads(BUILD.read_text(encoding="utf-8"))["commit"]}
+    except FileNotFoundError:
+        return {}
 
 
 def align_engine(lang) -> str:

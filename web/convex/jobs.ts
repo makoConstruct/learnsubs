@@ -501,10 +501,10 @@ export const event = v.union(
 	v.object({ type: v.literal('generated'), sides: v.array(v.union(v.literal('src'), v.literal('gloss'))) }),
 	// The source layer a job of kind entry or source stored, before it makes any translation of it.
 	v.object({ type: v.literal('source'), formatVersion: v.number(), key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')),
-		engine: layerEngine, cues: v.number(), words: v.number() }),
+		engine: layerEngine, commit: v.optional(v.string()), cues: v.number(), words: v.number() }),
 	// One translation layer a job stored, of the source it made or was added to.
 	v.object({ type: v.literal('translation'), key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
-		engine: layerEngine, cues: v.number(), units: v.number() }),
+		engine: layerEngine, commit: v.optional(v.string()), cues: v.number(), units: v.number() }),
 	// A translation the job went on without. `code`: when its page can say why (report.py's Refused).
 	v.object({ type: v.literal('skipped'), kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), error: v.string(), code: v.optional(v.string()) }),
 	v.object({ type: v.literal('done') }),
@@ -592,8 +592,8 @@ async function publishTranslation(ctx: MutationCtx, job: Doc<'jobs'>, e: Transla
 	}
 	for (const old of await currentTranslations(ctx.db, source._id))
 		if (old.kind === e.kind && old.language === e.language) await ctx.db.patch(old._id, { current: false });
-	await ctx.db.insert('translations', { sourceId: source._id, entryId: entry._id, kind: e.kind, language: e.language, object: e.key, engine: e.engine, cues: e.cues, units: e.units,
-		current: true, jobId: job._id });
+	await ctx.db.insert('translations', { sourceId: source._id, entryId: entry._id, kind: e.kind, language: e.language, object: e.key, engine: e.engine, commit: e.commit,
+		cues: e.cues, units: e.units, current: true, jobId: job._id });
 	await syncGroup(ctx.db, await groupKey(ctx.db, entry));
 	return null;
 }
@@ -809,7 +809,8 @@ export const outputUploadUrls = internalMutation({
 });
 
 const addSource = (ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, entryId: Id<'entries'>, source: SourceEvent, anchorOffsetSeconds: number) =>
-	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, anchorOffsetSeconds, cues: source.cues, words: source.words, jobId: job._id });
+	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, commit: source.commit, anchorOffsetSeconds, cues: source.cues,
+		words: source.words, jobId: job._id });
 
 /** The entry a new job makes, with its source, counted and listed, and its file's row. */
 async function addEntry(ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, source: SourceEvent) {

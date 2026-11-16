@@ -64,6 +64,9 @@ describe('the events the pipeline reports (tests/events.json)', () => {
 		expect(await job(t, jobId)).toMatchObject({ status: 'done', generated: ['gloss'] });
 		expect(await job(t, jobId)).not.toHaveProperty('skipped');
 		expect(await layers(t, jobId)).toEqual({ sources: ['subtitles'], translations: [['subtitles', TR_LANGUAGE], ['gloss', TARGET]] });
+		// Each layer keeps the commit the deploy said the pipeline was made from.
+		const commits = await t.run(async (ctx) => [...await ctx.db.query('sources').collect(), ...await ctx.db.query('translations').collect()].map((x) => x.commit));
+		expect(commits).toEqual(Array(3).fill('0123456789abcdef0123456789abcdef01234567'));
 		// Spend arrives with the rest.
 		expect((await t.run((ctx) => ctx.db.query('spend').collect())).map((s) => s.kind).sort()).toEqual(['gloss', 'influence', 'readings']);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
