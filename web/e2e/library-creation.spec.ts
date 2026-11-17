@@ -825,6 +825,34 @@ test.describe('a dual-audio file known for one track', () => {
   await spoken(page).selectOption('ja');
   await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
  });
+ test('?entry= opens Found on that family\'s track, and is taken off the address', async ({ page }) => {
+  await page.addInitScript(([rows, audioTracks]) => { Object.assign(window, { fileRows: rows, audioTracks }); }, [[row(8, 2), row(7, 1)], tracks('jpn', 'fra')] as const);
+  await page.goto(`${base}creation-test?entry=8`);
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=8');
+  await expect(audio(page)).toHaveValue('2');
+  await expect(spoken(page)).toHaveValue('fr'); // the language follows the track, as when it is chosen by hand
+  expect(new URL(await page.evaluate(() => location.href)).searchParams.has('entry')).toBe(false);
+ });
+ test('?entry= for a family the file isn\'t known for, or whose track can\'t be read, changes nothing', async ({ page }) => {
+  await page.addInitScript(([rows, audioTracks]) => { Object.assign(window, { fileRows: rows, audioTracks }); }, [[row(8, 2), row(7, 1)], tracks('jpn', 'fra')] as const);
+  await page.goto(`${base}creation-test?entry=9999`);
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(audio(page)).toHaveValue('1');
+  await page.addInitScript(([rows]) => { Object.assign(window, { fileRows: rows }); }, [[row(8, 3), row(7, 1)]] as const); // no track 3 in the file
+  await page.goto(`${base}creation-test?entry=8`);
+  await expect(watch(page)).toHaveAttribute('href', '/watch?entry=7');
+  await expect(audio(page)).toHaveValue('1');
+ });
+ test('?make= starts on its family\'s track too, so the form opens for a file known for another track first', async ({ page }) => {
+  await withSubtitles(page);
+  const japanese = { ...row(7, 2), entry: { ...row(7, 2).entry, media: { titles: [{ language: 'ja', native: true, text: 'フィルム' }] } } };
+  await page.addInitScript(([rows, audioTracks]) => { Object.assign(window, { fileRows: rows, audioTracks,
+   layers: { sources: [{ _id: 'source-t', kind: 'transcript', createdAt: 0, level: 2, mine: false, translations: [], making: false }] } }); }, [[row(8, 1), japanese], tracks('fra', 'jpn')] as const);
+  await page.goto(`${base}creation-test?make=7`);
+  await expect(form(page)).toBeVisible();
+  await expect(audio(page)).toHaveValue('2');
+  await expect(page.getByRole('combobox', { name: 'Japanese subtitles', exact: true })).toHaveValue('t4');
+ });
  test('a series file known for another track than the series\' language opens on that track', async ({ page }) => {
   await page.addInitScript(series => { Object.assign(window, { series, delaySeries: true, filename: 'S01E05.mkv', duration: 1380 }); }, seriesContext);
   await page.addInitScript(rows => { Object.assign(window, { fileRows: rows, audioTracks: [{ number: 1, language: 'jpn', channels: 2, seconds: 1380 }, { number: 2, language: 'eng', channels: 2, seconds: 1380 }] }); }, known(2));
@@ -856,11 +884,11 @@ test.describe('a found file whose subtitles would make a better version', () => 
  const SUPPLIED = { ...TRANSCRIPT, _id: 'source-s', kind: 'subtitles', createdAt: new Date(2026, 9, 20, 12).getTime(), level: 3 };
  const JAPANESE = { number: 3, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Japanese', isDefault: false, isForced: false };
  /** A Japanese film with one audio track, known as entry 7, its family's versions `sources`, its text tracks `tracks`. */
- const arrive = async (page: Page, o: { sources?: unknown[]; tracks?: unknown[]; unreadable?: boolean; query?: string } = {}) => {
+ const arrive = async (page: Page, o: { sources?: unknown[]; tracks?: unknown[]; unreadable?: boolean; query?: string; entry?: object; audio?: string; texts?: Record<number, string> } = {}) => {
   await page.addInitScript((o) => {
-   Object.assign(window, { filename: 'Film.2001.mkv', audioTracks: [{ number: 1, language: 'jpn', channels: 2, seconds: 600 }], subtitleTracks: o.tracks,
-    unreadableTracks: o.unreadable, layers: { sources: o.sources }, fileRows: [{ entry: { _id: 'entry-7', no: 7, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 1 }] });
-  }, { sources: o.sources ?? [TRANSCRIPT], tracks: o.tracks ?? [JAPANESE], unreadable: o.unreadable ?? false });
+   Object.assign(window, { filename: 'Film.2001.mkv', audioTracks: [{ number: 1, language: o.audio, channels: 2, seconds: 600 }], subtitleTracks: o.tracks, subtitleTexts: o.texts,
+    unreadableTracks: o.unreadable, layers: { sources: o.sources }, fileRows: [{ entry: { _id: 'entry-7', no: 7, title: 'Film', words: 1000, lang: 'ja', ...o.entry }, audioTrack: 1 }] });
+  }, { sources: o.sources ?? [TRANSCRIPT], tracks: o.tracks ?? [JAPANESE], unreadable: o.unreadable ?? false, entry: o.entry ?? {}, audio: o.audio ?? 'jpn', texts: o.texts });
   await page.goto(`${base}creation-test${o.query ?? ''}`);
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
  };
@@ -870,8 +898,13 @@ test.describe('a found file whose subtitles would make a better version', () => 
  const spokenSubtitles = (page: Page) => page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
  const form = (page: Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
  const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make another version' });
+ const SDH = { ...JAPANESE, number: 4, name: 'Japanese SDH' };
+ /** What the file can add a version from, in the order listed: `t<track number>`, `file`. */
+ const rows = (page: Page) => page.locator('.version-rows [data-row]');
+ const rowIds = (page: Page) => rows(page).evaluateAll((all) => all.map((e) => e.getAttribute('data-row')));
+ const row = (page: Page, id: string) => page.locator(`.version-rows [data-row="${id}"]`);
 
- test('a family with only a transcript, and a file with a plainly labelled Japanese track: the notice above the buttons, and its button opens the form with that track', async ({ page }) => {
+ test('a family with only a transcript, and a file with a plainly labelled Japanese track: the notice above the buttons, its track the filled row, which opens the form with that track', async ({ page }) => {
   await arrive(page);
   await expect(notice(page)).toBeVisible();
   await expect(page.locator('.better-version [data-level]')).toHaveAttribute('data-level', '3');
@@ -883,8 +916,14 @@ test.describe('a found file whose subtitles would make a better version', () => 
   expect(above).toBe(true);
   await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Choose another file' })).toBeVisible();
-  // The notice's button is the one filled: Watch it is drawn as the others are, and Make another version, which opens
-  // the same form, is left out.
+  // The notice's sentence heads the rows, and the track's row is its button, the one filled: Watch it is drawn as the
+  // others are, and Make another version, which opens the same form, is left out.
+  await expect(makeFromSubtitles(page)).toHaveCount(0);
+  await expect(page.locator('.better-version .version-rows')).toHaveCount(1);
+  expect(await rowIds(page)).toEqual(['t3', 'file']);
+  await expect(row(page, 't3')).toHaveText('#3 · jpn · Japanese');
+  await expect(row(page, 't3')).not.toHaveClass(/\balt\b/);
+  await expect(page.locator('.version-rows [data-level]')).toHaveCount(0); // no mark on what isn't made yet
   await expect(page.getByRole('link', { name: 'Watch it' })).toHaveClass(/\balt\b/);
   await expect(makeAnother(page)).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('better-version-seen:entry-7'))).not.toBeNull(); // /watch needn't say it again
@@ -899,10 +938,108 @@ test.describe('a found file whose subtitles would make a better version', () => 
    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
    await page.screenshot({ path: `${process.env.SHOT_DIR}/found-${width}-${colorScheme}.png`, fullPage: true });
   }
-  await makeFromSubtitles(page).click();
+  await row(page, 't3').click();
   await expect(form(page)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // making another version, in the family
   await expect(spokenSubtitles(page)).toHaveValue('t3');
+ });
+
+ test('every full track in the language has a row, the default filled, and each opens the form on its own track', async ({ page }) => {
+  await arrive(page, { tracks: [SDH, JAPANESE, { ...JAPANESE, number: 5, name: 'Signs', isForced: true }, { ...JAPANESE, number: 6, language: 'eng', name: 'English' }] });
+  expect(await rowIds(page)).toEqual(['t3', 't4', 'file']);
+  await expect(row(page, 't3')).not.toHaveClass(/\balt\b/);
+  await expect(row(page, 't4')).toHaveClass(/\balt\b/);
+  await row(page, 't4').click();
+  await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveValue('t4');
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(form(page)).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(['t3', 't4', 'file']);
+  await row(page, 't3').click();
+  await expect(spokenSubtitles(page)).toHaveValue('t3'); // its own track, not the one opened before
+ });
+
+ test('a file with no track to make a version from still offers a subtitle file, beside the plain button', async ({ page }) => {
+  await arrive(page, { tracks: [] });
+  await expect(notice(page)).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(['file']);
+  await expect(page.locator('dt', { hasText: 'Japanese subtitles' })).toBeVisible();
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Watch it' })).not.toHaveClass(/\balt\b/);
+  if (process.env.SHOT_DIR) {
+   await page.addScriptTag({ type: 'module', content: "import '/src/app.css';" });
+   await page.evaluate(() => document.querySelector('#app')!.classList.add('wrap'));
+   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).display)).toBe('flex');
+   for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/found-file-only-${width}-${colorScheme}.png`, fullPage: true });
+   }
+  }
+  await row(page, 'file').locator('input[type=file]').setInputFiles({ name: 'Film.ja.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n\n2\n00:00:03,000 --> 00:00:04,000\nさようなら\n') });
+  await expect(form(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // in the family
+  await expect(page.locator('form')).toContainText('Film.ja.srt');
+  await expect(spokenSubtitles(page)).toHaveCount(0); // the file stands where the selector was
+ });
+
+ test('a row\'s choice is left behind with its form: the plain button then opens the form on its defaults', async ({ page }) => {
+  await arrive(page, { tracks: [] });
+  await row(page, 'file').locator('input[type=file]').setInputFiles({ name: 'Film.ja.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n') });
+  await expect(page.locator('form')).toContainText('Film.ja.srt');
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await makeAnother(page).click();
+  await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveValue('none'); // not the file dropped on the row before
+  await expect(page.locator('form')).not.toContainText('Film.ja.srt');
+ });
+
+ test('a row opens the form on its own track even once that track is known to have no dialogue, and starts no job', async ({ page }) => {
+  await arrive(page, { tracks: [JAPANESE, SDH], texts: { 4: ['[Script Info]', 'PlayResY: 360', '', '[V4+ Styles]', 'Style: credits', '', '[Events]',
+   'Dialogue: 0,0:00:58.00,0:01:00.00,credits,,0,0,0,fx,{\\pos(26,336)\\an5\\k1}転写', ''].join('\n') } });
+  await row(page, 't4').click(); // the form reads the tracks: 4 has no dialogue
+  await expect(page.locator('details.analysis summary').first()).toHaveText('0 lines · not a full dialogue track');
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await row(page, 't3').click();
+  await expect(spokenSubtitles(page)).toHaveValue('t3');
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await row(page, 't4').click();
+  await expect(spokenSubtitles(page)).toHaveValue('t4'); // the row pressed, not the track opened before
+  await refusesMake(page);
+ });
+
+ test('a video dropped on the file row is not taken as subtitles', async ({ page }) => {
+  await arrive(page, { tracks: [] });
+  await row(page, 'file').locator('input[type=file]').setInputFiles({ name: 'Film.2001.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from('not subtitles') });
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(['file']);
+ });
+
+ test('supplied subtitles that don\'t fit leave a file to be offered, and no track', async ({ page }) => {
+  await arrive(page, { sources: [TRANSCRIPT, { ...SUPPLIED, level: 1 }] });
+  await expect(notice(page)).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(['file']);
+  await expect(makeAnother(page)).toBeVisible();
+ });
+
+ test('a likely dub lists nothing, and the plain button opens the form on transcribing', async ({ page }) => {
+  await arrive(page, { entry: { lang: 'en', media: { titles: [{ language: 'ja', native: true, text: 'フィルム' }] } }, audio: 'eng',
+   tracks: [{ ...JAPANESE, language: 'eng', name: 'English' }] });
+  await expect(notice(page)).toHaveCount(0);
+  await expect(page.locator('.version-rows')).toHaveCount(0);
+  await makeAnother(page).click();
+  await expect(form(page)).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'English subtitles', exact: true })).toHaveValue('none');
+ });
+
+ test('a row for a track with no dialogue once read starts no job', async ({ page }) => {
+  await arrive(page, { texts: { 3: ['[Script Info]', 'PlayResY: 360', '', '[V4+ Styles]', 'Style: credits', '', '[Events]',
+   'Dialogue: 0,0:00:58.00,0:01:00.00,credits,,0,0,0,fx,{\\pos(26,336)\\an5\\k1}転写', ''].join('\n') } });
+  await row(page, 't3').click();
+  await expect(page.locator('details.analysis summary').first()).toHaveText('0 lines · not a full dialogue track');
+  await refusesMake(page);
  });
 
  test('a family that already has a version from supplied subtitles shows no notice', async ({ page }) => {
@@ -910,6 +1047,7 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await expect(matched(page).locator('.version')).toHaveText(['Transcribed Oct 2, 2026', 'Supplied subtitles Oct 20, 2026']);
   await expect(notice(page)).toHaveCount(0);
   await expect(makeFromSubtitles(page)).toHaveCount(0);
+  await expect(page.locator('.version-rows')).toHaveCount(0); // nothing this file could add would be better
   await expect(page.getByRole('link', { name: 'Watch it' })).not.toHaveClass(/\balt\b/);
   await expect(makeAnother(page)).toBeVisible();
  });

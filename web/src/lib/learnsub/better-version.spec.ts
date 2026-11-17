@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AudioChoice, TrackChoice } from '../render/track-choice';
-import { betterVersionTrack, markNoticeSeen, noticeSeen } from './better-version';
+import { betterVersionTrack, markNoticeSeen, noticeSeen, versionRows } from './better-version';
+import type { Level } from './level';
 
 const SPOKEN = ['ja', 'en', 'fr'] as const;
 type Spoken = (typeof SPOKEN)[number];
 /** A Japanese family in its original language, a transcript its only version; a file with Japanese audio and a plainly
  * labelled Japanese text track, numbered 3. */
-const family: { lang: Spoken; originals: string[]; versions: { kind: 'transcript' | 'subtitles' }[] } = { lang: 'ja', originals: ['ja'], versions: [{ kind: 'transcript' }] };
+const family: { lang: Spoken; originals: string[]; versions: { kind: 'transcript' | 'subtitles'; level: Level }[] } = { lang: 'ja', originals: ['ja'], versions: [{ kind: 'transcript', level: 2 }] };
 const jpn: AudioChoice = { number: 1, language: 'jpn' }, eng: AudioChoice = { number: 2, language: 'eng' };
 const track: TrackChoice = { number: 3, language: 'jpn', name: 'Japanese', isDefault: false, supported: true };
 const file = { audio: [jpn], text: [track] };
@@ -24,6 +25,36 @@ describe('betterVersionTrack', () => {
 		expect(betterVersionTrack({ ...family, originals: ['en'] }, { ...file, audio: [jpn, eng] }, viewer, SPOKEN)).toBeNull(); // a likely dub
 		expect(betterVersionTrack(family, { ...file, text: [] }, viewer, SPOKEN)).toBeNull();
 		expect(betterVersionTrack(family, { ...file, text: [{ ...track, name: 'Signs', isForced: true }] }, viewer, SPOKEN)).toBeNull();
+	});
+});
+
+describe('versionRows', () => {
+	const sdh: TrackChoice = { ...track, number: 4, name: 'Japanese SDH' }, odd: TrackChoice = { ...track, number: 5, name: 'Japanese 2' };
+	it('lists the default track first and filled, the other full tracks by number, then a file', () => {
+		expect(versionRows(family, { ...file, text: [odd, sdh, track] }, viewer, SPOKEN)).toEqual([
+			{ kind: 'track', number: 3, filled: true }, { kind: 'track', number: 4, filled: false }, { kind: 'track', number: 5, filled: false }, { kind: 'file' }]);
+	});
+	it('fills none where a new job would take none: two plain candidates', () => {
+		expect(versionRows(family, { ...file, text: [track, { ...track, number: 6 }] }, viewer, SPOKEN)).toEqual([
+			{ kind: 'track', number: 3, filled: false }, { kind: 'track', number: 6, filled: false }, { kind: 'file' }]);
+	});
+	it('leaves out partial tracks, tracks in another language and unsupported ones', () => {
+		const text = [{ ...track, name: 'Signs', isForced: true }, { ...track, number: 7, language: 'eng', name: 'English' }, { ...track, number: 8, supported: false }];
+		expect(versionRows(family, { ...file, text }, viewer, SPOKEN)).toEqual([{ kind: 'file' }]);
+	});
+	it('lists no track once the family has a version from supplied subtitles, and a file only while none is level 3', () => {
+		const low = [{ kind: 'transcript', level: 2 }, { kind: 'subtitles', level: 1 }] as const;
+		expect(versionRows({ ...family, versions: low }, file, viewer, SPOKEN)).toEqual([{ kind: 'file' }]);
+		expect(versionRows({ ...family, versions: [{ kind: 'subtitles', level: 3 }] }, file, viewer, SPOKEN)).toEqual([]);
+	});
+	it('lists nothing on a likely dub, or for a family with no version', () => {
+		expect(versionRows({ ...family, originals: ['en'] }, { ...file, audio: [jpn, eng] }, viewer, SPOKEN)).toEqual([]);
+		expect(versionRows({ ...family, versions: [] }, file, viewer, SPOKEN)).toEqual([]);
+	});
+	it('fills a row exactly when the notice would show', () => {
+		for (const text of [[track], [sdh], [track, { ...track, number: 6 }], []])
+			expect(versionRows(family, { ...file, text }, viewer, SPOKEN).some((r) => r.kind === 'track' && r.filled))
+				.toBe(betterVersionTrack(family, { ...file, text }, viewer, SPOKEN) !== null);
 	});
 });
 

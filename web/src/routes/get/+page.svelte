@@ -38,7 +38,7 @@
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import BetterVersionNotice from '#lib/learnsub/BetterVersionNotice.svelte';
-	import { betterVersionTrack, markNoticeSeen } from '#lib/learnsub/better-version.ts';
+	import { betterVersionTrack, markNoticeSeen, versionRows } from '#lib/learnsub/better-version.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
@@ -141,10 +141,13 @@
 	// known, the form for a new version in its family opens at once, but only if this page's own decision finds the
 	// subtitles to make it from (betterTrack): the form never opens on another transcribed job. Either way, once.
 	let makeAsked = page.url.searchParams.get('make');
+	// /get?entry=N, from the links on /watch and the entry page, and ?make=N too: a file known for that family starts on
+	// the family's audio track, so Found shows it and not another family the file is also known for (a dual-audio file).
+	const familyAsked = page.url.searchParams.get('entry') ?? makeAsked;
 	onMount(() => {
-		if (makeAsked === null) return;
+		if (familyAsked === null) return;
 		const url = new URL(location.href); // taken from the address now, so a reload doesn't open the form again
-		url.searchParams.delete('make');
+		url.searchParams.delete('make'); url.searchParams.delete('entry');
 		replaceState(url, page.state);
 	});
 	$effect(() => {
@@ -225,6 +228,9 @@
 		if (!file || !picked.fp || !rows || match.isLoading || probing || seriesId && seriesResult.isLoading || trackStartedFor === file) return;
 		trackStartedFor = file;
 		untrack(() => {
+			// The family asked for (familyAsked), if the file is known for it on a track that can be read: else as for any file.
+			const asked = rows.find((m) => String(m.entry.no) === familyAsked && m.audioTrack !== null && audio.some((a) => a.number === m.audioTrack));
+			if (asked && asked.audioTrack !== audioTrack) { audioTrack = asked.audioTrack!; return followTrack(); }
 			if (!rows.length || rows.some((m) => m.audioTrack === audioTrack || m.audioTrack === null)) return;
 			audioTrack = (rows.find((m) => audio.some((a) => a.number === m.audioTrack)) ?? rows[0]).audioTrack!;
 			followTrack();
@@ -232,7 +238,7 @@
 	});
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; beforeRow = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = ''; declined = false;
@@ -281,6 +287,30 @@
 			{ audio, text: choiceInput().text }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN)
 		: null);
 	$effect(() => { if (view === 'found' && found && betterTrack !== null) markNoticeSeen(found.entry._id); });
+	// What this file can add a version of the matched family from (better-version.ts versionRows), listed on Found: its
+	// full subtitle tracks in the family's language, the one a new job would take first and filled, then a subtitle file.
+	const addable = $derived(found && foundLayers.data && audio.some((a) => a.number === audioTrack)
+		? versionRows({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), versions: foundVersions },
+			{ audio, text: choiceInput().text }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN)
+		: []);
+	// The spoken text the form held before a row opened it: Cancel puts it back, so the row's choice goes with its form
+	// and the plain button, or another row, doesn't open on it.
+	let beforeRow: { src: SubSource; chosen: boolean } | null = null;
+	/** A new source in the family, from a row: its track or file is the spoken text, as if chosen on the form. The row
+	 * pressed is what the form shows, even a track read before and found to have no dialogue, which the form says and
+	 * Start waits on. A drop isn't held to the file row's `accept`: anything but a subtitle file (the video, say, which
+	 * would be read whole as text) is left where it fell. */
+	function makeFrom(row: NonNullable<typeof found>, spoken: { track: number } | { file: File }) {
+		if ('file' in spoken && !/\.(srt|ass|ssa|vtt)$/i.test(spoken.file.name)) return;
+		makeInFamily(row);
+		beforeRow ??= { src: srcSubs, chosen: spokenChosen };
+		srcSubs = 'file' in spoken ? { kind: 'file', file: spoken.file } : { kind: 'track', number: spoken.track };
+		spokenChosen = true;
+	}
+	function cancelMaking() {
+		if (beforeRow) ({ src: srcSubs, chosen: spokenChosen } = beforeRow);
+		beforeRow = null; makingFor = null; separateFor = null;
+	}
 	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then the
 	 * tracks' own order, their own language last); else, when they don't say, the language the viewer is learning; else
 	 * nothing, and the viewer chooses. */
@@ -595,13 +625,23 @@
 		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
 			{#each foundVersions as version (version._id)}<div class="version"><LevelMark level={version.level} />{versionLabel(version)}</div>{/each}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
+		{#if betterTrack === null && addable.length}<dt>{t('make.get.subsIn', { language: languageName(found.entry.lang) })}</dt><dd>{@render versionRowList(found)}</dd>{/if}
 	</dl>
-	<!-- With the notice, its button is the one filled: Watch it is drawn as the others are (mockup 4), and Make another
-	     version, which opens the same form, is left out. -->
-	{#if betterTrack !== null}<div class="notice-gap"><BetterVersionNotice language={found.entry.lang} onmake={() => makeInFamily(found)} /></div>{/if}
+	<!-- What this file can add a version from (addable), each opening the form on it. With the notice, its sentence heads
+	     them and the track's row is the one filled: Watch it is drawn as the others are (mockup 4). Make another
+	     version opens the same form a track's row does, so it is left out while one is listed. -->
+	{#snippet versionRowList(row: NonNullable<typeof found>)}
+		<div class="version-rows">{#each addable as r (r.kind === 'track' ? r.number : 'file')}
+			{#if r.kind === 'track'}{@const track = textTracks.find((x) => x.number === r.number)}
+				{#if track}<button class="btn small" class:alt={!r.filled} type="button" data-row="t{r.number}" onclick={() => makeFrom(row, { track: r.number })}>{trackLabel(track)}</button>{/if}
+			{:else}<span data-row="file"><DropZone inline accept=".srt,.ass,.ssa,.vtt" onfiles={(fs) => makeFrom(row, { file: fs[0] })}>{t('make.get.addFile')}</DropZone></span>{/if}
+		{/each}</div>
+	{/snippet}
+	{#if betterTrack !== null}<div class="notice-gap"><BetterVersionNotice language={found.entry.lang}>{@render versionRowList(found)}</BetterVersionNotice></div>
+	{/if}
 	<div class="actions" class:section={betterTrack === null} class:after-notice={betterTrack !== null}>
 		<a class="btn" class:alt={betterTrack !== null} href="/watch?entry={found.entry.no}">{t('make.get.watch')} <PointingHand /></a>
-		{#if audio.some((a) => a.number === audioTrack) && betterTrack === null}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
+		{#if audio.some((a) => a.number === audioTrack) && !addable.some((r) => r.kind === 'track')}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
 	{#if found.compatible && audio.some((a) => a.number === audioTrack)}<p class="small"><button class="linkbtn" type="button" onclick={() => { separateFor = picked.file; }}>{t('make.get.notMyVideo')}</button></p>{/if}
@@ -707,7 +747,7 @@
 			{#if offer.data?.kind === 'credit' && !subsPending && lang}<div style="margin-top:20px"><ShortCredit need={offer.data.need} bind:choice={topUpChoice} /></div>{/if}
 			<div class="actions" style="margin-top:{offer.data?.kind === 'credit' && topUpChoice ? 8 : 20}px">
 				<button class="btn" type="submit">{t('make.get.make')}{#if !subsPending && lang && (offer.data?.kind === 'paid' || offer.data?.kind === 'credit')}<Price low={offer.data.low} high={offer.data.high} />{/if} <PointingHand /></button>
-				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={() => { makingFor = null; separateFor = null; }}>{t('site.picker.cancel')}</button>{/if}
+				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={cancelMaking}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>
 		</span>
@@ -736,6 +776,12 @@
 	}
 	.after-notice {
 		margin-top: 20px;
+	}
+	.version-rows {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		align-items: center;
 	}
 	.facts .version {
 		margin-top: 6px; /* clear of the entry link's underline */

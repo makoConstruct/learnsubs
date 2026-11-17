@@ -84,6 +84,8 @@
 		{/if}
 		<dt>{t('site.entry.added')}</dt><dd>{day(e._creationTime)}</dd>
 	</dl>
+	<!-- To /get for this family, which asks for the video and says what it can add a version from. -->
+	<p class="small" style="margin-top:16px"><a href="/get?entry={e.no}" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null, subs: [] })}>{t('make.get.makeAnother')}</a></p>
 
 	<section class="section row">
 		<div>

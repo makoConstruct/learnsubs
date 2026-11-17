@@ -192,6 +192,7 @@ test('an entry page dates its entry as the home and title pages do, and says whi
 	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toBeVisible();
 	await expect(page.getByText('Your copy needs the same audio this was made from: the same release, or one made from it. The player checks when you open it.', { exact: true })).toBeVisible();
 	await expect(page.getByText('Choose your copy of the video', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Make another version' })).toHaveAttribute('href', '/get?entry=99'); // which asks for the video
 	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entry.png`, fullPage: true });
 });
 test('/watch says so when its entry does not exist', async ({ page }) => {

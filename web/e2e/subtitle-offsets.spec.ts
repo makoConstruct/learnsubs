@@ -1481,3 +1481,25 @@ test('a guest in a room is never shown the notice: its decision is behind the pa
 	const decision = source.slice(source.indexOf('let noticeDecided'), source.indexOf('betterVersionTrack({'));
 	expect(decision).toMatch(/if \(guest \|\| noticeDecided/);
 });
+
+const makeAnother = (page: Page) => page.locator('.player-foot').getByRole('link', { name: 'Make another version' });
+test('under the player a standing link leads to Get a learnsub for the entry, the notice shown or not, and goes while hosting a room', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('better-version-seen:entry-1', '1')); // the notice was shown before
+	await openOwn(page, frenchSubtitles());
+	await headsRead(page);
+	await expect(betterVersion(page)).toHaveCount(0);
+	await expect(makeAnother(page)).toHaveAttribute('href', '/get?entry=42');
+	if (process.env.SHOT_DIR) for (const width of [1280, 375]) {
+		await page.setViewportSize({ width, height: 900 });
+		await makeAnother(page).scrollIntoViewIfNeeded();
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/watch-foot-${width}.png` });
+	}
+	await page.getByRole('button', { name: 'Watch together', exact: true }).click(); // leaving /watch would leave the room
+	await expect(makeAnother(page)).toHaveCount(0);
+});
+test('a guest in a room has no link to make another version: it is in the page\'s own branch, not the guest\'s', () => {
+	const source = readFileSync(resolve('src/routes/watch/+page.svelte'), 'utf8');
+	const link = source.indexOf('href="/get?entry=');
+	expect(link).toBeGreaterThan(source.indexOf('<CowatchView token={guest} />'));
+	expect(source.slice(source.lastIndexOf('{#if', link), link)).toContain('!cowatch.session');
+});

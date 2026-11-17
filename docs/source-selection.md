@@ -2,7 +2,7 @@
 
 How learnsubs decides what a learnsub is built from and what a viewer sees: which audio, whose spoken text, which
 translations and which source opens. This is the one place for the goals and the rules. It describes what the code does as of
-2026-11-17. If the two disagree, fix one of them.
+2026-11-18. If the two disagree, fix one of them.
 
 Terms come from `docs/superpowers/specs/2026-10-31-learnsub-layers-design.md`:
 
@@ -162,26 +162,45 @@ A translation belongs to one source, because its pairing is built on that source
 another source means adding them again. Nothing can be added to a source while the job that made it is still going:
 its own translations may be on their way.
 
-A new source is suggested when it would be better than what the family has (`betterVersionTrack` in
-`web/src/lib/learnsub/better-version.ts`): the family has no source from supplied subtitles (whatever its level, and
-one still being made counts), and the file has a text track that `/get` can make a version from (a Matroska file's SRT
-or ASS, `madeFromTrack` in `web/src/lib/subs/text-tracks.ts`: not an MP4's tx3g, which `/watch` reads) and that decision
-3 would take as the spoken text by default for the family's language and original languages (`chooseSubtitles`: plain
-labels, no partial tracks, no likely dub).
-A box with the mark of level 3, a sentence naming the language and one button (`BetterVersionNotice`) says so:
+A new source is made on `/get`, from its Found view: the file open, matched to the family. Under the matched entry and
+its sources (each with its mark and label), Found lists the spoken-language subtitles this file can add a source from,
+each only where it could raise the family's best level (`versionRows` in `web/src/lib/learnsub/better-version.ts`):
 
-- on `/get`'s Found view, above its buttons (Watch it is then drawn outlined, so the notice's button is the one filled,
-  and Make another version, which opens the same form, is left out), every time those hold. The button opens the form
-  for a new source in the family, with that track chosen. (That view lists the family's sources under the matched
-  entry, each with its mark and label, with or without the notice.)
-- on `/watch`, under the player, once per family per browser (`better-version-seen:<entry>` in `localStorage`; having
-  seen it on `/get` counts). Whether to show it is decided once each time an entry opens, when the file's text tracks
-  have been read; tracks that can't be read show nothing, and a guest watching together never sees it. The button goes
-  to `/get?make=<entry no>` with the same file, where the form opens at once if `/get`'s own decision finds the
-  track too (else the Found view stays, with no notice and its usual buttons); `make` is taken off the address on
-  arrival, so a reload doesn't open it again.
+| Row | Listed when |
+|---|---|
+| A subtitle track of the file | The family has no source from supplied subtitles (whatever its level, and one still being made counts). One row for each text track `/get` can make a version from (a Matroska file's SRT or ASS, `madeFromTrack` in `web/src/lib/subs/text-tracks.ts`: not an MP4's tx3g, which `/watch` reads) that is in the family's language and isn't partial (`isPartialSubtitle`), SDH and oddly named ones included |
+| A subtitle file the viewer has | The family has no source of level 3 |
 
-The form shows the cost and starts nothing by itself.
+Neither is listed on a likely dub (decision 3), whose subtitles are most likely a translation, and all of it needs the
+selected audio track readable. The track decision 3 would take by default is first and drawn filled, the others follow
+by number, then the file. A row carries no mark and no line count: it isn't made yet. Each opens the form for a new
+source in the family with that track or file as the spoken text, as if chosen there (the selector stays free, to
+transcribing included); Cancel returns to Found. The rows are labelled as the form labels that choice ("{language}
+subtitles"). The plain Make another version button, which opens the same form on its defaults, stands among Found's
+buttons except while a track's row is listed.
+
+The filled row is the one the notice is about (`betterVersionTrack`, the same file: the family has no source from
+supplied subtitles, and decision 3 takes a track by default for the family's language and original languages). A box
+with the mark of level 3 and a sentence naming the language (`BetterVersionNotice`) says so:
+
+- on `/get`'s Found view, every time those hold: the sentence heads the rows inside the box, in the label's place, and
+  Watch it is drawn outlined, so the track's row is the one filled.
+- on `/watch`, under the player, with a button of its own, once per family per browser (`better-version-seen:<entry>`
+  in `localStorage`; having seen it on `/get` counts). Whether to show it is decided once each time an entry opens, when
+  the file's text tracks have been read; tracks that can't be read show nothing, and a guest watching together never
+  sees it. The button goes to `/get?make=<entry no>` with the same file, where the form opens at once if `/get`'s own
+  decision finds the track too (else the Found view stays, with what it lists).
+
+Two standing links, each reading Make another version, lead to Found for a family: under the player on `/watch`
+whenever a learnsub is open on a file (to `/get?entry=<entry no>`, the file going along; never for a guest, and not
+while hosting a room, which leaving the page would leave), and on the entry page (which clears any file held, so `/get`
+asks for the video). With `entry` or `make` in its address, `/get` starts a file known for that family on the family's
+audio track, so a file known for two families (a dual-audio file) shows the one asked for; a file not known for it, or
+on a track it can't read, goes on as any file does. Both are taken off the address on arrival, so a reload doesn't act
+on them again.
+
+Nothing tells the browser of a source whose job hasn't published it yet: for those minutes the same track is offered
+again. The form shows the cost and starts nothing by itself.
 
 ### 8. Which source opens
 

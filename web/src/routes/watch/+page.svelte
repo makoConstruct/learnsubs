@@ -622,6 +622,9 @@
 				{#snippet foot()}
 					<ReportButton label="tracks" category="tracks" />
 					{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
+					<!-- The standing way to /get's Found view for this family, which says what this file can add a version from: the
+					     file goes along (picked). Not while hosting a room, which leaving this page would leave. -->
+					{#if ready && entry.data && !cowatch.session}<a class="small" href="/get?entry={entry.data.no}">{t('make.get.makeAnother')}</a>{/if}
 					{#if glossLink}<button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button>{/if}
 				{/snippet}
 			</Player>
