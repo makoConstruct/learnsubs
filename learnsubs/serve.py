@@ -1,13 +1,14 @@
 """The pipeline as a service, for the web site: a Modal web endpoint takes a job from Convex and runs it (job.py).
 
 POST {job_id, kind, lang, key, audioTrack?, formatVersion, target?, trLanguage?, minutes?, base?,
-      inputs: {audio?, src_subs?, tr_subs?: signed URLs}, callback}
+      inputs: {audio?, src_subs?, tr_subs?, signs?: signed URLs}, callback}
 with the shared secret (PIPELINE_SECRET). `kind` is what the job makes: "entry" (a source from `audio`, and its
 translations), "source" (the same, in the family of the source at `base`), or "gloss" or "subtitles" (that translation
 of the stored source at `base`, with no audio). `lang` is the spoken language (langs/), `target` the viewer's language,
 which the gloss is in (a langs.TRANSLATION_NAMES code, default "en"), `trLanguage` that of tr_subs (default "en", or
 `target` in a "subtitles" job; "und" if unknown), `minutes` the audio's duration as the browser claimed it: audio much
-longer fails the job before any paid work. Reports go to <callback> (web/convex/http.ts) in batches {job_id, run, seq, events} (report.Reporter); layers
+longer fails the job before any paid work. `signs` is the film's signs, by language (signs.py), which go on the layers.
+Reports go to <callback> (web/convex/http.ts) in batches {job_id, run, seq, events} (report.Reporter); layers
 are uploaded to the signed URLs <callback>/upload gives, by role ("source", "subtitles", "gloss"). A job first asks
 <callback>/resume what it has published, which a rerun after preemption builds on; a job that has ended (or not
 started) is answered 409, and its late rerun stops there.

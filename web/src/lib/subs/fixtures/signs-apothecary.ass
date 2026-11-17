@@ -1,0 +1,116 @@
+[Script Info]
+Title: English (US)
+Original Translation: 
+Original Editing: 
+Original Timing: 
+Synch Point: 
+Script Updated By: 
+Update Details: 
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+YCbCr Matrix: TV.709
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3.4,0.7,2,60,60,55,0
+Style: top,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,3.4,0.7,8,60,60,45,0
+Style: italics,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,-1,0,0,100,100,0,0,1,3.4,0.7,2,60,60,55,0
+Style: italicstop,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,-1,0,0,100,100,0,0,1,3.4,0.7,8,60,60,45,0
+Style: flashback,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00595430,&H00000000,-1,0,0,0,100,100,0,0,1,3.4,0.7,2,60,60,55,1
+Style: flashback italics,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00595430,&H00000000,-1,-1,0,0,100,100,0,0,1,3.4,0.7,2,60,60,69,1
+Style: flashbacktop,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00595430,&H00000000,-1,0,0,0,100,100,0,0,1,3.4,0.7,8,60,60,69,0
+Style: flashbackitalicstop,ITC Stone Sans Std Medium,70,&H00FFFFFF,&H000000FF,&H00595430,&H00000000,-1,-1,0,0,100,100,0,0,1,3.4,0.7,8,60,60,69,0
+Style: overlap,Roboto Medium,78,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3.9,0,2,60,60,69,0
+Style: overlaptop,Roboto Medium,78,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3.9,0,8,60,60,69,0
+Style: overlap italics,Roboto Medium,78,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,-1,0,0,100,100,0,0,1,3.9,0,2,60,60,69,0
+Style: Ep_Title,Iwata Mincho Old Pro R Strp,60,&H00FFFFFF,&H000000FF,&H00000000,&HD2000000,0,0,0,0,100,100,0,0,1,0,0,5,54,129,168,0
+Style: Next_Time,Iwata Mincho Pro M-Kami,70,&H00FFFFFF,&H000000FF,&H00000000,&HD2000000,0,0,0,0,100,100,0,0,1,0,0,5,108,54,129,0
+Style: Next_Ep_Title,Iwata Mincho Pro M-Kami,65,&H00FFFFFF,&H000000FF,&H00000000,&HBE000000,0,0,0,0,100,100,0,0,1,0,0,5,54,111,153,0
+Style: Title,Iwata Mincho Old Pro E,80,&H00FFFFFF,&H000000FF,&H002419D4,&H00000000,-1,0,0,0,100,100,0,0,1,4,0,8,54,54,20,0
+Style: Fiction_Disclaimer,Iwata Mincho Old Pro-Fate B,35,&H00FFFFFF,&H000000FF,&H00000000,&HA7000000,0,0,0,0,100,100,0,0,1,0.8,1,1,429,54,147,0
+Style: OP - English-furigana,Albino,32.5,&H00FFFFFF,&H000000FF,&H00151310,&H93000000,0,0,0,0,100,100,0,0,1,1.25,0,2,60,60,30,0
+Style: OP - Romaji-furigana,Albino,32.5,&H00FFFFFF,&H000000FF,&H00151310,&H93000000,0,0,0,0,100,100,0,0,1,1,0,8,60,60,30,0
+Style: signs-furigana,Times New Roman,25.5,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,50,50,50,0
+Style: OP - Romaji,Albino,65,&H00FFFFFF,&H000000FF,&H00151310,&H93000000,0,0,0,0,100,100,0,0,1,2.5,0,8,60,60,30,0
+Style: OP - English,Albino,65,&H00FFFFFF,&H000000FF,&H00151310,&H93000000,0,0,0,0,100,100,0,0,1,2.5,0,2,60,60,30,0
+Style: ED - Romaji,Throw My Hands Up in the Airv2,70,&H00F2F2F2,&H000000FF,&H37151310,&H93000000,-1,0,0,0,100,100,2,0,1,2,0,8,60,60,30,0
+Style: ED - English,Throw My Hands Up in the Airv2,70,&H00FFFFFF,&H000000FF,&H54151310,&H93000000,-1,0,0,0,100,100,2,0,1,2,0,2,60,60,30,0
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:16.65,0:00:20.35,OP - Romaji,,0,0,0,,{\fad(150,150)\blur6\3c&H230DA7&\c&H230DA7&\1a&HFF&\t(105,150,\1a&H00&)\t(3550,3595,\1a&HFF&)}k{\3c&H126813&\c&H126813&}a{\3c&HD03D71&\c&HD03D71&}g{\3c&H126813&\c&H126813&}e {\3c&H230DA7&\c&H230DA7&}n{\3c&H126813&\c&H126813&}i {\3c&HD03D71&\c&HD03D71&}s{\3c&H126813&\c&H126813&}o{\3c&H230DA7&\c&H230DA7&}t{\3c&H126813&\c&H126813&}t{\3c&HD03D71&\c&HD03D71&}o {\3c&H126813&\c&H126813&}k{\3c&H230DA7&\c&H230DA7&}a{\3c&H126813&\c&H126813&}k{\3c&HD03D71&\c&HD03D71&}u{\3c&H126813&\c&H126813&}r{\3c&H230DA7&\c&H230DA7&}e{\3c&H126813&\c&H126813&}y{\3c&HD03D71&\c&HD03D71&}o{\3c&H126813&\c&H126813&}u {\3c&H230DA7&\c&H230DA7&}g{\3c&H126813&\c&H126813&}a {\3c&HD03D71&\c&HD03D71&}i{\3c&H126813&\c&H126813&}i{\3c&H230DA7&\c&H230DA7&}n {\3c&H126813&\c&H126813&}j{\3c&HD03D71&\c&HD03D71&}a{\3c&H126813&\c&H126813&}n{\3c&H230DA7&\c&H230DA7&}a{\3c&H126813&\c&H126813&}i{\3c&HD03D71&\c&HD03D71&}?{\3c&H126813&\c&H126813&}​
+Dialogue: 1,0:00:16.65,0:00:20.35,OP - Romaji,,0,0,0,,{\bord0\fad(150,150)\blur0.5\c&HFFFFFF&\4a&HFF&}kage ni sotto kakureyou ga iin janai?​
+Dialogue: 0,0:00:21.65,0:00:25.26,OP - Romaji,,0,0,0,,{\fad(150,150)\blur6\3c&H230DA7&\c&H230DA7&\1a&HFF&\t(105,150,\1a&H00&)\t(3460,3505,\1a&HFF&)}t{\3c&H126813&\c&H126813&}s{\3c&HD03D71&\c&HD03D71&}u{\3c&H126813&\c&H126813&}b{\3c&H230DA7&\c&H230DA7&}o{\3c&H126813&\c&H126813&}m{\3c&HD03D71&\c&HD03D71&}i {\3c&H126813&\c&H126813&}n{\3c&H230DA7&\c&H230DA7&}o {\3c&H126813&\c&H126813&}y{\3c&HD03D71&\c&HD03D71&}o{\3c&H126813&\c&H126813&}u {\3c&H230DA7&\c&H230DA7&}n{\3c&H126813&\c&H126813&}a {\3c&HD03D71&\c&HD03D71&}h{\3c&H126813&\c&H126813&}a{\3c&H230DA7&\c&H230DA7&}n{\3c&H126813&\c&H126813&}a {\3c&HD03D71&\c&HD03D71&}d{\3c&H126813&\c&H126813&}a{\3c&H230DA7&\c&H230DA7&}t{\3c&H126813&\c&H126813&}t{\3c&HD03D71&\c&HD03D71&}e {\3c&H126813&\c&H126813&}a{\3c&H230DA7&\c&H230DA7&}n {\3c&H126813&\c&H126813&}j{\3c&HD03D71&\c&HD03D71&}a{\3c&H126813&\c&H126813&}n{\3c&H230DA7&\c&H230DA7&}a{\3c&H126813&\c&H126813&}i
+Dialogue: 1,0:00:21.65,0:00:25.26,OP - Romaji,,0,0,0,,{\bord0\fad(150,150)\blur0.5\4a&HFF&}tsubomi no you na hana datte an janai
+Dialogue: 0,0:00:16.65,0:00:20.35,OP - English,,0,0,0,,{\fad(150,150)\blur6\3c&H230DA7&\c&H230DA7&\1a&HFF&\t(105,150,\1a&H00&)\t(3550,3595,\1a&HFF&)}I {\3c&H126813&\c&H126813&}g{\3c&HD03D71&\c&HD03D71&}u{\3c&H067B25&\c&H067B25&}e{\3c&HA06C0D&\c&HA06C0D&}s{\3c&H961154&\c&H961154&}s {\3c&HB60E82&\c&HB60E82&}i{\3c&H961154&\c&H961154&}t{\3c&HA06C0D&\c&HA06C0D&}’{\3c&H067B25&\c&H067B25&}s {\3c&HD03D71&\c&HD03D71&}o{\3c&H126813&\c&H126813&}k{\3c&H230DA7&\c&H230DA7&}a{\3c&H126813&\c&H126813&}y {\3c&HD03D71&\c&HD03D71&}t{\3c&H067B25&\c&H067B25&}o {\3c&HA06C0D&\c&HA06C0D&}h{\3c&H961154&\c&H961154&}i{\3c&HB60E82&\c&HB60E82&}d{\3c&H961154&\c&H961154&}e {\3c&HA06C0D&\c&HA06C0D&}i{\3c&H067B25&\c&H067B25&}n {\3c&HD03D71&\c&HD03D71&}t{\3c&H126813&\c&H126813&}h{\3c&H230DA7&\c&H230DA7&}e {\3c&H126813&\c&H126813&}s{\3c&HD03D71&\c&HD03D71&}h{\3c&H067B25&\c&H067B25&}a{\3c&HA06C0D&\c&HA06C0D&}d{\3c&H961154&\c&H961154&}o{\3c&HB60E82&\c&HB60E82&}w{\3c&H961154&\c&H961154&}s
+Dialogue: 1,0:00:16.65,0:00:20.35,OP - English,,0,0,0,,{\bord0\fad(150,150)\blur0.5\c&HFFFFFF&\4a&HFF&}I guess it’s okay to hide in the shadows
+Dialogue: 0,0:00:21.65,0:00:25.26,OP - English,,0,0,0,,{\fad(150,150)\blur6\3c&H230DA7&\c&H230DA7&\1a&HFF&\t(105,150,\1a&H00&)\t(3460,3505,\1a&HFF&)}Y{\3c&H126813&\c&H126813&}o{\3c&HD03D71&\c&HD03D71&}u {\3c&H126813&\c&H126813&}k{\3c&H230DA7&\c&H230DA7&}n{\3c&H126813&\c&H126813&}o{\3c&HD03D71&\c&HD03D71&}w{\3c&H126813&\c&H126813&}, {\3c&H230DA7&\c&H230DA7&}t{\3c&H126813&\c&H126813&}h{\3c&HD03D71&\c&HD03D71&}e{\3c&H126813&\c&H126813&}r{\3c&H230DA7&\c&H230DA7&}e {\3c&H126813&\c&H126813&}a{\3c&HD03D71&\c&HD03D71&}r{\3c&H126813&\c&H126813&}e {\3c&H230DA7&\c&H230DA7&}f{\3c&H126813&\c&H126813&}l{\3c&HD03D71&\c&HD03D71&}o{\3c&H126813&\c&H126813&}w{\3c&H230DA7&\c&H230DA7&}e{\3c&H126813&\c&H126813&}r{\3c&HD03D71&\c&HD03D71&}s {\3c&H126813&\c&H126813&}l{\3c&H230DA7&\c&H230DA7&}i{\3c&H126813&\c&H126813&}k{\3c&HD03D71&\c&HD03D71&}e {\3c&H126813&\c&H126813&}b{\3c&H230DA7&\c&H230DA7&}u{\3c&H126813&\c&H126813&}d{\3c&HD03D71&\c&HD03D71&}s
+Dialogue: 1,0:00:21.65,0:00:25.26,OP - English,,0,0,0,,{\bord0\fad(150,150)\blur0.5\4a&HFF&}You know, there are flowers like buds
+Dialogue: 0,0:21:07.16,0:21:10.95,ED - Romaji,,0,0,0,,{\fad(200,200)\blur5\c&H151310&\1a&HFF&\t(155,200,\1a&H00&)\t(3590,3635,\1a&HFF&)}kazari mitai na yasashisa ja nakute
+Dialogue: 1,0:21:37.61,0:21:37.65,ED - Romaji,,0,0,0,,{\bord0\blur0.5\4a&HFF&}waratteitan da yo na
+Dialogue: 1,0:21:37.65,0:21:42.03,ED - Romaji,,0,0,0,,{\bord0\blur0.5\4a&HFF&}waratteitan da yo na
+Dialogue: 1,0:21:42.03,0:21:42.07,ED - Romaji,,0,0,0,,{\bord0\blur0.5\4a&HFF&}waratteitan da yo na
+Dialogue: 0,0:21:07.16,0:21:10.95,ED - English,,0,0,0,,{\fad(200,200)\blur5\c&H151310&\1a&HFF&\t(155,200,\1a&H00&)\t(3590,3635,\1a&HFF&)}It’s not a decorative kindness
+Dialogue: 1,0:21:29.98,0:21:30.02,ED - English,,0,0,0,,{\bord0\blur0.5\4a&HFF&}I still have memories
+Dialogue: 1,0:21:30.02,0:21:34.11,ED - English,,0,0,0,,{\bord0\blur0.5\4a&HFF&}I still have memories
+Dialogue: 1,0:21:34.11,0:21:34.15,ED - English,,0,0,0,,{\bord0\blur0.5\4a&HFF&}I still have memories
+Dialogue: 0,0:01:33.15,0:01:37.15,Ep_Title,Episode Title,0,0,0,,{\fad(490,435)\blur0.6\ybord2\b1\4a&HFF&\pos(1510.2,881.2)\c&HE3E4E6&\3c&H000000&\3a&H85&}Episode 2: Chilly Apothecary
+Dialogue: 0,0:01:42.33,0:01:43.26,Default,Soldier A,0,0,0,,Hey!
+Dialogue: 0,0:01:45.51,0:01:46.62,Default,Soldier A,0,0,0,,It's poison!
+Dialogue: 0,0:01:48.54,0:01:50.99,Default,Soldier B,0,0,0,,Damn you! Who's behind this?!
+Dialogue: 0,0:01:52.03,0:01:53.17,Default,Officer,0,0,0,,Wait.
+Dialogue: 0,0:01:54.20,0:01:56.21,Default,Officer,0,0,0,,Tend to the soldiers first.
+Dialogue: 0,0:02:05.68,0:02:06.39,Default,Jinshi,0,0,0,,Poison?
+Dialogue: 0,0:02:06.39,0:02:09.63,Default,Gaoshun,0,0,0,,The food was cooked by the villagers.
+Dialogue: 0,0:02:09.63,0:02:13.80,Default,Gaoshun,0,0,0,,The village leader has been put into \Ncustody for aiding the barbarians.
+Dialogue: 0,0:02:13.80,0:02:15.12,Default,Gaoshun,0,0,0,,Please advise.
+Dialogue: 0,0:02:15.12,0:02:18.25,Default,Jinshi,0,0,0,,Understood. Give me a moment.
+Dialogue: 0,0:02:18.25,0:02:19.05,Default,Gaoshun,0,0,0,,As you wish.
+Dialogue: 0,0:02:20.29,0:02:21.45,Default,Gaoshun,0,0,0,,By the way...
+Dialogue: 0,0:02:21.77,0:02:26.16,Default,Gaoshun,0,0,0,,I heard you hired a new lady-in-waiting \Nto serve Concubine Gyokuyou.
+Dialogue: 0,0:02:26.16,0:02:29.87,Default,Jinshi,0,0,0,,Yes. Concubine Gyokuyou \Nhas only four women serving her.
+Dialogue: 0,0:02:30.44,0:02:32.31,Default,Jinshi,0,0,0,,It's too few compared to Concubine Lihua,
+Dialogue: 0,0:02:32.31,0:02:35.42,Default,Jinshi,0,0,0,,who also high-ranking and has over ten.
+Dialogue: 0,0:02:36.21,0:02:39.47,Default,Jinshi,0,0,0,,It hurts her dignity as\N a high-ranking concubine.
+Dialogue: 0,0:02:39.47,0:02:44.28,Default,Gaoshun,0,0,0,,Yes. However, Concubine Gyokuyou\N is not just bright and gentle,
+Dialogue: 0,0:02:44.28,0:02:46.60,Default,Gaoshun,0,0,0,,but also wise and cautious.
+Dialogue: 0,0:02:47.70,0:02:51.10,Default,Jinshi,0,0,0,,She would never hire \Nsomeone of unknown origin.
+Dialogue: 0,0:02:51.94,0:02:56.17,Default,Jinshi,0,0,0,,Being constantly wary of \Neveryone around them
+Dialogue: 0,0:02:56.17,0:02:58.48,Default,Jinshi,0,0,0,,is the only way an emperor's \Nconcubine can survive.
+Dialogue: 0,0:02:58.88,0:03:01.24,Default,Gaoshun,0,0,0,,And who is this new lady-in-waiting?
+Dialogue: 0,0:03:02.58,0:03:05.75,Default,Jinshi,0,0,0,,Gaoshun, I found just the right pawn.
+Dialogue: 0,0:03:06.65,0:03:08.79,Default,Jinshi,0,0,0,,It's that freckled servant girl.
+Dialogue: 0,0:03:11.19,0:03:14.62,Default,Jinshi,0,0,0,,Her knowledge of medicine \Nis too valuable to pass up.
+Dialogue: 0,0:03:14.62,0:03:18.47,Default,Gaoshun,0,0,0,,I see. But if she were to abuse \Nthat knowledge...
+Dialogue: 0,0:03:19.57,0:03:22.42,Default,Jinshi,0,0,0,,I'll make sure she can't do that.
+Dialogue: 0,0:03:22.42,0:03:23.80,Default,Jinshi,0,0,0,,It should be easy.
+Dialogue: 0,0:03:24.66,0:03:27.69,italics,Jinshi,0,0,0,,I suppose I should seduce\N her a little, just in case.
+Dialogue: 0,0:03:30.31,0:03:33.45,Default,Xiaolan,0,0,0,,It's so cool that you get to serve \Na high-ranking concubine.
+Dialogue: 0,0:03:33.45,0:03:35.65,Default,Maomao,0,0,0,,Ugh, I really didn't want to.
+Dialogue: 0,0:03:41.06,0:03:44.50,Default,Jinshi,0,0,0,,Apothecary. Are you ready to move?
+Dialogue: 0,0:03:44.50,0:03:47.69,Default,Maomao,0,0,0,,Yes, I'm on my way to the Jade Pavilion soon.
+Dialogue: 0,0:03:47.69,0:03:49.34,Default,Maomao,0,0,0,,Did you need something?
+Dialogue: 0,0:03:49.34,0:03:51.00,Default,Jinshi,0,0,0,,No, nothing.
+Dialogue: 0,0:03:51.31,0:03:52.06,Default,Maomao,0,0,0,,Huh?
+Dialogue: 0,0:03:53.35,0:03:55.88,italics,Maomao,0,0,0,,Why's he here, then? Nothing better to do?
+Dialogue: 0,0:03:59.63,0:04:02.92,Default,Jinshi,0,0,0,,Be sure to serve Concubine Gyokuyou well.
+Dialogue: 0,0:19:45.16,0:19:49.68,Default,Gyokuyou,0,0,0,,Maybe you can make some for the emperor, \Nto avoid things getting too dull.
+Dialogue: 0,0:19:49.68,0:19:53.41,Default,Maomao,0,0,0,,It should be around three times \Nmore potent than the usual tonic.
+Dialogue: 0,0:19:54.05,0:19:57.31,Default,Gyokuyou,0,0,0,,Three times? Does she mean duration...?
+Dialogue: 0,0:19:57.80,0:20:00.05,Default,Maomao,0,0,0,,Let's pretend I didn't hear that.
+Dialogue: 0,0:20:00.40,0:20:05.44,Default,Maomao,0,0,0,,Also, please only use it when you are \Nalone with the person in mind.
+Dialogue: 0,0:20:00.40,0:20:05.81,top,Gyokuyou,0,0,0,,Three times... Three times...
+Dialogue: 0,0:20:05.44,0:20:06.49,Default,Jinshi,0,0,0,,I see.
+Dialogue: 0,0:20:07.50,0:20:10.60,Default,Gyokuyou,0,0,0,,Well, I'll take my leave now.
+Dialogue: 0,0:20:13.82,0:20:16.61,Default,Hongniang,0,0,0,,So she can make drugs?
+Dialogue: 0,0:20:17.15,0:20:18.66,Default,Gyokuyou,0,0,0,,How reliable.
+Dialogue: 0,0:20:23.40,0:20:24.78,Default,Maomao,0,0,0,,It's finally over.
+Dialogue: 0,0:20:30.55,0:20:32.54,Default,Jinshi,0,0,0,,Good work.
+Dialogue: 0,0:20:40.39,0:20:41.46,Default,Jinshi,0,0,0,,Thank you.
+Dialogue: 0,0:20:47.52,0:20:48.76,Default,Maomao,0,0,0,,I see.
+Dialogue: 0,0:20:49.47,0:20:51.72,Default,Maomao,0,0,0,,I hope there aren't any victims.
+Dialogue: 0,0:22:35.95,0:22:50.97,Next_Time,Text,0,0,0,,{\bord1\fsp2.5\blur3\3a&H40&\c&H000000&\pos(249.19,163.01)}Next Time
+Dialogue: 1,0:22:35.95,0:22:50.97,Next_Time,Text,0,0,0,,{\bord0\fsp2.5\blur0.6\3a&H40&\4a&HFF&\pos(249.19,163.01)}Next Time

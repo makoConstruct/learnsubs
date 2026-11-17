@@ -1,5 +1,6 @@
 import { internalMutation, internalQuery, mutation, query, type DatabaseReader, type DatabaseWriter } from './_generated/server';
 import { ConvexError, v, type Infer } from 'convex/values';
+import { getAuthUserId } from '@convex-dev/auth/server';
 import { workKind } from './schema';
 import { fault, userError } from './errors';
 import { internal } from './_generated/api';
@@ -8,6 +9,7 @@ import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
 import { displayTitles, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
+import { sourceLevel } from '../src/lib/learnsub/level';
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
@@ -60,11 +62,17 @@ async function translationPairs(db: DatabaseReader, entries: Doc<'entries'>[]): 
 			({ language, subtitles: subtitles.size, gloss: gloss.size, any: new Set([...subtitles, ...gloss]).size })) }));
 }
 
-/** An entry's sources, oldest first, and their current translations, as the title page lists them: public kinds, dates and languages. */
-async function entrySources(db: DatabaseReader, entryId: Id<'entries'>) {
+/** Whether the signed-in caller (`userId`, null when signed out) started the job that made a source. */
+export const madeBy = async (db: DatabaseReader, jobId: Id<'jobs'> | undefined, userId: Id<'users'> | null) =>
+	!!userId && !!jobId && (await db.get(jobId))?.userId === userId;
+
+/** An entry's sources, oldest first, and their current translations, as the title page lists them: public kinds, dates,
+ * levels and languages, and whether the caller made each. */
+async function entrySources(db: DatabaseReader, entryId: Id<'entries'>, userId: Id<'users'> | null) {
 	const translations = subtitlesFirst(await current(db, entryId));
-	return (await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => ({ _id: s._id, kind: s.kind, createdAt: s._creationTime,
-		translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) }));
+	return Promise.all((await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map(async (s) => ({ _id: s._id, kind: s.kind,
+		createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId),
+		translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) })));
 }
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
@@ -180,8 +188,8 @@ export const work = query({ args: { id: v.string(), display }, handler: async (c
 		}
 	}
 	if (!entries.length && !seasons.length) return null;
-	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null;
-	return { ...await item(ctx.db, metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0, sources: await entrySources(ctx.db, e._id) }))), seasons };
+	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null, userId = await getAuthUserId(ctx);
+	return { ...await item(ctx.db, metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0, sources: await entrySources(ctx.db, e._id, userId) }))), seasons };
 } });
 async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): Promise<LibraryItem> {
 	const whole = parent?.metadata ?? work.metadata, metadata = whole && shown(whole);

@@ -56,5 +56,6 @@ export function rebuild(t: Timings, selection = defaultTranslation(t, 'en')): { 
 		({ kind, language, units: i === selection ? units : rebuildTranslation(t, i) }));
 	return { learnsub: { version: 3, units, translations,
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
-		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }) } };
+		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }),
+		...(t.signs && { signs: t.signs }) } };
 }

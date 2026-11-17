@@ -2,7 +2,7 @@
 
 How learnsubs decides what a learnsub is built from and what a viewer sees: which audio, whose spoken text, which
 translations and which source opens. This is the one place for the goals and the rules. It describes what the code does as of
-2026-11-10. If the two disagree, fix one of them.
+2026-11-17. If the two disagree, fix one of them.
 
 Terms come from `docs/superpowers/specs/2026-10-31-learnsub-layers-design.md`:
 
@@ -31,8 +31,8 @@ A learnsub teaches a language by connecting each word heard to the words that tr
    back to transcribing costs some spelling; a wrong source spoils the whole learnsub.
 6. **The viewer decides.** Defaults steer and warnings explain, but an explicit choice stands. We warn rather than block
    unless the track can't work at all, such as a signs-only track as a source.
-7. **Say what things are.** Sources are labelled by kind and date, never by uploader or file name. Viewers see whether text
-   was transcribed or supplied.
+7. **Say what things are.** Sources are labelled by kind and date, never by uploader or file name (a source the viewer
+   made says so, to them alone). Viewers see whether text was transcribed or supplied, and how well it fits the audio.
 8. **Layers are immutable, and nothing regenerates by itself.** Money is spent only when someone presses a button. An
    improved engine applies to new layers. A newer gloss replaces an older one for viewers; the older stays stored.
 
@@ -162,17 +162,82 @@ A translation belongs to one source, because its pairing is built on that source
 another source means adding them again. Nothing can be added to a source while the job that made it is still going:
 its own translations may be on their way.
 
+A new source is suggested when it would be better than what the family has (`betterVersionTrack` in
+`web/src/lib/learnsub/better-version.ts`): the family has no source from supplied subtitles (whatever its level, and
+one still being made counts), and the file has a text track that `/get` can make a version from (a Matroska file's SRT
+or ASS, `madeFromTrack` in `web/src/lib/subs/text-tracks.ts`: not an MP4's tx3g, which `/watch` reads) and that decision
+3 would take as the spoken text by default for the family's language and original languages (`chooseSubtitles`: plain
+labels, no partial tracks, no likely dub).
+A box with the mark of level 3, a sentence naming the language and one button (`BetterVersionNotice`) says so:
+
+- on `/get`'s Found view, above its buttons (Watch it is then drawn outlined, so the notice's button is the one filled,
+  and Make another version, which opens the same form, is left out), every time those hold. The button opens the form
+  for a new source in the family, with that track chosen. (That view lists the family's sources under the matched
+  entry, each with its mark and label, with or without the notice.)
+- on `/watch`, under the player, once per family per browser (`better-version-seen:<entry>` in `localStorage`; having
+  seen it on `/get` counts). Whether to show it is decided once each time an entry opens, when the file's text tracks
+  have been read; tracks that can't be read show nothing, and a guest watching together never sees it. The button goes
+  to `/get?make=<entry no>` with the same file, where the form opens at once if `/get`'s own decision finds the
+  track too (else the Found view stays, with no notice and its usual buttons); `make` is taken off the address on
+  arrival, so a reload doesn't open it again.
+
+The form shows the cost and starts nothing by itself.
+
 ### 8. Which source opens
 
-`defaultSource` in `web/src/lib/learnsub/source-choice.ts`. First that applies:
+Each source has a level (`sourceLevel` in `web/src/lib/learnsub/level.ts`), from its kind and how well it fits the audio,
+and a mark of three grey bars draws it wherever sources are listed:
 
-1. The viewer's earlier choice for this family, kept in this browser.
-2. Sources with a translation in the viewer's language.
-3. Among those, supplied subtitles over a transcript, only where the family's language is the work's original language.
-   Elsewhere it may be a dub, or the original language isn't known, so supplied subtitles get no preference.
-4. The newest.
+| Level | What it is |
+|---|---|
+| 3 | Supplied subtitles that fit the audio: `sources.check.fit`, the share of lines within 0.3 s of their neighbours' shift, at or above 0.65 (`FIT_THRESHOLD`); or with no check |
+| 2 | A transcript |
+| 1 | Supplied subtitles that don't fit |
 
-The chooser appears only with more than one source, and shows kind and date. Switching keeps the playback position.
+Supplied subtitles have no check, and so are level 3, when they were made before the check was recorded, when fewer
+than 20 of their lines could be judged (`ENOUGH_LINES`), or when their words have no scores (`alignment_check` in
+`learnsubs/job.py`). A transcript has no check.
+
+The order of preference (`ranked` in `web/src/lib/learnsub/source-choice.ts`): sources with a translation in the viewer's
+language first, then the higher level, then the newer. The family's language no longer matters: the check says of each
+source whether it follows this audio, so supplied subtitles that fail it are level 1, under any transcript, in an original
+or a dub (a dub's track can still pass it: see Known limits).
+
+What opens (`opening`), first that applies:
+
+1. The only source.
+2. With "Always open the best version" on (`bestVersion` in `web/src/lib/picked.svelte.ts`, kept in this browser), the
+   first in the order.
+3. The viewer's choice for this family, kept in this browser with when it was made, unless a better source is ready
+   that wasn't there when it was chosen: one that ranks above it in the order, is of a higher level, was made after the
+   choice, and whose job has ended (`making` in `entries.layers`: a source is published before its translations). So a
+   higher source still being made doesn't ask yet and asks once it's done, and one with no translation in the viewer's
+   language doesn't ask over a choice that has one. A choice is dated by the later of the browser's clock and the newest
+   source it was made among (`chosenAt`), so a browser clock running behind the server's doesn't make it look older than
+   them. A choice kept before its time was recorded counts as made before every source.
+4. Otherwise it asks: `/watch` shows the panel (`VersionPanel`) in the player's place, one row per source in the order,
+   the first filled, each with its mark, its label and its translations, and opens nothing until one is picked. A family
+   with no sources has nothing to ask of: it opens as before, and says the learnsub isn't available.
+
+A source picked on the panel opens exactly that source, as one chosen from the chooser does (`openEntry`), and is
+remembered only once it has opened. One that won't open brings the panel back with the reason, to pick another; nothing
+else is tried in its place. Under the rows is "Always open the best version": ticking it keeps the preference and opens
+the best. The same switch sits beside the chooser above the player, so it can be turned off once the panel no longer
+shows.
+
+When a film opens on a kept choice and it won't open, it gives way, once, to the first in the order, and is forgotten if
+that opens (`openForViewer` in `web/src/lib/learnsub/open-entry.ts`). A file whose key opens no layer is told so at once,
+with no other source tried.
+
+Watching together, a guest never meets the panel: they are shown what the room has on. A room's next film
+(`learnsubFilm` in `web/src/lib/cowatch/next-film.ts`) opens what `/watch` would open, or, where it would ask, the first
+it would offer, with nothing asked.
+
+The chooser appears only with more than one source. Each option starts with the mark as bars (`levelGlyphs`), then the
+kind and date, then "Made by you" for a source whose job the signed-in viewer started (`mine` in `entries.layers`;
+`versionLabel`); a screen reader is given the label without the bars. Switching keeps the playback position and
+remembers the choice, dated as above. The design, with what the threshold was measured on, is
+`docs/superpowers/specs/2026-11-17-version-quality-design.md` ("The level", "The panel").
 
 ## Which file belongs where
 

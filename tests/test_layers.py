@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from learnsubs import langs
 from learnsubs.langs import scripts
 from learnsubs.addition import rebuild_source
-from learnsubs.layers import VERSION, source_layer, translation_layer
+from learnsubs.layers import VERSION, source_layer, translation_layer, with_signs
 from learnsubs.pair import pair_section
 from learnsubs.text import Word, _core, clean_tr
 from learnsubs.timings import crc, export, rebuild
@@ -313,6 +313,28 @@ class SharedFixtureTest(unittest.TestCase):
                 self.assertEqual([[w["runs"], w["start"], w["end"]] for c in cues for w in c["words"]],
                                  [[w["runs"], w["start"], w["end"]]
                                   for w in sorted(source["words"], key=lambda w: w["cue"]) if w["runs"]])
+
+
+class WithSignsTest(unittest.TestCase):
+    """A layer's signs: by language, each [start ms, end ms, text] on the layer's timeline, in order of start."""
+    LAYER = {"format": "learnsub-translation", "version": VERSION, "kind": "subtitles", "language": "en"}
+
+    def test_the_signs_of_each_language_with_any(self):
+        signs = {"en": [[1000, 2000, "Mom"], [1000, 2500.5, "Breaking News"]], "ja": [], "yue": [[0, 0, "字"]]}
+        self.assertEqual(with_signs(self.LAYER, signs),
+                         {**self.LAYER, "signs": {"en": signs["en"], "yue": signs["yue"]}})
+        self.assertNotIn("signs", self.LAYER)
+
+    def test_a_layer_without_signs_is_left_as_it_is(self):
+        self.assertIs(with_signs(self.LAYER, {}), self.LAYER)
+        self.assertIs(with_signs(self.LAYER, {"en": [], "ja": []}), self.LAYER)
+
+    def test_signs_that_don_t_fit_are_refused(self):
+        for signs in ({"EN": [[1000, 2000, "Mom"]]}, {"en-US": [[1000, 2000, "Mom"]]}, {"en": [[1000, 2000, ""]]},
+                      {"en": [[2000, 3000, "A"], [1000, 4000, "B"]]}, {"en": [[2000, 1000, "Mom"]]},
+                      {"en": [[1000, float("inf"), "Mom"]]}, {"en": [[1000, 2000]]}, {"en": {}}, []):
+            with self.subTest(signs=signs), self.assertRaisesRegex(ValueError, "signs"):
+                with_signs(self.LAYER, signs)
 
 
 class DoesNotFitTest(unittest.TestCase):

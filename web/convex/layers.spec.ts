@@ -33,11 +33,11 @@ describe('entries.layers', () => {
 		const t = convexTest(schema, modules);
 		const { entryId, a, b, de, fr } = await family(t);
 		expect(await t.query(api.entries.layers, { entryId })).toEqual({ sources: [
-			{ _id: a, kind: 'transcript', createdAt: await created(t, a), anchorOffsetSeconds: 1.5, cues: 100, words: 500, making: false, translations: [
+			{ _id: a, kind: 'transcript', createdAt: await created(t, a), anchorOffsetSeconds: 1.5, cues: 100, words: 500, making: false, level: 2, mine: false, translations: [
 				{ _id: fr, kind: 'gloss', language: 'fr', cues: 'translations/fr.lse'.length, createdAt: await created(t, fr) },
 				{ _id: de, kind: 'gloss', language: 'de', cues: 'translations/de.lse'.length, createdAt: await created(t, de) }
 			] },
-			{ _id: b, kind: 'subtitles', createdAt: await created(t, b), anchorOffsetSeconds: 0, cues: 90, words: 450, making: false, translations: [] }
+			{ _id: b, kind: 'subtitles', createdAt: await created(t, b), anchorOffsetSeconds: 0, cues: 90, words: 450, making: false, level: 3, mine: false, translations: [] }
 		] });
 	});
 	it('says a source is still being made while the job that made it is queued or running, and not once it has ended', async () => {
@@ -50,11 +50,32 @@ describe('entries.layers', () => {
 			expect(await making(), status).toEqual([expected, false]); // b has no job: made before jobs were named, or by hand
 		}
 	});
-	it('never gives an object key, an engine or a job', async () => {
+	it('gives each source its level: subtitles that fit the audio above a transcript, a transcript above subtitles that don\'t', async () => {
 		const t = convexTest(schema, modules);
-		const { entryId } = await family(t);
+		const { entryId, b } = await family(t);
+		const levels = async () => (await t.query(api.entries.layers, { entryId })).sources.map(s => s.level);
+		expect(await levels()).toEqual([2, 3]); // b made before the check was recorded
+		await t.run(ctx => ctx.db.patch(b, { check: { fit: 0.48, confidence: 0.36 } }));
+		expect(await levels()).toEqual([2, 1]);
+	});
+	it('says a source is mine to the account whose job made it, and to no one else', async () => {
+		const t = convexTest(schema, modules);
+		const { entryId, a } = await family(t);
+		const [ana, bo] = await t.run(async ctx => [await ctx.db.insert('users', { email: 'ana@example.com', balance: 0 }), await ctx.db.insert('users', { email: 'bo@example.com', balance: 0 })]);
+		await t.run(async ctx => ctx.db.patch((await ctx.db.get(a))!.jobId!, { userId: ana }));
+		const mine = async (who: Pick<typeof t, 'query'>) => (await who.query(api.entries.layers, { entryId })).sources.map(s => s.mine);
+		expect(await mine(t.withIdentity({ subject: `${ana}|session` }))).toEqual([true, false]); // b has no job
+		expect(await mine(t.withIdentity({ subject: `${bo}|session` }))).toEqual([false, false]);
+		expect(await mine(t)).toEqual([false, false]);
+	});
+	it('never gives an object key, an engine, a job, a check or a commit', async () => {
+		const t = convexTest(schema, modules);
+		const { entryId, a, b } = await family(t);
+		await t.run(async ctx => {
+			for (const id of [a, b]) await ctx.db.patch(id, { commit: 'c0ffee', check: { fit: 0.9, confidence: 0.8 } });
+		});
 		const layers = await t.query(api.entries.layers, { entryId });
-		expect(JSON.stringify(layers)).not.toMatch(/object|engine|jobId|\.lse/);
+		expect(JSON.stringify(layers)).not.toMatch(/object|engine|jobId|\.lse|check|commit|c0ffee|fit|confidence/);
 		expect(layers.sources[0].translations).toHaveLength(2); // the check above looked at some
 	});
 	it('gives no sources for an entry that is gone', async () => {

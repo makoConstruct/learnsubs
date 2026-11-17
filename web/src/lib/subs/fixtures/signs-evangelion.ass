@@ -1,0 +1,78 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+Video Aspect Ratio: 0
+Video Zoom: 6
+WrapStyle: 0
+ScaledBorderAndShadow: no
+Export filters: Basic \k replacer
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: eva-2,Francis,46,&H00DBEEFF,&H000415E1,&H00392403,&H642A2A82,-1,0,0,0,100,100,0,0,1,2.2,0.5,2,90,90,23,0
+Style: eva-2-alt,Francis,46,&H00B8E0FF,&H000415E1,&H32392403,&H642A2A82,-1,0,0,0,100,100,0,0,1,2,0.7,2,40,40,80,0
+Style: block,Fansub Block,40,&H00000000,&H00000000,&H00000000,&H00000000,-1,0,0,0,3500,400,0,0,1,0,0,8,10,10,10,0
+Style: eva english,Avenir LT Std 35 Light,58,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,18,18,120,1
+Style: Signs,Arial,30,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,18,18,15,1
+Style: Jap. Lyrics Romanji,Lido STF CE,34,&H008C5B47,&H00444494,&H00D2D9DA,&H00000000,-1,-1,0,0,100,100,0,0,1,2,0,8,10,10,10,1
+Style: Lyrics,Lido STF CE,34,&H00934F5D,&H00444494,&H00C5DCDE,&H00000000,-1,-1,0,0,100,100,0,0,1,2,0,2,10,10,10,1
+Style: Jap. Lyrics English,Lido STF CE,34,&H008C5B47,&H00444494,&H00BEB2AD,&H00000000,-1,-1,0,0,100,100,0,0,1,2,0,8,10,10,10,1
+Style: Jap. Lyrics Kanji,Lido STF CE,26,&H008C5B47,&H00444494,&H00D2D9DA,&H00000000,-1,-1,0,0,100,100,0,0,1,2,0,8,10,10,50,128
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:32.88,0:00:35.84,Signs,,0,0,0,,{\1c&H000000&\3c&H000000&\bord0.5\be1\t(0,316,\3c&HFDFDFD&\1c&HFDFDFD&)\pos(645,306)}Presenting Studio Khara's 1st Production
+Dialogue: 0,0:00:35.97,0:00:43.81,Signs,,0,0,0,,{\fnArtistik\fs74\pos(619,550)\fad(2000,0)\c&H1F0F79&}Evangelion New Theatrical Version: Prelude
+Dialogue: 0,0:01:12.34,0:01:15.22,eva-2,,0,0,0,,It shows up {\i1}now{\i0\fscx60} {\r}, of all times!?
+Dialogue: 0,0:01:15.22,0:01:16.55,eva-2,,0,0,0,,Geez...
+Dialogue: 0,0:01:20.39,0:01:24.06,eva-2,,0,0,0,,{\i1}Due to the present state of emergency,{\i0}
+Dialogue: 0,0:01:24.06,0:01:27.44,eva-2,,0,0,0,,{\i1}all phone lines have been disabled.{\i0}
+Dialogue: 0,0:01:27.44,0:01:28.15,eva-2,,0,0,0,,No good, huh?
+Dialogue: 0,0:01:28.48,0:01:30.52,eva-2,,0,0,0,,My cell phone has no signal,
+Dialogue: 0,0:01:30.52,0:01:32.61,eva-2,,0,0,0,,and the buses and trains are shut down too.
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fs56\be1\1c&H87785B&\frx8\fry4\frz31.762\pos(294,82)\fnLucida Handwriting}Shinji
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fnScott\fs56\be1\1c&H262724&\pos(1091,567)\frz30.172\fnLucida Handwriting}Wait for me
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fnScott\fs56\be1\1c&H262724&\pos(1093,629)\frz29.618\fnLucida Handwriting}until I get there
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fnScott\fs56\be1\1c&H262724&\pos(1142,669)\frz30.61\fnLucida Handwriting}'kay?
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fnScott\fs56\be1\1c&H423517&\frx8\fry4\frz35.575\pos(468,481)\fnLucida Handwriting}Feast your eyes
+Dialogue: 0,0:01:36.36,0:01:38.53,Signs,,0,0,0,,{\fnScott\fs56\be1\1c&H423517&\frx8\fry4\frz36.632\pos(491,528)\fnLucida Handwriting}on this!
+Dialogue: 0,0:01:36.86,0:01:38.53,eva-2,,0,0,0,,I guess it'll be impossible to meet her now.
+Dialogue: 0,0:01:39.91,0:01:43.16,eva-2,,0,0,0,,I've got no choice. I should head to a shelter.
+Dialogue: 0,0:02:17.53,0:02:19.70,eva-2,,0,0,0,,All missiles have hit the target!
+Dialogue: 0,0:02:38.76,0:02:40.13,eva-2,,0,0,0,,Sorry I made you wait!
+Dialogue: 0,0:02:56.23,0:03:00.99,eva-2,,0,0,0,,{\i1}The target is still unharmed. It's continuing to advance towards Tokyo-3.{\i0}
+Dialogue: 0,0:03:00.99,0:03:03.24,eva-2,,0,0,0,,{\i1}The Air Force is unable to stop it!{\i0}
+Dialogue: 0,0:03:03.57,0:03:07.25,eva-2,,0,0,0,,Throw everything at it! Have even the 4th Division open fire!
+Dialogue: 0,0:03:07.25,0:03:10.58,eva-2,,0,0,0,,Spare no expense! Destroy the target at all costs!
+Dialogue: 0,0:03:32.52,0:03:34.98,eva-2,,0,0,0,,How the hell?! We made direct hits!!
+Dialogue: 0,0:03:35.61,0:03:37.73,eva-2,,0,0,0,,The tank battalion was completely destroyed.
+Dialogue: 0,0:03:37.73,0:03:40.61,eva-2,,0,0,0,,Missiles and artillery are useless...
+Dialogue: 0,0:03:40.86,0:03:44.07,eva-2,,0,0,0,,It's pointless! This type of firepower's not going to get us anywhere!
+Dialogue: 0,0:03:44.41,0:03:46.24,eva-2,,0,0,0,,So, it has an AT Field after all?
+Dialogue: 0,0:24:27.73,0:24:29.69,eva-2,,0,0,0,,The Human Instrumentality Project...
+Dialogue: 0,0:24:29.90,0:24:33.57,eva-2,,0,0,0,,Its execution is our ultimate goal.
+Dialogue: 0,0:24:33.57,0:24:38.08,eva-2,,0,0,0,,I understand. Everything will go according to SEELE's scenario.
+Dialogue: 0,0:25:03.56,0:25:07.77,eva-2,,0,0,0,,An Angel leaves quite a mark when it's destroyed after it loses its AT Field.
+Dialogue: 0,0:25:08.15,0:25:10.28,eva-2,,0,0,0,,The blood is like a lake from hell...
+Dialogue: 0,0:25:10.28,0:25:13.74,eva-2,,0,0,0,,It's got the same nasty feeling as the Second Impact.
+Dialogue: 0,0:25:14.03,0:25:15.61,eva-2,,0,0,0,,Our Eva can defeat an Angel...
+Dialogue: 0,0:25:15.86,0:25:19.53,eva-2,,0,0,0,,That alone will give humanity a glimmer of hope.
+Dialogue: 0,0:25:19.74,0:25:22.83,eva-2,,0,0,0,,Well, looks the pilot of hope just woke up.
+Dialogue: 0,0:25:23.79,0:25:27.29,eva-2,,0,0,0,,Paging Chief Internist Dr. Ugai. Dr. Ugai.
+Dialogue: 0,0:25:27.29,0:25:31.88,eva-2,,0,0,0,,Please contact Dr. Azuma in the Emergency Surgical Ward as soon as possible.
+Dialogue: 0,0:25:32.46,0:25:35.97,eva-2,,0,0,0,,The B Incident Grand Rounds will momentarily begin, according to schedule.
+Dialogue: 0,0:25:35.97,0:25:40.22,eva-2,,0,0,0,,Would the event directors please make their way to conference room 2? Thank you.
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H5C625B&\3c&H5C625B&\be1\bord0.1\frz360.2\pos(420,54)}Tokyo-3 Geo-Front District F
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H5C625B&\b0\fscy90\fs30\3c&H5C625B&\be1\bord0.1\frz360.2\pos(307,220)}Ikari, Shinji
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H5C625B&\fscy90\b0\fs30\3c&H5C625B&\be1\bord0.1\frz360.2\pos(306,407)}Ikari, Shinji
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H929390&\fscy90\b0\fs30\3c&H929390&\be1\bord0.1\frz360.2\pos(1257.358491,402)}Ikari, Shinji
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H898A85&\fscy90\b0\fs28\3c&H898A85&\be1\bord0.1\frz360.2\pos(838,215)}Change of address
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H7F7F78&\fscy90\b0\fs28\3c&H7F7F78&\be1\bord0.1\frz360.2\pos(784,403)}Male
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H7F7F78&\fscy90\b0\fs28\3c&H7F7F78&\be1\bord0.1\frz360.2\pos(985,402)}Head of household
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H7F817C&\fscy90\fs40\3c&H7F817C&\be1\bord0.1\frz360.2\pos(980,59)}Resident Registration
+Dialogue: 0,0:25:59.82,0:26:01.66,Signs,,0,0,0,,{\1c&H545C50&\fscy90\b0\fs30\3c&H545C50&\be1\bord0.1\frz360.2\pos(280,487)}Former location omitted
+Dialogue: 0,0:26:00.16,0:26:01.66,eva-2,,0,0,0,,Alone?
+Dialogue: 0,0:26:01.66,0:26:06.62,eva-2,,0,0,0,,Yes, he's been assigned quarters in Block 6. That all right?
+Dialogue: 0,0:26:06.62,0:26:07.83,eva-2,,0,0,0,,Yes.
+Dialogue: 0,0:26:07.83,0:26:08.79,eva-2,,0,0,0,,Is that really okay?

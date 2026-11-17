@@ -57,3 +57,25 @@ describe('the reading-aid switches', () => {
 		expect(JSON.parse(kept.readings)).toEqual({ above: true, below: false });
 	});
 });
+
+describe('the preference for the best version', () => {
+	it('is off unless kept on', async () => {
+		expect((await picked({})).bestVersion.on).toBe(false);
+		expect((await picked({ 'best-version': 'maybe' })).bestVersion.on).toBe(false);
+		expect((await picked('throws')).bestVersion.on).toBe(false);
+	});
+	it('is kept in this browser and read back', async () => {
+		const kept: Record<string, string> = {};
+		const p = await picked(kept);
+		p.bestVersion.on = true;
+		p.keepBestVersion();
+		expect(kept).toEqual({ 'best-version': 'true' });
+		expect((await picked(kept)).bestVersion.on).toBe(true);
+	});
+	it('still switches in a private window', async () => {
+		const p = await picked('throws');
+		p.bestVersion.on = true;
+		expect(() => p.keepBestVersion()).not.toThrow();
+		expect(p.bestVersion.on).toBe(true);
+	});
+});

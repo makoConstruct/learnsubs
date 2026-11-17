@@ -4,7 +4,7 @@
 	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '../../../convex/_generated/api';
 	import type { Id } from '../../../convex/_generated/dataModel';
@@ -29,10 +29,16 @@
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
+	import { madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
+	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
 	import { dialogueTexts, subtitleLanguage } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { familyAccess } from '#lib/learnsub/open-entry.ts';
+	import LevelMark from '#lib/learnsub/LevelMark.svelte';
+	import { versionLabel } from '#lib/learnsub/version-label.ts';
+	import BetterVersionNotice from '#lib/learnsub/BetterVersionNotice.svelte';
+	import { betterVersionTrack, markNoticeSeen } from '#lib/learnsub/better-version.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
@@ -45,7 +51,6 @@
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = $derived((i18n.locale, languageList(SPOKEN, 'disjunction')));
 	const spokenOptions = $derived((i18n.locale, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b))));
-	const TEXT_CODECS = ['S_TEXT/UTF8', 'S_TEXT/ASS', 'S_TEXT/SSA'];
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
@@ -107,7 +112,7 @@
 	const seriesCheck = $derived(series && picked.file && !probing ? prepareSeriesFile(series, { filename: picked.file.name, durationSeconds: measuredDuration, audio }) : null);
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
 	const seriesClear = $derived(!!makingFor || seriesReady);
-	let textTracks = $derived(subTracks.filter((t) => TEXT_CODECS.includes(t.codec)));
+	let textTracks = $derived(picked.file ? subTracks.filter((t) => madeFromTrack(picked.file!, t)) : []);
 	let minutes = $derived(Math.round((audio.find(t => t.number === audioTrack)?.seconds ?? 0) / 60));
 	const tooShort = $derived(!!audio.length && minutes === 0); // under 30 s: jobs.create refuses 0 minutes
 	// Subtitles are read as soon as they're chosen, so the cost offered is on their length, not guessed from minutes: an
@@ -130,6 +135,21 @@
 		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; pickSubtitles(); }
 		error = ''; declined = false;
 	}
+	// /get?make=N, from the notice on /watch: on the Found view of entry N, once its versions and the file's tracks are
+	// known, the form for a new version in its family opens at once, but only if this page's own decision finds the
+	// subtitles to make it from (betterTrack): the form never opens on another transcribed job. Either way, once.
+	let makeAsked = page.url.searchParams.get('make');
+	onMount(() => {
+		if (makeAsked === null) return;
+		const url = new URL(location.href); // taken from the address now, so a reload doesn't open the form again
+		url.searchParams.delete('make');
+		replaceState(url, page.state);
+	});
+	$effect(() => {
+		if (makeAsked === null || view !== 'found' || !found || String(found.entry.no) !== makeAsked || foundLayers.isLoading || !foundLayers.data) return;
+		makeAsked = null;
+		if (betterTrack !== null) untrack(() => makeInFamily(found));
+	});
 	$effect(() => {
 		const file = picked.file, numbers = textTracks.map((t) => t.number);
 		if (!file || probing || !formShown || !numbers.length || untrack(() => tracksRead?.file === file)) return;
@@ -222,7 +242,7 @@
 				fingerprint(f),
 				fileKey(f).then(keyId),
 				audioTracks(f).catch(() => []),
-				/\.(mkv|webm|mka)$/i.test(f.name) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([]),
+				readsTextTracks(f) ? mkvSubtitleTracks(f).catch(() => []) : Promise.resolve([]),
 				videoDuration(f).catch(() => undefined),
 				mediaTitles(f).catch(() => [])
 			]);
@@ -248,6 +268,15 @@
 	/** What the file's tracks and the work say, for chooseTracks (track-choice.ts), which takes the defaults below. */
 	const originals = $derived((makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? []).filter(t => t.native).map(t => t.language));
 	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals });
+	// The matched family's versions, listed on Found, and whether the file has subtitles a better one could be made from
+	// (better-version.ts): the notice says so above the buttons whenever it does, which counts as /watch having shown it.
+	const foundLayers = useQuery(api.entries.layers, () => (found ? { entryId: found.entry._id } : 'skip'));
+	const foundVersions = $derived(foundLayers.data?.sources ?? []);
+	const betterTrack = $derived(found && foundLayers.data && audio.some((a) => a.number === audioTrack)
+		? betterVersionTrack({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), versions: foundVersions },
+			{ audio, text: choiceInput().text }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN)
+		: null);
+	$effect(() => { if (view === 'found' && found && betterTrack !== null) markNoticeSeen(found.entry._id); });
 	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then the
 	 * tracks' own order, their own language last); else, when they don't say, the language the viewer is learning; else
 	 * nothing, and the viewer chooses. */
@@ -316,7 +345,7 @@
 	// A summary that can't be made is left out: it's only for problem reports.
 	const streams = (file: File, sources: { src: SubSource; tr: SubSource }) => {
 		try {
-			return streamSummary({ file, seconds: measuredDuration, audio, subtitles: subTracks, probed: /\.(mkv|webm|mka)$/i.test(file.name),
+			return streamSummary({ file, seconds: measuredDuration, audio, subtitles: subTracks, probed: readsTextTracks(file),
 				spoken: sources.src, translation: sources.tr });
 		} catch { return undefined; }
 	};
@@ -344,6 +373,30 @@
 			x.onabort = () => finish(new DOMException(t('make.get.uploadCancelled'), 'AbortError'));
 			x.send(body);
 		});
+	}
+
+	/** The `signs` input: the signs of the subtitles chosen and of every other text track read, a set a language
+	 * (signs.ts chooseSigns), each on the timeline of the input it came from. None found, or any failure, is none. */
+	function filmSigns(subs: Partial<Record<'src' | 'tr', { text: string }>>, sources: { src: SubSource; tr: SubSource }, read: Map<number, string>,
+		srcLanguage: string, translation: string): Blob | undefined {
+		try {
+			const reference = subs.src && analyseSubtitles(subs.src.text).times;
+			const candidates: { language: string; from: SignsFrom; text: string }[] = [];
+			if (subs.src) candidates.push({ language: srcLanguage, from: 'src_subs', text: subs.src.text });
+			if (subs.tr) candidates.push({ language: translation, from: 'tr_subs', text: subs.tr.text });
+			const chosen = [sources.src, sources.tr].flatMap((s) => (s.kind === 'track' ? [s.number] : []));
+			for (const track of textTracks) {
+				const text = read.get(track.number);
+				if (text !== undefined && !chosen.includes(track.number)) candidates.push({ language: trackLanguage(track), from: 'audio', text });
+			}
+			const input = chooseSigns(candidates.map(({ language, from, text }) => {
+				try { return { language, from, signs: signsOf(text, reference) }; } catch { return { language, from, signs: [] }; }
+			}));
+			const json = JSON.stringify(input);
+			return !Object.keys(input).length || new TextEncoder().encode(json).length > SIGNS_BYTES ? undefined : new Blob([json], { type: 'application/json' });
+		} catch {
+			return undefined;
+		}
 	}
 
 	async function make() {
@@ -386,6 +439,7 @@
 			if (active.signal.aborted) return;
 			// Subtitles: what was read for the offer; tracks it couldn't read, in one pass over the file now.
 			const already = { src: readText(sources.src), tr: readText(sources.tr) };
+			const read = tracksRead?.file === file && 'texts' in tracksRead ? tracksRead.texts : new Map<number, string>();
 			const numbers = (['src', 'tr'] as const).flatMap((side) => {
 				const s = sources[side];
 				return s.kind === 'track' && typeof already[side] !== 'string' ? [s.number] : [];
@@ -453,13 +507,18 @@
 				['audio', ogg],
 				...Object.entries(subs).map(([side, s]) => [`${side}_subs`, new Blob([s!.text], { type: 'text/plain' })] as [string, Blob])
 			];
-			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
+			const signs = filmSigns(subs, sources, read, selectedLang, translationLanguage);
+			const total = (uploads.reduce((a, [, b]) => a + b.size, 0) + (signs?.size ?? 0)) / 1e6;
 			let sent = 0;
-			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs', bytes: blob.size });
+			const upload = async (role: 'audio' | 'src_subs' | 'tr_subs' | 'signs', blob: Blob) => {
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId: jobId!, key: key!, role, bytes: blob.size });
 				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
-			}
+			};
+			for (const [role, blob] of uploads) await upload(role as 'audio' | 'src_subs' | 'tr_subs', blob);
+			// Signs are extra: one that can't be uploaded leaves the job without them (a signs input never written is read as
+			// none), never stops it.
+			if (signs) try { await upload('signs', signs); } catch (err) { if (active.signal.aborted) throw err; }
 			// start admits it again, minutes later: never at a high above the one accepted here (0: shown free). If the cost
 			// rose meanwhile it refuses (make.costChanged): the error shows, the offer line has the new figure, and the
 			// upload is cancelled (finally).
@@ -527,12 +586,16 @@
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
 		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
-		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}</dd>
+		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
+			{#each foundVersions as version (version._id)}<div class="version"><LevelMark level={version.level} />{versionLabel(version)}</div>{/each}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 	</dl>
-	<div class="actions section">
-		<a class="btn" href="/watch?entry={found.entry.no}">{t('make.get.watch')} <PointingHand /></a>
-		{#if audio.some((a) => a.number === audioTrack)}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
+	<!-- With the notice, its button is the one filled: Watch it is drawn as the others are (mockup 4), and Make another
+	     version, which opens the same form, is left out. -->
+	{#if betterTrack !== null}<div class="notice-gap"><BetterVersionNotice language={found.entry.lang} onmake={() => makeInFamily(found)} /></div>{/if}
+	<div class="actions" class:section={betterTrack === null} class:after-notice={betterTrack !== null}>
+		<a class="btn" class:alt={betterTrack !== null} href="/watch?entry={found.entry.no}">{t('make.get.watch')} <PointingHand /></a>
+		{#if audio.some((a) => a.number === audioTrack) && betterTrack === null}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
 	{#if found.compatible && audio.some((a) => a.number === audioTrack)}<p class="small"><button class="linkbtn" type="button" onclick={() => { separateFor = picked.file; }}>{t('make.get.notMyVideo')}</button></p>{/if}
@@ -664,6 +727,15 @@
 	}
 	.form .dd {
 		overflow-wrap: anywhere;
+	}
+	.notice-gap {
+		margin-top: 28px;
+	}
+	.after-notice {
+		margin-top: 20px;
+	}
+	.facts .version {
+		margin-top: 6px; /* clear of the entry link's underline */
 	}
 	.facts select {
 		font: inherit;

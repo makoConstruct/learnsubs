@@ -9,6 +9,7 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { fileKey, fingerprint } from '../src/lib/fingerprint';
 import { wrapKey } from '../src/lib/media/key-envelope';
 import { splitTimings } from '../src/lib/learnsub/layers';
+import { levelGlyphs } from '../src/lib/learnsub/level';
 import type { Timings } from '../src/lib/learnsub/versions';
 import { seal } from '../src/lib/sealed';
 
@@ -32,15 +33,18 @@ test.beforeAll(async () => {
 		'-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-c:a', 'aac',
 		'-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=fra', videoPath]);
 	const config = fixture('tsconfig.json', '{}');
-	const router = fixture('router.js', `export const page={url:new URL(location.href),params:{id:'job-1'}};export const goto=async url=>{window.destination=url;};`);
+	// With window.followGoto, goto goes on to the page it names (mount.js's follow), as the site would: only /get so far.
+	const router = fixture('router.js', `export const page={url:new URL(location.href),params:{id:'job-1'}};export const goto=async url=>{window.destination=url;if(window.followGoto)await window.follow(url);};
+export const replaceState=url=>{history.replaceState(history.state,'',url);};`);
 	const env = fixture('env.js', `export const PUBLIC_CONVEX_URL='https://fixture.convex.cloud';`);
 	const client = fixture('client.js', `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export const useQuery=(ref,args)=>({get data(){const name=getFunctionName(ref),a=typeof args==='function'?args():args;if(a==='skip')return null;
-if(name==='entries:byNo')return {_id:'entry-1',no:42,title:'Offset fixture',lang:'fr',...(window.entryNoTrack?{}:{audioTrack:1})};
+if(name==='entries:byNo')return {_id:window.entryId??'entry-1',no:42,title:'Offset fixture',lang:'fr',...(window.entryNoTrack?{}:{audioTrack:1})};
 if(name==='entries:byId')return {_id:'entry-1',no:42,title:'Download fixture',lang:'ja',audioTrack:1};
 if(name==='jobs:get')return {_id:'job-1',status:'done',title:'episode',...window.jobFields,...(window.removedEntry?{}:{entryId:'entry-1'}),...(window.jobSource&&{sourceId:window.jobSource}),...(window.memberOffset!==undefined&&{memberOffsetSeconds:window.memberOffset}),stages:[],audioTrack:1};
 if(name==='jobs:log')return [];
 if(name==='entries:layers')return window.familySources?{sources:window.familySources}:null;
+if(name==='entries:byFile')return window.fileRows??null;
 if(name==='economy:offer'){window.offerAsked=a;(window.offersAsked??=[]).push(a);return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
 if(name==='compatibility:status')return window.compatStatus??{retention:false,automaticReuse:false};return null;},isLoading:false});
@@ -50,7 +54,7 @@ if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
 if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}
-if(name==='jobs:uploadUrl')return {key:'k',url:location.origin+'/subs-upload'};if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
+if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {key:'k',url:location.origin+'/subs-upload'};}if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});
 if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
 if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
@@ -59,12 +63,14 @@ throw new Error('Unexpected action '+name);}});`);
 	const embedded = fixture('embedded.js', `import * as real from '/src/lib/subs/embedded.ts';export * from '/src/lib/subs/embedded.ts';
 export const embeddedSubtitleFiles=async(file,progress)=>{window.subsScans=(window.subsScans??0)+1;await window.scanGate;return real.embeddedSubtitleFiles(file,progress);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte';import '/src/app.css';import Watch from '/src/routes/watch/+page.svelte';import Job from '/src/routes/job/[id]/+page.svelte';
-import {rememberKey} from '/src/lib/saveas.ts';
+import Get from '/src/routes/get/+page.svelte'; // imported here, not when followed: a dependency first seen later is optimized again, under a second copy of Svelte
+import {rememberKey} from '/src/lib/saveas.ts';import {page as routed} from '$app/state';
 import Player from '/src/lib/render/Player.svelte';import {picked} from '/src/lib/picked.svelte.ts';import {Session,identity} from '/src/lib/cowatch/session.svelte.ts';
 identity.chosen=true;Session.start=async()=>({token:'test',url:'https://fixture.invalid',leave:async()=>{},putOn:async(file,fp,meta)=>{window.shared=JSON.parse(JSON.stringify(meta));}});
 Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{}}});
 if(window.jobKey)await rememberKey('job:job-1',window.jobKey);
 let app=mount(location.pathname.includes('job-result')?Job:Watch,{target:document.querySelector('#app')});
+window.follow=async(url)=>{history.pushState({},'',url);routed.url=new URL(location.href);await unmount(app);app=mount(Get,{target:document.querySelector('#app')});};
 window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=mount(Player,{target:document.querySelector('#app'),props:{file,learnsub:window.shared.learnsub,lang:window.shared.lang,...(key&&{subtitleKey:key,sync:{bind:()=>()=>{},canControl:true}})}});};`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: config, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
@@ -76,12 +82,12 @@ window.openGuest=async(key)=>{const file=picked.file;await unmount(app);app=moun
 test.afterAll(async () => { await server?.close(); rmSync(directory, { recursive: true, force: true }); });
 
 const keyOf = (video: string | { buffer: Buffer }) => fileKey(new Blob([typeof video === 'string' ? readFileSync(video) : video.buffer]));
-type Served = { _id: string; kind: 'transcript' | 'subtitles'; createdAt: number; anchorOffsetSeconds?: number; timings: Timings };
+type Served = { _id: string; kind: 'transcript' | 'subtitles'; createdAt: number; anchorOffsetSeconds?: number; mine?: boolean; timings: Timings };
 /** Serves `sources` as a family's layers, sealed with `key`. */
 async function serveFamily(page: Page, sources: Served[], key: string) {
 	const split = sources.map((s) => splitTimings(s.timings));
 	const bodies = await Promise.all(split.map(({ source: spoken, translations }) => Promise.all([spoken, ...translations].map(async (layer) => Buffer.from(await (await seal(layer, key)).arrayBuffer())))));
-	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: sources.map(({ _id, kind, createdAt, anchorOffsetSeconds = 0 }, i) => ({ _id, kind, createdAt, anchorOffsetSeconds, cues: split[i].source.cues.length, words: split[i].source.words.length,
+	await page.route('**/offset-layers', r => r.fulfill({ json: { sources: sources.map(({ _id, kind, createdAt, anchorOffsetSeconds = 0, mine = false }, i) => ({ _id, kind, level: kind === 'subtitles' ? 3 : 2, mine, createdAt, anchorOffsetSeconds, cues: split[i].source.cues.length, words: split[i].source.words.length,
 		translations: split[i].translations.map((x, n) => ({ _id: `${_id}-${n}`, kind: x.kind, language: x.language, cues: 1, createdAt })) })) } }));
 	await page.route('**/offset-layer-urls*', r => {
 		const i = sources.findIndex((s) => s._id === new URL(r.request().url()).searchParams.get('source'));
@@ -103,10 +109,18 @@ async function open(page: Page, source: Timings = timings, video: string | { nam
 	await serveLayers(page, source, sealedWith ?? await keyOf(video));
 	await visit(page, video);
 }
-async function visit(page: Page, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
+/** Goes to the entry's player page and chooses `video`. */
+async function pick(page: Page, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
 	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	await page.goto(`${base}offset-test?entry=42`);
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(video);
+}
+async function visit(page: Page, video: string | { name: string; mimeType: string; buffer: Buffer } = videoPath) {
+	await pick(page, video);
+	await played(page);
+}
+/** The player is up, with a picture to show. */
+async function played(page: Page) {
 	await expect(page.locator('.learn-player')).toBeVisible();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
 }
@@ -390,21 +404,23 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
  await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
 
-test('the Tight display button shows the film at its own height, with no black bars, is remembered, and isn\'t offered on a phone', async ({ page }) => {
+test('the Tight display button, on unless turned off, shows the film at its own height with no black bars; turning it off is remembered, and it isn\'t offered on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await open(page);
 	const viewport = page.locator('.viewport'), tight = page.getByRole('button', { name: 'Tight display' });
 	const ratio = async () => { const b = (await viewport.boundingBox())!; return b.width / b.height; };
 	const film = await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight);
-	await expect(tight).toHaveAttribute('aria-pressed', 'false');
-	expect(Math.abs(await ratio() - film)).toBeGreaterThan(0.05); // the window's height: bars beside or under the picture
-	await tight.click();
 	await expect(tight).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(async () => Math.abs(await ratio() - film)).toBeLessThan(0.02);
+	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/tight.png` });
+	await tight.click();
+	await expect(tight).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(async () => Math.abs(await ratio() - film)).toBeGreaterThan(0.05); // the window's height: bars beside or under the picture
 	await page.reload();
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByRole('button', { name: 'Tight display' })).toHaveAttribute('aria-pressed', 'true');
-	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/tight.png` });
+	await expect(page.getByRole('button', { name: 'Tight display' })).toHaveAttribute('aria-pressed', 'false');
+	await page.getByRole('button', { name: 'Tight display' }).click();
+	await expect.poll(async () => Math.abs(await ratio() - film)).toBeLessThan(0.02);
 	await page.setViewportSize({ width: 600, height: 900 });
 	await expect(page.getByRole('button', { name: 'Tight display' })).toBeHidden();
 });
@@ -557,11 +573,12 @@ test('a gloss whose price changed before the click says so and stays on the page
 	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
 });
 
-/** The fixture with `tracks` of subtitles: [language, title, SRT of the copy's own times]. Its offset of 1 s puts the source's 2-5 s and 7-10 s at the copy's 1-4 s and 6-9 s. */
-function withSubtitles(name: string, tracks: [string, string, string][]) {
-	const path = join(directory, name);
-	const inputs = tracks.flatMap(([, , srt], i) => { const file = join(directory, `${name}-${i}.srt`); writeFileSync(file, srt); return ['-i', file]; });
-	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, ...inputs, '-map', '0', ...tracks.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', '-c:s', 'srt',
+/** The fixture with `tracks` of subtitles: [language, title, SRT or ASS of the copy's own times]. Its offset of 1 s puts the source's 2-5 s and 7-10 s at the copy's 1-4 s and 6-9 s. */
+/** `from` (the two-track film unless given) with `tracks` added as text tracks, each [language, title, text]. */
+function withSubtitles(name: string, tracks: [string, string, string][], from = videoPath) {
+	const path = join(directory, name), format = (text: string) => (text.startsWith('[Script Info]') ? 'ass' : 'srt');
+	const inputs = tracks.flatMap(([, , text], i) => { const file = join(directory, `${name}-${i}.${format(text)}`); writeFileSync(file, text); return ['-i', file]; });
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', from, ...inputs, '-map', '0', ...tracks.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', ...tracks.flatMap(([, , text], i) => [`-c:s:${i}`, format(text)]),
 		...tracks.flatMap(([language, title], i) => [`-metadata:s:s:${i}`, `language=${language}`, `-metadata:s:s:${i}`, `title=${title}`]), path]);
 	return path;
 }
@@ -613,6 +630,61 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(added.key);
 });
 
+test('an added track\'s signs go with it, on the source\'s timeline, in the language it is added in', async ({ page }) => {
+	const head = '[Script Info]\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+		+ 'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n'
+		+ 'Style: Sign,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n'
+		+ '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+	const typeset = head + 'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Hallo\nDialogue: 0,0:00:04.30,0:00:05.30,Sign,,0,0,0,,{\\pos(320,40)}Bäckerei\n'
+		+ 'Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,Danke\n';
+	const uploads: { url: string; body: string; type: string }[] = [];
+	await page.route('**/subs-upload', (r) => { uploads.push({ url: r.request().url(), body: r.request().postData() ?? '', type: r.request().headers()['content-type'] }); return r.fulfill({ status: 200 }); });
+	await openSubs(page, withSubtitles('typeset.mkv', [['deu', 'Full', typeset]]));
+	await readTracks(page);
+	await expect(page.locator('.add-subs').getByLabel('Translated into')).toHaveValue('de');
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	const asked = await calls(page, 'jobs:uploadUrl');
+	expect(asked.map((a) => a.role)).toEqual(['tr_subs', 'signs']);
+	expect(uploads).toHaveLength(2);
+	expect(uploads[0].body).toContain('Bäckerei'); // the subtitles as they are, signs and all
+	expect(asked[1].bytes).toBe(new TextEncoder().encode(uploads[1].body).length);
+	expect(uploads[1].type).toContain('application/json');
+	expect(JSON.parse(uploads[1].body)).toEqual({ de: { from: 'tr_subs', signs: [[5300, 6300, 'Bäckerei']] } });
+});
+
+for (const failing of ['the upload URL', 'the upload'] as const) test(`an added track's signs are left out when ${failing} fails, and the addition goes on`, async ({ page }) => {
+	const head = '[Script Info]\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+		+ 'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n'
+		+ 'Style: Sign,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n'
+		+ '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+	const typeset = head + 'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Hallo\nDialogue: 0,0:00:04.30,0:00:05.30,Sign,,0,0,0,,{\\pos(320,40)}Bäckerei\n'
+		+ 'Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,Danke\n';
+	const sent: string[] = [];
+	await page.route('**/subs-upload', (r) => {
+		const signs = (r.request().headers()['content-type'] ?? '').includes('json');
+		sent.push(signs ? 'signs' : 'tr_subs');
+		return r.fulfill({ status: signs ? 500 : 200 });
+	});
+	await openSubs(page, withSubtitles('typeset-failing.mkv', [['deu', 'Full', typeset]]), failing === 'the upload URL' ? { refuseUpload: 'signs' } : {});
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	expect((await calls(page, 'jobs:uploadUrl')).map((a) => a.role)).toEqual(['tr_subs', 'signs']);
+	expect(sent).toEqual(failing === 'the upload URL' ? ['tr_subs'] : ['tr_subs', 'signs']);
+	expect(await calls(page, 'jobs:start')).toHaveLength(1);
+	expect(await calls(page, 'jobs:cancelUpload')).toEqual([]);
+});
+
+test('a plain track uploads no signs', async ({ page }) => {
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	await openSubs(page, withSubtitles('plain.mkv', [['deu', 'Full', FULL_TRACK]]));
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	expect((await calls(page, 'jobs:uploadUrl')).map((a) => a.role)).toEqual(['tr_subs']);
+});
+
 test('an untagged track with nothing to tell its language by is read as the viewer\'s, and can be changed', async ({ page }) => {
 	await openSubs(page, withSubtitles('untagged.mkv', [['und', '', FULL_TRACK]]));
 	await readTracks(page);
@@ -658,6 +730,7 @@ test('shows the read\'s progress, and leaving for another source stops it; what 
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); const w = window as any; w.scanGate = new Promise((go) => { w.openGate = go; }); });
 	page.on('pageerror', error => { throw error; });
 	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings: { ...timings, translations: [es] } }, { _id: 'b', kind: 'transcript', createdAt: 1, timings: { ...timings, translations: [de] } }], await keyOf(film));
+	await keepChoice(page, 'a', 3);
 	await visit(page, film);
 	const choose = chooser(page);
 	await expect(addSubs(page)).toBeVisible(); // a has no German subtitles
@@ -685,6 +758,7 @@ test('choosing another source clears a refusal', async ({ page }) => {
 	const film = withSubtitles('cleared.mkv', [['deu', 'Full', FULL_TRACK]]);
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'pt'); (window as any).startRefused = 'make.costChanged'; });
 	await serveFamily(page, [{ _id: 'a', kind: 'subtitles', createdAt: 2, timings }, { _id: 'b', kind: 'transcript', createdAt: 1, timings }], await keyOf(film));
+	await keepChoice(page, 'a', 3);
 	await visit(page, film);
 	await readTracks(page);
 	await addSubs(page).click();
@@ -952,30 +1026,130 @@ const family = (a: Timings = worded(['subtitles', 'en', 'Hello']), b: Timings = 
 	{ _id: 'source-a', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), timings: a },
 	{ _id: 'source-b', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), anchorOffsetSeconds: 0.5, timings: b }
 ];
-const TRANSCRIBED = 'Transcribed Mar 15, 2026', SUPPLIED = 'Supplied subtitles Apr 20, 2026';
+const TRANSCRIBED = `${levelGlyphs(2)} Transcribed Mar 15, 2026`, SUPPLIED = `${levelGlyphs(3)} Supplied subtitles Apr 20, 2026`; // serveFamily's levels
 const chooser = (page: Page) => page.getByRole('combobox', { name: 'Spoken subtitle source', exact: true });
-async function openFamily(page: Page, sources: Served[] = family()) {
+/** The panel that offers a family's versions, named by the entry's title. */
+const panel = (page: Page) => page.getByRole('region', { name: 'Offset fixture' });
+/** Opens the family's film with no version picked yet: the panel shows where the player would. */
+async function meetPanel(page: Page, sources: Served[] = family()) {
 	page.on('pageerror', error => { throw error; });
 	await serveFamily(page, sources, await keyOf(videoPath));
-	await visit(page);
+	await pick(page);
+	await expect(panel(page)).toBeVisible();
 }
-const remembered = (page: Page) => page.evaluate(() => localStorage.getItem('learnsub-source:entry-1'));
+/** Picks the panel's first version, the best, and waits for the player. */
+async function openBest(page: Page) {
+	await panel(page).getByRole('button').first().click();
+	await played(page);
+}
+/** Opens the family's film on its best version, picked on the panel. */
+async function openFamily(page: Page, sources: Served[] = family()) {
+	await meetPanel(page, sources);
+	await openBest(page);
+}
+/** The kept choice's source, or null. */
+const remembered = (page: Page) => page.evaluate(() => { const kept = localStorage.getItem('learnsub-source:entry-1'); return kept && JSON.parse(kept).id; });
 const playback = (page: Page) => page.locator('video').evaluate((v: HTMLVideoElement & { marked?: boolean }) => ({ time: v.currentTime, paused: v.paused, same: !!v.marked }));
+
+const keepChoice = (page: Page, id: string, at: number) =>
+	page.addInitScript(([id, at]) => localStorage.setItem('learnsub-source:entry-1', JSON.stringify({ id, at })), [id, at] as const);
+
+test('a family with no choice kept offers its versions, best first, each with its mark, and opens nothing', async ({ page }) => {
+	const [transcript, supplied] = family();
+	await meetPanel(page, [transcript, { ...supplied, mine: true }]);
+	const rows = panel(page).getByRole('button');
+	await expect(rows).toHaveText([/Supplied subtitles Apr 20, 2026 · Made by you\s*English/, /Transcribed Mar 15, 2026\s*English/]);
+	await expect(rows.nth(0).locator('[data-level]')).toHaveAttribute('data-level', '3');
+	await expect(rows.nth(1).locator('[data-level]')).toHaveAttribute('data-level', '2');
+	await expect(page.locator('.learn-player')).toHaveCount(0);
+	await expect(page.getByText('Loading the timings…')).toHaveCount(0);
+	if (process.env.SHOT_DIR) for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.emulateMedia({ colorScheme });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/panel-${width}-${colorScheme}.png`, fullPage: true });
+	}
+});
+
+test('a family with no versions says its learnsub isn\'t available, with no panel and nothing left loading', async ({ page }) => {
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, [], await keyOf(videoPath));
+	await pick(page);
+	await expect(page.locator('p.error')).toContainText('this entry has no timings');
+	await expect(panel(page)).toHaveCount(0);
+	await expect(page.getByText('Loading the timings…')).toHaveCount(0);
+});
+
+test('a version chosen on the panel opens, and is opened again with no panel', async ({ page }) => {
+	await meetPanel(page);
+	await panel(page).getByRole('button', { name: /^Transcribed/ }).click();
+	await expect(page.locator('.learn-player')).toBeVisible();
+	await expect(panel(page)).toHaveCount(0);
+	await expect(chooser(page)).toHaveValue('source-a');
+	expect(await remembered(page)).toBe('source-a');
+	await visit(page);
+	await expect(chooser(page)).toHaveValue('source-a');
+	await expect(panel(page)).toHaveCount(0);
+});
+
+test('a choice kept before a higher version was made asks again', async ({ page }) => {
+	await keepChoice(page, 'source-a', family()[1].createdAt - 1);
+	await meetPanel(page);
+});
+
+test('with the best version always opened, no panel shows and the best opens over a kept choice', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('best-version', 'true'));
+	await keepChoice(page, 'source-a', Date.now());
+	page.on('pageerror', error => { throw error; });
+	await serveFamily(page, family(), await keyOf(videoPath));
+	await visit(page);
+	await expect(panel(page)).toHaveCount(0);
+	await expect(chooser(page)).toHaveValue('source-b');
+	await expect(page.getByRole('checkbox', { name: 'Always open the best version' })).toBeChecked();
+	if (process.env.SHOT_DIR) for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		await page.locator('.player-bar').screenshot({ path: `${process.env.SHOT_DIR}/playing-on-row-1280-${colorScheme}.png` });
+	}
+});
+
+test('ticking "Always open the best version" on the panel opens the best and keeps the preference', async ({ page }) => {
+	await meetPanel(page);
+	await panel(page).getByRole('checkbox', { name: 'Always open the best version' }).click(); // the panel goes as it opens
+	await expect(page.locator('.learn-player')).toBeVisible();
+	await expect(chooser(page)).toHaveValue('source-b');
+	expect(await page.evaluate(() => localStorage.getItem('best-version'))).toBe('true');
+});
 
 test('one source shows no chooser', async ({ page }) => {
 	await open(page);
 	await expect(chooser(page)).toHaveCount(0);
 });
 
-test('two sources show their kind and date, never a file name, and open on the default without remembering it', async ({ page }) => {
+test('two sources show their kind and date, never a file name, and the one picked on the panel opens with its offset', async ({ page }) => {
 	await openFamily(page);
 	await expect(chooser(page).locator('option')).toHaveText([TRANSCRIBED, SUPPLIED]);
+	// A screen reader is told each version's label, not its mark's bars.
+	await expect(chooser(page).getByRole('option')).toHaveCount(2);
+	await expect(chooser(page).getByRole('option', { name: 'Transcribed Mar 15, 2026', exact: true })).toHaveCount(1);
+	await expect(chooser(page).getByRole('option', { name: 'Supplied subtitles Apr 20, 2026', exact: true })).toHaveCount(1);
 	await expect(chooser(page)).toHaveValue('source-b');
 	// Its offset is the file's (1) less the source's (0.5).
 	await expectOffset(page, 0.5);
 	await seek(page, 3);
 	await expect(page.locator('.subs-layer')).toContainText('Howdy');
-	expect(await remembered(page)).toBeNull();
+	expect(await remembered(page)).toBe('source-b');
+	if (process.env.SHOT_DIR) for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/playing-${width}-${colorScheme}.png`, fullPage: true });
+	}
+});
+
+test('a version the viewer made says so in the chooser', async ({ page }) => {
+	const [transcript, supplied] = family();
+	await openFamily(page, [transcript, { ...supplied, mine: true }]);
+	await expect(chooser(page).locator('option')).toHaveText([TRANSCRIBED, `${SUPPLIED} · Made by you`]);
 });
 
 test('choosing a source reloads its translations with the player and the time unchanged, and survives a reload', async ({ page }) => {
@@ -1028,7 +1202,7 @@ test('a source that won\'t load leaves the current one on, says so beside the ch
 	await expect(chooser(page)).toHaveValue('source-b');
 	await expect(page.locator('.subs-layer')).toContainText('Howdy');
 	await expect(page.getByRole('link', { name: 'Another copy · 0043' })).toHaveCount(0);
-	expect(await remembered(page)).toBeNull();
+	expect(await remembered(page)).toBe('source-b'); // as picked on the panel
 	// Going on clears it.
 	await page.unroute('**/offset-layer/0-*');
 	await chooser(page).selectOption({ label: TRANSCRIBED });
@@ -1066,7 +1240,7 @@ test('a job\'s Watch opens the source it made, remembered for a family with seve
 	await serveFamily(page, family(), JOB_KEY);
 	await page.route('**/job-result', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
 	const clickWatch = async (sources: string[]) => {
-		await page.addInitScript(([key, sources]) => { Object.assign(window, { jobKey: key, jobSource: 'source-a', familySources: (sources as string[]).map((_id) => ({ _id })) }); }, [JOB_KEY, sources] as const);
+		await page.addInitScript(([key, sources]) => { Object.assign(window, { jobKey: key, jobSource: 'source-a', familySources: (sources as string[]).map((_id) => ({ _id, level: _id === 'source-b' ? 3 : 2, mine: false, createdAt: 1 })) }); }, [JOB_KEY, sources] as const);
 		await page.goto(`${base}job-result`);
 		const watch = page.getByRole('link', { name: 'Watch' });
 		await expect(watch).toHaveAttribute('href', '/watch?entry=42');
@@ -1113,7 +1287,7 @@ test('a video given to a job from a compatible copy opens with the family key it
 });
 
 test('a remembered source that won\'t open gives way to the default, and is forgotten', async ({ page }) => {
-	await page.addInitScript(() => { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('learnsub-source:entry-1', 'source-a'); } });
+	await page.addInitScript(() => { if (!sessionStorage.getItem('set')) { sessionStorage.setItem('set', '1'); localStorage.setItem('learnsub-source:entry-1', JSON.stringify({ id: 'source-a', at: Date.now() })); } });
 	await serveFamily(page, family(), await keyOf(videoPath));
 	await page.route('**/offset-layer/0-*', r => r.abort());
 	await visit(page);
@@ -1122,23 +1296,41 @@ test('a remembered source that won\'t open gives way to the default, and is forg
 	expect(await remembered(page)).toBeNull();
 });
 
-test('a default source that won\'t open offers the chooser, and another source opens from it', async ({ page }) => {
-	page.on('pageerror', error => { throw error; });
-	await serveFamily(page, family(), await keyOf(videoPath));
+test('the best source picked on the panel that won\'t open says so, isn\'t remembered, and another opens from the panel', async ({ page }) => {
+	await meetPanel(page);
 	await page.route('**/offset-layer/1-*', r => r.abort());
-	await page.route('**/offset-test*', r => r.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="/@fs${directory}/mount.js"></script>` }));
-	await page.goto(`${base}offset-test?entry=42`);
-	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByText(/Couldn't open the learnsub/)).toBeVisible();
-	await chooser(page).selectOption({ label: TRANSCRIBED });
-	await expect(page.getByText(/Couldn't open the learnsub/)).toHaveCount(0);
+	await panel(page).getByRole('button', { name: /^Supplied/ }).click();
+	await expect(page.getByRole('alert')).toContainText("Couldn't open the learnsub");
+	await expect(panel(page)).toBeVisible();
+	expect(await remembered(page)).toBeNull();
+	await panel(page).getByRole('button', { name: /^Transcribed/ }).click();
+	await played(page);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await expectOffset(page, 1);
 	expect(await remembered(page)).toBe('source-a');
 });
 
+test('another source picked on the panel that won\'t open isn\'t swapped for the best: it says so, and another opens from the panel', async ({ page }) => {
+	await meetPanel(page);
+	const asked: (string | null)[] = [];
+	page.on('request', (r) => { if (r.url().includes('/offset-layer-urls')) asked.push(new URL(r.url()).searchParams.get('source')); });
+	await page.route('**/offset-layer/0-*', r => r.abort());
+	await panel(page).getByRole('button', { name: /^Transcribed/ }).click();
+	await expect(page.getByRole('alert')).toContainText("Couldn't open the learnsub");
+	await expect(panel(page)).toBeVisible();
+	await expect(page.locator('.learn-player')).toHaveCount(0);
+	expect(asked).toEqual(['source-a']);
+	expect(await remembered(page)).toBeNull();
+	await panel(page).getByRole('button', { name: /^Supplied/ }).click();
+	await played(page);
+	await expect(chooser(page)).toHaveValue('source-b');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	expect(await remembered(page)).toBe('source-b');
+});
+
 test('a key that opens no layer is told at once, with no other source tried or offered', async ({ page }) => {
 	page.on('pageerror', error => { throw error; });
-	await page.addInitScript(() => { localStorage.setItem('learnsub-source:entry-1', 'source-a'); (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', registered: true }]; });
+	await page.addInitScript(() => { localStorage.setItem('learnsub-source:entry-1', JSON.stringify({ id: 'source-a', at: Date.now() })); (window as unknown as { matchCandidates: object[] }).matchCandidates = [{ entryId: 'entry-2', no: 43, title: 'Another copy', registered: true }]; });
 	await serveFamily(page, family(), 'cd'.repeat(32));
 	const asked: (string | null)[] = [];
 	page.on('request', (r) => { if (r.url().includes('/offset-layer-urls')) asked.push(new URL(r.url()).searchParams.get('source')); });
@@ -1174,4 +1366,91 @@ test('the gloss button waits for a source on its way, and a switch clears what t
 	pass();
 	await expect(asks).toBeVisible();
 	await expect(add).toHaveAttribute('aria-busy', 'false');
+});
+
+/** A French film with one audio track and a plainly labelled French text track: the subtitles a new version in the
+ * family would be made from. Its German track is offered to be added as a translation once the tracks have been read:
+ * what says the notice has been decided (headsRead). */
+const frenchSubtitles = () => withSubtitles('french-subs.mkv', [['fra', 'French', FULL_TRACK], ['deu', 'Deutsch', FULL_TRACK]], oneTrack('french.mp4'));
+/** The same tracks in an MP4, as tx3g: /watch can read them, /get can't make a version from them. */
+function frenchMp4() {
+	const path = join(directory, 'french-subs.mp4'), srt = join(directory, 'french-subs.srt');
+	writeFileSync(srt, FULL_TRACK);
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', oneTrack('french.mp4'), '-i', srt, '-i', srt, '-map', '0', '-map', '1:s', '-map', '2:s', '-c', 'copy', '-c:s', 'mov_text',
+		'-metadata:s:s:0', 'language=fra', '-metadata:s:s:1', 'language=deu', path]);
+	return path;
+}
+/** The file's subtitle tracks have been read, and the notice decided. */
+const headsRead = (page: Page) => expect(addSubs(page)).toBeVisible();
+/** Opens the entry with `film`, its own file, on its one audio track. */
+const openOwn = async (page: Page, film: string) => {
+	await page.addInitScript(() => { (window as unknown as { fileAccess: object }).fileAccess = { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }; });
+	await open(page, timings, film);
+};
+const betterVersion = (page: Page) => page.getByText('Your video has French subtitles. A version made from them would be more accurate than the transcribed one.');
+const seen = (page: Page, entryId: string) => page.evaluate((id) => localStorage.getItem(`better-version-seen:${id}`), entryId);
+
+test('a family with only a transcript, opened with a file that has subtitles in its language, says so under the player once; another family still does', async ({ page }) => {
+	const film = frenchSubtitles();
+	await openOwn(page, film);
+	await expect(betterVersion(page)).toBeVisible();
+	await expect(page.locator('.better-version [data-level]')).toHaveAttribute('data-level', '3');
+	expect(await page.evaluate(() => !!(document.querySelector('.learn-player')!.compareDocumentPosition(document.querySelector('.better-version')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+	expect(await seen(page, 'entry-1')).not.toBeNull();
+	if (process.env.SHOT_DIR) for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/watch-${width}-${colorScheme}.png`, fullPage: true });
+	}
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await visit(page, film); // the page loaded again: shown already for this family
+	await headsRead(page);
+	await expect(betterVersion(page)).toHaveCount(0);
+	await page.addInitScript(() => { (window as unknown as { entryId: string }).entryId = 'entry-2'; });
+	await visit(page, film);
+	await expect(betterVersion(page)).toBeVisible();
+	expect(await seen(page, 'entry-2')).not.toBeNull();
+});
+
+test('the notice\'s button goes to Get a learnsub\'s form for the entry, with the file', async ({ page }) => {
+	await openOwn(page, frenchSubtitles());
+	await page.getByRole('button', { name: 'Make a version from the subtitles' }).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/get?make=42');
+	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/picked.svelte.ts')).picked.file?.name)).toBe('french-subs.mkv');
+});
+
+test('through the notice\'s button, in one visit: Get a learnsub opens on the same file, with the form for a new version in the family and its French track as the spoken subtitles', async ({ page }) => {
+	await page.addInitScript(() => Object.assign(window, { followGoto: true, // /get finds the file in the same family, with only its transcript
+		fileRows: [{ entry: { _id: 'entry-1', no: 42, title: 'Offset fixture', lang: 'fr', words: 2 }, audioTrack: null }],
+		familySources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1, translations: [] }] }));
+	await openOwn(page, frenchSubtitles());
+	await page.getByRole('button', { name: 'Make a version from the subtitles' }).click();
+	await expect(page.locator('form').getByRole('button', { name: 'Make the learnsub' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // a new version, in the family
+	const spoken = page.getByRole('combobox', { name: 'French subtitles', exact: true });
+	await expect(spoken).toHaveValue('t3'); // after the picture and the sound
+	expect(await spoken.evaluate((s: HTMLSelectElement) => s.selectedOptions[0].textContent)).toMatch(/^#3 · fra · French\b/);
+	expect(await calls(page, 'jobs:create')).toEqual([]); // nothing starts by itself
+});
+
+test('a file whose tracks a new version wouldn\'t be made from shows no notice', async ({ page }) => {
+	await open(page, timings, withSubtitles('two-audio-subs.mkv', [['fra', 'French', FULL_TRACK], ['deu', 'Deutsch', FULL_TRACK]])); // French and English audio: possibly a dub
+	await headsRead(page);
+	await expect(betterVersion(page)).toHaveCount(0);
+	expect(await seen(page, 'entry-1')).toBeNull();
+});
+
+test('an MP4\'s subtitles in the family\'s language, which /get can\'t make a version from, show no notice', async ({ page }) => {
+	await openOwn(page, frenchMp4());
+	await headsRead(page); // its tx3g tracks were read: the German one is offered as a translation
+	await expect(betterVersion(page)).toHaveCount(0);
+	expect(await seen(page, 'entry-1')).toBeNull();
+});
+
+test('a guest in a room is never shown the notice: its decision is behind the page\'s guest check', () => {
+	// Watching together reads no tracks of the viewer's file; a slow cowatch test would show nothing more.
+	const source = readFileSync(resolve('src/routes/watch/+page.svelte'), 'utf8');
+	const decision = source.slice(source.indexOf('let noticeDecided'), source.indexOf('betterVersionTrack({'));
+	expect(decision).toMatch(/if \(guest \|\| noticeDecided/);
 });

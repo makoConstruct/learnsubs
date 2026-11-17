@@ -193,6 +193,17 @@ class V3ValidationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     contract.validate_v3(data)
 
+    def test_signs_by_language_in_order_of_start(self):
+        data = fixture(3)
+        data["signs"] = {"en": [[1000, 2000, "Mom"], [1000, 2500.5, "Breaking News 🚪"]], "yue": [], "und": [[0, 0, "x"]]}
+        contract.validate_v3(data)
+        for signs in ({"EN": [[1000, 2000, "Mom"]]}, {"en": [[2000, 3000, "A"], [1000, 4000, "B"]]},
+                      {"en": [[1000, 2000, "\ud800"]]}, {"en": [[1000, 2000, "a\udc00b"]]},
+                      {"en": [[1000, 2000, ""]]}, {"en": [[2000, 1000, "Mom"]]}, {"en": [[float("nan"), 2000, "a"]]},
+                      {"en": [[1000, 2000, "Mom", 1]]}, {"en": "Mom"}, [[1000, 2000, "Mom"]], None):
+            with self.subTest(signs=signs), self.assertRaisesRegex(ValueError, "signs"):
+                contract.validate_v3({**data, "signs": signs})
+
     def test_rejects_gloss_before_subtitles(self):
         data = fixture(3)
         data["translations"].reverse()

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Timings } from '../src/lib/learnsub/versions';
 import { fakeEntry } from './fake-entry';
+import defaultTheme from '../../themes/default.json' with { type: 'json' };
 
 // Run against a development server with PLAYWRIGHT_TEST_BASE_URL set (fake-entry.ts patches what it serves).
 // Generate media instead of depending on a developer's movie or a network fixture.
@@ -66,12 +67,14 @@ test('displays both translations with independent timing and matching, and swaps
 	const bottom = page.locator('.subs-layer[data-position="bottom"]');
 	await expect(top).toContainText('Hello');
 	await expect(bottom).toContainText('Good day');
-	await expect(top).toContainText('Bonjour');
+	// Over the gloss, the provided subtitles are their translated text alone: the gloss below carries the spoken words.
+	await expect(top).not.toContainText('Bonjour');
 	await expect(bottom).toContainText('Bonjour');
 	// The unlinked gloss word stays dim while the independently matched words light up.
 	await expect(bottom.locator('.fill span').filter({ hasText: /^Good$/ })).toHaveCSS('color', 'rgb(208, 208, 208)');
 	await expect(bottom.locator('.fill span').filter({ hasText: /^day$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
-	await expect(top.locator('.fill span').filter({ hasText: /^Hello$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
+	// ...and still, in the plain look of words with nothing to link to.
+	await expect(top.locator('.fill span').filter({ hasText: /^Hello$/ })).toHaveCSS('color', `rgba(255, 255, 255, ${defaultTheme.tr_only_opacity})`);
 	// Taking the upper one away leaves the lower where it is, and ⇅ shows the other alone.
 	await upper(page).click();
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
@@ -489,4 +492,152 @@ test('subtitle sizes scale each kind of line, keep it on screen, and are kept fo
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
 	await expect(page.getByLabel('Spoken words size', { exact: true })).toHaveValue('200');
 	await expect(page.getByLabel('Translation size', { exact: true })).toHaveValue('75');
+});
+
+/** A learnsub with signs (text in the picture, translated) in `lang`: two signs up together, twelve long ones together, then
+ * one alone. */
+const notice = (k: number) => `Notice ${k + 1}: the harbour ferry to the islands leaves from platform ${k + 3} once the storm has passed`;
+function signTimings(base: Timings = timings, lang = 'en'): Timings {
+	return { ...structuredClone(base), signs: { [lang]: [
+		[2000, 5000, 'Mom'], [2000, 5000, 'Darling, are you home yet?'],
+		...Array.from({ length: 12 }, (_, k): [number, number, string] => [6000, 9000, notice(k)]),
+		[10000, 11000, 'The next day']
+	] } };
+}
+const twelve = Array.from({ length: 12 }, (_, k) => notice(k));
+
+/** Opens `subtitles` in a window `width` × `height` with Tight display on or off. */
+async function openSigns(page: Page, subtitles: Timings, tight: boolean, [width, height] = [1100, 1000]) {
+	await page.setViewportSize({ width, height });
+	await page.addInitScript((on) => localStorage.setItem('player-tight', on), tight ? '1' : '0');
+	await openPlayer(page, subtitles);
+}
+
+/** The signs up and where: in the bar when it shows (each column), in the card (each sign), with the picture's box and
+ * the top of the dialogue's lines (null with none up). */
+const shownSigns = (page: Page) => page.evaluate(() => {
+	const box = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+	const bar = document.querySelector('.signs .bar'), card = document.querySelector('.signs .card');
+	const signs = (within: Element, each: string) => [...within.querySelectorAll(each)].map((e) => ({ text: e.textContent, ...box(e) }));
+	return {
+		picture: box(document.querySelector('.picture')!),
+		bar: bar && getComputedStyle(bar).visibility === 'visible' && bar.querySelector('.col') ? { ...box(bar), signs: signs(bar, '.col') } : null,
+		card: card ? { ...box(card), signs: signs(card, '.sign') } : null,
+		dialogueTop: Math.min(...[...document.querySelectorAll('.subs-layer[data-position="bottom"] .blk')].map((b) => b.getBoundingClientRect().top), Infinity)
+	};
+});
+type Box = { left: number; top: number; right: number; bottom: number };
+const inside = (inner: Box, outer: Box) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
+test('signs show in the bar when the film leaves one', async ({ page }, testInfo) => {
+	await openSigns(page, signTimings(), false);
+	await seek(page, 3);
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.map((s) => s.text)).toEqual(['Mom', 'Darling, are you home yet?']);
+	const { picture, bar, card } = await shownSigns(page);
+	expect(card).toBeNull();
+	// Above the picture, side by side, each inside the bar.
+	expect(bar!.bottom).toBeLessThanOrEqual(picture.top + 0.5);
+	const [first, second] = bar!.signs;
+	expect(second.left).toBeGreaterThanOrEqual(first.right - 0.5);
+	expect(second.top).toBeLessThan(first.bottom);
+	for (const sign of bar!.signs) expect(inside(sign, bar!)).toBe(true);
+	await page.locator('.viewport').screenshot({ path: testInfo.outputPath('signs-bar.png') });
+	// One alone, and none between groups once a brief one's hold is over.
+	await seek(page, 10.5);
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.map((s) => s.text)).toEqual(['The next day']);
+	await seek(page, 11.8);
+	await expect.poll(async () => { const s = await shownSigns(page); return [s.bar, s.card]; }).toEqual([null, null]);
+});
+
+test('a group of signs that doesn\'t fit the bar shows in the card', async ({ page }, testInfo) => {
+	await openSigns(page, signTimings(), false);
+	await seek(page, 7);
+	await expect.poll(async () => (await shownSigns(page)).card?.signs.map((s) => s.text)).toEqual(twelve);
+	const { picture, bar, card, dialogueTop } = await shownSigns(page);
+	expect(bar).toBeNull();
+	// The card stops above the dialogue's lines, in the picture, and every sign is wholly in it.
+	expect(dialogueTop).toBeLessThan(picture.bottom);
+	expect(card!.bottom).toBeLessThanOrEqual(dialogueTop + 0.5);
+	expect(inside(card!, picture)).toBe(true);
+	for (const sign of card!.signs) expect(inside(sign, card!), sign.text!).toBe(true);
+	await page.locator('.viewport').screenshot({ path: testInfo.outputPath('signs-card-tall.png') });
+	// The next group tries the bar again.
+	await seek(page, 3);
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.length).toBe(2);
+});
+
+test('with Tight on, signs show in the card, and move there when the bar goes', async ({ page }, testInfo) => {
+	await openSigns(page, signTimings(), false);
+	await seek(page, 3);
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.length).toBe(2);
+	await page.getByRole('button', { name: 'Tight display', exact: true }).click();
+	await expect.poll(async () => (await shownSigns(page)).card?.signs.map((s) => s.text)).toEqual(['Mom', 'Darling, are you home yet?']);
+	const { picture, bar, card } = await shownSigns(page);
+	expect(bar).toBeNull();
+	expect(inside(card!, picture)).toBe(true);
+	expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(3);
+	await page.locator('.viewport').screenshot({ path: testInfo.outputPath('signs-card.png') });
+});
+
+test('in dual mode the signs card is below the top translation', async ({ page }, testInfo) => {
+	await openSigns(page, signTimings(dualTimings()), true);
+	await seek(page, 3.2);
+	await expect(upper(page)).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Hello');
+	await expect.poll(async () => (await shownSigns(page)).card?.signs.length).toBe(2);
+	const topBottom = Math.max(...await page.locator('.subs-layer[data-position="top"] .blk').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().bottom)));
+	const { picture, card } = await shownSigns(page);
+	expect(card!.top).toBeGreaterThanOrEqual(topBottom);
+	expect(inside(card!, picture)).toBe(true);
+	await page.locator('.viewport').screenshot({ path: testInfo.outputPath('signs-dual.png') });
+});
+
+test('in dual mode the top lines are measured when they change, not as the film plays', async ({ page }) => {
+	await openSigns(page, signTimings(dualTimings()), true);
+	await seek(page, 3.2);
+	await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Hello');
+	await page.evaluate(() => {
+		const rect = Element.prototype.getBoundingClientRect, w = window as unknown as { topMeasured: number };
+		w.topMeasured = 0;
+		Element.prototype.getBoundingClientRect = function () {
+			if (this.matches('.subs-layer[data-position="top"] > *')) w.topMeasured++;
+			return rect.call(this);
+		};
+	});
+	const measured = () => page.evaluate(() => (window as unknown as { topMeasured: number }).topMeasured);
+	for (const t of [3.6, 4.0, 4.4]) await seek(page, t); // the same lines, at other times
+	await page.waitForTimeout(300);
+	expect(await measured()).toBe(0);
+	await seek(page, 8); // other lines
+	await expect(page.locator('.subs-layer[data-position="top"]')).toContainText('Thanks');
+	await expect.poll(measured).toBeGreaterThan(0);
+});
+
+test('the Signs chip hides them, is remembered, and is absent without signs', async ({ page, browser }, testInfo) => {
+	await openSigns(page, signTimings(), false);
+	await seek(page, 3);
+	const chip = page.getByRole('checkbox', { name: 'Signs', exact: true });
+	await expect(chip).toBeChecked();
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.length).toBe(2);
+	await page.locator('.player-bar').screenshot({ path: testInfo.outputPath('signs-chip-on.png') });
+	await chip.uncheck();
+	await expect(page.locator('.signs')).toHaveCount(0);
+	await page.locator('.player-bar').screenshot({ path: testInfo.outputPath('signs-chip-off.png') });
+	await page.reload();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	await seek(page, 3);
+	await expect(chip).not.toBeChecked();
+	await expect(page.locator('.signs')).toHaveCount(0);
+	await chip.check();
+	await expect.poll(async () => (await shownSigns(page)).bar?.signs.length).toBe(2);
+
+	// Signs only in French, watched in English: no chip, no signs.
+	const other = await browser.newPage();
+	await openSigns(other, signTimings(timings, 'fr'), false);
+	await seek(other, 3);
+	await expect(other.getByRole('checkbox', { name: 'Spoken words', exact: true })).toBeVisible();
+	await expect(other.getByRole('checkbox', { name: 'Signs', exact: true })).toHaveCount(0);
+	await expect(other.locator('.signs')).toHaveCount(0);
+	await other.close();
 });

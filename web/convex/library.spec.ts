@@ -308,6 +308,22 @@ describe('simple archive library', () => {
 		expect(await t.query(api.library.work, { id: 'not-an-id' })).toBeNull();
 		expect(await t.query(api.library.work, { id: entryId })).toBeNull();
 	});
+	it("gives each of a title's versions its level, and whether the caller made it", async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const entryId = await entry(t, 1, workId); // a transcript with no job
+		const [ana, bo] = await t.run(async ctx => [await ctx.db.insert('users', { email: 'ana@example.com', balance: 0 }), await ctx.db.insert('users', { email: 'bo@example.com', balance: 0 })]);
+		await t.run(async ctx => {
+			const jobId = await ctx.db.insert('jobs', { kind: 'source', fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [], entryId, userId: ana });
+			await ctx.db.insert('sources', { entryId, kind: 'subtitles', object: 'layers/1/subs.lse', engine: {}, commit: 'c0ffee', check: { fit: 0.48, confidence: 0.36 }, anchorOffsetSeconds: 0, cues: 1, words: 7, jobId });
+		});
+		const sources = async (who: Pick<typeof t, 'query'>) => (await who.query(api.library.work, { id: workId }))!.entries[0].sources;
+		expect((await sources(t.withIdentity({ subject: `${ana}|session` }))).map(({ kind, level, mine }) => ({ kind, level, mine }))).toEqual([
+			{ kind: 'transcript', level: 2, mine: false }, { kind: 'subtitles', level: 1, mine: true }]);
+		expect((await sources(t.withIdentity({ subject: `${bo}|session` }))).map(s => s.mine)).toEqual([false, false]);
+		expect((await sources(t)).map(s => s.mine)).toEqual([false, false]);
+		expect(JSON.stringify(await sources(t))).not.toMatch(/check|commit|c0ffee|jobId|object|engine/);
+	});
 	it('keeps unidentified entry links and filters and paginates by title, kind, and language', async () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
@@ -501,7 +517,7 @@ describe('what a library row says about translations', () => {
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
 		await translate(t, await entry(t, 1, workId), 'gloss', 'de');
 		const work = await t.query(api.library.work, { id: workId });
-		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), translations: [{ kind: 'gloss', language: 'de' }] }]);
+		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), level: 2, mine: false, translations: [{ kind: 'gloss', language: 'de' }] }]);
 	});
 	it('offers the newest entries for the home page, in the language being learned', async () => {
 		const t = convexTest(schema, modules);

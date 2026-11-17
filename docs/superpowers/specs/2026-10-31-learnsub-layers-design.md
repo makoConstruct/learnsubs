@@ -45,8 +45,8 @@ work                the film or episode, as now
 ### New tables
 
 ```
-sources:      entryId, kind: 'transcript' | 'subtitles', object (R2 key), engine, commit?, anchorOffsetSeconds,
-              cues, words, jobId?
+sources:      entryId, kind: 'transcript' | 'subtitles', object (R2 key), engine, commit?, check?,
+              anchorOffsetSeconds, cues, words, jobId?
 translations: sourceId, entryId, kind: 'gloss' | 'subtitles', language, object (R2 key), engine, commit?,
               cues, units, current: boolean, jobId?
 ```

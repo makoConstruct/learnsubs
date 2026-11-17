@@ -1,6 +1,7 @@
 /** The learnsub format written by learnsubs/render.py (out/<name>.json), and the theme. */
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
+import { signsFit, type Cue } from '../learnsub/v3';
 import { normalizeLanguage } from '../languages';
 import { Fault } from '../fault';
 
@@ -57,6 +58,8 @@ export interface Learnsub {
 	audioTrack?: number;
 	/** File/track playback correction: subtitleTime = mediaTime + this offset. */
 	subtitleOffsetSeconds?: number;
+	/** Text in the picture, by language (Timings `signs`). */
+	signs?: Record<string, Cue[]>;
 }
 
 /** `reading_inline`: the spoken language's `above` aid (show_above) replaces the word instead of riding over it
@@ -68,7 +71,7 @@ export const DEFAULT_THEME: Theme = defaultTheme;
  * code (fault.ts): only a cowatch peer's reaches a viewer, as a failed transfer. Version 2 and older came from
  * players whose translations were all English. */
 export function parseLearnsub(raw: unknown): Learnsub {
-	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number };
+	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number; signs?: unknown };
 	if (!d || typeof d !== 'object') throw new Fault('learnsub.notObject');
 	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Fault('learnsub.newer');
 	// A spoken word's aids were `kana` and `romaji` until 2026-11: a cowatch film put on before then has them so, in its
@@ -113,6 +116,8 @@ export function parseLearnsub(raw: unknown): Learnsub {
 	return {
 		version: 3, translations, units: translations[0].units,
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),
-		...(Number.isFinite(d.subtitleOffsetSeconds) && { subtitleOffsetSeconds: d.subtitleOffsetSeconds })
+		...(Number.isFinite(d.subtitleOffsetSeconds) && { subtitleOffsetSeconds: d.subtitleOffsetSeconds }),
+		// Signs that aren't sound are left out: the film plays without them.
+		...(signsFit(d.signs) && { signs: d.signs })
 	};
 }

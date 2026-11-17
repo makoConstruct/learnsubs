@@ -27,7 +27,7 @@ export async function fakeEntry(page: Page, film: string, timings: object,
 		const translations = published ? split.translations : [];
 		const urls = { source: '/fake-entry-layer/0', translations: translations.map((_, i) => `/fake-entry-layer/${i + 1}`) };
 		const listed = translations.map((x, i) => ({ _id: `translation-${i + 1}`, kind: x.kind, language: x.language, cues: x.cues.length, createdAt: 1 }));
-		const layers = { sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: source.cues.length, words: source.words.length, making, translations: listed }] };
+		const layers = { sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1, anchorOffsetSeconds: 0, cues: source.cues.length, words: source.words.length, making, translations: listed }] };
 		// Its library row, as library.ts buildRow makes one for an entry with no identity.
 		const languages = [...new Set(translations.map((x) => x.language))].sort();
 		const row = { id: 'entry-1', kind: 'unresolved', title: fake.title, entryCount: 1, languages: [source.lang], href: '/entry/1',

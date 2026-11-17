@@ -16,11 +16,15 @@
 		trLang = '',
 		srcScript = null,
 		trScript = null,
-		position = 'bottom'
+		position = 'bottom',
+		reach = $bindable(0)
 	}: {
 		blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string;
 		/** Each side's script where it isn't its language's own (han-script.ts): traditional Chinese. */
 		srcScript?: string | null; trScript?: string | null; position?: 'top' | 'bottom';
+		/** How far into the layer from its edge (its top, or its bottom) its shown lines reach, in px (0 with none), for what
+		 * is drawn beside them (Signs.svelte's card). */
+		reach?: number;
 	} = $props();
 
 	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
@@ -29,6 +33,25 @@
 	const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 	let idle = $derived(rgb(theme.idle_color)), active = $derived(rgb(theme.active_color)), oc = $derived(rgb(theme.outline_color));
 	let shown = $derived(visible(blocks, time));
+
+	let layerBox: HTMLElement;
+	function measure() {
+		const edge = layerBox.getBoundingClientRect(), lines = [...layerBox.children].map((b) => b.getBoundingClientRect());
+		reach = Math.max(0, ...lines.map((b) => (position === 'top' ? b.bottom - edge.top : edge.bottom - b.top)));
+	}
+	// Measured when a block comes or goes (`shown` is new each frame; which blocks it holds isn't), when the blocks are
+	// re-planned (the sizes or the theme changed), and when the layer is resized.
+	const shownIds = $derived(shown.map((b) => b.unit.id).join(' '));
+	$effect(() => {
+		void blocks;
+		void shownIds;
+		measure();
+	});
+	$effect(() => {
+		const sized = new ResizeObserver(measure);
+		sized.observe(layerBox);
+		return () => sized.disconnect();
+	});
 	let wordGap = $derived(
 		theme.src_word_gap ?? (lang ? langWordGap(lang) : blocks.some((b) => /[぀-ヿ一-鿿]/.test(b.unit.src_words[0]?.surface ?? '')) ? ' ' : ' ')
 	);
@@ -70,7 +93,7 @@
 	</div>
 {/snippet}
 
-<div class="subs-layer" data-position={position} style="--u:{unit};--rp:{RUBY_PAD_EM}em;font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
+<div class="subs-layer" bind:this={layerBox} data-position={position} style="--u:{unit};--rp:{RUBY_PAD_EM}em;font-family:'{theme.font}','Noto Sans JP','Noto Sans CJK JP',sans-serif">
 	{#each shown as b (b.unit.id)}
 		<div class="blk" style="{position}:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}

@@ -612,10 +612,14 @@ describe('adding a translation to a source', () => {
 				stages: [{ id: 'extract', state: 'done' }, { id: 'pair' }, { id: 'influence' }] });
 		});
 
-		it('takes nothing but its subtitles', async () => {
+		it('takes nothing but its subtitles and their signs', async () => {
 			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await addSubtitles(t, sourceId);
 			for (const role of ['audio', 'src_subs'] as const)
 				await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 })).rejects.toThrow(/subtitles/);
+			for (const role of ['tr_subs', 'signs'] as const)
+				expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role, bytes: 1 })).toMatchObject({ key: `jobs/${jobId}/${role}` });
+			await t.mutation(api.jobs.start, { jobId, key });
+			expect((await t.query(api.jobs.get, { jobId }))!.stages.find((s) => s.id === 'extract')).toMatchObject({ state: 'done', done: 1, total: 1 });
 		});
 
 		it('refuses a source that\'s gone, a second in the language, the spoken language, what isn\'t a translation language and uncounted text', async () => {
@@ -1112,5 +1116,20 @@ describe('translation subtitles\' language', () => {
 		await t.run((ctx) => ctx.db.patch(jobId, { trLanguage: 'es' }));
 		await t.mutation(api.jobs.start, { jobId, key: createInput.key });
 		expect((await t.run((ctx) => ctx.db.get(jobId)))!.status).toBe('queued');
+	});
+});
+
+describe('the film\'s signs', () => {
+	it('go to the pipeline with a job\'s other inputs, and aren\'t counted as a file extracted', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, srcChars: 10 });
+		for (const role of ['audio', 'src_subs', 'signs'] as const) await t.mutation(api.jobs.uploadUrl, { jobId, key: createInput.key, role, bytes: 1 });
+		await t.mutation(api.jobs.start, { jobId, key: createInput.key });
+		expect((await t.query(api.jobs.get, { jobId }))!.stages.find((s) => s.id === 'extract')).toMatchObject({ state: 'done', done: 2, total: 2 });
+		vi.stubEnv('LIBRARY_KEY_SECRET', 'c'.repeat(64)); vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const send = vi.fn(async (_url: unknown, _opts: RequestInit) => new Response('{}'));
+		vi.stubGlobal('fetch', send);
+		await t.action(internal.jobs.dispatch, { jobId });
+		expect(JSON.parse(send.mock.calls[0][1].body as string).inputs).toEqual({
+			audio: `https://objects/jobs/${jobId}/audio`, src_subs: `https://objects/jobs/${jobId}/src_subs`, signs: `https://objects/jobs/${jobId}/signs` });
 	});
 });

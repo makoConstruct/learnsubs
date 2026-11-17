@@ -15,6 +15,15 @@ describe('the film details a peer sends', () => {
 		expect(parseMeta(JSON.parse(JSON.stringify(plain)))).toEqual(plain);
 	});
 
+	it('keeps the signs of the source’s learnsub, and drops ones that aren’t sound, keeping the film', () => {
+		const signs = { en: [[1000, 2500, 'EXIT']] };
+		const film = (s: unknown) => JSON.parse(JSON.stringify({ title: 'Film', lang: 'ja', learnsub: { ...learnsub([unit(0)]), signs: s } }));
+		expect(parseMeta(film(signs))).toMatchObject({ title: 'Film', learnsub: { signs, units: [unit(0)] } });
+		const m = parseMeta(film({ en: [[2500, 1000, 'EXIT']] }));
+		expect(m).toMatchObject({ title: 'Film', learnsub: { units: [unit(0)] } });
+		expect('learnsub' in m && 'signs' in m.learnsub).toBe(false);
+	});
+
 	it('rejects what would crash the player', () => {
 		const bad: unknown[] = [
 			null, 'film', { title: 7, lang: 'ja', learnsub: learnsub([]) },

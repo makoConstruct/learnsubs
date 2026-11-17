@@ -16,7 +16,7 @@
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
-	import { rememberSource } from '#lib/learnsub/source-choice.ts';
+	import { chosenAt, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -200,7 +200,7 @@
 	{/if}
 	{#if j.status === 'done'}
 		<div class="actions">
-			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && (layers.data?.sources.length ?? 0) > 1) rememberSource(j.entryId!, j.sourceId); }}>{t('make.job.watch')} <PointingHand /></a>{/if}
+			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && layers.data && layers.data.sources.length > 1) rememberSource(j.entryId!, j.sourceId, chosenAt(layers.data.sources)); }}>{t('make.job.watch')} <PointingHand /></a>{/if}
 			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
