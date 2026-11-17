@@ -47,6 +47,8 @@ line by the Start button, and /you gains sign-in, a balance, a statement and a h
   - Each payment is credited once (`card:<PaymentIntent>`): from the charge's answer, from the page Checkout returns to,
     or from the webhook (`/stripe` on the Convex site, event `payment_intent.succeeded`).
   - Env: `STRIPE_KEY` (restricted), `STRIPE_PRODUCT_ID`, `STRIPE_WEBHOOK_SECRET`, and `SITE_URL` for Checkout's return.
+    `sh scripts/set-prod-env.sh` (in `web/`) sets them on prod and makes the webhook endpoint (step 1 below). Without
+    `STRIPE_KEY` the site shows no card payments at all.
 - **On the site:** /get shows one offer line by the Start button (free generations left, sign in, the estimated range
   and your balance, or not enough credit). The balance it shows is what's available: the balance less the tops of
   your paid jobs still running. A signed-out visitor, once the anonymous pool is empty, is told how many generations an
@@ -107,18 +109,18 @@ In the console (English only), under Economy:
 
 ## Two things to do
 
-1. **Set the sign-in keys on prod, once.** From `web/`, with the prod Convex credentials you normally use for
-   `npx convex env set --prod`:
+1. **Set prod's env.** From `web/`, in any shell (fish included):
 
    ```sh
-   sh scripts/set-auth-env.sh
+   sh scripts/set-prod-env.sh
    ```
 
-   - It generates a fresh RS256 key pair and sets `JWT_PRIVATE_KEY`, `JWKS` and `SITE_URL`
-     (https://learnsubs.dreamshrine.org) on the prod deployment.
-   - The private key isn't printed or kept.
-   - Run it once. Running it again replaces the keys and signs everyone out.
-   - It can run before or after the merge. Without the keys everything except signing in still works.
+   - It reads `STRIPE_KEY` and `STRIPE_PRODUCT_ID` from `../env` and sets them, with `SITE_URL`, on prod using your own
+     Convex login (`npx convex login`): `../env`'s `CONVEX_DEPLOY_KEY` can deploy but not write env. It refuses an empty
+     value.
+   - The sign-in key pair (`JWT_PRIVATE_KEY`, `JWKS`) and Stripe's webhook endpoint with its `STRIPE_WEBHOOK_SECRET`
+     are made only when prod lacks them. A new key pair would sign everyone out, so a rerun keeps the old one.
+   - Nothing secret is printed or kept, and it's safe to run again, for example after changing a key in `../env`.
 2. **Calibrate the starting rates from real jobs.** The rates in `DEFAULT_ESTIMATOR` are placeholders. From `web/`, run
    `npm run admin:calibrate`. It reads prod's finished jobs (read-only, nothing is written), sums each job's spend by
    kind, infers its variables as well as the record allows (the entry's word count stands in for characters), and prints

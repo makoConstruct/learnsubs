@@ -509,5 +509,7 @@ describe('what a library row says about translations', () => {
 		const list = (lang?: string) => t.query(api.library.recent, lang ? { lang } : {}).then((r) => r.map((e) => e.no));
 		expect(await list()).toEqual([2, 1]);
 		expect(await list('fr')).toEqual([1]);
+		vi.setSystemTime(Date.now() + 92 * 86_400_000);
+		try { expect(await list()).toEqual([]); } finally { vi.useRealTimers(); }
 	});
 });

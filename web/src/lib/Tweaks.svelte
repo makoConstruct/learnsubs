@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Dev server only (mounted by +layout.svelte when `dev`): a knob for every CSS variable set on :root, opened with
-	// ctrl+alt+t. Changes go on <html>'s inline style, so they beat both themes' values in app.css; they're kept in this
-	// browser across reloads, and each one rewrites web/tweaks.json (vite.config.ts) with what changed, from and to, for
-	// copying back into app.css.
+	// ctrl+alt+t. Changes go on <html>'s inline style, so they beat app.css; they're kept in this browser across reloads,
+	// and each one rewrites web/tweaks.json (vite.config.ts) with what changed, from and to, for copying back into app.css.
+	// A variable the dark theme sets is tweaked per theme (only the showing theme's changes are applied); any other is
+	// shared by both. A change that app.css has caught up with is dropped.
 	type Knob =
 		| { kind: 'color' }
 		| { kind: 'number'; unit: string; full: number; min: number; step: number }
@@ -15,16 +16,31 @@
 
 	let open = $state(load(`${STORE}.open`, false));
 	let filter = $state('');
-	let overrides: Record<string, string> = $state(load(STORE, {}));
+	type Change = { from: string; to: string };
+	type Bucket = 'light' | 'dark' | 'shared';
+	// stored before per-theme changes as a flat { name: value }, all made in the light theme
+	function stored(): Record<Bucket, Record<string, Change>> {
+		const s = load<Record<string, unknown>>(STORE, {});
+		if (Object.values(s).every((v) => typeof v !== 'string')) return Object.assign({ light: {}, dark: {}, shared: {} }, s as Partial<Record<Bucket, Record<string, Change>>>);
+		const light: Record<string, Change> = {};
+		for (const [n, to] of Object.entries(s)) if (typeof to === 'string') light[n] = { from: '', to };
+		return { light, dark: {}, shared: {} };
+	}
+	let changes = $state(stored());
 	let saved = $state<'saved' | 'failed' | ''>('');
 
-	// Every custom property declared in a rule on :root, in source order (media rules included).
+	// Every custom property declared in a rule on :root, in source order (media rules included), and those a dark rule sets.
+	let themed = $state.raw(new Set<string>());
 	function variables() {
 		const names = new Set<string>();
+		themed = new Set();
 		const walk = (rules: CSSRuleList) => {
 			for (const rule of rules) {
 				if (rule instanceof CSSStyleRule && rule.selectorText.includes(':root'))
-					for (const name of rule.style) if (name.startsWith('--')) names.add(name);
+					for (const name of rule.style) if (name.startsWith('--')) {
+						names.add(name);
+						if (/data-theme=["']dark|:not\(\[data-theme=["']light/.test(rule.selectorText)) themed.add(name);
+					}
 				if ('cssRules' in rule && !(rule instanceof CSSStyleRule)) walk((rule as CSSGroupingRule).cssRules);
 			}
 		};
@@ -32,8 +48,7 @@
 		return [...names];
 	}
 	// rescanned when the panel opens and when the theme changes, so variables added since the page loaded show up
-	const found = variables();
-	let names = $state(found);
+	let names = $state(variables());
 
 	// The value app.css gives now, in the theme showing, without this panel's override.
 	function base(name: string) {
@@ -43,10 +58,23 @@
 		if (mine) root.style.setProperty(name, mine);
 		return value;
 	}
-	const theme = () => root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+	const theme = (): 'light' | 'dark' => (root.dataset.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) as 'light' | 'dark';
 	let scheme = $state(theme());
-	let bases = $state(Object.fromEntries(found.map((n) => [n, base(n)])));
-	const rebase = () => { names = variables(); scheme = theme(); bases = Object.fromEntries(names.map((n) => [n, base(n)])); };
+	const bucket = (name: string): Bucket => (themed.has(name) ? scheme : 'shared');
+	let bases: Record<string, string> = $state({});
+	function rebase() {
+		names = variables();
+		scheme = theme();
+		bases = Object.fromEntries(names.map((n) => [n, base(n)]));
+		// a change kept under a theme for a variable both themes share (as the flat store kept every change) moves to shared
+		for (const t of ['light', 'dark'] as const)
+			for (const [n, c] of Object.entries(changes[t])) if (names.includes(n) && !themed.has(n)) { changes.shared[n] ??= c; delete changes[t][n]; }
+		for (const b of ['shared', scheme] as const)
+			for (const [n, c] of Object.entries(changes[b])) if (c.to === bases[n]) delete changes[b][n];
+	}
+	rebase();
+	// the changes showing: the shared ones and the showing theme's
+	const overrides = $derived(Object.fromEntries([...Object.entries(changes.shared).filter(([n]) => !themed.has(n)), ...Object.entries(changes[scheme]).filter(([n]) => themed.has(n))].map(([n, c]) => [n, c.to])));
 
 	// Colours are edited as HSL: a hex or hsl() value is read, and an edit is written as hsl().
 	type Hsl = { h: number; s: number; l: number };
@@ -147,22 +175,31 @@
 	const shown = $derived(names.filter((n) => n.includes(filter.trim())));
 	const changed = $derived(Object.keys(overrides).filter((n) => names.includes(n)));
 
-	const set = (name: string, value: string) => { overrides[name] = value; };
-	const reset = (name: string) => { delete overrides[name]; };
+	const set = (name: string, value: string) => { const b = changes[bucket(name)]; b[name] = { from: b[name]?.from || bases[name], to: value }; };
+	const reset = (name: string) => { delete changes[bucket(name)][name]; };
+	const resetAll = () => { for (const n of Object.keys(overrides)) reset(n); };
 
 	// Apply, keep, and write tweaks.json (a moment after the last change, so a drag writes once).
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
-		const now = $state.snapshot(overrides);
+		const now = overrides, all = $state.snapshot(changes);
 		for (const n of names) { if (n in now) root.style.setProperty(n, now[n]); else root.style.removeProperty(n); }
-		save(STORE, now);
+		save(STORE, all);
 		clearTimeout(timer);
 		timer = setTimeout(async () => {
-			const out = { theme: scheme, changed: Object.fromEntries(Object.entries(now).filter(([n]) => names.includes(n)).map(([n, to]) => [n, { from: bases[n], to }])) };
+			// shared: for :root; light and dark: for each theme's rule
+			const out = Object.fromEntries((['shared', 'light', 'dark'] as const).map((b) => [b, Object.fromEntries(Object.entries(all[b]).filter(([n]) => names.includes(n)))]));
 			try { saved = (await fetch('/__tweaks', { method: 'POST', body: JSON.stringify(out) })).ok ? 'saved' : 'failed'; } catch { saved = 'failed'; }
 		}, 300);
 	});
 	$effect(() => save(`${STORE}.open`, open));
+	// Forcing a theme sets data-theme on <html>, which app.css honours over the system's; auto takes it off again.
+	const FORCES = ['auto', 'light', 'dark'] as const;
+	let force = $state<(typeof FORCES)[number]>(load(`${STORE}.theme`, 'auto'));
+	$effect(() => {
+		if (force === 'auto') delete root.dataset.theme; else root.dataset.theme = force;
+		save(`${STORE}.theme`, force);
+	});
 	$effect(() => {
 		const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); open = !open; if (open) rebase(); } };
 		const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -193,13 +230,15 @@
 	<aside class="tweaks" aria-label="Tweaks">
 		<header>
 			<strong>Tweaks</strong>
-			<span class="dim">{scheme} theme · {changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
+			<button type="button" onclick={() => (force = FORCES[(FORCES.indexOf(force) + 1) % FORCES.length])}
+				title="theme: {force} · click for {FORCES[(FORCES.indexOf(force) + 1) % FORCES.length]}">{force === 'auto' ? `auto (${scheme})` : scheme}</button>
+			<span class="dim">{changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
 			<button type="button" onclick={() => (open = false)} title="ctrl+alt+t">×</button>
 		</header>
 		<div class="tools">
 			<input type="search" placeholder="filter" bind:value={filter} />
 			<button type="button" disabled={!changed.length} onclick={() => navigator.clipboard.writeText(css())}>copy css</button>
-			<button type="button" disabled={!changed.length} onclick={() => (overrides = {})}>reset all</button>
+			<button type="button" disabled={!changed.length} onclick={resetAll}>reset all</button>
 		</div>
 		<ul>
 			{#each shown as name (name)}

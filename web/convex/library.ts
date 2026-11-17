@@ -17,7 +17,7 @@ export type LibraryItem = {
 type Row = Omit<Doc<'libraryItems'>, '_id' | '_creationTime'>;
 type Genre = Infer<typeof named>;
 // What one sync reads of a group, and one listing page of the library rows: enough for the archive as it is.
-const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500;
+const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500, RECENT_MS = 91 * 86_400_000;
 const languages = (entries: Doc<'entries'>[]) => [...new Set(entries.map((e) => e.lang))].sort();
 const fold = (texts: (string | undefined)[]) => [...new Set(texts.flatMap((t) => t ? [searchableTitle(t)] : []))].join(' ').slice(0, 4000);
 /** Rows with a provider-linked identity list first, so unverified guesses don't crowd out the real titles. */
@@ -188,11 +188,12 @@ async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entrie
 	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}), pairs: await translationPairs(db, entries) };
 }
 
-/** The newest entries, for the home page: in the language being learned, if any. */
-export const recent = query({ args: { lang: v.optional(v.string()), display }, handler: async (ctx, a) => {
-	const rows = await ctx.db.query('entries').order('desc').take(SCAN);
-	return rows.filter((e) => !a.lang || e.lang === a.lang).slice(0, 6).map((e) => ({ _id: e._id, no: e.no, title: e.title, lang: e.lang, addedAt: e._creationTime,
-		...(e.media ? { titles: titlesIn(e.media.titles, a.display ?? 'en') } : {}) }));
+/** The newest entries, for the home page, in the language being learned if any: as many as might fill two lines, old
+ * ones too, and none at all once the newest is more than three months old. */
+export const recent = query({ args: { lang: v.optional(v.string()) }, handler: async (ctx, a) => {
+	const rows = (await ctx.db.query('entries').order('desc').take(SCAN)).filter((e) => !a.lang || e.lang === a.lang).slice(0, 16);
+	if (!rows.length || rows[0]._creationTime < Date.now() - RECENT_MS) return [];
+	return rows.map((e) => ({ _id: e._id, no: e.no, title: e.title, addedAt: e._creationTime }));
 } });
 
 /** Brings every library row up to date, a page at a time, for a release that changes what a row holds. Idempotent. */

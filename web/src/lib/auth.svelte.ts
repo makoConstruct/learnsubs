@@ -12,6 +12,9 @@ type Tokens = { token: string; refreshToken: string } | null;
 
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const state = $state({ token: typeof localStorage === 'undefined' ? null : read(TOKEN) });
+// Changes only on signing in or out, not when a refresh swaps the token: setupAuth re-running mid-refresh makes the
+// Convex client drop the reauthentication it stopped its socket for, and every query then waits for good.
+const signedIn = $derived(state.token !== null);
 
 function keep(tokens: Tokens) {
 	state.token = tokens?.token ?? null;
@@ -70,11 +73,11 @@ export function accountAuth(url: string) {
 		addEventListener('storage', (e) => { if (e.key === TOKEN) state.token = e.newValue; }); // other tabs
 		void mergeLocal(true); // one that didn't go through before
 	}
-	return () => ({ isLoading: false, isAuthenticated: state.token !== null, fetchAccessToken });
+	return () => ({ isLoading: false, isAuthenticated: signedIn, fetchAccessToken });
 }
 
 export const account = {
-	get signedIn() { return state.token !== null; },
+	get signedIn() { return signedIn; },
 	/** Emails a sign-in link, through the site's Worker (src/worker.ts): 'sent', 'limited' (this IP asked too many
 	 * today) or 'failed'. When sent, `wait` is this browser's secret for convex/signins.ts's `waiting`, which gives it a
 	 * code of its own once the link is opened anywhere. */
