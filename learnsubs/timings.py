@@ -15,6 +15,32 @@ from .text import _STRIP, canon, clean_tr, load_cues
 KINDS = ("subtitles", "gloss")  # in the order translations are listed
 LANGUAGE = re.compile(r"[a-z]{2,3}")  # or "und"
 
+
+def is_sign(cue) -> bool:
+    """A sign (text in the picture): [start ms, end ms, text], times finite, end >= start, text a non-empty string that
+    UTF-8 can hold (no lone surrogate, which JSON's \\ud800 can write)."""
+    finite = lambda n: type(n) in (int, float) and math.isfinite(n)
+    return (isinstance(cue, list) and len(cue) == 3 and finite(cue[0]) and finite(cue[1]) and cue[1] >= cue[0]
+            and isinstance(cue[2], str) and cue[2] != "" and _utf8(cue[2]))
+
+
+def _utf8(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def signs_fit(signs) -> bool:
+    """A learnsub's or a layer's signs: by language (as translations name theirs), a list of signs in order of start.
+    Parity with validateV3 (web/src/lib/learnsub/v3.ts)."""
+    return isinstance(signs, dict) and all(
+        isinstance(language, str) and LANGUAGE.fullmatch(language) and isinstance(cues, list)
+        and all(map(is_sign, cues)) and all(a[0] <= b[0] for a, b in zip(cues, cues[1:]))
+        for language, cues in signs.items())
+
+
 def crc(text: str) -> str:
     return f"{zlib.crc32(text.encode()):08x}"
 
@@ -111,6 +137,7 @@ def validate_v3(data):
     Empty spans and missing embedded text remain valid for legacy reconstruction.
     translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss: the order of a new
     job's own list. Subtitles added to a source later list after its gloss, by when they were made, and aren't checked here.
+    signs: optional, as signs_fit.
     """
     def require(ok, label):
         if not ok:
@@ -177,6 +204,8 @@ def validate_v3(data):
     if "subtitleOffsetSeconds" in data:
         require(finite(data["subtitleOffsetSeconds"]), "timing correction")
     track(data.get("source"))
+    if "signs" in data:
+        require(signs_fit(data["signs"]), "signs")
     translations = data.get("translations")
     require(isinstance(translations, list) and translations, "missing translation")
     seen = set()

@@ -1,0 +1,103 @@
+[Script Info]
+Title: Default Aegisub file
+ScriptType: v4.00+
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+YCbCr Matrix: TV.709
+PlayResX: 1920
+PlayResY: 800
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Corinthian Medium,70,&H00FAFAFA,&H000019FF,&H00190607,&HC40D0D0D,-1,0,0,0,100,100,0,0,1,3.75,1.8,2,150,150,30,1
+Style: Default Italics,Corinthian Medium,70,&H00FAFAFA,&H000019FF,&H00190607,&HC40D0D0D,-1,-1,0,0,100,100,0,0,1,3.75,1.8,2,150,150,30,1
+Style: Default Top,Corinthian Medium,70,&H00FAFAFA,&H000019FF,&H00190607,&HC40D0D0D,-1,0,0,0,100,100,0,0,1,3.75,1.8,8,150,150,15,1
+Style: Opening Dive Back In Time,Monument Extended Ultrabold,45,&H00FFFFFF,&H000000FF,&H00161616,&H0003090C,-1,0,0,0,100,100,0,0,1,0,0,8,0,0,40,1
+Style: Ending OverThink,Hermann,60,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,8,10,10,10,1
+Style: Ending OverThink Bottom,Grit Primer,70,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,2,10,10,10,1
+Style: Ep_Title,DK Crayon Crumble,40,&H00BCBCBC,&H000000FF,&H00000000,&H00000000,-1,0,0,0,111,100,2,0,1,0,0,2,15,15,10,1
+Style: News,FOTC-ARShuyuanheiB5 Medium,75,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,10,10,10,1
+Style: Phone,Quadraat Sans,30,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,10,0,1
+Style: Signs,Corinthian Medium,75,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,10,10,10,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 30,0:01:59.31,0:02:01.14,Default,,0,0,0,,We've got a client!
+Dialogue: 30,0:01:59.81,0:02:01.14,Default Top,,0,0,0,,A guest has arrived.
+Dialogue: 30,0:02:02.06,0:02:04.35,Default,,0,0,0,,And the landlady's here again.
+Dialogue: 30,0:02:04.35,0:02:06.15,Default,,0,0,0,,Just leave the picture on the counter.
+Dialogue: 30,0:02:06.81,0:02:08.11,Default,,0,0,0,,Hey, Cheng Xiaoshi!
+Dialogue: 30,0:02:08.11,0:02:10.86,Default,,0,0,0,,I'm helping so you can pay me back, but you're...
+Dialogue: 30,0:12:00.04,0:12:02.16,Default,,0,0,0,,Hurry, grab a bottle of wine.
+Dialogue: 30,0:12:02.50,0:12:04.21,Default,,0,0,0,,You do it.
+Dialogue: 30,0:12:04.21,0:12:06.00,Default,,0,0,0,,I'm still busy with the stew.
+Dialogue: 30,0:12:22.23,0:12:24.39,Default,,0,0,0,,Pa? Ma?
+Dialogue: 30,0:12:40.33,0:12:41.41,Default,,0,0,0,,You're awake?
+Dialogue: 30,0:12:42.37,0:12:45.41,Default Italics,,0,0,0,,I dreamed about eating spring rolls \Nwith my parents.
+Dialogue: 30,0:12:46.08,0:12:47.41,Default,,0,0,0,,They're on your mind?
+Dialogue: 30,0:12:47.41,0:12:49.75,Default,,0,0,0,,Apparently, I'm not the only one.
+Dialogue: 30,0:12:53.55,0:12:55.43,Default,,0,0,0,,When you become her,
+Dialogue: 30,0:12:55.43,0:12:58.01,Default,,0,0,0,,you'll also inherit her feelings, her memories.
+Dialogue: 30,0:12:59.97,0:13:02.22,Default,,0,0,0,,Will my parents ever come back?
+Dialogue: 30,0:13:15.36,0:13:16.98,Default,,0,0,0,,It'll be alright, so sleep.
+Dialogue: 30,0:13:19.41,0:13:20.40,Default Italics,,0,0,0,,You, too.
+Dialogue: 30,0:13:21.33,0:13:22.16,Default Italics,,0,0,0,,Goodnight.
+Dialogue: 30,0:13:40.97,0:13:43.22,Default Italics,,0,0,0,,Darling, are you home yet?
+Dialogue: 30,0:13:43.77,0:13:48.06,Default Italics,,0,0,0,,Your father told me you got into some kind of trouble \Nwith your boss because I called earlier.
+Dialogue: 30,0:13:48.77,0:13:51.23,Default Italics,,0,0,0,,I'm so sorry.
+Dialogue: 30,0:13:51.23,0:13:56.69,Default Italics,,0,0,0,,It's just that I worry about whether you're eating well \Nand getting enough sleep. That's what moms are for.
+Dialogue: 30,0:13:57.49,0:14:01.03,Default Italics,,0,0,0,,You know you mean everything to us, right?
+Dialogue: 30,0:20:50.73,0:20:52.02,Default,,0,0,0,,Don't ask about the future.
+Dialogue: 30,0:20:53.65,0:20:55.20,Default,,0,0,0,,Okay, I won't.
+Dialogue: 30,0:20:55.20,0:20:56.57,Default,,0,0,0,,I was just kidding.
+Dialogue: 30,0:20:57.45,0:20:59.70,Default,,0,0,0,,Don't take it too seriously.
+Dialogue: 30,0:20:58.37,0:21:00.53,Default Top,,0,0,0,,A guest has arrived.
+Dialogue: 30,0:20:59.70,0:21:01.16,Default,,0,0,0,,Hey boys, got another client!
+Dialogue: 30,0:21:01.74,0:21:04.53,Default,,0,0,0,,Welcome, landlady!
+Dialogue: 30,0:21:05.83,0:21:07.63,Default,,0,0,0,,A new job already?
+Dialogue: 30,0:21:07.63,0:21:10.29,Default,,0,0,0,,Don't just keep accepting them, \Nyou need to filter!
+Dialogue: 30,0:21:10.96,0:21:12.79,Default Top,,0,0,0,,Here are the social events.
+Dialogue: 30,0:21:12.79,0:21:15.63,Default Top,,0,0,0,,A female body was found in the river last night.
+Dialogue: 30,0:21:15.63,0:21:20.35,Default Top,,0,0,0,,According to the police, the deceased worked \Nin the financial department at Quede Games.
+Dialogue: 30,0:21:20.35,0:21:24.27,Default Top,,0,0,0,,At present, the possibility of suicide \Nhas not been ruled out.
+Dialogue: 30,0:21:24.27,0:21:27.18,Default Top,,0,0,0,,We'll have more updates \Nas the investigation continues.
+Dialogue: 30,0:21:27.18,0:21:29.14,Default,,0,0,0,,Yeah, I'm coming.
+Dialogue: 0,0:01:55.51,0:01:55.55,Signs,,0,0,0,,{=0}{\an7\pos(936.42,388.18)\c&HD3DADE&\blur1.2\p1}m -47.06 15.58 l -82.95 15.58 -82.95 -10.11 -46.51 -10.11
+Dialogue: 1,0:01:55.51,0:01:55.55,Signs,,0,0,0,,{=9}{\pos(936,390)\fscx35\fscy35\fnAladin\c&H4A4D5A&\1a&H14&\blur1}Time Photo Studio
+Dialogue: 1,0:01:55.55,0:01:55.59,Signs,,0,0,0,,{=9}{\pos(936,389.4)\fscx35.01\fscy35.01\fnAladin\c&H4A4D5A&\1a&H14&\blur1}Time Photo Studio
+Dialogue: 1,0:01:55.59,0:01:55.63,Signs,,0,0,0,,{=9}{\pos(935.99,388.77)\fscx35.01\fscy35.01\fnAladin\c&H4A4D5A&\1a&H14&\blur1}Time Photo Studio
+Dialogue: 1,0:01:55.63,0:01:55.67,Signs,,0,0,0,,{=9}{\pos(935.99,388.17)\fscx35.01\fscy35.01\fnAladin\c&H4A4D5A&\1a&H14&\blur1}Time Photo Studio
+Dialogue: 1,0:01:55.67,0:01:55.72,Signs,,0,0,0,,{=9}{\pos(935.99,387.53)\fscx35.02\fscy35.02\fnAladin\c&H4A4D5A&\1a&H14&\blur1}Time Photo Studio
+Dialogue: 0,0:04:07.60,0:04:10.06,Ep_Title,,0,0,0,,{\pos(1030.4,529.2)\fad(0,0)\fscx21\fscy29\fs45\c&H7D8190&\3c&H30308D&\blur12\clip(m 1026 418 l 1016 415 1005 415 1003 417 1005 404 1011 400 1014 397 1010 394 999 393 982 393 978 396 978 402 984 408 993 405 995 416 993 419 993 422 978 423 978 429 981 432 994 432 1015 426)\p1}m 0 0 b 1 -90 2 -182 3 -272 179 -272 355 -272 531 -272 530 -182 528 -92 527 -2
+Dialogue: 1,0:04:07.60,0:04:10.06,Ep_Title,,0,0,0,,{\pos(1011.2,442.8)\fad(50,0)\frz2.244\fs65\c&HD7D7D7&\blur1\i1}Emma
+Dialogue: 0,0:04:07.69,0:04:10.06,Ep_Title,,0,0,0,,{\pos(1030.4,588.4)\fad(0,0)\fscx100\fscy42\fs45\c&H131313&\blur1\clip(m 971 432 l 981 440 971 442 1070 445 1098 440 1116 439 1131 435 1118 408 1151 394 1133 383 1067 380 1014 381 972 388 931 381 940 402)\p1}m 0 0 b 1 -90 2 -182 3 -272 179 -272 355 -272 531 -272 530 -182 528 -92 527 -2
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=13}{\an7\move(486.32,657.91,486.29,358,16,4979)\c&HEED9F0&\blur1.4\clip\p1}m -60.02 13.39 l 14.43 -37.51 41.86 0.34 -26.06 47.32
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=14}{\an7\move(658.74,916.91,658.71,617,16,4979)\c&HEBDAF1&\blur1.4\clip\p1}m -60.02 13.39 l 14.43 -37.51 41.86 0.34 -26.06 47.32
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=15}{\an7\move(781.03,1083.91,781,784,16,4979)\c&HEFDAF1&\blur1.4\clip\p1}m -60.02 13.39 l 14.43 -37.51 41.86 0.34 -26.06 47.32
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=16}{\an7\move(731.03,637.91,731,338,16,4979)\c&HEFEFF4&\blur1.4\clip\p1}m -244.9 74.95 l 229 -219.14 338.71 -82 -136.71 236.48
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=17}{\an7\move(897.03,870.91,897,571,16,4979)\c&HF1EFF7&\blur1.4\clip\p1}m -232.18 103.71 l 134.84 -131.2 168.8 -69.86 -193 162.44
+Dialogue: 0,0:13:40.22,0:13:45.22,Signs,,0,0,0,,{=18}{\an7\move(1092.03,1041.91,1092,742,16,4979)\c&HF1EFF7&\blur1.4\clip\p1}m -234.86 56.86 l 170.86 -206 247.43 -96.29 56.57 14.57 87.43 59.15
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=19}{\move(448.03,687.61,448,388,16,4979)\fscx127.22\fscy134.06\frz32.39\fry-0.12\frx1.17\fax0.01\fnFOTC-ARShuyuanheiB5 Medium\c&HD495CC&\1a&H23&\blur1.3\t(16,4979,\clip)\clip}Mom
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=20}{\move(630.03,946.61,630,647,16,4979)\fscx127.22\fscy134.06\frz32.92\fry-0.12\frx1.15\fnFOTC-ARShuyuanheiB5 Medium\c&HD495CC&\1a&H23&\blur1.3\t(16,4979,\clip)\clip}Mom
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=21}{\move(743.23,1114.01,743.2,814.4,16,4979)\fscx127.22\fscy134.06\frz33.26\fry-0.12\frx1.13\fnFOTC-ARShuyuanheiB5 Medium\c&HD495CC&\1a&H23&\blur1.3\t(16,4979,\clip)\clip}Mom
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=22}{\move(548.26,781,548.23,481.09,16,4979)\fscx90\fscy110\frz32.61\fry-0.12\frx1.16\fax0.01\fnFOTC-ARShuyuanheiB5 Medium\c&H615463&\1a&H64&\blur1.3\clip}Darling, are you home yet? \NYour father told me you got into \Nsome kind of trouble with your boss \Nbecause I called earlier
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=23}{\move(691.01,991.84,690.98,691.93,16,4979)\fscx90\fscy110\frz33.04\fry-0.12\frx1.14\fnFOTC-ARShuyuanheiB5 Medium\c&H615463&\1a&H64&\blur1.3\clip}I'm so sorry
+Dialogue: 1,0:13:40.22,0:13:45.22,Phone,,0,0,0,,{=24}{\move(837.19,1212.07,837.16,912.16,16,4979)\fscx90\fscy110\frz33.48\fry-0.12\frx1.13\fnFOTC-ARShuyuanheiB5 Medium\c&H615463&\1a&H64&\blur1.3\clip}It's just that I worry about whether you're \Neating well and getting enough sleep. \NThat's what moms are for. You know you \Nmean everything to us, right?
+Dialogue: 0,0:21:21.17,0:21:21.21,Signs,,0,0,0,,{=25}{\an7\pos(223.11,690.67)\c&H28269B&\blur1.4\p1}m -142.22 -40 l 128 -40 128 39.11 -142.22 39.11
+Dialogue: 0,0:21:21.17,0:21:21.21,Signs,,0,0,0,,{=26}{\an7\pos(581,691)\blur1.4\p1}m -222.14 -37.29 l 326.43 -37.29 326.43 38.14 -222.14 38.14
+Dialogue: 0,0:21:21.17,0:21:21.21,Signs,,0,0,0,,{=27}{\an7\pos(1361,607)\c&H28269B&\blur1.4\p1}m -290 -25 l 245 -24 245 29 -192 31
+Dialogue: 1,0:21:21.17,0:21:21.21,News,,0,0,0,,{=28}{\pos(216,690)\fscx50\fscy50\blur0.8}Breaking News
+Dialogue: 1,0:21:21.17,0:21:21.21,News,,0,0,0,,{=29}{\pos(693,690)\fscx60\fscy60\c&H1B1B1C&\blur0.8}FEMALE BODY FOUND IN RIVER
+Dialogue: 1,0:21:21.17,0:21:21.21,News,,0,0,0,,{=30}{\pos(1386,609)\fscx50\fscy50\blur0.8}PHOTO OF DECEASED
+Dialogue: 0,0:21:21.21,0:21:21.25,Signs,,0,0,0,,{=25}{\an7\pos(219.4,691.87)\fscx100.21\fscy100.21\c&H28269B&\blur1.4\p1}m -142.22 -40 l 128 -40 128 39.11 -142.22 39.11
+Dialogue: 0,0:21:21.21,0:21:21.25,Signs,,0,0,0,,{=26}{\an7\pos(578.04,692.2)\fscx100.21\fscy100.21\blur1.4\p1}m -222.14 -37.29 l 326.43 -37.29 326.43 38.14 -222.14 38.14
+Dialogue: 0,0:21:21.21,0:21:21.25,Signs,,0,0,0,,{=27}{\an7\pos(1359.69,608.02)\fscx100.21\fscy100.21\c&H28269B&\blur1.4\p1}m -290 -25 l 245 -24 245 29 -192 31
+Dialogue: 1,0:21:21.21,0:21:21.25,News,,0,0,0,,{=28}{\pos(212.27,691.19)\fscx50.11\fscy50.11\blur0.8}Breaking News
+Dialogue: 1,0:21:21.21,0:21:21.25,News,,0,0,0,,{=29}{\pos(690.28,691.19)\fscx60.13\fscy60.13\c&H1B1B1C&\blur0.8}FEMALE BODY FOUND IN RIVER
+Dialogue: 1,0:21:21.21,0:21:21.25,News,,0,0,0,,{=30}{\pos(1384.74,610.02)\fscx50.11\fscy50.11\blur0.8}PHOTO OF DECEASED
+Dialogue: 0,0:21:21.25,0:21:21.30,Signs,,0,0,0,,{=25}{\an7\pos(215.64,693.09)\fscx100.42\fscy100.42\c&H28269B&\blur1.4\p1}m -142.22 -40 l 128 -40 128 39.11 -142.22 39.11
+Dialogue: 0,0:21:21.25,0:21:21.30,Signs,,0,0,0,,{=26}{\an7\pos(575.05,693.43)\fscx100.42\fscy100.42\blur1.4\p1}m -222.14 -37.29 l 326.43 -37.29 326.43 38.14 -222.14 38.14
+Dialogue: 0,0:21:21.25,0:21:21.30,Signs,,0,0,0,,{=27}{\an7\pos(1358.36,609.07)\fscx100.42\fscy100.42\c&H28269B&\blur1.4\p1}m -290 -25 l 245 -24 245 29 -192 31
+Dialogue: 1,0:21:21.25,0:21:21.30,News,,0,0,0,,{=28}{\pos(208.5,692.42)\fscx50.21\fscy50.21\blur0.8}Breaking News
+Dialogue: 1,0:21:21.25,0:21:21.30,News,,0,0,0,,{=29}{\pos(687.52,692.42)\fscx60.26\fscy60.26\c&H1B1B1C&\blur0.8}FEMALE BODY FOUND IN RIVER
+Dialogue: 1,0:21:21.25,0:21:21.30,News,,0,0,0,,{=30}{\pos(1383.47,611.08)\fscx50.21\fscy50.21\blur0.8}PHOTO OF DECEASED

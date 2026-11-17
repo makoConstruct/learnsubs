@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLearnsub } from './learnsub';
+import { rebuild } from './rebuild';
+import type { Cue, Timings } from '../learnsub/v3';
 import { Fault } from '../fault';
 
 const unit = { id: 0, start: 1, end: 2, src_words: [], tr_words: [], influence: null };
@@ -77,5 +79,29 @@ describe('reading aids named as they were before they were called above and belo
 		const words = parsed(word({ above: 'ネコ', kana: 'ねこ', below: 'neko' }), plain);
 		expect(words[0]).toEqual(word({ above: 'ネコ', below: 'neko' }));
 		expect(words[1]).toBe(plain);
+	});
+});
+
+describe('signs (text in the picture)', () => {
+	const signs: Record<string, Cue[]> = { en: [[1000, 2500, 'EXIT 🚪'], [1000, 1000, 'B2']], fr: [[3000, 4000, 'SORTIE']] };
+	const v3 = (more: object) => ({ version: 3, translations: [{ kind: 'gloss', language: 'de', units: [unit] }], ...more });
+	it('come with the learnsub rebuilt for the player, and only when it has them', () => {
+		const t: Timings = { format: 'learnsub-timings', version: 3, lang: 'ja', source: { cues: [[1000, 2000, 'a']], texts: ['猫'] },
+			translations: [{ kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'b']], texts: ['Cat'],
+				units: [{ start: 1, end: 2, src: [[0, [0, 1], 1, 2]], tr: [[0, [0, 3]]], influence: [[1]] }] }] };
+		expect(rebuild({ ...t, signs }).learnsub.signs).toStrictEqual(signs);
+		expect(rebuild(t).learnsub).not.toHaveProperty('signs');
+	});
+	it('are kept when sound', () => {
+		expect(parseLearnsub(JSON.parse(JSON.stringify(v3({ signs })))).signs).toStrictEqual(signs);
+		expect(parseLearnsub(v3({}))).not.toHaveProperty('signs');
+	});
+	it('are dropped when not, keeping the rest', () => {
+		for (const bad of [null, 'EXIT', [], { EN: [[0, 1, 'a']] }, { en: [[2, 1, 'a']] }, { en: [[0, 1, '']] }, { en: [[2, 3, 'a'], [1, 4, 'b']] },
+			{ en: [[0, 1, '\ud800']] }, { en: [[0, 1, 'a\udc00b']] }]) {
+			const parsed = parseLearnsub(v3({ signs: bad }));
+			expect('signs' in parsed, JSON.stringify(bad)).toBe(false);
+			expect(parsed.translations).toMatchObject([{ kind: 'gloss', language: 'de', units: [unit] }]);
+		}
 	});
 });

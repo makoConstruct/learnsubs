@@ -344,13 +344,59 @@ def rebuilt(source: dict, lang, d: Path) -> Path:
     return root
 
 
+def job_signs(job: dict, rep: Reporter, d: Path) -> dict[str, tuple[str, list]]:
+    """The job's signs input (inputs.signs, signs.read_signs), {language: (from, signs)}, fetched to d/signs.json
+    unless a step before has; none without one. One that can't be fetched or read is left out with a warning, and so is
+    each language's set that can't be read, the others kept; each warned of once: what is left on disk is what was kept."""
+    from .signs import MAX_SIGNS_BYTES, read_signs  # pysubs2, by timings: not at module level
+    if not (url := job["inputs"].get("signs")):
+        return {}
+    path = d / "signs.json"
+    try:
+        if not path.exists():
+            fetch(url, path, MAX_SIGNS_BYTES)
+        sets, left_out = read_signs(path)
+    except Exception as e:
+        path.write_text("{}")
+        rep.log("fetch", f"signs left out: {error_text(e)[:200]}", "warn")
+        return {}
+    if left_out:
+        path.write_text(json.dumps({language: {"from": origin, "signs": signs} for language, (origin, signs) in sets.items()}))
+        for why in left_out:
+            rep.log("fetch", f"signs left out: {why[:200]}", "warn")
+    return sets
+
+
+def placed_signs(rep: Reporter, stage: str, sets: dict[str, tuple[str, list]], maps: dict) -> dict[str, list]:
+    """The sets of `sets` (job_signs) whose origin `maps` has, each put on its layer's timeline by that origin's time
+    map (None: as it is), by language (layers.with_signs). A set from any other origin, or one that can't be placed, is
+    left out with a warning."""
+    from .signs import placed
+    from .timings import signs_fit
+    out = {}
+    for language, (origin, cues) in sets.items():
+        try:
+            if origin not in maps:
+                raise ValueError(f"{language} signs from {origin} have no layer in this job")
+            kept, dropped = placed(cues, maps[origin])
+            if not signs_fit({language: kept}):
+                raise ValueError(f"{language} signs don't fit once placed")
+        except Exception as e:
+            rep.log(stage, f"signs left out: {error_text(e)[:200]}", "warn")
+            continue
+        trace.note("signs", language=language, origin=origin, received=len(cues), stored=len(kept), dropped=dropped)
+        out[language] = kept
+    return out
+
+
 def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
     alone, in a `source` event, before any translation is made, and only once the timed source has been rebuilt from
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
     when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
-    subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote)."""
+    subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote). The
+    layer has the signs of the film's tracks and of the source subtitles' file (job_signs), on its timeline."""
     from .serve import source_engine
     from .transcribe import marked_songs, merged, transcript_srt
 
@@ -416,15 +462,20 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         # them, and so are a transcribed source's evidence and its songs. (A translation of supplied source subtitles
         # is put on the source's timeline in step 2.)
         songs = []  # where the lyrics taken out of the evidence are sung (ms): not transcribed (transcribe.sound_chunks)
+        # The source layer's signs: a track of the film's as they are, and the source subtitles' file's moved as its
+        # lines are. The translation's go with it, in step 2.
+        on_source = {"audio": None}
         if src.exists():
             trace.keep(d / "src.srt", "src.before-sync")
-            coarse_sync(d, {"src": []})
+            on_source["src_subs"] = coarse_sync(d, {"src": []}).get("src")
         elif tr_songs is not None:
             try:
                 coarse_sync(d, sides := {"tr": tr_songs})
                 songs = sides["tr"]
             except Exception as e:
                 without(e)
+        signs = placed_signs(rep, stage[0], {language: entry for language, entry in job_signs(job, rep, d).items()
+                                             if entry[0] != "tr_subs"}, on_source)
 
         stage[0] = "transcribe"
         trace.note("stage", id="transcribe", state="active")
@@ -465,19 +516,21 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         if not transcribed and (warning := check_alignment(result)):  # before the translations: pairing and
             rep.log(stage[0], warning, "warn")  # influence are most of the cost
         source = publish_source(job, rep, d, lang, result, "transcript" if transcribed else "subtitles",
-                                source_engine(lang, transcribed))
+                                source_engine(lang, transcribed), signs=signs)
     return source
 
 
-def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind: str, engine: dict) -> dict:
+def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind: str, engine: dict,
+                   signs: dict | None = None) -> dict:
     """The end of step 1, from an aligned source (src_aligned.json's value, of the lines in d/src.srt) to a published
-    source layer: the layer (layers.source_layer), rebuilt as step 2 will (rebuilt), the align stage done, the layer
-    uploaded under role "source" and reported, alone, in a `source` event of `kind` with what made it (`engine`, and the
-    deployed commit: serve.built).
+    source layer: the layer (layers.source_layer) with `signs` on it (placed_signs), rebuilt as step 2 will (rebuilt),
+    the align stage done, the layer uploaded under role "source" and reported, alone, in a `source` event of `kind` with
+    what made it (`engine`, and the deployed commit: serve.built).
     Raises ValueError, with nothing published, for an aligned source that isn't the file's or a layer that can't be
     rebuilt. Returns the layer. (The debugger's runner publishes a hybrid source it made with this.)"""
-    from .layers import source_layer
-    source = source_layer(d, lang, aligned)  # all the job's translations refer to this one source's words
+    from .layers import source_layer, with_signs
+    # All the job's translations refer to this one source's words.
+    source = with_signs(source_layer(d, lang, aligned), signs or {})
     # Step 2 makes every translation from this layer, now and whenever one is added. A layer it couldn't start from
     # would be a published source that can never have a translation, so the job fails here instead.
     rebuilt(source, lang, d)
@@ -505,8 +558,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     subtitles (d/tr.subs, fetched if step 1 didn't) are read, synced to the source's line starts
     (ingest.sync_translation) and checked against the source, and the gloss is written; each is paired with the
     source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
-    its spoken lines: pair.choose_placement); their influences are scored together; each layer is written, then
-    uploaded and reported.
+    its spoken lines: pair.choose_placement); their influences are scored together; each layer is written, the
+    subtitles' with the signs of their file moved as their lines were, then uploaded and reported.
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
     the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
@@ -514,7 +567,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     from . import langs
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
-    from .layers import translation_layer
+    from .layers import translation_layer, with_signs
     from .pair import pair_section
     from .serve import built, translation_engine
     from .timings import export
@@ -555,6 +608,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             raise Refused("freeLimit", f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a "
                           "free job")
 
+        tr_signs = {}  # the subtitles' signs (job_signs), and the map their lines were moved by (sync_translation)
+
         def text(kind):
             """The translation's text beside the rebuilt source: tr.srt, the supplied subtitles, or gloss.srt."""
             if kind == "subtitles":
@@ -563,8 +618,13 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt")
                 check_chars("translation", root / "tr.srt", job.get("trChars"), free=free)
                 trace.keep(root / "tr.srt", "tr.before-sync")
-                sync_translation(root / "tr.srt", root / "src.srt")
+                time_map = sync_translation(root / "tr.srt", root / "src.srt")
                 check_coverage(root / "tr.srt", source)
+                # The signs read from its file. In a new job step 1 put the others on the source; an addition takes
+                # only these (placed_signs refuses the others).
+                sets = {language: entry for language, entry in job_signs(job, rep, d).items()
+                        if job["kind"] in ADDED or entry[0] == "tr_subs"}
+                tr_signs.update(sets=sets, map=time_map)
             else:
                 if job["kind"] == "gloss":  # a new job said what it generates before its source (make_source)
                     rep.send({"type": "generated", "sides": ["gloss"]}, now=True)
@@ -646,6 +706,9 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
             layers[kind] = translation_layer(source, exported)
+            if kind == "subtitles":
+                layers[kind] = with_signs(layers[kind], placed_signs(rep, stage[0], tr_signs["sets"],
+                                                                     {"tr_subs": tr_signs["map"]}))
 
         each(write)
         rep.stage("influence", "done", done=questions, total=questions)

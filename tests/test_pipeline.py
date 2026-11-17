@@ -129,7 +129,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 native=True, lang=LANG, said="Bonjour", duration="120", padding=0, gpu_seconds=0.0, family=None,
                 source=SRT.format("Bonjour"), translation=SRT.format("Hello there"), activity=None, offset_stats=None,
                 score=None, truth=None, offsets=None, gloss_srt=SRT.format("Good day"), kind="entry", fails=None,
-                undelivered=None, heard=None, published=None, wire=False, pairs=None, **job_fields):
+                undelivered=None, heard=None, published=None, wire=False, pairs=None, signs=None, **job_fields):
         """The layers uploaded, by role, and the events. job_fields: the job's target, trLanguage or minutes, when given.
         published: what the job's callback says it has published, (the sealed bytes of its source, the kinds of its
         translations), or the exception asking raises; None: nothing (self.asked: how often it was asked).
@@ -144,7 +144,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         fails: the exception writing the gloss raises ("write"), or scoring a translation of a kind does ("subtitles",
         "gloss"); pairs: the word pairs each translation's scoring says it has, and scores a pair at a time (None: those
         of its units). undelivered: whether an event's batch is dropped (wire: refused by the callback, with whatever
-        else is in it), which the events then lack. self.sung: the songs
+        else is in it), which the events then lack. signs: the job's signs input, a value written as JSON or text as it
+        is (None: none); self.signs_limit: the bytes it was fetched with at most. self.sung: the songs
         transcription was told of (s), self.hints: the translation's lines it was given (ms); self.uploaded_at_gloss:
         the roles uploaded when the gloss was written; self.scoring: each translation's scoring as it starts and ends;
         self.stages: the stage reports; self.tracebacks: the exceptions whose traceback went to the container's log, each
@@ -177,6 +178,11 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.published_fetched += 1
                 return path.write_bytes(published[0])
             self.input_fetches.append(url)
+            if url == "signs":
+                self.signs_limit = limit
+                if isinstance(signs, Exception):
+                    raise signs
+                return path.write_text(signs if isinstance(signs, str) else json.dumps(signs))
             if isinstance(body := {"source": source, "english": translation, "audio": "audio"}[url], Exception):
                 raise body
             path.write_text(body + ("\n2\n00:00:03,000 --> 00:00:04,000\n" + "x" * padding + "\n") * bool(padding) * (url != "audio"))
@@ -293,6 +299,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             inputs.pop("src_subs", None)
         if english:
             inputs["tr_subs"] = "english"
+        if signs is not None:
+            inputs["signs"] = "signs"
         aligner = SimpleNamespace(
             make_aligner=lambda lang, remote=True, force=None: SimpleNamespace(gpu_seconds=gpu_seconds, usd_per_s=0.59 / 3600),
             align_section=align)
@@ -1211,6 +1219,112 @@ class PipelineTranslationsTest(unittest.TestCase):
                 self.produce(english=True, **languages)
             self.assertEqual(self.aligned, 0)
 
+    def signs_logged(self):
+        """The log's warnings that signs were left out."""
+        return [text for _, text, *kind in self.logs if kind == ["warn"] and "signs" in text]
+
+    def test_signs_from_the_file_and_source_go_on_the_source_layer(self):
+        """Signs read from the source subtitles' file go where its lines go; those of a track of the film, on the
+        audio's timeline, stay where they are. Neither goes on a translation."""
+        signs = {"ja": {"from": "src_subs",
+                        "signs": [[10_000, 12_000, "駅"], [40_000, 42_000, "駅"], [100_000, 101_500, "看板"]]},
+                 "fr": {"from": "audio", "signs": [[5_000, 6_000, "Gare"]]}}
+        uploaded, _ = self.produce(english=True, signs=signs)
+        self.assertEqual(uploaded["source"]["signs"], {language: entry["signs"] for language, entry in signs.items()})
+        self.assertEqual((uploaded["subtitles"].get("signs"), uploaded["gloss"].get("signs")), (None, None))
+        self.assertEqual(self.signs_limit, 2 * 2 ** 20)
+        spans, activity = self.speech()
+        uploaded, _ = self.produce(english=True, source=self.subtitles(spans, "Bonjour", late=35_200), activity=activity,
+                                   translation=self.subtitles(spans, "Hello there", late=35_200), signs=signs)
+        self.assertRegex(self.moved()[0], r"^src: subtitles off the audio \(\+35\.2 s\), moved")
+        # The first sign is all but 0.8 s before the audio starts: dropped, as such a line is.
+        self.assertEqual(uploaded["source"]["signs"], {"ja": [[4_800, 6_800, "駅"], [64_800, 66_300, "看板"]],
+                                                       "fr": [[5_000, 6_000, "Gare"]]})
+        self.assertEqual((uploaded["subtitles"].get("signs"), uploaded["gloss"].get("signs")), (None, None))
+        self.assertEqual(self.signs_logged(), [])
+
+    def test_supplied_translation_signs_go_on_its_layer(self):
+        """Put on the source's timeline as the translation's lines are in step 2, also when step 1 moved them onto the
+        audio as evidence for a transcription."""
+        spans, activity = self.speech()
+        signs = {"en": {"from": "tr_subs", "signs": [[40_000, 42_000, "Station"], [100_000, 101_500, "Bakery"]]}}
+        uploaded, _ = self.produce(english=True, source=self.subtitles(spans, "Bonjour"), activity=activity,
+                                   translation=self.subtitles(spans, "Hello there", late=35_200), signs=signs)
+        [line] = self.moved()
+        self.assertRegex(line, r"^tr: subtitles off the source \(\+35\.2 s\), moved")
+        self.assertEqual(uploaded["subtitles"]["signs"], {"en": [[4_800, 6_800, "Station"], [64_800, 66_300, "Bakery"]]})
+        self.assertEqual((uploaded["source"].get("signs"), uploaded["gloss"].get("signs")), (None, None))
+        uploaded, _ = self.produce(english=True, native=False, lang=langs.get("fr"), duration="300", heard=spans,
+                                   translation=self.subtitles(spans, "Hello there", late=-20_000), activity=activity,
+                                   signs=signs)
+        self.assertEqual(len(self.moved()), 2)  # onto the audio in step 1, onto the source in step 2
+        self.assertEqual(uploaded["subtitles"]["signs"], {"en": [[60_000, 62_000, "Station"], [120_000, 121_500, "Bakery"]]})
+        self.assertEqual((uploaded["source"].get("signs"), uploaded["gloss"].get("signs")), (None, None))
+        self.assertEqual(self.signs_logged(), [])
+
+    def test_an_unreadable_language_s_signs_are_left_out_the_others_kept(self):
+        fr = {"fr": {"from": "audio", "signs": [[5_000, 6_000, "Gare"]]}}
+        for bad, named in (({"en": {"from": "tr_subs", "signs": [[2_000, 1_000, "Back"]]}}, "en "),
+                           ({"en": {"from": "elsewhere", "signs": []}}, "en "),
+                           ({"en": {"from": "tr_subs", "signs": [[1_000, 2_000, "\ud800"]]}}, "en "),
+                           ({"x" * 10_000: {"from": "audio", "signs": []}}, ".*'xxxxx")):
+            with self.subTest(bad=str(bad)[:40]):
+                uploaded, _ = self.produce(english=True, signs={**bad, **fr})
+                self.assertEqual(uploaded["source"]["signs"], {"fr": [[5_000, 6_000, "Gare"]]})
+                self.assertEqual((uploaded["subtitles"].get("signs"), uploaded["gloss"].get("signs")), (None, None))
+                [warning] = self.signs_logged()  # once, though both steps read them
+                self.assertRegex(warning, "^signs left out: " + named)
+                self.assertLessEqual(len(warning), 250)
+
+    def test_unreadable_signs_leave_the_job_whole(self):
+        for signs in ("not json", [], RuntimeError("the signs could not be fetched")):
+            with self.subTest(signs=str(signs)[:40]):
+                uploaded, _ = self.produce(english=True, signs=signs)
+                self.assertEqual(set(uploaded), {"source", "subtitles", "gloss"})
+                self.assertEqual([layer.get("signs") for layer in uploaded.values()], [None] * 3)
+                [warning] = self.signs_logged()  # once, though both steps read them
+                self.assertRegex(warning, "^signs left out: ")
+                self.assertLessEqual(len(warning), 250)
+
+    def test_an_addition_takes_only_its_own_subtitles_signs(self):
+        first, _ = self.produce(english=False)
+        stored = seal(json.loads(json.dumps(first["source"])), "12" * 32)
+        signs = {"en": {"from": "tr_subs", "signs": [[1_000, 2_000, "Station"]]},
+                 "fr": {"from": "audio", "signs": [[1_000, 2_000, "Gare"]]}}
+        uploaded, _ = self.produce(english=True, kind="subtitles", base="family-source", family=stored, signs=signs)
+        self.assertEqual(set(uploaded), {"subtitles"})
+        self.assertEqual(uploaded["subtitles"]["signs"], {"en": [[1_000, 2_000, "Station"]]})
+        [warning] = self.signs_logged()
+        self.assertRegex(warning, "^signs left out: .*fr.*audio")
+        # An added gloss gets none.
+        uploaded, _ = self.produce(english=False, kind="gloss", base="family-source", family=stored, signs=signs)
+        self.assertEqual((uploaded["gloss"].get("signs"), self.input_fetches, self.signs_logged()), (None, [], []))
+
+    def test_a_resumed_job_keeps_the_translation_signs(self):
+        """Step 1 doesn't run again: step 2 fetches the signs itself."""
+        signs = {"en": {"from": "tr_subs", "signs": [[1_000, 2_000, "Station"]]},
+                 "fr": {"from": "audio", "signs": [[1_000, 2_000, "Gare"]]}}
+        first, _ = self.produce(english=True, signs=signs)
+        self.assertEqual((first["source"]["signs"], first["subtitles"]["signs"]),
+                         ({"fr": [[1_000, 2_000, "Gare"]]}, {"en": [[1_000, 2_000, "Station"]]}))
+        sealed = seal(json.loads(json.dumps(first["source"])), "12" * 32)
+        for published in ([], ["gloss"]):
+            with self.subTest(published=published):
+                rerun, _ = self.produce(english=True, published=(sealed, published), signs=signs)
+                self.assertEqual(rerun["subtitles"], first["subtitles"])
+                self.assertEqual((self.input_fetches, self.signs_logged()), (["english", "signs"], []))
+        rerun, _ = self.produce(english=True, published=(sealed, ["subtitles"]), signs=signs)
+        self.assertEqual((set(rerun), self.input_fetches), ({"gloss"}, []))  # a gloss needs no signs
+
+    def test_no_signs_input_changes_nothing(self):
+        today, _ = self.produce(english=True)
+        self.assertEqual([layer.get("signs") for layer in today.values()], [None] * 3)
+        self.assertNotIn("signs", self.input_fetches)
+        # Signs that come to none on every layer: the same layers.
+        none_kept, _ = self.produce(english=True, signs={"en": {"from": "tr_subs", "signs": []},
+                                                         "fr": {"from": "audio", "signs": []}})
+        self.assertEqual(json.dumps(none_kept, sort_keys=True), json.dumps(today, sort_keys=True))
+
 
 class MovedSubtitlesTest(unittest.TestCase):
     """What a job does with a time map besides the file sync.sync_srt rewrites: its song windows, its log line."""
@@ -1251,6 +1365,48 @@ class MovedSubtitlesTest(unittest.TestCase):
         m = sync.TimeMap([sync.Segment(-self.INF, 700_000, 1.0, 0), sync.Segment(800_000, self.INF, 1.0, -10_000)])
         self.assertEqual(ingest.moved_windows(m, [[720_000, 780_000], [690_000, 810_000]]),
                          [[690_000, 700_000], [810_000, 820_000]])
+
+    def written(self, name, spans):
+        path = self.d / name
+        path.write_text(PipelineTranslationsTest.subtitles(self, spans, "Line"), encoding="utf-8")
+        return path
+
+    def lines_of(self, path):
+        import pysubs2
+        return [(e.start, e.end) for e in pysubs2.load(str(path))]
+
+    def test_sync_translation_returns_the_map_it_moved_the_translation_by(self):
+        """The signs that came with a translation go by it (job.py)."""
+        self.d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        spans, _ = PipelineTranslationsTest.speech(self)
+        late = released(spans, late=35_200)
+        src, tr = self.written("src.srt", spans), self.written("tr.srt", late)
+        with patch("sys.stdout"):
+            m = ingest.sync_translation(tr, src)
+        self.assertIsInstance(m, sync.TimeMap)
+        self.assertEqual(self.lines_of(tr), [m.apply(*span) for span in late])
+        self.assertEqual(m.apply(*late[3]), spans[3])
+
+    def test_sync_translation_returns_none_when_it_moves_nothing(self):
+        self.d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        spans, _ = PipelineTranslationsTest.speech(self)
+        src = self.written("src.srt", spans)
+        few = self.written("few.srt", released(spans[:ingest.ENOUGH_LINES - 1], late=35_200))
+        self.assertIsNone(ingest.sync_translation(few, src))
+        self.assertIsNone(ingest.sync_translation(self.written("tr.srt", spans), src))  # already on the source
+
+    def test_coarse_sync_returns_the_map_of_each_side_it_moved(self):
+        self.d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        spans, activity = PipelineTranslationsTest.speech(self)
+        self.written("src.srt", spans)
+        tr = self.written("tr.srt", late := released(spans, late=35_200))
+        sides = {"src": [], "tr": [[40_000, 50_000]]}
+        with patch.object(sync, "activity", return_value=activity), patch("sys.stdout"):
+            maps = ingest.coarse_sync(self.d, sides)
+        self.assertEqual(list(maps), ["tr"])
+        self.assertEqual(self.lines_of(tr), [maps["tr"].apply(*span) for span in late])
+        self.assertEqual(sides, {"src": [], "tr": ingest.moved_windows(maps["tr"], [[40_000, 50_000]])})
+        self.assertEqual(sides["tr"], [[4_800, 14_800]])
 
     def moved(self, segments, dropped=0, z=7.63):
         return {"segments": segments, "dropped": dropped, "z": z, "lag": 0.0, "rate": segments[0][2] if segments else 1.0}

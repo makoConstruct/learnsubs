@@ -1,0 +1,48 @@
+[
+ {
+  "name": "Link Click S01E01: signs, phone, newscast captions, episode title",
+  "fixture": "signs-link-click.ass",
+  "styles": [
+   "Ep_Title",
+   "News",
+   "Phone",
+   "Signs"
+  ]
+ },
+ {
+  "name": "Evangelion 1.0: a sign written in pieces",
+  "fixture": "signs-evangelion.ass",
+  "styles": [
+   "Signs"
+  ]
+ },
+ {
+  "name": "The Apothecary Diaries: karaoke, episode title, Next Time",
+  "fixture": "signs-apothecary.ass",
+  "styles": [
+   "Ep_Title",
+   "Next_Time"
+  ]
+ },
+ {
+  "name": "only signs",
+  "subs": "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.90,0:00:02.40,Sign,,0,0,0,,{\\pos(0,0)}sign 0\nDialogue: 0,0:00:07.90,0:00:08.40,Sign,,0,0,0,,{\\pos(60,30)}sign 1\nDialogue: 0,0:00:13.90,0:00:14.40,Sign,,0,0,0,,{\\pos(120,60)}sign 2\nDialogue: 0,0:00:19.90,0:00:20.40,Sign,,0,0,0,,{\\pos(180,90)}sign 3\nDialogue: 0,0:00:25.90,0:00:26.40,Sign,,0,0,0,,{\\pos(240,120)}sign 4\nDialogue: 0,0:00:31.90,0:00:32.40,Sign,,0,0,0,,{\\pos(300,150)}sign 5\nDialogue: 0,0:00:37.90,0:00:38.40,Sign,,0,0,0,,{\\pos(360,180)}sign 6\nDialogue: 0,0:00:43.90,0:00:44.40,Sign,,0,0,0,,{\\pos(420,210)}sign 7\nDialogue: 0,0:00:49.90,0:00:50.40,Sign,,0,0,0,,{\\pos(480,240)}sign 8\n",
+  "styles": [
+   "Sign"
+  ]
+ },
+ {
+  "name": "scattered signs and plain dialogue",
+  "subs": "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.90,0:00:04.00,Default,,0,0,0,,line 0\nDialogue: 0,0:00:07.90,0:00:10.00,Default,,0,0,0,,line 1\nDialogue: 0,0:00:13.90,0:00:16.00,Default,,0,0,0,,line 2\nDialogue: 0,0:00:19.90,0:00:22.00,Default,,0,0,0,,line 3\nDialogue: 0,0:00:25.90,0:00:28.00,Default,,0,0,0,,line 4\nDialogue: 0,0:00:31.90,0:00:34.00,Default,,0,0,0,,line 5\nDialogue: 0,0:00:37.90,0:00:40.00,Default,,0,0,0,,line 6\nDialogue: 0,0:00:43.90,0:00:46.00,Default,,0,0,0,,line 7\nDialogue: 0,0:00:49.90,0:00:52.00,Default,,0,0,0,,line 8\nDialogue: 0,0:00:01.90,0:00:02.40,Sign,,0,0,0,,{\\pos(0,0)}sign 0\nDialogue: 0,0:00:07.90,0:00:08.40,Sign,,0,0,0,,{\\pos(60,30)}sign 1\nDialogue: 0,0:00:13.90,0:00:14.40,Sign,,0,0,0,,{\\pos(120,60)}sign 2\nDialogue: 0,0:00:19.90,0:00:20.40,Sign,,0,0,0,,{\\pos(180,90)}sign 3\nDialogue: 0,0:00:25.90,0:00:26.40,Sign,,0,0,0,,{\\pos(240,120)}sign 4\nDialogue: 0,0:00:31.90,0:00:32.40,Sign,,0,0,0,,{\\pos(300,150)}sign 5\nDialogue: 0,0:00:37.90,0:00:38.40,Sign,,0,0,0,,{\\pos(360,180)}sign 6\nDialogue: 0,0:00:43.90,0:00:44.40,Sign,,0,0,0,,{\\pos(420,210)}sign 7\nDialogue: 0,0:00:49.90,0:00:50.40,Sign,,0,0,0,,{\\pos(480,240)}sign 8\n",
+  "styles": [
+   "Sign"
+  ]
+ },
+ {
+  "name": "furigana track: readings are no signs",
+  "subs": "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.90,0:00:04.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:01.90,0:00:04.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:01.90,0:00:04.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:01.90,0:00:04.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 0\nDialogue: 0,0:00:01.90,0:00:04.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:01.90,0:00:04.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:07.90,0:00:10.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:07.90,0:00:10.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:07.90,0:00:10.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:07.90,0:00:10.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 1\nDialogue: 0,0:00:07.90,0:00:10.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:07.90,0:00:10.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:13.90,0:00:16.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:13.90,0:00:16.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:13.90,0:00:16.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:13.90,0:00:16.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 2\nDialogue: 0,0:00:13.90,0:00:16.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:13.90,0:00:16.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:19.90,0:00:22.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:19.90,0:00:22.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:19.90,0:00:22.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:19.90,0:00:22.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 3\nDialogue: 0,0:00:19.90,0:00:22.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:19.90,0:00:22.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:25.90,0:00:28.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:25.90,0:00:28.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:25.90,0:00:28.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:25.90,0:00:28.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 4\nDialogue: 0,0:00:25.90,0:00:28.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:25.90,0:00:28.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:31.90,0:00:34.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:31.90,0:00:34.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:31.90,0:00:34.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:31.90,0:00:34.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 5\nDialogue: 0,0:00:31.90,0:00:34.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:31.90,0:00:34.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:37.90,0:00:40.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:37.90,0:00:40.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:37.90,0:00:40.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:37.90,0:00:40.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 6\nDialogue: 0,0:00:37.90,0:00:40.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:37.90,0:00:40.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:43.90,0:00:46.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:43.90,0:00:46.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:43.90,0:00:46.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:43.90,0:00:46.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 7\nDialogue: 0,0:00:43.90,0:00:46.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:43.90,0:00:46.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:49.90,0:00:52.00,mainja,,0,0,0,fx,{\\pos(250,327)\\an5\\k1}これから\nDialogue: 0,0:00:49.90,0:00:52.00,mainja,,0,0,0,fx,{\\pos(330,327)\\an5\\k1}一\nDialogue: 0,0:00:49.90,0:00:52.00,mainja,,0,0,0,fx,{\\pos(350,327)\\an5\\k1}緒\nDialogue: 0,0:00:49.90,0:00:52.00,mainja,,0,0,0,fx,{\\pos(400,327)\\an5\\k1} に 8\nDialogue: 0,0:00:49.90,0:00:52.00,mainja-furigana,,0,0,0,fx,{\\pos(330,308)\\an5\\k1}いっ\nDialogue: 0,0:00:49.90,0:00:52.00,mainja-furigana,,0,0,0,fx,{\\pos(350,308)\\an5\\k1}しょ\nDialogue: 0,0:00:57.97,0:00:59.98,credits,,0,0,0,,{\\pos(20,336)\\an5\\k2}転\nDialogue: 0,0:00:57.97,0:00:59.98,credits,,0,0,0,,{\\pos(70,336)\\an5\\k1}: someone\nDialogue: 0,0:00:57.97,0:00:59.98,credits-furigana,,0,0,0,,{\\pos(18,326)\\an5\\k1}てん\n",
+  "styles": [
+   "credits"
+  ]
+ }
+]

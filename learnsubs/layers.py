@@ -3,14 +3,15 @@
 source_layer writes a source from its subtitles and what alignment made of them: each line's own times and text, the
 shift alignment found for it, and every word of it. translation_layer writes one translation's layer on a source
 already written, whose words its units refer to by their place in it. A translation in a language with a second
-script (Serbian) also keeps its lines and its words' places in that script (`scripts`). Either gives a layer or
+script (Serbian) also keeps its lines and its words' places in that script (`scripts`). Either layer may keep the
+film's signs put on its timeline (`signs`, with_signs): text in the picture, by language. Each gives a layer or
 raises, so what doesn't fit is reported rather than damaged. web/src/lib/learnsub/layers.ts reads them."""
 from pathlib import Path
 
 from . import langs
 from .langs import scripts
 from .text import _core, canon, load_cues
-from .timings import bare, crc, rebuild, spans, validate_v3
+from .timings import bare, crc, rebuild, signs_fit, spans, validate_v3
 
 VERSION = 5
 _NO_READING = ["", ""]
@@ -102,6 +103,16 @@ def translation_layer(source: dict, exported: dict) -> dict:
     layer = {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
              "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
     return {**layer, **_second_script(layer)}
+
+
+def with_signs(layer: dict, signs: dict[str, list[list]]) -> dict:
+    """`layer` with the signs put on its timeline (`signs`: by language, [start ms, end ms, text] in order of start,
+    timings.signs_fit), its languages without any left out; the layer itself when none has any. Raises when they
+    don't fit."""
+    if not signs_fit(signs):
+        _invalid("signs")
+    kept = {language: cues for language, cues in signs.items() if cues}
+    return {**layer, "signs": kept} if kept else layer
 
 
 def _second_script(layer: dict) -> dict:

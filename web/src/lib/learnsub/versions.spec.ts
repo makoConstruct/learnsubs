@@ -34,6 +34,30 @@ describe('validation', () => {
 	});
 });
 
+describe('signs (text in the picture, learnsubs/timings.py signs_fit)', () => {
+	const signs = (s: unknown) => ({ ...current(), signs: s });
+	it('accepts signs by language in order of start, an empty set and a sign with no length included', () => {
+		expect(() => validateTimings(signs({ en: [[1000, 2500, 'EXIT'], [1000, 1000, 'B2'], [4000, 5000, '出口']], fr: [] }))).not.toThrow();
+		expect(() => validateTimings(signs({}))).not.toThrow();
+	});
+	it.each([
+		['a language as a tag', { EN: [[0, 1, 'a']] }],
+		['a region', { 'en-US': [[0, 1, 'a']] }],
+		['a reversed sign', { en: [[2000, 1000, 'a']] }],
+		['a non-string text', { en: [[0, 1, 7]] }],
+		['an empty text', { en: [[0, 1, '']] }],
+		['an unsorted set', { en: [[2000, 3000, 'a'], [1000, 4000, 'b']] }],
+		['a time that is no number', { en: [[false, 1, 'a']] }],
+		['an infinite time', { en: [[0, Infinity, 'a']] }],
+		['a sign of four', { en: [[0, 1, 'a', 'b']] }],
+		['a set that is no list', { en: { 0: [0, 1, 'a'] } }],
+		['signs that are a list', [[0, 1, 'a']]],
+		['no signs', null],
+	])('refuses %s', (_, s) => {
+		expect(() => validateTimings(signs(s))).toThrow(/Invalid learnsub: signs/);
+	});
+});
+
 describe('v3 translations in any language', () => {
 	const v3 = () => {
 		const t = current();

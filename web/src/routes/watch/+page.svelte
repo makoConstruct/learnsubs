@@ -36,6 +36,7 @@
 	import { trackLabel } from '#lib/render/track-label.ts';
 	import { embeddedSubtitleFiles, embeddedSubtitleTracks, embeddedSubtitles, type EmbeddedSubtitle } from '#lib/subs/embedded.ts';
 	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
+	import { signsOf, type SignsInput } from '#lib/subs/signs.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
 	import TopUp from '#lib/TopUp.svelte';
@@ -335,18 +336,27 @@
 	async function addSubtitles() {
 		const fp = picked.fp, f = picked.file, handle = picked.handle, key = entryKey, sourceId = entrySource, option = chosenSubs, shown = subsOffer.data;
 		if (!fp || !f || !key || !sourceId || !option || !shown || choosing) return;
+		const target = subsLanguage ?? option.language, sourceTimes = subsContext?.sourceCues;
 		const active = (subsUpload = new AbortController());
 		addingSubs = true; subsError = '';
 		let jobId: Id<'jobs'> | undefined, started = false;
 		try {
 			if (shown.kind === 'topUp') await client.action(api.stripe.charge, { amount: shown.amount, key: crypto.randomUUID() });
-			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target: subsLanguage ?? option.language, kind: 'subtitles', trChars: option.analysis.chars, srcChars });
+			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target, kind: 'subtitles', trChars: option.analysis.chars, srcChars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
-			const body = new Blob([option.text], { type: 'text/plain' });
-			const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: 'tr_subs', bytes: body.size });
-			const put = await fetch(url, { method: 'PUT', body, signal: active.signal });
-			if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
+			const upload = async (role: 'tr_subs' | 'signs', body: Blob) => {
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId: jobId!, key, role, bytes: body.size });
+				const put = await fetch(url, { method: 'PUT', body, signal: active.signal });
+				if (!put.ok) throw new Error(t('make.get.uploadFailedStatus', { status: put.status }));
+			};
+			await upload('tr_subs', new Blob([option.text], { type: 'text/plain' }));
+			// The track's signs go with it, on its timeline (signs.ts); none found, or any failure reading or uploading them,
+			// is none (a signs input never written is read as none), and never stops the addition.
+			try {
+				const signs = signsOf(option.text, sourceTimes), input: SignsInput = { [target]: { from: 'tr_subs', signs } };
+				if (signs.length) await upload('signs', new Blob([JSON.stringify(input)], { type: 'application/json' }));
+			} catch (err) { if (active.signal.aborted) throw err; }
 			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' || shown.kind === 'topUp' ? shown.high : 0 });
 			started = true;
 			await goto(`/job/${jobId}`);

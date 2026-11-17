@@ -67,6 +67,7 @@ jobs:
               - 'tests/subtitle_cases.json'
               - 'tests/events.json'
               - 'tests/scripts.json'
+              - 'tests/sign_style_cases.json'
       - uses: dorny/paths-filter@v4
         id: pipeline
         if: github.event_name != 'workflow_dispatch'
@@ -79,6 +80,9 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'docs/language-support.md'  # tests/test_languages.py holds its generated table to the records
+              - 'web/src/lib/subs/fixtures/**'  # tests/test_sign_styles.py reads the signs-*.ass the web's tests do
+              - 'web/src/lib/render/fixtures/**'  # tests/test_layers.py and test_addition.py read the learnsubs the web's tests do
+              - 'web/convex/estimator.ts'  # tests/test_ctc_models.py holds its aligner batches to the models'
 
   release:
     needs: changes

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { assembleTimings, splitTimings } from './layers';
-import { validateV3, type TimingUnit, type Timings, type Translation } from './v3';
+import { validateV3, type Cue, type TimingUnit, type Timings, type Translation } from './v3';
 import fixture from '../render/fixtures/B_kaworu.texts.timings.json';
 
 const kaworu = () => structuredClone(fixture) as unknown as Timings;
@@ -59,6 +59,15 @@ describe('round trip', () => {
 	it('keeps readings that two translations agree on', () => {
 		const read = { read: [['ねこ', 'neko']] as [string, string][] };
 		roundTrips(timings([translation([unit([cat], read)]), translation([unit([cat, desu], { read: [['ねこ', 'neko'], ['', '']] })], { kind: 'gloss' })]));
+	});
+	it('keeps signs, on the source layer', () => {
+		const signs = { en: [[1000, 2000, 'EXIT'], [1500, 1500, 'B2']] as Cue[], fr: [[3000, 4000, 'SORTIE']] as Cue[] };
+		const t = timings([translation([unit([cat])]), translation([unit([cat])], { language: 'fr' })], { signs });
+		roundTrips(t);
+		const { source, translations } = splitTimings(t);
+		expect(source.signs).toStrictEqual(signs);
+		expect(translations.map(tr => 'signs' in tr)).toEqual([false, false]);
+		roundTrips(timings([translation([unit([cat])])], { signs: { en: [] } }));
 	});
 	it('takes the two optional fields out of the layers and returns them beside', () => {
 		const s = splitTimings(timings([translation([unit([cat])])], { audioTrack: 0, subtitleOffsetSeconds: 1.5 }));
@@ -125,6 +134,24 @@ describe('layers', () => {
 		layers.source = { ...layers.source, shifts: [1.5, -0.25], words: layers.source.words.map((w, i) => ({ ...w, ...(i !== 1 && { core: '猫' }) })) };
 		expect(layers.source.words.filter(w => w.core).map(w => w.runs)).toEqual([[0, 1], []]);
 		expect(assembleTimings(layers)).toStrictEqual(before);
+	});
+	it('gathers one set of signs a language, the source layer\'s first, then translations\' in their order', () => {
+		const layers = splitTimings(timings([translation([unit([cat])]), translation([unit([cat])], { kind: 'gloss' }), translation([unit([cat])], { language: 'fr' })]));
+		const sign = (text: string): Cue[] => [[1000, 2000, text]];
+		expect(assembleTimings(layers)).not.toHaveProperty('signs');
+		layers.source.signs = { en: sign('source en') };
+		layers.translations[0].signs = { en: sign('subtitles en'), fr: sign('subtitles fr') };
+		layers.translations[2].signs = { fr: sign('fr fr'), de: sign('fr de') };
+		expect(assembleTimings(layers).signs).toStrictEqual({ en: sign('source en'), fr: sign('subtitles fr'), de: sign('fr de') });
+		delete layers.source.signs;
+		expect(assembleTimings(layers).signs).toStrictEqual({ en: sign('subtitles en'), fr: sign('subtitles fr'), de: sign('fr de') });
+	});
+	it('assembles the stored fixtures, which have no signs, with no signs', () => {
+		const shared = (name: string) => JSON.parse(readFileSync(new URL(`../render/fixtures/${name}`, import.meta.url), 'utf8'));
+		for (const name of ['B_kaworu.layers.json', 'layers-mixed.json', 'layers-second-script.json']) {
+			const stored = shared(name), { source, translations } = stored.layers ?? stored;
+			expect(assembleTimings({ lang: source.lang, source, translations }), name).not.toHaveProperty('signs');
+		}
 	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));

@@ -215,7 +215,7 @@ export default defineSchema({
 			v.literal('failed')
 		),
 		stages: v.array(stage),
-		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs
+		inputs: v.array(v.object({ role: v.string(), key: v.string() })), // R2 keys: audio, src_subs, tr_subs, signs
 		streams: v.optional(streamsValue), // for problem reports; never shown by jobs.get
 		retained: v.optional(v.array(v.string())), // R2 keys of a failed job's subtitle uploads, kept for reports (RETAIN_FAILED)
 		// Tracks whose text we generated (a machine transcript, a translation). `en`: on jobs from before glosses had a

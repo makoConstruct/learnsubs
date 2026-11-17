@@ -9,13 +9,15 @@ import { validateV3, type Cue, type CueTrack, type SecondScript, type Timings, t
 
 /** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */
 export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string]; core?: string };
-/** `shifts` (s), one per line: where alignment found its speech, less the line's own time. */
-export type SourceLayer = { format: 'learnsub-source'; version: 5; lang: string; cues: Cue[]; shifts: number[]; texts: string[]; words: SourceWord[] };
+/** `shifts` (s), one per line: where alignment found its speech, less the line's own time. `signs`, here and on a
+ * supplied translation's layer: the film's signs put on that layer's timeline (Timings `signs`). */
+export type SourceLayer = { format: 'learnsub-source'; version: 5; lang: string; cues: Cue[]; shifts: number[]; texts: string[]; words: SourceWord[]; signs?: Timings['signs'] };
 export type TranslationUnit = Omit<TimingUnit, 'src' | 'read'> & { src: number[] };
 export type TranslationLayer = {
 	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string; cues: Cue[]; texts: string[]; units: TranslationUnit[];
 	/** In its language's second script, where it has one and the text isn't in it already (learnsubs/layers.py). */
 	scripts?: Record<string, SecondScript>;
+	signs?: Timings['signs'];
 };
 /** The layers, and what a learnsub keeps outside them. */
 export type Layers = { lang: string; audioTrack?: number; subtitleOffsetSeconds?: number; source: SourceLayer; translations: TranslationLayer[] };
@@ -34,7 +36,7 @@ function texts({ texts }: CueTrack, what: string): string[] {
 
 export function splitTimings(t: Timings): Layers {
 	validateV3(t);
-	known(t, ['format', 'version', 'lang', 'audioTrack', 'subtitleOffsetSeconds', 'source', 'translations'], 'learnsub');
+	known(t, ['format', 'version', 'lang', 'audioTrack', 'subtitleOffsetSeconds', 'source', 'translations', 'signs'], 'learnsub');
 	known(t.source, ['cues', 'texts'], 'source');
 	const words: SourceWord[] = [], index = new Map<string, number>();
 	const placedBy = new Map<string, number>(); // cue and runs -> the translation that first gave them times
@@ -69,7 +71,7 @@ export function splitTimings(t: Timings): Layers {
 		lang: t.lang,
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
 		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }),
-		source: { format: 'learnsub-source', version: 5, lang: t.lang, cues: t.source.cues, shifts: t.source.cues.map(() => 0), texts: texts(t.source, 'source'), words },
+		source: { format: 'learnsub-source', version: 5, lang: t.lang, cues: t.source.cues, shifts: t.source.cues.map(() => 0), texts: texts(t.source, 'source'), words, ...(t.signs && { signs: t.signs }) },
 		translations,
 	};
 }
@@ -77,6 +79,9 @@ export function splitTimings(t: Timings): Layers {
 export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, source, translations }: Layers): Timings {
 	const { words } = source;
 	if (words.some(w => w.read && blank(w.read))) invalid('a blank reading stored on a word');
+	// One set of signs a language: the source layer's, then the translations' in their order, the first kept.
+	const withSigns = [source, ...translations].filter(layer => layer.signs), signs = new Map<string, Cue[]>();
+	for (const layer of withSigns) for (const [language, cues] of Object.entries(layer.signs!)) if (!signs.has(language)) signs.set(language, cues);
 	return {
 		format: 'learnsub-timings', version: 3, lang,
 		...(audioTrack !== undefined && { audioTrack }),
@@ -90,5 +95,6 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 				...(src.some(i => words[i].read) && { read: src.map((i): [string, string] => words[i].read ?? ['', '']) }),
 			})),
 		})),
+		...(withSigns.length > 0 && { signs: Object.fromEntries(signs) }),
 	};
 }

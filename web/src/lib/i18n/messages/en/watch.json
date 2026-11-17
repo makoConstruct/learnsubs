@@ -77,6 +77,7 @@
 	"watch.player.spokenSize": "Spoken words size",
 	"watch.player.translationSize": "Translation size",
 	"watch.player.subtitleSize": "Subtitle size",
+	"watch.player.signs": "Signs",
 	"watch.player.timingOffset": "Timing offset",
 	"watch.player.seconds": "s",
 	"watch.source.transcribed": "Transcribed {date}",

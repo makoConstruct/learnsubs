@@ -50,7 +50,7 @@ if(name==='jobs:isFile'){await window.fileCheck;return true;}
 if(name==='entries:layers')return (await fetch('/offset-layers')).json();
 if(name==='entries:layerUrls'){window.layersOpened=true;return (await fetch('/offset-layer-urls?source='+args.sourceId)).json();}throw new Error('Unexpected query '+name);},
 mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});if(name==='jobs:addTranslation'){if(window.addRefused)throw {data:{code:window.addRefused}};return 'job-9';}
-if(name==='jobs:uploadUrl')return {key:'k',url:location.origin+'/subs-upload'};if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
+if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {key:'k',url:location.origin+'/subs-upload'};}if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});
 if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
 if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
@@ -390,21 +390,23 @@ test('a file whose key opens no layer is told so, and can look for a match', asy
  await expect(page.getByRole('link',{name:'Another copy · 0043'})).toBeVisible();
 });
 
-test('the Tight display button shows the film at its own height, with no black bars, is remembered, and isn\'t offered on a phone', async ({ page }) => {
+test('the Tight display button, on unless turned off, shows the film at its own height with no black bars; turning it off is remembered, and it isn\'t offered on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await open(page);
 	const viewport = page.locator('.viewport'), tight = page.getByRole('button', { name: 'Tight display' });
 	const ratio = async () => { const b = (await viewport.boundingBox())!; return b.width / b.height; };
 	const film = await page.locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth / v.videoHeight);
-	await expect(tight).toHaveAttribute('aria-pressed', 'false');
-	expect(Math.abs(await ratio() - film)).toBeGreaterThan(0.05); // the window's height: bars beside or under the picture
-	await tight.click();
 	await expect(tight).toHaveAttribute('aria-pressed', 'true');
 	await expect.poll(async () => Math.abs(await ratio() - film)).toBeLessThan(0.02);
+	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/tight.png` });
+	await tight.click();
+	await expect(tight).toHaveAttribute('aria-pressed', 'false');
+	await expect.poll(async () => Math.abs(await ratio() - film)).toBeGreaterThan(0.05); // the window's height: bars beside or under the picture
 	await page.reload();
 	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
-	await expect(page.getByRole('button', { name: 'Tight display' })).toHaveAttribute('aria-pressed', 'true');
-	if (process.env.SHOT_DIR) await page.locator('.learn-player').screenshot({ path: `${process.env.SHOT_DIR}/tight.png` });
+	await expect(page.getByRole('button', { name: 'Tight display' })).toHaveAttribute('aria-pressed', 'false');
+	await page.getByRole('button', { name: 'Tight display' }).click();
+	await expect.poll(async () => Math.abs(await ratio() - film)).toBeLessThan(0.02);
 	await page.setViewportSize({ width: 600, height: 900 });
 	await expect(page.getByRole('button', { name: 'Tight display' })).toBeHidden();
 });
@@ -557,11 +559,11 @@ test('a gloss whose price changed before the click says so and stays on the page
 	expect(await page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBeUndefined();
 });
 
-/** The fixture with `tracks` of subtitles: [language, title, SRT of the copy's own times]. Its offset of 1 s puts the source's 2-5 s and 7-10 s at the copy's 1-4 s and 6-9 s. */
+/** The fixture with `tracks` of subtitles: [language, title, SRT or ASS of the copy's own times]. Its offset of 1 s puts the source's 2-5 s and 7-10 s at the copy's 1-4 s and 6-9 s. */
 function withSubtitles(name: string, tracks: [string, string, string][]) {
-	const path = join(directory, name);
-	const inputs = tracks.flatMap(([, , srt], i) => { const file = join(directory, `${name}-${i}.srt`); writeFileSync(file, srt); return ['-i', file]; });
-	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, ...inputs, '-map', '0', ...tracks.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', '-c:s', 'srt',
+	const path = join(directory, name), format = (text: string) => (text.startsWith('[Script Info]') ? 'ass' : 'srt');
+	const inputs = tracks.flatMap(([, , text], i) => { const file = join(directory, `${name}-${i}.${format(text)}`); writeFileSync(file, text); return ['-i', file]; });
+	execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', videoPath, ...inputs, '-map', '0', ...tracks.flatMap((_, i) => ['-map', `${i + 1}:s`]), '-c', 'copy', ...tracks.flatMap(([, , text], i) => [`-c:s:${i}`, format(text)]),
 		...tracks.flatMap(([language, title], i) => [`-metadata:s:s:${i}`, `language=${language}`, `-metadata:s:s:${i}`, `title=${title}`]), path]);
 	return path;
 }
@@ -611,6 +613,61 @@ test('adds a track of the video: its text on the source\'s timeline, at the pric
 	expect(await calls(page, 'jobs:start')).toEqual([{ jobId: 'job-9', key: added.key, upTo: 20000 }]);
 	expect(await calls(page, 'jobs:cancelUpload')).toEqual([]);
 	expect(await page.evaluate(async () => (await import(/* @vite-ignore */ '/src/lib/saveas.ts')).recallKey('job:job-9'))).toBe(added.key);
+});
+
+test('an added track\'s signs go with it, on the source\'s timeline, in the language it is added in', async ({ page }) => {
+	const head = '[Script Info]\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+		+ 'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n'
+		+ 'Style: Sign,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n'
+		+ '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+	const typeset = head + 'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Hallo\nDialogue: 0,0:00:04.30,0:00:05.30,Sign,,0,0,0,,{\\pos(320,40)}Bäckerei\n'
+		+ 'Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,Danke\n';
+	const uploads: { url: string; body: string; type: string }[] = [];
+	await page.route('**/subs-upload', (r) => { uploads.push({ url: r.request().url(), body: r.request().postData() ?? '', type: r.request().headers()['content-type'] }); return r.fulfill({ status: 200 }); });
+	await openSubs(page, withSubtitles('typeset.mkv', [['deu', 'Full', typeset]]));
+	await readTracks(page);
+	await expect(page.locator('.add-subs').getByLabel('Translated into')).toHaveValue('de');
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	const asked = await calls(page, 'jobs:uploadUrl');
+	expect(asked.map((a) => a.role)).toEqual(['tr_subs', 'signs']);
+	expect(uploads).toHaveLength(2);
+	expect(uploads[0].body).toContain('Bäckerei'); // the subtitles as they are, signs and all
+	expect(asked[1].bytes).toBe(new TextEncoder().encode(uploads[1].body).length);
+	expect(uploads[1].type).toContain('application/json');
+	expect(JSON.parse(uploads[1].body)).toEqual({ de: { from: 'tr_subs', signs: [[5300, 6300, 'Bäckerei']] } });
+});
+
+for (const failing of ['the upload URL', 'the upload'] as const) test(`an added track's signs are left out when ${failing} fails, and the addition goes on`, async ({ page }) => {
+	const head = '[Script Info]\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+		+ 'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n'
+		+ 'Style: Sign,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n'
+		+ '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+	const typeset = head + 'Dialogue: 0,0:00:01.00,0:00:04.00,Default,,0,0,0,,Hallo\nDialogue: 0,0:00:04.30,0:00:05.30,Sign,,0,0,0,,{\\pos(320,40)}Bäckerei\n'
+		+ 'Dialogue: 0,0:00:06.00,0:00:09.00,Default,,0,0,0,,Danke\n';
+	const sent: string[] = [];
+	await page.route('**/subs-upload', (r) => {
+		const signs = (r.request().headers()['content-type'] ?? '').includes('json');
+		sent.push(signs ? 'signs' : 'tr_subs');
+		return r.fulfill({ status: signs ? 500 : 200 });
+	});
+	await openSubs(page, withSubtitles('typeset-failing.mkv', [['deu', 'Full', typeset]]), failing === 'the upload URL' ? { refuseUpload: 'signs' } : {});
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	expect((await calls(page, 'jobs:uploadUrl')).map((a) => a.role)).toEqual(['tr_subs', 'signs']);
+	expect(sent).toEqual(failing === 'the upload URL' ? ['tr_subs'] : ['tr_subs', 'signs']);
+	expect(await calls(page, 'jobs:start')).toHaveLength(1);
+	expect(await calls(page, 'jobs:cancelUpload')).toEqual([]);
+});
+
+test('a plain track uploads no signs', async ({ page }) => {
+	await page.route('**/subs-upload', (r) => r.fulfill({ status: 200 }));
+	await openSubs(page, withSubtitles('plain.mkv', [['deu', 'Full', FULL_TRACK]]));
+	await readTracks(page);
+	await addSubs(page).click();
+	await expect.poll(async () => (await calls(page, 'jobs:start')).length).toBe(1);
+	expect((await calls(page, 'jobs:uploadUrl')).map((a) => a.role)).toEqual(['tr_subs']);
 });
 
 test('an untagged track with nothing to tell its language by is read as the viewer\'s, and can be changed', async ({ page }) => {

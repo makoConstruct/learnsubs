@@ -6,9 +6,13 @@ import math
 import re
 import unicodedata
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import trace
 from .report import Refused
+
+if TYPE_CHECKING:  # numpy, imported where a sync is made
+    from . import sync
 
 # ASS styles that can be processed, which the sign detection goes over in turn (job.py's limits).
 MAX_STYLES = 5000
@@ -87,16 +91,18 @@ def moved_windows(time_map, windows) -> list[list[int]]:
     return sorted(out)
 
 
-def coarse_sync(d: Path, sides: dict) -> None:
+def coarse_sync(d: Path, sides: dict) -> "dict[str, sync.TimeMap]":
     """Subtitles made for another release can be far off this audio (src_mono16k.wav): src.srt or tr.srt (the sides
     present, by side their song windows) are put on its timeline before anything reads them, their song windows with
-    them."""
+    them. Returns the time map (sync.TimeMap) of each side moved, by side, for what else came from its file (signs)."""
     from . import sync
-    act = sync.activity(d / "src_mono16k.wav")
+    act, maps = sync.activity(d / "src_mono16k.wav"), {}
     for side in sides:
         if moved := sync.sync_srt(d / f"{side}.srt", act):
             print(f"{side}: {moved_note(moved, 'audio')}")
             sides[side] = moved_windows(moved["map"], sides[side])
+            maps[side] = moved["map"]
+    return maps
 
 
 def dialogue_lines(srt: Path) -> list[tuple[int, int]]:
@@ -105,17 +111,20 @@ def dialogue_lines(srt: Path) -> list[tuple[int, int]]:
     return sync._dialogue(sync._load(srt))
 
 
-def sync_translation(tr_srt: Path, src_srt: Path) -> None:
+def sync_translation(tr_srt: Path, src_srt: Path) -> "sync.TimeMap | None":
     """A translation (tr_srt) made for another release can be far off its source (src_srt, on the audio's timeline):
     it is put on the source's by their line starts (its timing can follow the speech too loosely to be found on the
-    audio), when each has ENOUGH_LINES dialogue lines."""
+    audio), when each has ENOUGH_LINES dialogue lines. Returns the time map (sync.TimeMap) it was moved by, for what
+    else came from its file (signs); None when it wasn't moved."""
     from . import sync
     src, tr = map(dialogue_lines, (src_srt, tr_srt))
     if min(len(src), len(tr)) < ENOUGH_LINES:
-        return
+        return None
     frames = math.ceil((max(end for _, end in src + tr) + 5000) / (sync.FRAME_S * 1000))  # the later last line, and 5 s
     if moved := sync.sync_srt(tr_srt, sync.onset_mask(src, frames), onsets=True):
         print(f"tr: {moved_note(moved, 'source')}")
+        return moved["map"]
+    return None
 
 
 def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:
@@ -535,6 +544,16 @@ def sign_styles(subs, other_starts=()) -> tuple[set[str], set[str]]:
 
     dialogue_styles = {s for s in styles if dialogue(s)}
     return styles - dialogue_styles | songs, dialogue_styles
+
+
+def sign_only_styles(subs, other_starts=()) -> set[str]:
+    """The styles of film signs, as as_srt reads them (furigana taken out first): sign_styles' signs, captions among
+    them, less song_styles' songs. web/src/lib/subs/signs.ts (signStylesOf) decides the same on the same subtitles:
+    tests/sign_style_cases.json."""
+    import copy
+    ruby, subs = ruby_styles(subs), copy.copy(subs)
+    subs.events = [e for e in subs if e.style not in ruby]
+    return sign_styles(subs, other_starts)[0] - song_styles(subs)
 
 
 def join_fragments(subs, styles: set[str], tolerance: float):

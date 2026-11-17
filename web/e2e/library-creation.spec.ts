@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { englishUi } from './english-ui';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,7 +15,7 @@ test.beforeAll(async () => {
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
- if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl') return {url:new URL('/fixture-upload',location.href).href}; if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
+ if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
  action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
@@ -256,6 +256,80 @@ test('mandatory gloss keeps supplied translation subtitles and cannot be disable
  const calls=await page.evaluate(()=>(window as any).calls);
  expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({formatVersion:5,target:'en',trLanguage:'en'});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='tr_subs')).toBe(true);
+});
+
+/** An ASS track of eight lines of `words`, and with `sign` two placed signs between them. */
+const ASS_HEAD = '[Script Info]\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+	+ 'Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n'
+	+ 'Style: Sign,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,1,2,10,10,18,0\n\n'
+	+ '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n';
+const assClock = (ms: number) => `0:00:${String(Math.floor(ms / 1000)).padStart(2, '0')}.${String(Math.floor(ms % 1000 / 10)).padStart(2, '0')}`;
+const assLine = (start: number, end: number, style: string, text: string) => `Dialogue: 0,${assClock(start)},${assClock(end)},${style},,0,0,0,,${text}\n`;
+const assTrack = (words: string, sign?: string) => ASS_HEAD + Array.from({ length: 8 }, (_, i) => assLine(2000 + i * 4000, 4000 + i * 4000, 'Default', `${words} ${i}`)).join('')
+	+ (sign ? assLine(5000, 7000, 'Sign', `{\\pos(320,40)}${sign} one`) + assLine(13300, 15000, 'Sign', `{\\pos(100,80)}${sign} two`) : '');
+/** Make, from the form as it opens, with every upload's role and body. */
+async function makeWithUploads(page: Page) {
+	const bodies: string[] = [];
+	await page.route('**/fixture-upload', (route) => { bodies.push(route.request().postData() ?? ''); return route.fulfill({ status: 200, body: '' }); });
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+	const asked: { role: string; bytes: number }[] = await page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'jobs:uploadUrl').map((c: any) => c.args));
+	expect(bodies).toHaveLength(asked.length);
+	return asked.map(({ role, bytes }, i) => ({ role, bytes, body: bodies[i] }));
+}
+
+test('the signs of every text track are uploaded, a set a language: the translation\'s on its own timeline, others on the audio\'s', async ({ page }) => {
+	await page.addInitScript((texts) => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTexts: texts, subtitleTracks: [
+		{ number: 3, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+		{ number: 4, codec: 'S_TEXT/ASS', language: 'eng', name: 'English', isDefault: false, isForced: false },
+		{ number: 5, codec: 'S_TEXT/ASS', language: 'fre', name: 'French', isDefault: false, isForced: false }
+	] }); }, { 3: assTrack('ja'), 4: assTrack('Hello', 'Shop'), 5: assTrack('Bonjour', 'Boutique') });
+	await page.reload();
+	await expect(page.getByLabel('Japanese subtitles', { exact: true })).toHaveValue('t3');
+	await expect(page.getByLabel('Translation subtitles', { exact: true })).toHaveValue('t4');
+	const uploads = await makeWithUploads(page);
+	expect(uploads.map((u) => u.role)).toEqual(['audio', 'src_subs', 'tr_subs', 'signs']);
+	const signs = uploads.find((u) => u.role === 'signs')!;
+	expect(signs.bytes).toBe(new TextEncoder().encode(signs.body).length);
+	expect(JSON.parse(signs.body)).toEqual({
+		en: { from: 'tr_subs', signs: [[5000, 7000, 'Shop one'], [13300, 15000, 'Shop two']] },
+		fr: { from: 'audio', signs: [[5000, 7000, 'Boutique one'], [13300, 15000, 'Boutique two']] }
+	});
+});
+
+for (const failing of ['the upload URL', 'the upload'] as const) test(`signs are left out when ${failing} fails, and the job goes on`, async ({ page }) => {
+	await page.addInitScript(([texts, refuse]) => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTexts: texts, refuseUpload: refuse, subtitleTracks: [
+		{ number: 3, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+		{ number: 4, codec: 'S_TEXT/ASS', language: 'eng', name: 'English', isDefault: false, isForced: false }
+	] }); }, [{ 3: assTrack('ja'), 4: assTrack('Hello', 'Shop') }, failing === 'the upload URL' ? 'signs' : undefined] as const);
+	await page.reload();
+	const sent: string[] = [];
+	await page.route('**/fixture-upload', (route) => {
+		const body = route.request().postData() ?? '', signs = body.startsWith('{');
+		sent.push(signs ? 'signs' : body.startsWith('[Script Info]') ? 'subs' : 'audio');
+		return route.fulfill({ status: signs ? 500 : 200, body: '' });
+	});
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	await page.getByRole('button', { name: 'Make the learnsub' }).click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+	const calls = await page.evaluate(() => (window as any).calls);
+	expect(calls.filter((c: any) => c.name === 'jobs:uploadUrl').map((c: any) => c.args.role)).toEqual(['audio', 'src_subs', 'tr_subs', 'signs']);
+	expect(sent).toEqual(failing === 'the upload URL' ? ['audio', 'subs', 'subs'] : ['audio', 'subs', 'subs', 'signs']);
+	expect(calls.filter((c: any) => c.name === 'jobs:start')).toHaveLength(1);
+	expect(calls.some((c: any) => c.name === 'jobs:cancelUpload')).toBe(false);
+});
+
+test('tracks with no signs upload none', async ({ page }) => {
+	await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [
+		{ number: 3, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+		{ number: 4, codec: 'S_TEXT/UTF8', language: 'eng', name: 'English', isDefault: false, isForced: false },
+		{ number: 5, codec: 'S_TEXT/UTF8', language: 'fre', name: 'French', isDefault: false, isForced: false }
+	] }); });
+	await page.reload();
+	expect((await makeWithUploads(page)).map((u) => u.role)).toEqual(['audio', 'src_subs', 'tr_subs']);
 });
 
 test('creation waits for a processing service that can write glosses in the viewer\'s language', async ({page}) => {

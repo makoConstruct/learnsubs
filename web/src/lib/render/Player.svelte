@@ -39,11 +39,12 @@
 	import { downloadName } from '../job-labels';
 	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
+	import Signs from './Signs.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
 	import LineChip from './LineChip.svelte';
 	import LineIcon from './LineIcon.svelte';
 	import DownloadMenu from '../DownloadMenu.svelte';
-	import { keepReadings, latinScript, readings, readingsFor } from '../picked.svelte.ts';
+	import { keepReadings, keepSigns, latinScript, readings, readingsFor, signsOn } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
@@ -161,6 +162,10 @@
 	const topUnits = $derived(inScript(storedTop, readIn));
 	const hasLatin = $derived(hasScript(storedUnits, 'Latn') || hasScript(storedTop, 'Latn'));
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
+	// Text in the picture, in the language watched: the lower translation's. With both shown, the card goes under the top
+	// translation's lines, `topReach` px down the picture; it stays above the dialogue's, `bottomReach` px up from its bottom.
+	const signs = $derived(learnsub?.signs?.[trLang] ?? []);
+	let topReach = $state(0), bottomReach = $state(0);
 	// Chinese text in traditional characters is drawn with traditional glyphs: each side's script, read from its words.
 	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang) : null);
 	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang));
@@ -504,11 +509,12 @@
 				{#if plain}
 					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
-					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} />
-					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" />{/if}
+					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} bind:reach={bottomReach} />
+					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" bind:reach={topReach} />{/if}
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
+			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={trScript} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>
@@ -599,8 +605,8 @@
 	</media-container>
 </video-player>
 {#if error}<p class="error small" role="alert">{error} <ReportButton category={sync ? 'together' : 'playback'} detail={error} /></p>{/if}
-<!-- The subtitle lines, each a chip: the translation, the spoken words, the reading over them, the romanized line. Then what
-	the film is played from: at the row's end where it fits, and otherwise on a row of its own. -->
+<!-- The subtitle lines, each a chip: the translation, the spoken words, the reading over them, the romanized line, the
+	signs. Then what the film is played from: at the row's end where it fits, and otherwise on a row of its own. -->
 <div class="player-bar">
 	<div class="lines">
 	{#if plain}
@@ -630,6 +636,9 @@
 			<LineChip><label title={hasReadings.below ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.below && hasReadings.below} disabled={!hasReadings.below} onchange={(e) => chooseReading('below', e.currentTarget.checked)} /><LineIcon name="below" />{name}</label></LineChip>
 		{/if}
 		{#if hasLatin}<LineChip><LatinScript /></LineChip>{/if}
+		<!-- "Signs": text in the picture translated (signs, captions, screens, titles), as subtitlers call it; not road signs,
+			signatures or sign language. -->
+		{#if signs.length}<LineChip><label><input type="checkbox" bind:checked={signsOn.on} onchange={keepSigns} /><LineIcon name="signs" />{t('watch.player.signs')}</label></LineChip>{/if}
 	{/if}
 	</div>
 	{#if source}<div class="source">{@render source()}</div>{/if}

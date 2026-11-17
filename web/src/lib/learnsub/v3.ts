@@ -28,12 +28,24 @@ export interface Timings {
 	audioTrack?: number; subtitleOffsetSeconds?: number;
 	source: CueTrack;
 	translations: Translation[];
+	/** Text in the picture (signs, captions, screens, titles), by language: `signsFit`. */
+	signs?: Record<string, Cue[]>;
 }
 
 function invalid(what: string): never { throw new Error(`Invalid learnsub: ${what}.`); }
 const object = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const integer = (x: unknown): x is number => finite(x) && Number.isSafeInteger(x) && x >= 0;
+
+/** A learnsub's or a layer's signs: by language (as translations name theirs), each a list of [start ms, end ms, text]
+ * in order of start, end >= start and the text not empty, with no lone surrogate (UTF-8 can't hold one). Parity with
+ * learnsubs/timings.py signs_fit. */
+export function signsFit(x: unknown): x is Record<string, Cue[]> {
+	const sign = (c: unknown): c is Cue => Array.isArray(c) && c.length === 3 && finite(c[0]) && finite(c[1]) && c[1] >= c[0] && typeof c[2] === 'string' && c[2] !== ''
+		&& !/\p{Cs}/u.test(c[2]);
+	return object(x) && Object.entries(x).every(([language, cues]) => /^[a-z]{2,3}$/.test(language) && Array.isArray(cues)
+		&& cues.every(sign) && cues.every((c: Cue, k) => k === 0 || cues[k - 1][0] <= c[0]));
+}
 
 function validateMetadata(x: Record<string, unknown>) {
 	if (x.format !== 'learnsub-timings' || typeof x.lang !== 'string' || !x.lang) invalid('format or language');
@@ -86,6 +98,7 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 		validateUnits(t.units, raw.source as CueTrack, t);
 		if (t.scripts !== undefined) validateScripts(t.scripts, t);
 	}
+	if (raw.signs !== undefined && !signsFit(raw.signs)) invalid('signs');
 }
 /** Each rendering has the translation's lines and, unit by unit, its words: the same number, in the same lines. */
 function validateScripts(x: unknown, t: Translation) {

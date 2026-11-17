@@ -535,6 +535,8 @@ describe('how much a job can bring', () => {
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio' })).rejects.toThrow(/make.reloadFile/);
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 + 1 })).rejects.toMatchObject({ data: { code: 'make.fileTooLarge' } });
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'src_subs', bytes: 2 ** 26 + 1 })).rejects.toMatchObject({ data: { code: 'make.fileTooLarge' } });
+		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'signs', bytes: 2 * 2 ** 20 + 1 })).rejects.toMatchObject({ data: { code: 'make.fileTooLarge' } });
+		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'signs', bytes: 2 * 2 ** 20 })).toMatchObject({ key: `jobs/${jobId}/signs` });
 		await expect(t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: -1 })).rejects.toThrow(/bad size/);
 		expect(await t.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 2 ** 28 })).toMatchObject({ key: `jobs/${jobId}/audio` });
 	});

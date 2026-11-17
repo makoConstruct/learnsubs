@@ -26,6 +26,10 @@ export function readingsFor(lang: string, native: string): { above: boolean; bel
 	return { above: readings.above ?? fallback, below: readings.below ?? fallback };
 }
 
+/** Whether a learnsub's signs (text in the picture, translated) are shown. Kept in this browser; untouched, they are. */
+export const signsOn: { on: boolean } = $state({ on: (() => { try { return localStorage.getItem('signs') !== 'false'; } catch { return true; } })() });
+export const keepSigns = () => { try { localStorage.setItem('signs', String(signsOn.on)); } catch { /* private window */ } };
+
 /** Whether what is stored in two scripts is read in Latin: a translation in a language with a second script
  * (languages.json `second`; Serbian, stored in Cyrillic), and the site's own text in such a language. Kept in this
  * browser; untouched, it is on (DESIGN.md: Serbian is written in Latin script). */

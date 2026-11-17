@@ -30,6 +30,7 @@
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
+	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
 	import { dialogueTexts, subtitleLanguage } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { familyAccess } from '#lib/learnsub/open-entry.ts';
@@ -346,6 +347,30 @@
 		});
 	}
 
+	/** The `signs` input: the signs of the subtitles chosen and of every other text track read, a set a language
+	 * (signs.ts chooseSigns), each on the timeline of the input it came from. None found, or any failure, is none. */
+	function filmSigns(subs: Partial<Record<'src' | 'tr', { text: string }>>, sources: { src: SubSource; tr: SubSource }, read: Map<number, string>,
+		srcLanguage: string, translation: string): Blob | undefined {
+		try {
+			const reference = subs.src && analyseSubtitles(subs.src.text).times;
+			const candidates: { language: string; from: SignsFrom; text: string }[] = [];
+			if (subs.src) candidates.push({ language: srcLanguage, from: 'src_subs', text: subs.src.text });
+			if (subs.tr) candidates.push({ language: translation, from: 'tr_subs', text: subs.tr.text });
+			const chosen = [sources.src, sources.tr].flatMap((s) => (s.kind === 'track' ? [s.number] : []));
+			for (const track of textTracks) {
+				const text = read.get(track.number);
+				if (text !== undefined && !chosen.includes(track.number)) candidates.push({ language: trackLanguage(track), from: 'audio', text });
+			}
+			const input = chooseSigns(candidates.map(({ language, from, text }) => {
+				try { return { language, from, signs: signsOf(text, reference) }; } catch { return { language, from, signs: [] }; }
+			}));
+			const json = JSON.stringify(input);
+			return !Object.keys(input).length || new TextEncoder().encode(json).length > SIGNS_BYTES ? undefined : new Blob([json], { type: 'application/json' });
+		} catch {
+			return undefined;
+		}
+	}
+
 	async function make() {
 		if (blocked || !lang) {
 			tried = true;
@@ -386,6 +411,7 @@
 			if (active.signal.aborted) return;
 			// Subtitles: what was read for the offer; tracks it couldn't read, in one pass over the file now.
 			const already = { src: readText(sources.src), tr: readText(sources.tr) };
+			const read = tracksRead?.file === file && 'texts' in tracksRead ? tracksRead.texts : new Map<number, string>();
 			const numbers = (['src', 'tr'] as const).flatMap((side) => {
 				const s = sources[side];
 				return s.kind === 'track' && typeof already[side] !== 'string' ? [s.number] : [];
@@ -453,13 +479,18 @@
 				['audio', ogg],
 				...Object.entries(subs).map(([side, s]) => [`${side}_subs`, new Blob([s!.text], { type: 'text/plain' })] as [string, Blob])
 			];
-			const total = uploads.reduce((a, [, b]) => a + b.size, 0) / 1e6;
+			const signs = filmSigns(subs, sources, read, selectedLang, translationLanguage);
+			const total = (uploads.reduce((a, [, b]) => a + b.size, 0) + (signs?.size ?? 0)) / 1e6;
 			let sent = 0;
-			for (const [role, blob] of uploads) {
-				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId, key, role: role as 'audio' | 'src_subs' | 'tr_subs', bytes: blob.size });
+			const upload = async (role: 'audio' | 'src_subs' | 'tr_subs' | 'signs', blob: Blob) => {
+				const { url } = await client.mutation(api.jobs.uploadUrl, { jobId: jobId!, key: key!, role, bytes: blob.size });
 				await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
 				sent += blob.size / 1e6;
-			}
+			};
+			for (const [role, blob] of uploads) await upload(role as 'audio' | 'src_subs' | 'tr_subs', blob);
+			// Signs are extra: one that can't be uploaded leaves the job without them (a signs input never written is read as
+			// none), never stops it.
+			if (signs) try { await upload('signs', signs); } catch (err) { if (active.signal.aborted) throw err; }
 			// start admits it again, minutes later: never at a high above the one accepted here (0: shown free). If the cost
 			// rose meanwhile it refuses (make.costChanged): the error shows, the offer line has the new figure, and the
 			// upload is cancelled (finally).

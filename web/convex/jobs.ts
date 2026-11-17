@@ -29,7 +29,7 @@ const STAGES: Stage[] = [
 const ADD_STAGES = STAGES.filter((s) => s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
 // Subtitles added from the video: read out of it in the browser, then only paired and scored.
 const ADD_SUBTITLE_STAGES = STAGES.filter((s) => s.id === 'extract' || s.id === 'pair' || s.id === 'influence');
-const ROLES = ['audio', 'src_subs', 'tr_subs'] as const;
+const ROLES = ['audio', 'src_subs', 'tr_subs', 'signs'] as const;
 const MAX_ANCHOR_OFFSET = 6;
 const UPLOAD_LIFETIME = 24 * 3600_000;
 const LATE_UPLOAD_CLEANUP = 3600_000;
@@ -46,9 +46,9 @@ export const ABANDONED_LIFETIME = 7 * 86_400_000;
 // A job that fails after starting keeps its subtitle uploads this long, for a problem report to copy (reports.ts).
 export const RETAIN_FAILED = 14 * 86_400_000;
 
-// What can be processed at all, paid or not (learnsubs/job.py checks the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
+// What can be processed at all, paid or not (learnsubs/job.py and signs.py check the same). Six hours of the browser's 24 kb/s Opus is 65 MB;
 // a heavily typeset .ass runs to several MB. What is free is economy.ts FREE_MAX_USD and FREE_MAX_CHARS.
-const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20 };
+const UPLOAD_BYTES = { audio: 256 * 2 ** 20, src_subs: 64 * 2 ** 20, tr_subs: 64 * 2 ** 20, signs: 2 * 2 ** 20 };
 const MAX_CHARS = 5_000_000;
 const MAX_FP = 200, MAX_TITLE = 300;
 /** Refuses a job with more dialogue than can be processed, or with text no file or page has. */
@@ -159,7 +159,7 @@ async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, kind:
  * layer with: a wrong one fails there, before anything is paid for). It publishes as one more translation of the source.
  * `srcChars`: the source's dialogue, counted from its opened text, which a free job may not be over (the pipeline checks).
  * A gloss is admitted and queued now. Subtitles from the video (`kind`, with `trChars` of dialogue) are uploaded first
- * (uploadUrl, role tr_subs), and start admits them. */
+ * (uploadUrl, role tr_subs, and their signs), and start admits them. */
 export const addTranslation = mutation({
 	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit). For a gloss: start takes it for subtitles.
 	args: { sourceId: v.id('sources'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), upTo: v.optional(v.number()),
@@ -281,7 +281,7 @@ export const uploadUrl = mutation({
 		if (!job || job.status !== 'uploading') throw new Error('job is not accepting uploads');
 		await requireKey(ctx, jobId, fileKey);
 		// Audio would have the pipeline make a source and pay for it, which an addition would then refuse to publish.
-		if (isAddition(job) && role !== 'tr_subs') throw new Error('an addition uploads only its subtitles');
+		if (isAddition(job) && role !== 'tr_subs' && role !== 'signs') throw new Error('an addition uploads only its subtitles');
 		if (bytes === undefined) throw userError('make.reloadFile'); // a tab from before uploads were sized
 		if (!Number.isSafeInteger(bytes) || bytes < 0) throw new Error('bad size');
 		if (bytes > UPLOAD_BYTES[role]) throw userError('make.fileTooLarge');
@@ -329,7 +329,7 @@ export const start = mutation({
 				url: `/job/${jobId}`,
 				tag: `job-${jobId}`
 			});
-		const n = job.inputs.length;
+		const n = job.inputs.filter((i) => i.role !== 'signs').length; // signs come with the subtitles, not as a file extracted
 		const stages = job.stages.map((s) => (s.id === 'extract' ? { ...s, done: n, total: n, unit: 'files extracted', state: 'done' as const } : s));
 		await ctx.db.patch(jobId, { status: 'queued', stages, startedAt: Date.now(), ...admitted });
 		await ctx.scheduler.runAfter(0, internal.jobs.dispatch, { jobId });
