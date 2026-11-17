@@ -45,7 +45,7 @@
 
 {#if recent.data?.length}
 	<section class="recent">
-		<h3>{t('site.home.recent')}</h3>
+		<h3><a href="/recent">{t('site.home.recent')}</a></h3>
 		<div class="band"><ul>{#each recent.data as entry (entry._id)}
 			<li><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span><a href="/entry/{entry.no}" dir="auto">{#if entry.localized}<bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span>{/if}{entry.title}</a></li>
 		{/each}</ul></div>
@@ -70,6 +70,7 @@
 	/* The list edge to edge in the header's colour: out of the column by half of what the page (body, a container) has beyond it. */
 	.recent .band{margin-inline:calc(50% - 50cqw);padding:14px 16px;background:var(--head-bg)}
 	.recent h3{justify-content:flex-end;color:var(--dim);font:500 13px/20px var(--sans);letter-spacing:normal;margin-bottom:4px}
+	.recent h3 a{color:inherit}
 	.recent ul{display:flex;flex-wrap:wrap;gap:0 18px;max-height:60px;overflow:hidden;margin:0;padding:0;list-style:none}
 	.recent li{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 	.recent a{color:var(--ink);text-decoration:none}

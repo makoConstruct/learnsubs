@@ -51,6 +51,8 @@ export function inLanguage<T extends { language: string }>(texts: readonly T[], 
 	return texts.find(t => t.language === language) ?? texts.find(t => primary(t.language) === language)
 		?? (language === 'en' ? undefined : inLanguage(texts, 'en'));
 }
+/** Whether a text is in `language` itself, where inLanguage would let English stand in. */
+export const hasLanguage = (texts: readonly { language: string }[], language: string) => texts.some(t => t.language === language || primary(t.language) === language);
 export const entityLabel = (entity: NamedEntity, language = 'en') => inLanguage(entity.labels, language)?.text ?? entity.labels[0]?.text ?? entity.id;
 const SHOWN = new Set(LANGUAGES);
 /** Whether a text in `language` can be shown to a viewer: inLanguage picks it for one of LANGUAGES (or English). */

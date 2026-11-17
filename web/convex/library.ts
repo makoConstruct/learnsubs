@@ -7,7 +7,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
-import { displayTitles, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
+import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
 import { sourceLevel } from '../src/lib/learnsub/level';
 
@@ -19,7 +19,7 @@ export type LibraryItem = {
 type Row = Omit<Doc<'libraryItems'>, '_id' | '_creationTime'>;
 type Genre = Infer<typeof named>;
 // What one sync reads of a group, and one listing page of the library rows: enough for the archive as it is.
-const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500, RECENT_MS = 91 * 86_400_000;
+const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500, RECENT_MS = 91 * 86_400_000, HISTORY = 20;
 const languages = (entries: Doc<'entries'>[]) => [...new Set(entries.map((e) => e.lang))].sort();
 const fold = (texts: (string | undefined)[]) => [...new Set(texts.flatMap((t) => t ? [searchableTitle(t)] : []))].join(' ').slice(0, 4000);
 /** Rows with a provider-linked identity list first, so unverified guesses don't crowd out the real titles. */
@@ -70,10 +70,12 @@ export const madeBy = async (db: DatabaseReader, jobId: Id<'jobs'> | undefined, 
  * levels and languages, and whether the caller made each. */
 async function entrySources(db: DatabaseReader, entryId: Id<'entries'>, userId: Id<'users'> | null) {
 	const translations = subtitlesFirst(await current(db, entryId));
-	return Promise.all((await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map(async (s) => ({ _id: s._id, kind: s.kind,
-		createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId),
-		translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) })));
+	return Promise.all((await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => listedSource(db, s, translations, userId)));
 }
+/** A source as versions are listed, with those of `translations` (current, in listing order) that are of it. */
+const listedSource = async (db: DatabaseReader, s: Doc<'sources'>, translations: Doc<'translations'>[], userId: Id<'users'> | null) => ({ _id: s._id, kind: s.kind,
+	createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId),
+	translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) });
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
 export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
@@ -205,6 +207,25 @@ export const recent = query({ args: { lang: v.optional(v.string()), display }, h
 		const localized = e.media && displayTitles(e.media, a.display ?? 'en').localized;
 		return { _id: e._id, no: e.no, title: e.title, addedAt: e._creationTime, ...(localized && !e.title.startsWith(localized) ? { localized } : {}) };
 	});
+} });
+
+/** Every version of every entry, newest first, HISTORY at a time: the page the home page's recent additions lead to.
+ * `after`: the creation time of the last version on the page before. Each title comes with its romanization and its
+ * name in `titleLanguage`: the viewer's (`display`), else one the version was translated into, else English. */
+export const history = query({ args: { after: v.optional(v.number()), display }, handler: async (ctx, { after, display: viewer = 'en' }) => {
+	shownIn(viewer); // checks it
+	const rows = await ctx.db.query('sources').withIndex('by_creation_time', (q) => after === undefined ? q : q.lt('_creationTime', after)).order('desc').take(HISTORY + 1);
+	const userId = await getAuthUserId(ctx), page = rows.slice(0, HISTORY);
+	const items = (await Promise.all(page.map(async (s) => {
+		const entry = await ctx.db.get(s.entryId);
+		if (!entry) return [];
+		const translations = subtitlesFirst((await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', s._id)).collect()).filter((x) => x.current));
+		const { no, title, titleSrc, year, lang, minutes, media, workId } = entry;
+		const titleLanguage = media && ([viewer, ...translations.map((x) => x.language)].find((code) => hasLanguage(media.titles, code)) ?? 'en');
+		return [{ ...await listedSource(ctx.db, s, translations, userId), words: s.words, titleLanguage,
+			entry: { no, title, titleSrc, year, lang, minutes, workId, ...(media ? { media: { ...media, titles: titlesIn(media.titles, titleLanguage!) } } : {}) } }];
+	}))).flat();
+	return { items, nextCursor: rows.length > HISTORY ? page.at(-1)!._creationTime : null };
 } });
 
 /** Brings every library row up to date, a page at a time, for a release that changes what a row holds. Idempotent. */

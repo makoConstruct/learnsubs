@@ -17,13 +17,14 @@ export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toS
 	};
 }
 
-export function pageHref(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, next: string | null) {
+/** The next page (`next`, its cursor) or the one before (null) of a page listed with `after` cursors, at `path`. */
+export function pageHref(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, next: string | null, path = '/listings') {
 	const result = new URLSearchParams(params.toString());
 	const history = result.getAll('after');
 	result.delete('after');
 	if (next) history.push(next); else history.pop();
 	for (const cursor of history) result.append('after', cursor);
-	return `/listings${result.size ? `?${result}` : ''}`;
+	return `${path}${result.size ? `?${result}` : ''}`;
 }
 
 /** The first page of the listing with the same filters. */
