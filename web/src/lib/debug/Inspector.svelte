@@ -66,7 +66,7 @@
 
 <style>
 	.inspector { padding: 6px 12px; overflow: auto; min-height: 0; }
-	h3 { font-size: 13px; margin: 0 0 4px; font-weight: 600; text-transform: none; letter-spacing: normal; }
+	h3 { font-size: 13px; margin: 0 0 4px; font-weight: 600; letter-spacing: normal; }
 	.dim { color: var(--dim); font-weight: normal; }
 	.note { margin: 0 0 4px; color: var(--tl-warn); }
 	.chain ul { margin: 0; padding-left: 16px; }

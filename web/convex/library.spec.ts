@@ -512,4 +512,11 @@ describe('what a library row says about translations', () => {
 		vi.setSystemTime(Date.now() + 92 * 86_400_000);
 		try { expect(await list()).toEqual([]); } finally { vi.useRealTimers(); }
 	});
+	it('gives a recent entry its title in the display language, beside the one it has', async () => {
+		const t = convexTest(schema, modules);
+		await t.run((ctx) => ctx.db.insert('entries', { no: 1, title: '薬屋のひとりごと · S01E01', lang: 'ja', minutes: 24,
+			media: { version: 1, kind: 'episode', verification: 'unverified', titles: [{ language: 'ja', native: true, text: '薬屋のひとりごと' }, { language: 'en', text: 'The Apothecary Diaries' }] } }));
+		expect(await t.query(api.library.recent, { display: 'en' })).toMatchObject([{ title: '薬屋のひとりごと · S01E01', localized: 'The Apothecary Diaries' }]);
+		expect((await t.query(api.library.recent, { display: 'ja' }))[0]).not.toHaveProperty('localized');
+	});
 });

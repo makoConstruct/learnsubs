@@ -5,11 +5,11 @@
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { LANGUAGES, SPOKEN, displayLocaleNow, isSpoken } from '#lib/languages.ts';
-	import { learningLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	// In the language being learned, if learnsubs can be in it, as the listing does.
-	const recent = useQuery(api.library.recent, () => isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {});
+	const recent = useQuery(api.library.recent, () => ({ ...(isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {}), display: nativeLanguage.code }));
 	// The year only when it isn't this one.
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(),
 		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
@@ -46,9 +46,9 @@
 {#if recent.data?.length}
 	<section class="recent">
 		<h3>{t('site.home.recent')}</h3>
-		<ul>{#each recent.data as entry (entry._id)}
-			<li><a href="/entry/{entry.no}" dir="auto">{entry.title}</a> <span class="dim">{day(entry.addedAt)}</span></li>
-		{/each}</ul>
+		<div class="band"><ul>{#each recent.data as entry (entry._id)}
+			<li><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span><a href="/entry/{entry.no}" dir="auto">{#if entry.localized}<bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span>{/if}{entry.title}</a></li>
+		{/each}</ul></div>
 	</section>
 {/if}
 
@@ -65,12 +65,16 @@
 <p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>
 
 <style>
-	/* Two lines at most: an entry that would start a third is hidden whole. */
-	.recent{margin-top:48px;font-size:13px;line-height:20px}
-	.recent h3{color:var(--dim);font-weight:500;margin-bottom:6px}
-	.recent ul{display:flex;flex-wrap:wrap;gap:0 18px;max-height:40px;overflow:hidden;margin:0;padding:0;list-style:none}
+	/* Three lines at most: an entry that would start a fourth is hidden whole. */
+	.recent{margin-bottom:40px;font-size:13px;line-height:20px}
+	/* The list edge to edge in the header's colour: out of the column by half of what the page (body, a container) has beyond it. */
+	.recent .band{margin-inline:calc(50% - 50cqw);padding:14px 16px;background:var(--head-bg)}
+	.recent h3{justify-content:flex-end;color:var(--dim);font:500 13px/20px var(--sans);letter-spacing:normal;margin-bottom:4px}
+	.recent ul{display:flex;flex-wrap:wrap;gap:0 18px;max-height:60px;overflow:hidden;margin:0;padding:0;list-style:none}
 	.recent li{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 	.recent a{color:var(--ink);text-decoration:none}
 	.recent a:hover{text-decoration:underline}
-	.recent .dim{font:11px var(--mono)}
+	.recent li > .dim{font-size:12px}
+	/* A disc as wide as the site's lines; its text is for copying and screen readers. */
+	.recent .sep{display:inline-block;width:var(--line);height:var(--line);border-radius:50%;vertical-align:middle;background:var(--sep);margin-inline:6px;font-size:0;overflow:hidden}
 </style>

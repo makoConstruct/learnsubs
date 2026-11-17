@@ -6,7 +6,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
-import { isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
+import { displayTitles, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
 
 export type LibraryItem = {
@@ -188,12 +188,15 @@ async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entrie
 	return { id: work._id, kind: work.kind, title: identityTitle(work, parent), entryCount: entries.length, languages: languages(entries), href: `/library/${work._id}`, ...(metadata ? { metadata } : {}), pairs: await translationPairs(db, entries) };
 }
 
-/** The newest entries, for the home page, in the language being learned if any: as many as might fill two lines, old
- * ones too, and none at all once the newest is more than three months old. */
-export const recent = query({ args: { lang: v.optional(v.string()) }, handler: async (ctx, a) => {
+/** The newest entries, for the home page, in the language being learned if any, each with its title in `display` if it
+ * has one: as many as might fill two lines, old ones too, and none at all once the newest is more than three months old. */
+export const recent = query({ args: { lang: v.optional(v.string()), display }, handler: async (ctx, a) => {
 	const rows = (await ctx.db.query('entries').order('desc').take(SCAN)).filter((e) => !a.lang || e.lang === a.lang).slice(0, 16);
 	if (!rows.length || rows[0]._creationTime < Date.now() - RECENT_MS) return [];
-	return rows.map((e) => ({ _id: e._id, no: e.no, title: e.title, addedAt: e._creationTime }));
+	return rows.map((e) => {
+		const localized = e.media && displayTitles(e.media, a.display ?? 'en').localized;
+		return { _id: e._id, no: e.no, title: e.title, addedAt: e._creationTime, ...(localized && !e.title.startsWith(localized) ? { localized } : {}) };
+	});
 } });
 
 /** Brings every library row up to date, a page at a time, for a release that changes what a row holds. Idempotent. */

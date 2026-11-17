@@ -72,6 +72,12 @@
 		for (const b of ['shared', scheme] as const)
 			for (const [n, c] of Object.entries(changes[b])) if (c.to === bases[n]) delete changes[b][n];
 	}
+	// Forcing a theme sets data-theme on <html>, which app.css honours over the system's; auto takes it off again. Applied
+	// before the first rebase, so the theme the panel reads is the one showing.
+	const FORCES = ['auto', 'light', 'dark'] as const;
+	let force = $state<(typeof FORCES)[number]>(load(`${STORE}.theme`, 'auto'));
+	const applyForce = () => { if (force === 'auto') delete root.dataset.theme; else root.dataset.theme = force; };
+	applyForce();
 	rebase();
 	// the changes showing: the shared ones and the showing theme's
 	const overrides = $derived(Object.fromEntries([...Object.entries(changes.shared).filter(([n]) => !themed.has(n)), ...Object.entries(changes[scheme]).filter(([n]) => themed.has(n))].map(([n, c]) => [n, c.to])));
@@ -193,11 +199,8 @@
 		}, 300);
 	});
 	$effect(() => save(`${STORE}.open`, open));
-	// Forcing a theme sets data-theme on <html>, which app.css honours over the system's; auto takes it off again.
-	const FORCES = ['auto', 'light', 'dark'] as const;
-	let force = $state<(typeof FORCES)[number]>(load(`${STORE}.theme`, 'auto'));
 	$effect(() => {
-		if (force === 'auto') delete root.dataset.theme; else root.dataset.theme = force;
+		applyForce();
 		save(`${STORE}.theme`, force);
 	});
 	$effect(() => {
@@ -231,7 +234,7 @@
 		<header>
 			<strong>Tweaks</strong>
 			<button type="button" onclick={() => (force = FORCES[(FORCES.indexOf(force) + 1) % FORCES.length])}
-				title="theme: {force} · click for {FORCES[(FORCES.indexOf(force) + 1) % FORCES.length]}">{force === 'auto' ? `auto (${scheme})` : scheme}</button>
+				title="theme: {force} · click for {FORCES[(FORCES.indexOf(force) + 1) % FORCES.length]}">{force === 'auto' ? `auto (${scheme})` : force}</button>
 			<span class="dim">{changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
 			<button type="button" onclick={() => (open = false)} title="ctrl+alt+t">×</button>
 		</header>

@@ -38,7 +38,7 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
- if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
+ if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000,localized:'Chainsmoker Cat'},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
  if(a==='skip')return undefined;
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
@@ -242,8 +242,9 @@ test('a row says what each recording has in the chosen language, and the choice 
 test('the home page lists what was added last, in the language being learned', async ({ page }) => {
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01', 'Plain']);
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat', 'Plain']);
 	await expect(added.getByRole('link').first()).toHaveAttribute('href', '/entry/31');
+	await expect(added).toContainText('Chainsmoker Cat');
 	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
 });
 test('the home page filters what was added by the learning language only when learnsubs can be in it', async ({ page }) => {
@@ -251,12 +252,12 @@ test('the home page filters what was added by the learning language only when le
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'it'));
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01', 'Plain']);
-	expect(await recent()).toEqual({});
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat', 'Plain']);
+	expect(await recent()).toEqual({ display: 'en' });
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	await page.goto(`${base}home-test`);
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01']);
-	expect(await recent()).toEqual({ lang: 'ja' });
+	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat']);
+	expect(await recent()).toEqual({ lang: 'ja', display: 'en' });
 });
 test('the home page does not ask for the archive totals it does not show', async ({ page }) => {
 	await page.goto(`${base}home-test`);
