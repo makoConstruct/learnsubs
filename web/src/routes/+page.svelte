@@ -5,15 +5,14 @@
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { LANGUAGES, SPOKEN, displayLocaleNow, isSpoken } from '#lib/languages.ts';
-	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import LanguageName from '#lib/library/LanguageName.svelte';
-	import { originalLanguagesOf } from '#lib/library/library.ts';
-	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	// In the language being learned, if learnsubs can be in it, as the listing does.
-	const recent = useQuery(api.library.recent, () => ({ ...(isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {}), display: nativeLanguage.code }));
-	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
+	const recent = useQuery(api.library.recent, () => isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {});
+	// The year only when it isn't this one.
+	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(),
+		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
 </script>
 
 <SpokenLanguages />
@@ -45,11 +44,11 @@
 </div>
 
 {#if recent.data?.length}
-	<section class="section">
-		<h3>{t('site.entry.added')}</h3>
-		<div class="tablewrap"><table class="list"><tbody>{#each recent.data as entry (entry._id)}
-			<tr><td class="dim">{day(entry.addedAt)}</td><td><a href="/entry/{entry.no}" dir="auto">{entry.title}</a>{#if entry.titles}<OtherTitles metadata={{ titles: entry.titles }} shown={entry.title} />{/if}</td><td><LanguageName code={entry.lang} originals={originalLanguagesOf(entry.titles)} /></td></tr>
-		{/each}</tbody></table></div>
+	<section class="recent">
+		<h3>{t('site.home.recent')}</h3>
+		<ul>{#each recent.data as entry (entry._id)}
+			<li><a href="/entry/{entry.no}" dir="auto">{entry.title}</a> <span class="dim">{day(entry.addedAt)}</span></li>
+		{/each}</ul>
 	</section>
 {/if}
 
@@ -64,3 +63,14 @@
 </div>
 <h2>{t('site.home.hostingTitle')}</h2>
 <p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>
+
+<style>
+	/* Two lines at most: an entry that would start a third is hidden whole. */
+	.recent{margin-top:48px;font-size:13px;line-height:20px}
+	.recent h3{color:var(--dim);font-weight:500;margin-bottom:6px}
+	.recent ul{display:flex;flex-wrap:wrap;gap:0 18px;max-height:40px;overflow:hidden;margin:0;padding:0;list-style:none}
+	.recent li{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+	.recent a{color:var(--ink);text-decoration:none}
+	.recent a:hover{text-decoration:underline}
+	.recent .dim{font:11px var(--mono)}
+</style>
