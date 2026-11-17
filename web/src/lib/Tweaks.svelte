@@ -163,6 +163,13 @@
 		}, 300);
 	});
 	$effect(() => save(`${STORE}.open`, open));
+	// Forcing a theme sets data-theme on <html>, which app.css honours over the system's; auto takes it off again.
+	const FORCES = ['auto', 'light', 'dark'] as const;
+	let force = $state<(typeof FORCES)[number]>(load(`${STORE}.theme`, 'auto'));
+	$effect(() => {
+		if (force === 'auto') delete root.dataset.theme; else root.dataset.theme = force;
+		save(`${STORE}.theme`, force);
+	});
 	$effect(() => {
 		const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); open = !open; if (open) rebase(); } };
 		const dark = matchMedia('(prefers-color-scheme: dark)');
@@ -193,7 +200,9 @@
 	<aside class="tweaks" aria-label="Tweaks">
 		<header>
 			<strong>Tweaks</strong>
-			<span class="dim">{scheme} theme · {changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
+			<button type="button" onclick={() => (force = FORCES[(FORCES.indexOf(force) + 1) % FORCES.length])}
+				title="theme: {force} · click for {FORCES[(FORCES.indexOf(force) + 1) % FORCES.length]}">{force === 'auto' ? `auto (${scheme})` : scheme}</button>
+			<span class="dim">{changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
 			<button type="button" onclick={() => (open = false)} title="ctrl+alt+t">×</button>
 		</header>
 		<div class="tools">
