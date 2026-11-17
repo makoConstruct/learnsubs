@@ -14,17 +14,23 @@
 	import LineChip from '#lib/render/LineChip.svelte';
 	import PlayerIcon from '#lib/render/PlayerIcon.svelte';
 	import { rebuild, type Timings } from '#lib/render/timings.ts';
-	import { picked } from '#lib/picked.svelte.ts';
+	import { bestVersion, keepBestVersion, picked } from '#lib/picked.svelte.ts';
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation, hasTranslation, textChars } from '#lib/learnsub/versions.ts';
-	import { LANGUAGES, displayLocaleNow, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, languageName } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { AnotherCopyError, openEntry, openForViewer } from '#lib/learnsub/open-entry.ts';
-	import { rememberSource } from '#lib/learnsub/source-choice.ts';
+	import { chosenAt, opening, rememberedSource, rememberSource } from '#lib/learnsub/source-choice.ts';
+	import { levelGlyphs } from '#lib/learnsub/level.ts';
+	import { versionLabel } from '#lib/learnsub/version-label.ts';
+	import VersionPanel from '#lib/learnsub/VersionPanel.svelte';
+	import BetterVersionNotice from '#lib/learnsub/BetterVersionNotice.svelte';
+	import { betterVersionTrack, markNoticeSeen, noticeSeen } from '#lib/learnsub/better-version.ts';
+	import { madeFromTrack } from '#lib/subs/text-tracks.ts';
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
@@ -78,6 +84,7 @@
 	let entryKey = $state<string | null>(null);
 	let entrySource = $state<Id<'sources'> | null>(null); // the source shown, which that gloss would be added to
 	let sources = $state<FunctionReturnType<typeof api.entries.layers>['sources']>([]); // the family's, to choose from
+	let asking = $state<typeof sources>([]); // the versions the panel offers, best first, while none is chosen
 	let choosing = $state<Id<'sources'> | null>(null), sourceError = $state(''); // a chosen source on its way, or why it didn't come
 	let choice = 0;
 	let error = $state('');
@@ -134,8 +141,8 @@
 	});
 	function closeEntry() {
 		timings = null; matchedAudioTrack = undefined; fileMatch = null; entryKey = null; entrySource = null;
-		sources = []; choice++; choosing = null; sourceError = ''; stopReadingSubs();
-		anotherCopy = false; playerReadyFor = null; settled = null;
+		sources = []; asking = []; choice++; choosing = null; sourceError = ''; stopReadingSubs();
+		anotherCopy = false; playerReadyFor = null; settled = null; noticeDecided = false; notice = false;
 	}
 	$effect(() => {
 		const f = picked.file, fp = picked.fp;
@@ -148,21 +155,56 @@
 		if (!f || !fp) return;
 		error = '';
 		let cancelled = false;
+		const viewer = untrack(() => nativeLanguage.code);
 		(async () => {
+			let family: typeof sources;
 			try {
-				const viewer = untrack(() => nativeLanguage.code);
-				const family = (await client.query(api.entries.layers, { entryId: e._id })).sources;
-				if (!cancelled) sources = family;
-				const opened = await openForViewer(client, e, f, fp, viewer, family);
-				if (!cancelled) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+				family = (await client.query(api.entries.layers, { entryId: e._id })).sources;
 			} catch (err) {
-				if (cancelled) return;
-				if (err instanceof AnotherCopyError) { sources = []; anotherCopy = true; } // no source would open: other copies are the way on
-				fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
+				if (!cancelled) fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
+				return;
 			}
+			if (cancelled) return;
+			sources = family;
+			// A family with several versions and none known to open asks which, in the panel, and opens nothing yet. One with
+			// none has nothing to ask of: it opens as it always did, which says the learnsub isn't available.
+			const chosen = opening(family, viewer, rememberedSource(e._id), bestVersion.on);
+			if ('ask' in chosen && chosen.ask.length) asking = chosen.ask;
+			else await openVersion(e, f, fp, viewer, family, 'open' in chosen ? chosen.open as Id<'sources'> : undefined, () => !cancelled);
 		})();
 		return () => { cancelled = true; };
 	});
+	/** Opens the family's film on `first` (or the best, should it not open), unless `current` says it was left meanwhile. */
+	async function openVersion(e: NonNullable<typeof entry.data>, f: File, fp: string, viewer: string, family: typeof sources,
+		first: Id<'sources'> | undefined, current: () => boolean) {
+		try {
+			const opened = await openForViewer(client, e, f, fp, viewer, family, first);
+			if (current()) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+		} catch (err) {
+			if (!current()) return;
+			if (err instanceof AnotherCopyError) { sources = []; anotherCopy = true; } // no source would open: other copies are the way on
+			fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
+		}
+	}
+	// A version chosen on the panel opens as one chosen from the dropdown does: that version and no other, remembered for
+	// the family once it has opened (dated no earlier than the versions it was chosen over, whatever this browser's clock
+	// says: chosenAt). One that won't open brings the panel back, saying why, to pick another.
+	async function chooseVersion(id: Id<'sources'>) {
+		const e = entry.data, f = picked.file, fp = picked.fp, offered = asking;
+		if (!e || !f || !fp) return;
+		const turn = ++choice;
+		asking = []; sourceError = '';
+		try {
+			const opened = await openEntry(client, e, f, fp, id);
+			if (turn !== choice) return;
+			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
+			rememberSource(e._id, id, chosenAt(sources));
+		} catch (err) {
+			if (turn !== choice) return;
+			if (err instanceof AnotherCopyError) { sources = []; anotherCopy = true; fail((reason) => t('watch.fail.openLearnsub', { reason }), err); } // no source would open: other copies are the way on
+			else { asking = offered; sourceError = t('watch.fail.openLearnsub', { reason: errorText(err) }); }
+		}
+	}
 
 	// Swaps the shown source's layers in only once they've come, so the Player stays and playback carries on. If they
 	// don't, the current one stays on (`error` is for a film that won't open at all, and offers other copies).
@@ -176,14 +218,13 @@
 			if (turn !== choice) return;
 			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			error = ''; // what stopped the first source opening
-			rememberSource(e._id, id);
+			rememberSource(e._id, id, chosenAt(sources));
 		} catch (err) {
 			if (turn === choice) sourceError = t('watch.fail.openLearnsub', { reason: errorText(err) });
 		} finally {
 			if (turn === choice) { choosing = null; settled = null; } // the source now shown is compared with what is current
 		}
 	}
-	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
 	// A source can have a gloss added in any language it has no translation in: offered in the viewer's own when it lacks
 	// that, and in another on request.
@@ -293,6 +334,23 @@
 			.then((tracks) => { if (!cancelled) ownHeads = { file: f, tracks }; })
 			.catch((err: unknown) => { if (!cancelled) record('note', `own subtitles: ${describe(err)}`); });
 		return () => { cancelled = true; };
+	});
+	// The notice that the video has subtitles a better version could be made from (better-version.ts): decided once each
+	// time an entry opens, when the file's subtitle tracks have been read (ownHeads; tracks that can't be read show none),
+	// over those /get would make the version from (text-tracks.ts: not an MP4's), and shown for that visit only to a
+	// browser that hasn't been shown it for the family, here or on /get.
+	let noticeDecided = $state(false), notice = $state(false);
+	$effect(() => {
+		const e = entry.data, heads = ownHeads, family = sources;
+		if (guest || noticeDecided || !e || !entryOpened || heads?.file !== picked.file || !family.length) return;
+		untrack(() => {
+			noticeDecided = true;
+			const track = betterVersionTrack({ lang: e.lang, originals: (e.media?.titles ?? []).filter((x) => x.native).map((x) => x.language), versions: family },
+				{ audio, text: heads.tracks.filter((x) => madeFromTrack(heads.file, x)).map((x) => ({ ...x, supported: true })) }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN);
+			if (track === null || noticeSeen(e._id)) return;
+			notice = true;
+			markNoticeSeen(e._id);
+		});
 	});
 	const subsContext = $derived(timings && {
 		spoken: timings.lang, viewer: nativeLanguage.code, has: timings.translations.filter((tr) => tr.kind === 'subtitles').map((tr) => tr.language),
@@ -515,7 +573,9 @@
 	{#if o.kind === 'signIn'}<SignIn />{/if}
 {/snippet}
 {#snippet sourceChooser()}
-	<label class="source-choice">{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id}>{t(source.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(source.createdAt) })}</option>{/each}</select></label>
+	<label class="source-choice">{t('watch.source.label')} <select value={choosing ?? entrySource} onchange={(e) => chooseSource(e.currentTarget.value as Id<'sources'>)} disabled={shareBusy}>{#each sources as source (source._id)}<option value={source._id} aria-label={versionLabel(source)}>{levelGlyphs(source.level)} {versionLabel(source)}</option>{/each}</select></label>
+	<!-- A switch, as the player's line switches (Signs) are: the chip is the checkbox, drawn dashed and dim while off. -->
+	<LineChip><label><input type="checkbox" bind:checked={bestVersion.on} onchange={keepBestVersion} />{t('watch.source.alwaysBest')}</label></LineChip>
 {/snippet}
 
 {#if guest}
@@ -531,7 +591,7 @@
 
 <div class="mast measure">
 	<div class="kicker">{t('watch.player')}{#if entry.data} / <a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}</div>
-	<h1>{entry.data?.title ?? t('watch.watchAVideo')}</h1>
+	<h1 id="watch-heading">{entry.data?.title ?? t('watch.watchAVideo')}</h1>
 	{#if entry.data?.media}<OtherTitles block metadata={entry.data.media} shown={entry.data.title} />{/if}
 	<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
 </div>
@@ -597,12 +657,18 @@
 			{#if sourceError}<p class="error small" role="alert">{sourceError}</p>{/if}
 		{/if}
 
-		{#if !plain && !timings && !error && picked.file}
+		{#if asking.length}
+			<VersionPanel labelledby="watch-heading" versions={asking} onchoose={chooseVersion} />
+			{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
+		{:else if !plain && !timings && !error && picked.file}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 
 		{#if probing}<p class="small dim" role="status">{t('watch.readingEmbeddedTracks')}</p>{/if}
 	</section>
+{/if}
+{#if ready && notice && entry.data}{@const e = entry.data}
+	<div class="better"><BetterVersionNotice language={e.lang} onmake={() => goto(`/get?make=${e.no}`)} /></div>
 {/if}
 {#if ready && (making || behind)}
 	{#if missingLanguage}<p class="measure add-gloss">{t('watch.gloss.missing', { language: languageName(missingLanguage) })}</p>{/if}
@@ -645,5 +711,5 @@
 	.source-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
 	.source-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
-	.add-gloss, .add-subs { margin-top: 24px; }
+	.add-gloss, .add-subs, .better { margin-top: 24px; }
 </style>

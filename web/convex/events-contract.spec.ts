@@ -67,6 +67,8 @@ describe('the events the pipeline reports (tests/events.json)', () => {
 		// Each layer keeps the commit the deploy said the pipeline was made from.
 		const commits = await t.run(async (ctx) => [...await ctx.db.query('sources').collect(), ...await ctx.db.query('translations').collect()].map((x) => x.commit));
 		expect(commits).toEqual(Array(3).fill('0123456789abcdef0123456789abcdef01234567'));
+		// The source keeps how well its subtitles fit the audio.
+		expect((await t.run((ctx) => ctx.db.query('sources').collect())).map((s) => s.check)).toEqual([{ fit: 0.9, confidence: 0.6 }]);
 		// Spend arrives with the rest.
 		expect((await t.run((ctx) => ctx.db.query('spend').collect())).map((s) => s.kind).sort()).toEqual(['gloss', 'influence', 'readings']);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);

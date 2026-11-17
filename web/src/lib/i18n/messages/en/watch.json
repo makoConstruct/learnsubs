@@ -83,6 +83,8 @@
 	"watch.source.transcribed": "Transcribed {date}",
 	"watch.source.supplied": "Supplied subtitles {date}",
 	"watch.source.label": "Spoken subtitle source",
+	"watch.source.mine": "Made by you",
+	"watch.source.alwaysBest": "Always open the best version",
 	"watch.subtitles": "Subtitles",
 	"watch.subtitles.close": "Close subtitles",
 	"watch.subtitles.closeButton": "Close",

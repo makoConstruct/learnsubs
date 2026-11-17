@@ -6,7 +6,9 @@ import { fileKey } from '../fingerprint';
 import { t } from '../i18n/index.svelte';
 import { splitTimings } from '../learnsub/layers';
 import { openForViewer } from '../learnsub/open-entry';
+import { rememberSource } from '../learnsub/source-choice';
 import type { Timings } from '../learnsub/versions';
+import { bestVersion } from '../picked.svelte';
 import { seal } from '../sealed';
 import { videoDuration } from '../media/probe';
 import { embeddedAudio, type AudioChoice } from '../render/embedded-audio';
@@ -89,7 +91,7 @@ describe('the next film', () => {
 	it("learnsubFilm picks the viewer's translation", async () => {
 		opens(timings);
 		const { meta, duration } = await learnsubFilm(client, file, 'fp1', match, 'fr');
-		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'fr', []);
+		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'fr', [], undefined);
 		expect(duration).toBe(5400);
 		expect(meta).toMatchObject({ title: 'Film', lang: 'ja', learnsub: { audioTrack: 2, subtitleOffsetSeconds: 1.5 } });
 		if ('kind' in meta && meta.kind === 'plain') throw new Error('not a learnsub');
@@ -102,9 +104,29 @@ describe('the next film', () => {
 
 	it("learnsubFilm opens the family's sources for the viewer", async () => {
 		opens(timings);
-		family = [{ _id: 's1', kind: 'subtitles', createdAt: 2, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }];
+		family = [{ _id: 's1', kind: 'subtitles', level: 3, mine: false, createdAt: 2, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }];
 		await learnsubFilm(client, file, 'fp1', match, 'de');
-		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'de', family);
+		expect(openForViewer).toHaveBeenCalledWith(client, entry, file, 'fp1', 'de', family, 's1');
+	});
+
+	it('learnsubFilm opens the version /watch would, or the first it would offer, as nothing asks', async () => {
+		const items: Record<string, string> = {};
+		vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => { items[k] = v; }, removeItem: (k: string) => { delete items[k]; } });
+		const row = { anchorOffsetSeconds: 0, cues: 1, words: 1, mine: false, translations: [{ kind: 'gloss', language: 'de' }] };
+		family = [{ ...row, _id: 't', kind: 'transcript', level: 2, createdAt: 10 }, { ...row, _id: 's', kind: 'subtitles', level: 3, createdAt: 20 }];
+		const first = async () => {
+			vi.mocked(openForViewer).mockClear();
+			await learnsubFilm(client, file, 'fp1', match, 'de');
+			return vi.mocked(openForViewer).mock.calls[0][6];
+		};
+		try {
+			opens(timings);
+			expect(await first()).toBe('s'); // no choice yet: the first offered
+			rememberSource(entry._id, 't', 30);
+			expect(await first()).toBe('t'); // chosen after the better one was made
+			bestVersion.on = true;
+			expect(await first()).toBe('s');
+		} finally { bestVersion.on = false; vi.unstubAllGlobals(); }
 	});
 
 	it('learnsubFilm opens a family with layers, and gives its units', async () => {
@@ -117,7 +139,7 @@ describe('the next film', () => {
 			const name = getFunctionName(ref);
 			if (name === 'entries:byNo') return entry;
 			if (name === 'compatibility:fileAccess') return { audioTrack: 2, subtitleOffsetSeconds: 1.5, status: 'exact' };
-			if (name === 'entries:layers') return { sources: [{ _id: 's1', kind: 'transcript', createdAt: 1, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }] };
+			if (name === 'entries:layers') return { sources: [{ _id: 's1', kind: 'transcript', level: 2, mine: false, createdAt: 1, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }] };
 			if (name === 'entries:layerUrls') return { source: '/source', translations: ['/en', '/fr'] };
 			throw new Error(`unexpected query ${name}`);
 		}) } as unknown as ConvexClient;

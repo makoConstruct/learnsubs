@@ -15,6 +15,9 @@ from tests import test_pipeline
 
 FILE = Path(__file__).parent / "events.json"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"  # as the deploy writes it (serve.built), which Convex stores on each layer
+# How well a source's subtitles fit the audio (job.alignment_check), which Convex stores on the source: the fake jobs'
+# few lines are too few to judge.
+CHECK = {"fit": 0.9, "confidence": 0.6}
 
 
 def written(made) -> str:
@@ -29,8 +32,10 @@ class EventsTest(unittest.TestCase):
     produce = test_pipeline.PipelineTranslationsTest.produce
 
     def made(self):
-        """{scenario: [batch, ...]}, the fake jobs' batches, from code a deploy has said the commit of."""
-        with patch("learnsubs.serve.built", return_value={"commit": COMMIT}):
+        """{scenario: [batch, ...]}, the fake jobs' batches, from code a deploy has said the commit of, of subtitles
+        judged to fit."""
+        with patch("learnsubs.serve.built", return_value={"commit": COMMIT}), \
+                patch("learnsubs.job.alignment_check", return_value=CHECK):
             return self.scenarios()
 
     def scenarios(self):

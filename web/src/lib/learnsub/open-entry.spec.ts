@@ -155,66 +155,62 @@ describe('openLayers', () => {
 
 describe('openForViewer', () => {
 	const good = 'source2' as Id<'sources'>;
-	const family = [{ ...row, kind: 'transcript' as const, createdAt: 1 }, { ...row, kind: 'transcript' as const, _id: good, createdAt: 2 }]; // the newer is the default
+	const family = [{ ...row, level: 2 as const, createdAt: 1 }, { ...row, level: 2 as const, _id: good, createdAt: 2 }]; // the newer is the best
 	let items: Record<string, string>;
 	beforeEach(() => {
 		items = {};
 		vi.stubGlobal('localStorage', { getItem: (k: string) => items[k] ?? null, setItem: (k: string, v: string) => { items[k] = v; }, removeItem: (k: string) => { delete items[k]; } });
 	});
 	const asked = (client: ReturnType<typeof fake>) => client.query.mock.calls.filter(([ref]) => getFunctionName(ref as never) === 'entries:layerUrls').map(([, args]) => (args as { sourceId: string }).sourceId);
-	/** The remembered source's URLs give nothing it can open, or every source's do. */
+	/** The URLs of the source asked for first give nothing it can open, or every source's do. */
 	const brokenFirst = (o: { all?: boolean } = {}) => fake({ rows: family, broken: (id) => o.all || id === sourceId });
+	const kept = { [`learnsub-source:${id}`]: JSON.stringify({ id: sourceId, at: 3 }) };
 
-	it('opens the default, and nothing is remembered by it', async () => {
+	it('opens the first in the order of preference, and nothing is remembered by it', async () => {
 		const client = fake({ rows: family });
 		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(good);
 		expect(asked(client)).toEqual([good]);
 		expect(items).toEqual({});
 	});
-	it("prefers supplied subtitles only in the work's original language", async () => {
-		const mixed = [{ ...row, kind: 'subtitles' as const, createdAt: 1 }, { ...row, kind: 'transcript' as const, _id: good, createdAt: 2 }];
-		const media = { version: 1 as const, kind: 'movie' as const, verification: 'unverified' as const, titles: [{ language: 'ja', native: true, text: '映画' }] };
-		const open = (over: object) => openForViewer(fake({ rows: mixed }), { ...entry, ...over }, file, fp, 'en', mixed);
-		expect((await open({ media })).sourceId).toBe(sourceId);
-		expect((await open({ media, lang: 'en' })).sourceId).toBe(good);
-		expect((await open({})).sourceId).toBe(good);
+	it('takes the higher level over the newer, whatever language the family is in', async () => {
+		const mixed = [{ ...row, kind: 'subtitles' as const, level: 3 as const, createdAt: 1 }, { ...row, level: 2 as const, _id: good, createdAt: 2 }];
+		expect((await openForViewer(fake({ rows: mixed }), entry, file, fp, 'en', mixed)).sourceId).toBe(sourceId);
 	});
-	it('opens the remembered source', async () => {
-		items[`learnsub-source:${id}`] = sourceId;
+	it('opens the version asked for, and leaves the kept choice alone', async () => {
+		Object.assign(items, kept);
 		const client = fake({ rows: family });
-		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(sourceId);
-		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+		expect((await openForViewer(client, entry, file, fp, 'en', family, sourceId)).sourceId).toBe(sourceId);
+		expect(items).toEqual(kept);
 	});
-	it('falls back once to the default when the remembered source fails, and forgets it', async () => {
-		items[`learnsub-source:${id}`] = sourceId;
+	it('falls back once to the best when the version asked for fails, and forgets the kept choice', async () => {
+		Object.assign(items, kept);
 		const client = brokenFirst();
-		expect((await openForViewer(client, entry, file, fp, 'en', family)).sourceId).toBe(good);
+		expect((await openForViewer(client, entry, file, fp, 'en', family, sourceId)).sourceId).toBe(good);
 		expect(asked(client)).toEqual([sourceId, good]);
 		expect(items).toEqual({});
 	});
-	it('keeps the remembered source when the fallback fails too', async () => {
-		items[`learnsub-source:${id}`] = sourceId;
+	it('keeps the kept choice when the fallback fails too', async () => {
+		Object.assign(items, kept);
 		const client = brokenFirst({ all: true });
-		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
+		await expect(openForViewer(client, entry, file, fp, 'en', family, sourceId)).rejects.toThrow(t('error.common.retry'));
 		expect(asked(client)).toEqual([sourceId, good]);
-		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+		expect(items).toEqual(kept);
 	});
-	it('does not try again when the default itself fails, or when the remembered source is the default', async () => {
+	it('does not try again when the best itself fails, or when the version asked for is the best', async () => {
 		const client = brokenFirst({ all: true });
 		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
 		expect(asked(client)).toEqual([good]);
-		items[`learnsub-source:${id}`] = good;
 		const again = brokenFirst({ all: true });
-		await expect(openForViewer(again, entry, file, fp, 'en', family)).rejects.toThrow(t('error.common.retry'));
+		await expect(openForViewer(again, entry, file, fp, 'en', family, good)).rejects.toThrow(t('error.common.retry'));
 		expect(asked(again)).toEqual([good]);
 	});
 	it('says at once that the key is wrong, without trying another source or forgetting', async () => {
-		items[`learnsub-source:${id}`] = sourceId;
+		Object.assign(items, kept);
 		await store('cd'.repeat(32));
 		const client = fake({ rows: family });
-		await expect(openForViewer(client, entry, file, fp, 'en', family)).rejects.toBeInstanceOf(AnotherCopyError);
+		await expect(openForViewer(client, entry, file, fp, 'en', family, sourceId)).rejects.toBeInstanceOf(AnotherCopyError);
 		expect(asked(client)).toEqual([sourceId]);
-		expect(items).toEqual({ [`learnsub-source:${id}`]: sourceId });
+		expect(items).toEqual(kept);
 	});
 	it('is not available for a family with no sources', async () => {
 		await expect(openForViewer(fake({ rows: [] }), entry, file, fp, 'en', [])).rejects.toThrow(t('watch.error.noTimings'));

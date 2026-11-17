@@ -210,6 +210,18 @@ def check_alignment(result: dict) -> str | None:
     return None
 
 
+def alignment_check(aligned: dict) -> dict | None:
+    """How well supplied subtitles fit the audio, as check_alignment judges it (align_section's result): `fit`, the
+    share of cues near where their speech was found, and `confidence`, the mean score of their recognised words. None
+    where check_alignment's rule wouldn't apply: under ENOUGH_LINES lines used, no scores, or a transcript (which has no
+    offset_stats)."""
+    stats = aligned.get("offset_stats") or {}
+    scores = [w["score"] for c in aligned.get("cues", []) for w in c["words"] if w.get("score") is not None]
+    if not scores or "within_0.3s" not in stats or stats.get("cues_used", 0) < ENOUGH_LINES:
+        return None
+    return {"fit": stats["within_0.3s"], "confidence": round(sum(scores) / len(scores), 3)}
+
+
 def job_languages(job: dict) -> tuple[str, str]:
     """(target, trLanguage) of a job, checked: both default to "en", but added subtitles' language to `target`."""
     from . import langs
@@ -525,7 +537,8 @@ def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind:
     """The end of step 1, from an aligned source (src_aligned.json's value, of the lines in d/src.srt) to a published
     source layer: the layer (layers.source_layer) with `signs` on it (placed_signs), rebuilt as step 2 will (rebuilt),
     the align stage done, the layer uploaded under role "source" and reported, alone, in a `source` event of `kind` with
-    what made it (`engine`, and the deployed commit: serve.built).
+    what made it (`engine`, and the deployed commit: serve.built) and, for subtitles, how well they fit the audio
+    (`check`: alignment_check) where that can be judged.
     Raises ValueError, with nothing published, for an aligned source that isn't the file's or a layer that can't be
     rebuilt. Returns the layer. (The debugger's runner publishes a hybrid source it made with this.)"""
     from .layers import source_layer, with_signs
@@ -540,9 +553,11 @@ def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind:
     keys = upload_layers(rep, job["key"], {"source": source})
     rep.log("align", f"{len(source['words'])} words timed in {len(source['cues'])} lines", "ok")
     from .serve import built
-    if not rep.send({"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"], "kind": kind,
-                     "engine": engine, **built(), "cues": len(source["cues"]), "words": len(source["words"])},
-                    alone=True):
+    event = {"type": "source", "formatVersion": FORMAT_VERSION, "key": keys["source"], "kind": kind, "engine": engine,
+             **built(), "cues": len(source["cues"]), "words": len(source["words"])}
+    if kind == "subtitles" and (check := alignment_check(aligned)) is not None:
+        event["check"] = check
+    if not rep.send(event, alone=True):
         raise RuntimeError("the source could not be reported")
     return source
 

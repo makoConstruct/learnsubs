@@ -1,7 +1,7 @@
 import { internalAction, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v, type Infer } from 'convex/values';
-import { lang, stage, streamsValue } from './schema';
+import { lang, sourceCheck, stage, streamsValue } from './schema';
 import { draftValue } from './metadataModel';
 import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
@@ -499,9 +499,10 @@ export const event = v.union(
 	v.object({ type: v.literal('log'), stage: v.string(), text: v.string(), kind: v.optional(v.union(v.literal(''), v.literal('ok'), v.literal('warn'))) }),
 	v.object({ type: v.literal('spend'), kind: v.string(), usd: v.number(), generated: v.optional(v.boolean()) }),
 	v.object({ type: v.literal('generated'), sides: v.array(v.union(v.literal('src'), v.literal('gloss'))) }),
-	// The source layer a job of kind entry or source stored, before it makes any translation of it.
+	// The source layer a job of kind entry or source stored, before it makes any translation of it. `check`: how well
+	// supplied subtitles fit the audio, where there were enough lines to judge (job.alignment_check).
 	v.object({ type: v.literal('source'), formatVersion: v.number(), key: v.string(), kind: v.union(v.literal('transcript'), v.literal('subtitles')),
-		engine: layerEngine, commit: v.optional(v.string()), cues: v.number(), words: v.number() }),
+		engine: layerEngine, commit: v.optional(v.string()), check: v.optional(sourceCheck), cues: v.number(), words: v.number() }),
 	// One translation layer a job stored, of the source it made or was added to.
 	v.object({ type: v.literal('translation'), key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
 		engine: layerEngine, commit: v.optional(v.string()), cues: v.number(), units: v.number() }),
@@ -809,7 +810,7 @@ export const outputUploadUrls = internalMutation({
 });
 
 const addSource = (ctx: { db: DatabaseWriter }, job: Doc<'jobs'>, entryId: Id<'entries'>, source: SourceEvent, anchorOffsetSeconds: number) =>
-	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, commit: source.commit, anchorOffsetSeconds, cues: source.cues,
+	ctx.db.insert('sources', { entryId, kind: source.kind, object: source.key, engine: source.engine, commit: source.commit, check: source.check, anchorOffsetSeconds, cues: source.cues,
 		words: source.words, jobId: job._id });
 
 /** The entry a new job makes, with its source, counted and listed, and its file's row. */

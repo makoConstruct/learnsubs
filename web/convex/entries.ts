@@ -4,7 +4,9 @@ import { internal } from './_generated/api';
 import { v } from 'convex/values';
 import { r2 } from './r2';
 import { identitySnapshot } from './identity';
-import { firstSource, groupKey, subtitlesFirst, syncGroup } from './library';
+import { getAuthUserId } from '@convex-dev/auth/server';
+import { firstSource, groupKey, madeBy, subtitlesFirst, syncGroup } from './library';
+import { sourceLevel } from '../src/lib/learnsub/level';
 
 // The archive totals, kept in two `counters` rows by entryAdded and backfill.
 const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
@@ -210,21 +212,22 @@ async function shown(db: DatabaseReader, entry: Doc<'entries'> | null) {
 export const currentTranslations = async (db: DatabaseReader, sourceId: Id<'sources'>) =>
 	subtitlesFirst((await db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect()).filter((x) => x.current));
 
-/** An entry's layers, oldest source first: public kinds, dates, counts and alignment offsets, with no object keys, engines or jobs.
- * A source may have no translation yet: it is published before they are (jobs.ts report). `making`: the job that made it
- * is still queued or running, so translations may be on their way, and none is offered to be added (the job page says as
- * much to anyone with the job's ID). */
+/** An entry's layers, oldest source first: public kinds, dates, counts, alignment offsets and levels, and whether the
+ * caller made each (`mine`), with no object keys, engines, commits, checks or jobs. A source may have no translation
+ * yet: it is published before they are (jobs.ts report). `making`: the job that made it is still queued or running, so
+ * translations may be on their way, and none is offered to be added (the job page says as much to anyone with the job's
+ * ID). */
 export const layers = query({
 	args: { entryId: v.id('entries') },
 	handler: async (ctx, { entryId }) => {
-		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect();
+		const sources = await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect(), userId = await getAuthUserId(ctx);
 		const going = async (jobId?: Id<'jobs'>) => {
 			const job = jobId && await ctx.db.get(jobId);
 			return !!job && (job.status === 'queued' || job.status === 'running');
 		};
 		return { sources: await Promise.all(sources.map(async (s) => ({
 			_id: s._id, kind: s.kind, createdAt: s._creationTime, anchorOffsetSeconds: s.anchorOffsetSeconds, cues: s.cues, words: s.words,
-			making: await going(s.jobId),
+			making: await going(s.jobId), level: sourceLevel(s), mine: await madeBy(ctx.db, s.jobId, userId),
 			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
 		}))) };
 	}

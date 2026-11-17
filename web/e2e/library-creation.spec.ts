@@ -13,7 +13,7 @@ test.beforeAll(async () => {
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='entries:layers'?(args()==='skip'?null:window.layers??{sources:[]}):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
@@ -25,9 +25,9 @@ if(windows){const check={track:profile.audio.track,entry:windows[0].start,aborte
  if(!window.holdChecks)return Promise.resolve({version:1,windows:[]});return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}
 window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
-	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[];export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
+	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>{if(window.unreadableTracks)throw new Error('unreadable');return window.subtitleTracks??[];};export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
-	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};`);
+	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};export const replaceState=url=>{window.replaced=String(url);history.replaceState(history.state,'',url);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
 window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
@@ -829,6 +829,112 @@ test.describe('a dual-audio file known for one track', () => {
   await expect(watch(page)).toBeVisible();
   await expect(audio(page)).toHaveCount(0);
   await expect(page.getByText("This browser can't read the audio in this file.")).toHaveCount(0);
+ });
+});
+
+test.describe('a found file whose subtitles would make a better version', () => {
+ type Page = import('@playwright/test').Page;
+ const TRANSCRIPT = { _id: 'source-t', kind: 'transcript', createdAt: new Date(2026, 9, 2, 12).getTime(), level: 2, mine: false, translations: [], making: false };
+ const SUPPLIED = { ...TRANSCRIPT, _id: 'source-s', kind: 'subtitles', createdAt: new Date(2026, 9, 20, 12).getTime(), level: 3 };
+ const JAPANESE = { number: 3, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Japanese', isDefault: false, isForced: false };
+ /** A Japanese film with one audio track, known as entry 7, its family's versions `sources`, its text tracks `tracks`. */
+ const arrive = async (page: Page, o: { sources?: unknown[]; tracks?: unknown[]; unreadable?: boolean; query?: string } = {}) => {
+  await page.addInitScript((o) => {
+   Object.assign(window, { filename: 'Film.2001.mkv', audioTracks: [{ number: 1, language: 'jpn', channels: 2, seconds: 600 }], subtitleTracks: o.tracks,
+    unreadableTracks: o.unreadable, layers: { sources: o.sources }, fileRows: [{ entry: { _id: 'entry-7', no: 7, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 1 }] });
+  }, { sources: o.sources ?? [TRANSCRIPT], tracks: o.tracks ?? [JAPANESE], unreadable: o.unreadable ?? false });
+  await page.goto(`${base}creation-test${o.query ?? ''}`);
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+ };
+ const notice = (page: Page) => page.getByText('Your video has Japanese subtitles. A version made from them would be more accurate than the transcribed one.');
+ const makeFromSubtitles = (page: Page) => page.getByRole('button', { name: 'Make a version from the subtitles' });
+ const matched = (page: Page) => page.locator('dt:has-text("Matched entry") + dd');
+ const spokenSubtitles = (page: Page) => page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
+ const form = (page: Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
+ const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make another version' });
+
+ test('a family with only a transcript, and a file with a plainly labelled Japanese track: the notice above the buttons, and its button opens the form with that track', async ({ page }) => {
+  await arrive(page);
+  await expect(notice(page)).toBeVisible();
+  await expect(page.locator('.better-version [data-level]')).toHaveAttribute('data-level', '3');
+  await expect(matched(page).locator('.version')).toHaveText(['Transcribed Oct 2, 2026']);
+  await expect(matched(page).locator('.version [data-level]')).toHaveAttribute('data-level', '2');
+  // Above the buttons that were there, all still there.
+  const above = await page.evaluate(() => { const box = document.querySelector('.better-version')!, watch = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('Watch it'))!;
+   return !!(box.compareDocumentPosition(watch) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  expect(above).toBe(true);
+  await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose another file' })).toBeVisible();
+  // The notice's button is the one filled: Watch it is drawn as the others are, and Make another version, which opens
+  // the same form, is left out.
+  await expect(page.getByRole('link', { name: 'Watch it' })).toHaveClass(/\balt\b/);
+  await expect(makeAnother(page)).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('better-version-seen:entry-7'))).not.toBeNull(); // /watch needn't say it again
+  if (process.env.SHOT_DIR) { // with the site's styles, in its page frame, which this harness otherwise leaves out
+   await page.addScriptTag({ type: 'module', content: "import '/src/app.css';" });
+   await page.evaluate(() => document.querySelector('#app')!.classList.add('wrap'));
+   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).display)).toBe('flex');
+  }
+  if (process.env.SHOT_DIR) for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+   await page.setViewportSize({ width, height: 800 });
+   await page.emulateMedia({ colorScheme });
+   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+   await page.screenshot({ path: `${process.env.SHOT_DIR}/found-${width}-${colorScheme}.png`, fullPage: true });
+  }
+  await makeFromSubtitles(page).click();
+  await expect(form(page)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // making another version, in the family
+  await expect(spokenSubtitles(page)).toHaveValue('t3');
+ });
+
+ test('a family that already has a version from supplied subtitles shows no notice', async ({ page }) => {
+  await arrive(page, { sources: [TRANSCRIPT, SUPPLIED] });
+  await expect(matched(page).locator('.version')).toHaveText(['Transcribed Oct 2, 2026', 'Supplied subtitles Oct 20, 2026']);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(makeFromSubtitles(page)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Watch it' })).not.toHaveClass(/\balt\b/);
+  await expect(makeAnother(page)).toBeVisible();
+ });
+
+ test('a file with no track a new version would be made from, or whose tracks can\'t be read, shows none, and no error', async ({ page }) => {
+  await arrive(page, { tracks: [{ ...JAPANESE, name: 'Signs', isForced: true }] });
+  await expect(matched(page).locator('.version')).toHaveCount(1);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(makeAnother(page)).toBeVisible();
+  await arrive(page, { unreadable: true });
+  await expect(matched(page).locator('.version')).toHaveCount(1);
+  await expect(notice(page)).toHaveCount(0);
+  await expect(makeAnother(page)).toBeVisible();
+  await expect(page.locator('.error, [role=alert]')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('better-version-seen:entry-7'))).toBeNull();
+ });
+
+ test('arriving with ?make= for the entry opens the form for a new version at once, with the track chosen, and only once', async ({ page }) => {
+  await arrive(page, { query: '?make=7' });
+  await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveValue('t3');
+  expect(new URL(await page.evaluate(() => location.href)).searchParams.has('make')).toBe(false); // a reload doesn't open it again
+  expect(await page.evaluate(() => (window as any).replaced)).toBe(`${base}creation-test`);
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(form(page)).toHaveCount(0);
+  await expect(notice(page)).toBeVisible();
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+ });
+
+ test('arriving with ?make= with no track a version would be made from stays on Found, with its usual buttons', async ({ page }) => {
+  await arrive(page, { query: '?make=7', tracks: [{ ...JAPANESE, name: 'Signs', isForced: true }] });
+  await expect(makeAnother(page)).toBeVisible();
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+  await expect(notice(page)).toHaveCount(0);
+  expect(new URL(await page.evaluate(() => location.href)).searchParams.has('make')).toBe(false);
+ });
+
+ test('?make= for another entry opens nothing', async ({ page }) => {
+  await arrive(page, { query: '?make=8' });
+  await expect(notice(page)).toBeVisible();
+  await expect(form(page)).toHaveCount(0);
  });
 });
 

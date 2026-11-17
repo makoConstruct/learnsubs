@@ -141,6 +141,8 @@
 	"make.get.topUpPastLimit": "The minimum top-up ({amount}) would push you past your monthly limit. Top up anyway?",
 	"make.get.make": "Make the learnsub",
 	"make.get.makeAnother": "Make another version",
+	"make.get.betterVersion": "Your video has {language} subtitles. A version made from them would be more accurate than the transcribed one.",
+	"make.get.makeFromSubtitles": "Make a version from the subtitles",
 	"make.get.notMyVideo": "This doesn't match my video: make a separate learnsub",
 	"make.get.chooseAnother": "Choose another file",
 	"error.make.reloadFormat": "Reload this page to use the current learnsub format.",

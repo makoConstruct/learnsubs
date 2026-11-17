@@ -40,6 +40,9 @@ export const streamsValue = v.object({
 });
 /** What a job makes: a new entry, a new source in an entry's family, or a gloss or uploaded subtitles added to a source. */
 export const jobKind = v.union(v.literal('entry'), v.literal('source'), v.literal('gloss'), v.literal('subtitles'));
+// How well a source's supplied subtitles fit the audio: `fit`, the share of their lines near where their speech was
+// found, and `confidence`, the mean score of their recognised words (learnsubs/job.py alignment_check).
+export const sourceCheck = v.object({ fit: v.number(), confidence: v.number() });
 export const reportCategory = v.union(v.literal('job'), v.literal('match'), v.literal('tracks'), v.literal('playback'), v.literal('together'), v.literal('other'));
 
 export const stage = v.object({
@@ -158,9 +161,12 @@ export default defineSchema({
 	// generated; `engine` names what made each stage, and `commit` the deployed pipeline's commit ("-dirty" after it when
 	// the deploy shipped changes not in it; none on layers from before it was recorded); `jobId` ties a charge to it. No
 	// public query returns `object`, `engine`, `commit` or `jobId`, but entries.layerUrls signs `object`.
-	// A source: the spoken-language text and word timings. `words` counts them.
+	// A source: the spoken-language text and word timings. `words` counts them. `check`: how well supplied subtitles fit
+	// the audio, where there were enough lines to judge; none on a transcript or on sources from before it was recorded.
+	// No public query returns it.
 	sources: defineTable({ entryId: v.id('entries'), kind: v.union(v.literal('transcript'), v.literal('subtitles')), object: v.string(),
-		engine: v.record(v.string(), v.string()), commit: v.optional(v.string()), anchorOffsetSeconds: v.number(), cues: v.number(), words: v.number(), jobId: v.optional(v.id('jobs')) })
+		engine: v.record(v.string(), v.string()), commit: v.optional(v.string()), check: v.optional(sourceCheck), anchorOffsetSeconds: v.number(), cues: v.number(),
+		words: v.number(), jobId: v.optional(v.id('jobs')) })
 		.index('by_entry', ['entryId']),
 	// A translation of one source, built on its words. `current`: the one shown for its language and kind.
 	translations: defineTable({ sourceId: v.id('sources'), entryId: v.id('entries'), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(), object: v.string(),

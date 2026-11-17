@@ -16,8 +16,9 @@ const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', tex
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
 const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
-	sources: [{ _id: 'source-1', kind: 'transcript', createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
-const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900 }], seasons: [] };
+	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
+const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
+	sources: [{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, mine: true }, { ...recording.sources[0], _id: 'source-3', kind: 'subtitles', level: 1, mine: false, createdAt: 1793600000000 }] }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
 const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm }, nativeFilm, adminEntry, metadata };
@@ -35,7 +36,7 @@ addEventListener('popstate',sync); export async function goto(href){history.push
 	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',level:2,mine:false,createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
  if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
@@ -297,7 +298,27 @@ test('a title page lists each recording with its sources and translations', asyn
 	await expect(row).toContainText('Japanese');
 	await expect(row).toContainText('Transcribed');
 	await expect(row).toContainText('English gloss, German');
-	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/title.png`, fullPage: true });
+	// Each version's line starts with its mark, and says which are the viewer's after the label.
+	// A row to a version: its line in the third cell, its translations in the fourth, beside it.
+	const lines = (no: string) => page.locator(`tr[data-entry="${Number(no)}"] td.version`);
+	const translations = (no: string) => page.locator(`tr[data-entry="${Number(no)}"] td.translations`);
+	await expect(lines('0042').locator('.level-mark')).toHaveAttribute('data-level', '2');
+	await expect(lines('0042')).toHaveText([/^\s*Transcribed \w+ \d+, \d+$/]);
+	await expect(lines('0043')).toHaveCount(2);
+	expect(await lines('0043').locator('.level-mark').evaluateAll((marks) => marks.map((m) => m.getAttribute('data-level')))).toEqual(['3', '1']);
+	await expect(lines('0043')).toHaveText([/^\s*Supplied subtitles \w+ \d+, \d+ · Made by you$/, /^\s*Supplied subtitles \w+ \d+, \d+$/]);
+	expect(await lines('0043').evaluateAll((divs) => divs.map((d) => [...d.childNodes].find((n) => n.textContent?.trim() || n.nodeType === Node.ELEMENT_NODE) === d.querySelector('.level-mark')))).toEqual([true, true]);
+	// Each version's translations are on its own row, level with it.
+	await expect(translations('0043')).toHaveCount(2);
+	const tops = async (cells: ReturnType<typeof lines>) => cells.evaluateAll((tds) => tds.map((td) => Math.round(td.getBoundingClientRect().top)));
+	expect(await tops(translations('0043'))).toEqual(await tops(lines('0043')));
+	// What belongs to the whole recording is said once, across its rows.
+	await expect(page.locator('tr[data-entry="43"]').first().getByRole('cell').first()).toHaveAttribute('rowspan', '2');
+	if (process.env.SHOT_DIR) {
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/title.png`, fullPage: true });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/title-dark.png`, fullPage: true });
+	}
 });
 
 test('series pages show available seasons and episodes, leading to each preserved version link', async ({ page }, testInfo) => {
@@ -345,7 +366,7 @@ test('an entry page counts from its first source, and shows what it can with no 
  await expect(page.locator('.facts')).toContainText('1,200 spoken · 900 English gloss · 800 French');
  await expect(page.locator('.facts')).toContainText('7,000');
  await expect(page.locator('.facts')).toContainText('Transcript');
- await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'subtitles', createdAt: 1, cues: 5, words: 6, translations: [] }]; });
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'subtitles', level: 3, mine: false, createdAt: 1, cues: 5, words: 6, translations: [] }]; });
  await page.reload();
  await expect(page.locator('.facts')).toContainText('5 spoken');
  await expect(page.locator('.facts')).not.toContainText('5 spoken ·');
@@ -360,7 +381,7 @@ test('an entry says it had no subtitles only when it has one source', async ({ p
  const said = page.getByText('Speech recognition (the film had no', { exact: false });
  await page.goto(`${base}entry/99`);
  await expect(said).toBeVisible();
- await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'transcript', createdAt: 1, cues: 1200, words: 7000, translations: [] }, { _id: 's2', kind: 'subtitles', createdAt: 2, cues: 900, words: 6000, translations: [] }]; });
+ await page.addInitScript(() => { (window as any).entryLayers = [{ _id: 's1', kind: 'transcript', level: 2, mine: false, createdAt: 1, cues: 1200, words: 7000, translations: [] }, { _id: 's2', kind: 'subtitles', level: 3, mine: false, createdAt: 2, cues: 900, words: 6000, translations: [] }]; });
  await page.reload();
  await expect(page.getByText('7,000', { exact: false })).toBeVisible();
  await expect(said).toHaveCount(0);
@@ -368,10 +389,13 @@ test('an entry says it had no subtitles only when it has one source', async ({ p
 
 test('an entry with several sources lists each with its kind, date, translations and words', async ({ page }) => {
  await page.addInitScript(() => { (window as any).entryLayers = [
-  { _id: 's1', kind: 'transcript', createdAt: new Date(2026, 2, 15, 12).getTime(), cues: 1200, words: 7000, translations: [{ _id: 't1', kind: 'gloss', language: 'en', cues: 900, createdAt: 1 }] },
-  { _id: 's2', kind: 'subtitles', createdAt: new Date(2026, 3, 20, 12).getTime(), cues: 300, words: 2500, translations: [{ _id: 't2', kind: 'gloss', language: 'fr', cues: 290, createdAt: 2 }] }]; });
+  { _id: 's1', kind: 'transcript', level: 2, mine: false, createdAt: new Date(2026, 2, 15, 12).getTime(), cues: 1200, words: 7000, translations: [{ _id: 't1', kind: 'gloss', language: 'en', cues: 900, createdAt: 1 }] },
+  { _id: 's2', kind: 'subtitles', level: 3, mine: true, createdAt: new Date(2026, 3, 20, 12).getTime(), cues: 300, words: 2500, translations: [{ _id: 't2', kind: 'gloss', language: 'fr', cues: 290, createdAt: 2 }] }]; });
  await page.goto(`${base}entry/99`);
  const facts = page.locator('.facts');
+ const versions = facts.locator('dt:has(> .level-mark)');
+ await expect(versions).toHaveText(['Transcribed Mar 15, 2026', 'Supplied subtitles Apr 20, 2026 · Made by you']);
+ expect(await versions.locator('.level-mark').evaluateAll((marks) => marks.map((m) => m.getAttribute('data-level')))).toEqual(['2', '3']);
  await expect(facts).toContainText('Transcribed Mar 15, 2026');
  await expect(facts).toContainText('1,200 spoken · 900 English gloss');
  await expect(facts).toContainText('7,000');
@@ -380,6 +404,11 @@ test('an entry with several sources lists each with its kind, date, translations
  await expect(facts).toContainText('2,500');
  await expect(facts).not.toContainText('Subtitle cues');
  await expect(facts).not.toContainText('Transcript');
+ if (process.env.SHOT_DIR) {
+  await page.screenshot({ path: `${process.env.SHOT_DIR}/entry.png`, fullPage: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: `${process.env.SHOT_DIR}/entry-dark.png`, fullPage: true });
+ }
 });
 
 test('entry links show the current romanized and translated titles', async ({ page }) => {

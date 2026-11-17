@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { glossParam, originalLanguagesOf, withGloss } from '#lib/library/library.ts';
 	import LanguageName from '#lib/library/LanguageName.svelte';
+	import LevelMark from '#lib/learnsub/LevelMark.svelte';
+	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import { goto } from '$app/navigation';
 	import { api } from '../../../../convex/_generated/api';
 	import DropZone from '#lib/DropZone.svelte';
@@ -72,7 +74,7 @@
 		<dt>{t('site.entry.spoken')}</dt><dd><LanguageName code={e.lang} originals={originalLanguagesOf(e.media?.titles)} /></dd>
 		{#if sources.length > 1}
 			{#each sources as s (s._id)}
-				<dt>{t(s.kind === 'subtitles' ? 'watch.source.supplied' : 'watch.source.transcribed', { date: day(s.createdAt) })}</dt><dd>{cueCounts(s)}</dd>
+				<dt><LevelMark level={s.level} />{versionLabel(s)}</dt><dd>{cueCounts(s)}</dd>
 				<dt>{t('site.entry.words')}</dt><dd>{fmtN(s.words)}</dd>
 			{/each}
 		{:else if sources[0]}{@const source = sources[0]}

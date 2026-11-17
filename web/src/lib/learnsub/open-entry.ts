@@ -2,13 +2,12 @@ import type { ConvexClient } from 'convex/browser';
 import { api } from '../../../convex/_generated/api';
 import type { Doc, Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
-import { isOriginalLanguage } from '../languages';
 import { t } from '../i18n/index.svelte';
 import { keyId, unwrapKey } from '../media/key-envelope';
 import { note, record } from '../report/log';
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
-import { defaultSource, forgetSource, rememberedSource, sourceOffset } from './source-choice';
+import { forgetSource, ranked, sourceOffset, type Version } from './source-choice';
 import { LAYERS_VERSION, validateTimings, type Timings } from './versions';
 
 const unavailable = () => new Error(t('watch.error.noTimings'));
@@ -77,19 +76,19 @@ export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>
 	};
 }
 
-/** Opens the source this viewer should see, from the family's list. A remembered source that won't open gives way, once,
- * to the default, and is forgotten if that opens. A key that fits nothing is said at once: no source would open. */
-export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack' | 'lang' | 'media'>, file: File, fp: string, viewer: string,
-	sources: Parameters<typeof defaultSource>[0]): Promise<OpenedEntry> {
+/** Opens a version of the family for this viewer: `first`, or the first in the order of preference. A `first` that won't
+ * open gives way, once, to the first in the order, and is forgotten if that opens. A key that fits nothing is said at
+ * once: no source would open. */
+export async function openForViewer(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, file: File, fp: string, viewer: string,
+	sources: readonly Version[], first?: Id<'sources'>): Promise<OpenedEntry> {
 	if (!sources.length) return openEntry(client, entry, file, fp);
-	const original = isOriginalLanguage(entry.lang, (entry.media?.titles ?? []).filter((t) => t.native).map((t) => t.language));
-	const first = defaultSource(sources, viewer, rememberedSource(entry._id), original), fallback = defaultSource(sources, viewer, null, original);
+	const best = ranked(sources, viewer)[0]._id as Id<'sources'>;
 	try {
-		return await openEntry(client, entry, file, fp, first as Id<'sources'>);
+		return await openEntry(client, entry, file, fp, first ?? best);
 	} catch (err) {
-		if (err instanceof AnotherCopyError || first === fallback) throw err;
+		if (err instanceof AnotherCopyError || !first || first === best) throw err;
 	}
-	const opened = await openEntry(client, entry, file, fp, fallback as Id<'sources'>);
+	const opened = await openEntry(client, entry, file, fp, best);
 	forgetSource(entry._id);
 	return opened;
 }
