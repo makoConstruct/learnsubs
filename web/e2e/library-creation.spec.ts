@@ -13,11 +13,11 @@ test.beforeAll(async () => {
 	const tsconfig = fixture('tsconfig.json', '{}');
 	const responses = fixture('responses.svelte.js', `export const response=$state({series:window.delaySeries?null:window.series,loading:!!window.delaySeries,fileRows:null});window.releaseSeries=()=>{response.series=window.series;response.loading=false;};`);
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
-export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='entries:layers'?(args()==='skip'?null:window.layers??{sources:[]}):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:null;}}; }
+export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='entries:layers'?(args()==='skip'?null:window.layers??{sources:[]}):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:name==='economy:me'?window.me??null:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
- action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
+ action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); if(name==='stripe:charge')return null; const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:'ja'}});`);
 	const fingerprint = fixture('fingerprint.js', `export function fingerprintAudio(file,profile,windows,progress,signal) {
@@ -205,6 +205,24 @@ test('start is held to the high shown, and a refusal cancels the upload and leav
 	await page.evaluate(() => { (window as any).startRefuses = undefined; });
 	await make.click();
 	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+});
+
+test('short of credit with a saved card, Start tops up by the amount chosen above it, then makes the job', async ({ page }) => {
+	const short = { kind: 'credit', low: 1000, high: 4_500_000, balance: 10_000, need: 4_490_000 };
+	await page.addInitScript((shown) => { Object.assign(window, { failReference: true, offer: shown, me: { cards: true, card: '4242', available: 10_000 } }); }, short);
+	await page.reload();
+	await page.getByRole('radio', { name: 'Film', exact: true }).check();
+	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+	const make = page.getByRole('button', { name: 'Make the learnsub' });
+	await expect(make).toContainText('$0.0010–$4.50');
+	await expect(page.locator('[role=group]')).toContainText('Credit is too low. Top up by');
+	await make.click();
+	await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+	const calls = await page.evaluate(() => (window as any).calls);
+	const names = calls.map((c: any) => c.name);
+	expect(names.indexOf('stripe:charge')).toBeLessThan(names.indexOf('jobs:create'));
+	expect(calls.find((c: any) => c.name === 'stripe:charge').args).toMatchObject({ amount: 4_490_000 });
+	expect(calls.find((c: any) => c.name === 'jobs:start').args).toMatchObject({ upTo: 4_500_000 });
 });
 
 test('Start stops before creating a job when the counted subtitles cost more than the high shown', async ({ page }) => {

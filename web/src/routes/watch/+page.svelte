@@ -45,7 +45,9 @@
 	import { signsOf, type SignsInput } from '#lib/subs/signs.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import { usd } from '#lib/money.ts';
-	import TopUp from '#lib/TopUp.svelte';
+	import ShortCredit from '#lib/ShortCredit.svelte';
+	import Price from '#lib/Price.svelte';
+	import { TopUpCancelled, checkoutTab, topUp, type TopUpChoice } from '#lib/top-up.ts';
 	import { goto } from '$app/navigation';
 	import CowatchView from '#lib/cowatch/CowatchView.svelte';
 	import About from '#lib/cowatch/About.svelte';
@@ -285,7 +287,9 @@
 	// Add gloss is never greyed out: a press while the offer or a chosen source is on its way waits for them, and one
 	// the offer refuses brings the line that says why into view.
 	let glossWanted = $state(false);
-	const glossRefused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit');
+	// Short of credit, the press tops up first, by what's chosen beside it (ShortCredit.svelte), if there's a way to.
+	let glossTopUp = $state<TopUpChoice | null>(null);
+	const glossRefused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit' && !glossTopUp);
 	let glossSection = $state<HTMLElement>();
 	function pressGloss() {
 		if (!offer.data || choosing !== null) return void (glossWanted = true);
@@ -303,18 +307,19 @@
 	async function addGloss() {
 		const fp = picked.fp, f = picked.file, handle = picked.handle;
 		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
+		const o = offer.data, choice = o?.kind === 'credit' ? glossTopUp : null, tab = checkoutTab(choice);
 		adding = true; addError = '';
 		try {
-			// Short of credit, the card tops it up first (economy.ts topUpOf), as /get does.
-			const o = offer.data;
-			if (o?.kind === 'topUp') await client.action(api.stripe.charge, { amount: o.amount, key: crypto.randomUUID() });
-			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: o?.kind === 'paid' || o?.kind === 'topUp' ? o.high : 0 });
+			// Short of credit, the top-up chosen beside the button first, as /get does.
+			if (o?.kind === 'credit') await topUp(client, choice!, { key: crypto.randomUUID(), tab, covers: o.high });
+			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: o?.kind === 'paid' || o?.kind === 'credit' ? o.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			await goto(`/job/${jobId}`);
 		} catch (err) {
-			addError = errorText(err);
+			if (!(err instanceof TopUpCancelled)) addError = errorText(err);
 		} finally {
+			tab?.close();
 			adding = false;
 		}
 	}
@@ -386,7 +391,7 @@
 	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
 	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
-	let addingSubs = $state(false), subsError = $state(''), subsUpload: AbortController | undefined;
+	let addingSubs = $state(false), subsError = $state(''), subsUpload: AbortController | undefined, subsTopUp = $state<TopUpChoice | null>(null);
 	onDestroy(() => subsUpload?.abort());
 	$effect(() => { if (addingSubs) return keepOpen(); }); // as /get while it makes a job
 	/** As /get makes a job: it's made, its text is uploaded, and start admits it at the high shown. A job that doesn't start
@@ -394,12 +399,13 @@
 	async function addSubtitles() {
 		const fp = picked.fp, f = picked.file, handle = picked.handle, key = entryKey, sourceId = entrySource, option = chosenSubs, shown = subsOffer.data;
 		if (!fp || !f || !key || !sourceId || !option || !shown || choosing) return;
+		const choice = shown.kind === 'credit' ? subsTopUp : null, tab = checkoutTab(choice);
 		const target = subsLanguage ?? option.language, sourceTimes = subsContext?.sourceCues;
 		const active = (subsUpload = new AbortController());
 		addingSubs = true; subsError = '';
 		let jobId: Id<'jobs'> | undefined, started = false;
 		try {
-			if (shown.kind === 'topUp') await client.action(api.stripe.charge, { amount: shown.amount, key: crypto.randomUUID() });
+			if (shown.kind === 'credit') await topUp(client, choice!, { key: crypto.randomUUID(), tab, covers: shown.high, signal: active.signal });
 			jobId = await client.mutation(api.jobs.addTranslation, { sourceId, fp, size: f.size, key, target, kind: 'subtitles', trChars: option.analysis.chars, srcChars });
 			await rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
@@ -415,12 +421,13 @@
 				const signs = signsOf(option.text, sourceTimes), input: SignsInput = { [target]: { from: 'tr_subs', signs } };
 				if (signs.length) await upload('signs', new Blob([JSON.stringify(input)], { type: 'application/json' }));
 			} catch (err) { if (active.signal.aborted) throw err; }
-			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' || shown.kind === 'topUp' ? shown.high : 0 });
+			await client.mutation(api.jobs.start, { jobId, key, upTo: shown.kind === 'paid' || shown.kind === 'credit' ? shown.high : 0 });
 			started = true;
 			await goto(`/job/${jobId}`);
 		} catch (err) {
-			if (!active.signal.aborted) subsError = errorText(err);
+			if (!active.signal.aborted && !(err instanceof TopUpCancelled)) subsError = errorText(err);
 		} finally {
+			tab?.close();
 			if (jobId && !started) await client.mutation(api.jobs.cancelUpload, { jobId, key }).catch(() => {});
 			addingSubs = false;
 		}
@@ -562,14 +569,9 @@
 		{:else if o.kind === 'account'}{t('make.get.offerAccount', { n: o.left })}
 		{:else if o.kind === 'signIn'}{#if o.account > 0}{t('make.get.offerAccount', { n: o.account })}{' '}{/if}{signIn}
 		{:else if o.kind === 'paid'}{t('make.get.offerPaid', { low: usd(o.low), high: usd(o.high), balance: usd(o.balance) })}
-		{:else if o.kind === 'topUp'}{t('make.get.offerTopUp', { low: usd(o.low), high: usd(o.high), amount: usd(o.amount), fee: usd(o.fee) })}
 		{:else}{t('make.get.offerCredit', { high: usd(o.high), balance: usd(o.balance) })}{/if}
 			{#if 'usedUp' in o && o.usedUp}{' '}{t('site.you.supportUsedUp')}{/if}
 	</p>
-	{#if o.kind === 'credit'}
-		{#if o.pastLimit}<p class="small">{t('make.get.topUpPastLimit', { amount: usd(o.need) })}</p>{/if}
-		<TopUp need={o.need} back="/you" newTab />
-	{/if}
 	{#if o.kind === 'signIn'}<SignIn />{/if}
 {/snippet}
 {#snippet sourceChooser()}
@@ -681,7 +683,8 @@
 		</select></p>
 		{#if missingLanguage}
 			<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}</button></p>
+				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}{#if offer.data?.kind === 'paid' || offer.data?.kind === 'credit'}<Price low={offer.data.low} high={offer.data.high} />{/if}</button></p>
+			{#if offer.data?.kind === 'credit'}<ShortCredit need={offer.data.need} bind:choice={glossTopUp} />{/if}
 			{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
 		{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
@@ -693,7 +696,8 @@
 	<section class="measure add-subs">
 		{#if subsRead}
 			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => { subsTrack = Number(e.currentTarget.value); subsLanguagePick = null; }}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
-				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit'} onclick={addSubtitles}>{t('watch.subs.add')}</button></p>
+				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit' && !subsTopUp} onclick={addSubtitles}>{t('watch.subs.add')}{#if chosenSubs && (subsOffer.data?.kind === 'paid' || subsOffer.data?.kind === 'credit')}<Price low={subsOffer.data.low} high={subsOffer.data.high} />{/if}</button></p>
+			{#if chosenSubs && subsOffer.data?.kind === 'credit'}<ShortCredit need={subsOffer.data.need} bind:choice={subsTopUp} />{/if}
 			{#if chosenSubs}<p class="small"><label for="subs-language">{t('site.listings.translatedInto')}</label> <select id="subs-language" value={subsLanguage} disabled={addingSubs} onchange={(e) => (subsLanguagePick = e.currentTarget.value)}>
 				{#each subsLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></p>{/if}
 			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('watch.subs.signIn'))}{/if}

@@ -47,6 +47,7 @@ if(name==='entries:layers')return window.familySources?{sources:window.familySou
 if(name==='entries:byFile')return window.fileRows??null;
 if(name==='economy:offer'){window.offerAsked=a;(window.offersAsked??=[]).push(a);return window.glossOffer===undefined?{kind:'anon',left:3}:window.glossOffer;}
 if(name==='compatibility:candidates')return window.matchCandidates??null;
+if(name==='economy:me')return window.me??null;
 if(name==='compatibility:status')return window.compatStatus??{retention:false,automaticReuse:false};return null;},isLoading:false});
 export const useConvexClient=()=>({query:async(ref,args)=>{const name=getFunctionName(ref);
 if(name==='compatibility:fileAccess')return window.fileAccess??{status:'compatible',audioTrack:2,subtitleOffsetSeconds:1};
@@ -57,6 +58,7 @@ mutation:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls?
 if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {key:'k',url:location.origin+'/subs-upload'};}if(name==='jobs:start'){if(window.startRefused)throw {data:{code:window.startRefused}};return null;}if(name==='jobs:cancelUpload')return true;throw new Error('Unexpected mutation '+name);},
 action:async(ref,args)=>{const name=getFunctionName(ref);(window.archiveCalls??=[]).push({name,args});
 if(name==='compatibility:registerEntry'&&window.registerAnswers){if(window.registerRefused)throw {data:{code:window.registerRefused}};return null;}
+if(name==='stripe:charge'){if(window.chargeRefused)throw {data:{code:'make.cardDeclined'}};return null;}
 if(name==='compatibility:assess'&&window.verdict){if(window.accessAfterMatch)window.fileAccess=window.accessAfterMatch;return window.verdict;}
 throw new Error('Unexpected action '+name);}});`);
 	// The read through the file, counted and, with window.scanGate, held.
@@ -555,6 +557,31 @@ test('a viewer whose balance doesn\'t cover the gloss sees why, and can\'t add',
 	await expect(page.locator('.add-gloss p.needs.error')).toHaveText('This could cost up to $0.02, and you have $0.01.');
 	await add.click();
 	await expect(page.locator('.add-gloss p.needs')).toBeInViewport();
+	expect(await addCalls(page)).toEqual([]);
+});
+
+test('short of credit with a saved card, the gloss tops up first, by the amount chosen beside its button', async ({ page }) => {
+	await page.addInitScript(() => Object.assign(window, { me: { cards: true, card: '4242', available: 10000 } }));
+	const add = await openGloss(page, { kind: 'credit', low: 10000, high: 4_500_000, balance: 10000, need: 4_490_000 });
+	await expect(add).toContainText('$0.01–$4.50');
+	const box = page.locator('.add-gloss [role=group]');
+	await expect(box).toContainText('Credit is too low. Top up by');
+	await expect(box).toContainText('$4.49 plus a $0.45 card fee');
+	await box.getByRole('spinbutton').fill('12');
+	await expect(box).toContainText('$12.00 plus a $0.86 card fee');
+	await add.click();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
+	const calls = await page.evaluate(() => (window as unknown as { archiveCalls: { name: string; args: Record<string, unknown> }[] }).archiveCalls);
+	expect(calls.map((c) => c.name).filter((n) => n === 'stripe:charge' || n === 'jobs:addTranslation')).toEqual(['stripe:charge', 'jobs:addTranslation']);
+	expect(calls.find((c) => c.name === 'stripe:charge')!.args).toMatchObject({ amount: 12_000_000 });
+	expect((await addCalls(page))[0].args).toMatchObject({ upTo: 4_500_000 });
+});
+
+test('a declined top-up adds no gloss', async ({ page }) => {
+	await page.addInitScript(() => Object.assign(window, { me: { cards: true, card: '4242', available: 10000 }, chargeRefused: true }));
+	const add = await openGloss(page, { kind: 'credit', low: 10000, high: 20000, balance: 10000, need: 4_000_000 });
+	await add.click();
+	await expect(page.locator('.add-gloss [role=alert]')).toContainText('couldn’t be charged');
 	expect(await addCalls(page)).toEqual([]);
 });
 

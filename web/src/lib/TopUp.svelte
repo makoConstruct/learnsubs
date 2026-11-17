@@ -5,33 +5,28 @@
 	import { errorText } from '#lib/errors.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import CardDeclined from '#lib/CardDeclined.svelte';
+	import Price from '#lib/Price.svelte';
 
-	// Adding credit by card (convex/stripe.ts), typed in dollars, with the card fee shown before paying: charged to the
-	// saved card at once, or without one on Stripe's Checkout page, which saves the card and comes back to `back`
-	// (/you claims it). `newTab` opens Checkout beside this page, so what was chosen here stays (/get); this page's
-	// balance updates once it's paid. `need` (µUSD) fills the amount in.
-	let { need, back = '/you', newTab = false }: { need?: number; back?: string; newTab?: boolean } = $props();
+	// Adding credit by card (convex/stripe.ts) on /you, typed in dollars, with the card fee shown before paying: charged to
+	// the saved card at once, or without one on Stripe's Checkout page, which saves the card and comes back here (/you
+	// claims it). An action credit doesn't cover tops up as it's pressed instead (ShortCredit.svelte).
 	const client = useConvexClient();
 	const me = useQuery(api.economy.me, {});
 	let dollars = $state((MIN_TOPUP / 1e6).toFixed(2)), busy = $state(false), error = $state(''), declined = $state(false);
-	$effect.pre(() => { dollars = (Math.max(need ?? MIN_TOPUP, MIN_TOPUP) / 1e6).toFixed(2); });
 	const amount = $derived(Math.round(Number(dollars) * 100) * 10_000);
 	const valid = $derived(Number.isFinite(amount) && amount >= MIN_TOPUP);
 	let key = crypto.randomUUID();
 	async function pay() {
 		if (!valid || busy) return;
 		error = ''; declined = false; busy = true;
-		const tab = !me.data?.card && newTab ? window.open('', '_blank') : null;
 		try {
 			if (me.data?.card) {
 				await client.action(api.stripe.charge, { amount, key });
 				key = crypto.randomUUID();
 			} else {
-				const url = await client.action(api.stripe.checkout, { amount, back });
-				if (tab) tab.location.href = url; else location.href = url;
+				location.href = await client.action(api.stripe.checkout, { amount, back: '/you' });
 			}
 		} catch (e) {
-			tab?.close();
 			declined = (e as { data?: { code?: unknown } }).data?.code === 'make.cardDeclined';
 			error = errorText(e);
 		}
@@ -42,7 +37,7 @@
 {#if me.data?.cards}
 	<form class="topup" onsubmit={(e) => { e.preventDefault(); pay(); }}>
 		<input type="number" min={MIN_TOPUP / 1e6} step="0.01" placeholder={t('site.you.amount')} aria-label={t('site.you.amount')} required bind:value={dollars} oninput={() => (key = crypto.randomUUID())} />
-		<button class="btn small" disabled={busy || !valid}>{t('site.you.addCredit')}</button>
+		<button class="btn small" disabled={busy || !valid}>{t('site.you.addCredit')}{#if valid}<Price high={amount + cardFee(amount)} />{/if}</button>
 		{#if valid}<span class="dim small">{t('site.you.cardFee', { amount: usd(amount), fee: usd(cardFee(amount)) })}</span>{/if}
 	</form>
 	{#if declined}<p class="error small" role="alert"><CardDeclined /></p>

@@ -106,11 +106,6 @@
 		} catch (e) { giftError = errorText(e); }
 		giftBusy = false;
 	}
-	// The most card payments may come to in a month, typed in dollars; blank is no limit.
-	function setLimit(dollars: string) {
-		const limit = dollars.trim() === '' ? null : micros(dollars);
-		if (limit === null || (Number.isSafeInteger(limit) && limit >= 0)) client.mutation(api.economy.setTopUp, { limit });
-	}
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
@@ -161,9 +156,6 @@
 				<div class="cards">
 					<TopUp />
 					{#if me.data.card}<p class="small">{t('site.you.card', { last4: me.data.card })}</p>{/if}
-					<p class="small"><label><input type="checkbox" checked={me.data.autoTopUp} onchange={(e) => client.mutation(api.economy.setTopUp, { auto: e.currentTarget.checked })} /> {t('site.you.autoTopUp')}</label></p>
-					<p class="small row"><label for="topup-limit">{t('site.you.monthlyLimit')}</label>
-						<input id="topup-limit" class="limit" type="number" min="0" step="0.01" value={me.data.topUpLimit === null ? '' : me.data.topUpLimit / 1e6} onchange={(e) => setLimit(e.currentTarget.value)} /></p>
 				</div>
 			{/if}
 		{:else}
@@ -286,7 +278,6 @@
 	.gift { display:inline-flex; align-items:center; gap:6px; }
 	.supporting { margin-block:0 16px; }
 	.cards { margin-top:16px; }
-	.cards .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; }
 	.supporting .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; margin-top:4px; }
 	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }
 	.enter textarea.mono { font:13px var(--mono); resize:vertical; }

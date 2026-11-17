@@ -7,10 +7,10 @@ import { economyKnobs, freePools, getSettings, patchSettings, takeFree } from '.
 import { KINDS, fit, predict, predicted, range, type Estimator, type Kind, type Q, type Row } from './estimator';
 import { fault, userError } from './errors';
 import { normal } from './auth';
-import { monthNow, room, spending, supportOf } from './supports';
+import { room, spending, supportOf } from './supports';
 import { lang, type jobKind } from './schema';
 import { hasLlmAids, transcriberOf } from '../src/lib/languages';
-import { AUTO_TOPUP, MIN_TOPUP, TOPUP_LIMIT, cardFee, upToCent, usd } from '../src/lib/money';
+import { MIN_TOPUP, upToCent, usd } from '../src/lib/money';
 import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
 
 // Accounts' money: a pre-economic placeholder (CLAUDE.md). Best effort; rows may be wiped between rounds. Every amount
@@ -101,26 +101,8 @@ async function paying(ctx: QueryCtx, user: Doc<'users'> | null, high: number): P
 	return available >= high ? { paid: true, available, ...usedUp } : { refuse: 'credit', available, ...usedUp };
 }
 
-/** What the caller's card payments may still come to this month, fee included (Infinity with no limit). */
-export function cardRoom(user: Doc<'users'>) {
-	const limit = user.topUpLimit === undefined ? TOPUP_LIMIT : user.topUpLimit;
-	return limit === null ? Infinity : limit - (user.cardMonth?.month === monthNow() ? user.cardMonth.paid : 0);
-}
-
-/** How a generation whose estimate tops out at `high`, which `available` doesn't cover, could be paid by card (stripe.ts):
- * `need`, the least top-up that covers it (MIN_TOPUP at least), and `auto`, what is topped up when it starts: AUTO_TOPUP or
- * `need`, whichever is more, cut down to what the month's limit leaves, if the account has a saved card and tops up
- * automatically. `pastLimit`: it would, but even `need` would take its card payments past the limit, so it's theirs to choose. */
-export function topUpOf(user: Doc<'users'>, high: number, available: number): { need: number; auto?: number; pastLimit?: true } {
-	const need = Math.max(MIN_TOPUP, upToCent(high - available));
-	if (!user.card || user.autoTopUp === false) return { need };
-	const room = cardRoom(user), gross = (a: number) => a + cardFee(a);
-	const want = Math.max(AUTO_TOPUP, need);
-	if (gross(want) <= room) return { need, auto: want };
-	let most = Math.floor((room - 200_000) / 1.055 / 10_000) * 10_000;
-	while (most > 0 && gross(most) > room) most -= 10_000;
-	return most >= need ? { need, auto: most } : { need, pastLimit: true };
-}
+/** The least top-up that covers a generation whose estimate tops out at `high`, which `available` doesn't: MIN_TOPUP at least. */
+export const topUpNeed = (high: number, available: number) => Math.max(MIN_TOPUP, upToCent(high - available));
 
 /** Admit a generation estimated on `q` as it starts, taking a slot from the pool that pays for it, or refuse it with the
  * user's error. `upTo` is the high (µUSD) the user was shown and accepted, 0 for a free offer: a paid generation whose
@@ -185,20 +167,7 @@ export const me = query({
 		// available: what can be spent or given, the balance less the highs of their paid jobs still running.
 		// card: the one saved for top-ups (stripe.ts); cards: whether this deployment takes card payments at all.
 		return user ? { email: user.email ?? '', balance: user.balance ?? 0, available: (user.balance ?? 0) - (user.held ?? 0), spendFree: !!user.spendFree,
-			cards: !!process.env.STRIPE_KEY, ...(user.card && { card: user.card.last4 }), autoTopUp: user.autoTopUp !== false,
-			topUpLimit: user.topUpLimit === undefined ? TOPUP_LIMIT : user.topUpLimit } : null;
-	}
-});
-
-/** The caller's top-up settings: whether a job their credit doesn't cover tops up from their card, and the most their
- * card payments may come to in a month (µUSD, null for none). */
-export const setTopUp = mutation({
-	args: { auto: v.optional(v.boolean()), limit: v.optional(v.union(v.number(), v.null())) },
-	handler: async (ctx, { auto, limit }) => {
-		const userId = await getAuthUserId(ctx);
-		if (!userId) throw fault('topUp.signedOut');
-		if (limit !== undefined && limit !== null && (!Number.isSafeInteger(limit) || limit < 0)) throw fault('topUp.limit');
-		await ctx.db.patch(userId, { ...(auto !== undefined && { autoTopUp: auto ? undefined : false }), ...(limit !== undefined && { topUpLimit: limit }) });
+			cards: !!process.env.STRIPE_KEY, ...(user.card && { card: user.card.last4 }) } : null;
 	}
 });
 
@@ -231,11 +200,8 @@ export const offer = query({
 		// usedUp: a supporter's limit for the month is reached, so the caller pays.
 		if ('paid' in d) return { kind: 'paid' as const, low, high, balance: d.available, ...(d.usedUp && { usedUp: true as const }) };
 		if (d.refuse === 'signIn') return { kind: 'signIn' as const, account: d.account };
-		// Not enough credit: topped up from their card when it starts (`amount`, plus `fee`), or they can top up first,
-		// at least `need`; `pastLimit`, even that would pass the month's limit for card payments.
-		const user = (await ctx.db.get(userId!))!, top = topUpOf(user, high, d.available), usedUp = d.usedUp && { usedUp: true as const };
-		if (top.auto) return { kind: 'topUp' as const, low, high, balance: d.available, amount: top.auto, fee: cardFee(top.auto), ...usedUp };
-		return { kind: 'credit' as const, high, balance: d.available, need: top.need, ...(top.pastLimit && { pastLimit: true as const }), ...usedUp };
+		// Not enough credit: the press tops it up by at least `need` first (ShortCredit.svelte).
+		return { kind: 'credit' as const, low, high, balance: d.available, need: topUpNeed(high, d.available), ...(d.usedUp && { usedUp: true as const }) };
 	}
 });
 

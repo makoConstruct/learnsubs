@@ -137,8 +137,8 @@ export const claim = action({
 	}
 });
 
-/** Charge `amount` µUSD of credit, plus the card fee, to the caller's saved card now: a top-up as a job starts, or one
- * they chose. The month's limit is the page's to keep (an automatic top-up never passes it; one they choose may). `key`,
+/** Charge `amount` µUSD of credit, plus the card fee, to the caller's saved card now, as they pressed for: a top-up on
+ * its own, or as part of an action their credit doesn't cover (ShortCredit.svelte). `key`,
  * made by the page for each top-up, makes a resend the same charge. A card that's declined or needs its holder there
  * (3-D Secure) is make.cardDeclined, and nothing is charged. */
 export const charge = action({

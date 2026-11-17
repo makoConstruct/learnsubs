@@ -76,9 +76,9 @@ export default defineSchema({
 		// They let their free generations come from the free pools while their credit (or a supporter's) could pay;
 		// missing, it pays first, keeping those for people who can't (economy.ts decide).
 		spendFree: v.optional(v.boolean()),
-		// Card payments (stripe.ts): their Stripe customer and the card saved on it, whether a job they can't cover tops
-		// up from it (missing is on), the most their card payments may come to in a month (missing is TOPUP_LIMIT in
-		// src/lib/money.ts, null none), and what they came to, fee included, in `month` ('YYYY-MM', UTC).
+		// Card payments (stripe.ts): their Stripe customer and the card saved on it, and what they came to, fee included,
+		// in `month` ('YYYY-MM', UTC). autoTopUp and topUpLimit are from when a job they couldn't cover topped up by
+		// itself, up to a monthly limit: no longer read, and kept as they were.
 		customer: v.optional(v.string()),
 		card: v.optional(v.object({ id: v.string(), last4: v.string() })),
 		autoTopUp: v.optional(v.boolean()),

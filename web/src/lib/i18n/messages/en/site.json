@@ -57,8 +57,6 @@
 	"site.you.addCredit": "Add credit",
 	"site.you.addCreditToAccount": "Add credit to your account",
 	"site.you.cardFee": "{amount} plus a {fee} card fee",
-	"site.you.autoTopUp": "Top up automatically",
-	"site.you.monthlyLimit": "Never auto-topup more than this per month",
 	"site.you.card": "Card ending {last4}",
 	"site.you.history": "Learnsubs you made",
 	"site.you.film": "Title",

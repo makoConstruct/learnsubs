@@ -3,10 +3,9 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import schema from './schema';
-import { topUpOf } from './economy';
 import { signedByStripe } from './stripe';
 import { monthNow } from './supports';
-import { AUTO_TOPUP, MIN_TOPUP, cardFee } from '../src/lib/money';
+import { MIN_TOPUP, TOPUP_OTHER, cardFee } from '../src/lib/money';
 
 const modules = {
 	'./_generated/server.js': () => import('./_generated/server'),
@@ -20,30 +19,9 @@ const user = (t: T, extra: Partial<Doc<'users'>> = {}) => t.run((ctx) => ctx.db.
 const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
 const get = async (t: T, id: Id<'users'>) => (await t.run((ctx) => ctx.db.get(id)))!;
 const card = { id: 'pm_1', last4: '4242' };
-const u = (extra: Partial<Doc<'users'>> = {}) => ({ _id: 'x', _creationTime: 0, ...extra }) as Doc<'users'>;
 
 beforeEach(() => { vi.stubEnv('STRIPE_KEY', 'rk_test_x'); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-
-describe('topUpOf', () => {
-	it('tops up AUTO_TOPUP, or what the job needs, from a saved card', () => {
-		expect(topUpOf(u({ card }), 3 * USD, 1 * USD)).toEqual({ need: MIN_TOPUP, auto: AUTO_TOPUP });
-		expect(topUpOf(u({ card, topUpLimit: null }), 30 * USD, 1 * USD)).toEqual({ need: 29 * USD, auto: 29 * USD });
-	});
-	it('needs a card and the setting on', () => {
-		expect(topUpOf(u(), 3 * USD, 0)).toEqual({ need: MIN_TOPUP });
-		expect(topUpOf(u({ card, autoTopUp: false }), 3 * USD, 0)).toEqual({ need: MIN_TOPUP });
-	});
-	it('cuts down to what the month leaves, fee included, and stops short of a top-up under the minimum', () => {
-		const month = monthNow();
-		const cut = topUpOf(u({ card, cardMonth: { month, paid: 16 * USD } }), 3 * USD, 0); // $8 left
-		expect(cut.auto! + cardFee(cut.auto!)).toBeLessThanOrEqual(8 * USD);
-		expect(cut.auto!).toBeGreaterThan(7 * USD);
-		expect(topUpOf(u({ card, cardMonth: { month, paid: 21 * USD } }), 1 * USD, 0)).toEqual({ need: MIN_TOPUP, pastLimit: true });
-		// Last month's payments don't count.
-		expect(topUpOf(u({ card, cardMonth: { month: '2000-01', paid: 24 * USD } }), 1 * USD, 0).auto).toBe(AUTO_TOPUP);
-	});
-});
 
 describe('paid', () => {
 	it('credits a payment once, counts it in the month, and keeps its card', async () => {
@@ -59,15 +37,13 @@ describe('paid', () => {
 });
 
 describe('offer', () => {
-	it('offers a top-up when the credit is short and a card is saved', async () => {
+	it('never tops up by itself: credit that falls short is the least top-up to press for, card saved or not', async () => {
 		const t = convexTest(schema, modules), id = await user(t, { card, customer: 'cus_1' });
 		await t.run((ctx) => ctx.db.insert('settings', { lockAll: false, lockTranscribe: false, notifyOnUse: false, milestoneAt: [], dailyAllowance: 0 }));
 		for (const name of ['freeAnon', 'freeAccount']) await t.run((ctx) => ctx.db.insert('counters', { name, value: 0 }));
 		const o = await as(t, id).query(api.economy.offer, { lang: 'ja', minutes: 24, srcChars: 8000, trChars: 0, hasSrcSubs: true, hasTrSubs: false });
-		expect(o).toMatchObject({ kind: 'topUp', amount: AUTO_TOPUP, fee: cardFee(AUTO_TOPUP) });
-		await as(t, id).mutation(api.economy.setTopUp, { auto: false });
-		expect(await as(t, id).query(api.economy.offer, { lang: 'ja', minutes: 24, srcChars: 8000, trChars: 0, hasSrcSubs: true, hasTrSubs: false }))
-			.toMatchObject({ kind: 'credit', need: MIN_TOPUP });
+		expect(o).toMatchObject({ kind: 'credit', balance: 0, need: MIN_TOPUP });
+		expect(o).not.toHaveProperty('amount');
 	});
 });
 
@@ -80,16 +56,16 @@ describe('charge', () => {
 				metadata: { userId: body.get('metadata[userId]'), credit: body.get('metadata[credit]') } });
 		});
 		vi.stubGlobal('fetch', fetch);
-		await as(t, id).action(api.stripe.charge, { amount: AUTO_TOPUP, key: 'k-12345678' });
+		await as(t, id).action(api.stripe.charge, { amount: TOPUP_OTHER, key: 'k-12345678' });
 		const sent = new URLSearchParams(fetch.mock.calls[0][1].body as string);
-		expect(Number(sent.get('amount'))).toBe((AUTO_TOPUP + cardFee(AUTO_TOPUP)) / 10_000);
+		expect(Number(sent.get('amount'))).toBe((TOPUP_OTHER + cardFee(TOPUP_OTHER)) / 10_000);
 		expect(sent.get('off_session')).toBe('true');
-		expect((await get(t, id)).balance).toBe(AUTO_TOPUP);
+		expect((await get(t, id)).balance).toBe(TOPUP_OTHER);
 	});
 	it('is make.cardDeclined when the card is', async () => {
 		const t = convexTest(schema, modules), id = await user(t, { card, customer: 'cus_1' });
 		vi.stubGlobal('fetch', async () => Response.json({ error: { code: 'card_declined' } }, { status: 402 }));
-		await expect(as(t, id).action(api.stripe.charge, { amount: AUTO_TOPUP, key: 'k-12345678' })).rejects.toMatchObject({ data: { code: 'make.cardDeclined' } });
+		await expect(as(t, id).action(api.stripe.charge, { amount: TOPUP_OTHER, key: 'k-12345678' })).rejects.toMatchObject({ data: { code: 'make.cardDeclined' } });
 		expect((await get(t, id)).balance).toBe(0);
 	});
 });
@@ -225,13 +201,5 @@ describe('attacks', () => {
 		expect(keys[0]).not.toBe(keys[1]);
 		expect((await get(t, a)).balance).toBe(MIN_TOPUP);
 		expect((await get(t, b)).balance).toBe(MIN_TOPUP);
-	});
-
-	it('setTopUp takes only the caller, and a whole, non-negative limit', async () => {
-		const t = convexTest(schema, modules), id = await user(t);
-		await expect(t.mutation(api.economy.setTopUp, { auto: false })).rejects.toMatchObject({ data: { code: 'topUp.signedOut' } });
-		for (const limit of [-1, 1.5, NaN]) await expect(as(t, id).mutation(api.economy.setTopUp, { limit })).rejects.toMatchObject({ data: { code: 'topUp.limit' } });
-		await as(t, id).mutation(api.economy.setTopUp, { limit: null });
-		expect((await get(t, id)).topUpLimit).toBeNull();
 	});
 });
