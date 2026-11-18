@@ -246,9 +246,28 @@ def on_screen(text: str) -> bool:
             and any(sum(c.isupper() for c in w) >= 2 for w in words))
 
 
+# A note in brackets of any kind (a pair from _OPEN and _CLOSE), with nothing in it that opens or closes another.
+_NOTE = r"[\[(（［【][^\[\]()（）［］【】]*[\])）］】]"
+_NOTES = re.compile(rf"(?:\s*{_NOTE})+\s*")
+
+
+def bracketed(text: str) -> bool:
+    """A translation line that is nothing but notes in brackets, one or more, on any of its rows: text on the screen
+    (Alice and Steve's Chinese track writes a caller, a message or a sign so: （史帝夫來電）, Steve calling; （瑪格儂雪糕）,
+    Magnum ice cream; and none of them is in the English), a sound ((Laughter), [applause]), or a voice heard over a
+    scene (Replay's English: [I got it], a narrator's [Everyone has an unforgettable name]). A row of dialogue beside a
+    note ("[2 years ago] / I'm on my way to school now") is not one."""
+    return bool(_NOTES.fullmatch(text))
+
+
 def on_screen_lines(texts) -> list[bool]:
-    """Which of a translation's lines (their texts, in order) are on-screen text (on_screen); none when more than
-    ON_SCREEN_SHARE of them read so: the file is written in capitals throughout, and they say nothing."""
+    """Which of a translation's lines (their texts, in order) are on-screen text: all in capitals (on_screen), unless
+    more than ON_SCREEN_SHARE of them read so (the file is written in capitals throughout, and they say nothing); or
+    nothing but notes in brackets (bracketed), whatever the rest of the file is. Neither is a line of dialogue starting.
+    A voice heard over a scene, bracketed, costs its line only the cut made at it (pair.build_units still pairs it with
+    what is said under it)."""
     texts = list(texts)
     found = [on_screen(t) for t in texts]
-    return found if sum(found) <= ON_SCREEN_SHARE * len(texts) else [False] * len(texts)
+    if sum(found) > ON_SCREEN_SHARE * len(texts):
+        found = [False] * len(texts)
+    return [sign or bracketed(t) for sign, t in zip(found, texts)]

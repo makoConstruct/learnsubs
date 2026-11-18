@@ -442,7 +442,7 @@ def word_starts(text, tokenize) -> list[int]:
 
 def clause_ending(code: str):
     """The language's test of a clause's end where its transcripts write no mark (langs/<code>.py `ends_clause`:
-    Korean's verb endings), or None."""
+    Korean's verb endings, the words English opens a clause with), or None."""
     try:
         module = importlib.import_module(f"{__package__}.langs.{code}")
     except ModuleNotFoundError as e:
@@ -577,7 +577,7 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
             why = f"opener: {k - k0} letters and a clause's mark, the speech going on {on:.2f} s later"
         # Nor a phrase in two while it is being said: a cut that found no mark to move to, the next word within
         # RUN_ON_S (by the words' own times), when the two pieces fit in a line, and the language's grammar ends no
-        # clause there (ends_clause: Korean's 만나서, "meet, and…").
+        # clause there (ends_clause: Korean's 만나서, "meet, and…"; English's "on the monkey bars | with their…").
         elif (exact and not ends(before) and gap(k) < RUN_ON_S and at(k1 - 1, True) - at(k0, False) <= max_s
               and not (ending := ends_clause(before, text[pos[k]:]) if ends_clause else "")):
             why = (f"runs on: at no mark, the next word {gap(k):.2f} s later, the two pieces "
@@ -654,7 +654,8 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
         # One at a pause (the speech's own, or a cut that fell in it) says how long the pause was measured, what the
         # speech had reached and the limit that is for; one at the widest pause of a piece too long, no limit, and
         # how long that piece was. One moved on a word to a mark (MOVE_S) names that word and the pause it left; one
-        # made where the speech ran on, at no mark but at a clause's end by the grammar (ends_clause), the ending's tag.
+        # made where the speech ran on, at no mark but at a clause's end by the grammar (ends_clause), the ending's tag
+        # (Korean's: Kiwi's EC or EF) or the word the next clause opens with (English's: "and").
         cut = cut_at[k] if k < len(cut_at) else None
         paused = paused_at[k] if k < len(paused_at) else None
         trace.note("transcribe.boundary", t=_ms(start), why=why,

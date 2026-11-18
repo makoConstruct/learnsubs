@@ -4,7 +4,8 @@
 Used when the viewer has no subtitles in a language they read, or alongside them. Cues go to a chat LLM in
 batches, each with the lines just before and after it for context. The prompt names the script to write in, and an
 answer in another script is asked for again (langs.wrong_script): on 2026-11-10 the model wrote Serbian in Latin
-letters every time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script).
+letters every time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script);
+told to write simplified Chinese characters, it wrote 3 batches of 141 in traditional (alicesteve-s01e01-en, s01e02-en).
 
 The prompt asks for grammatical English in English word order: asked for a translation "as literal as readable
 English allows", keeping "the order of ideas", the model sometimes wrote a whole batch word for word ("I young was",
@@ -145,6 +146,8 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
             print(f"  gloss: asked again, {off}", flush=True)
         body["seed"] = attempt + 1  # vary the request so the retry isn't identical
     if off:  # smaller batches wouldn't change the script, and a wrong one is no gloss
+        if unkept:
+            sending("gloss")  # offline: the run that paid asked again, with a request not in the cache (counted)
         raise RuntimeError(f"gloss: {off}, {ANSWERS} times")
     if len(cues) > 1:  # the model keeps miscounting: smaller batches
         h = len(cues) // 2

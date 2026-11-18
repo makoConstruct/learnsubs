@@ -118,24 +118,40 @@ def clean(text: str) -> str:
 # of Ghost in the Shell's Arabic track), and signs a year ("76 MILLONES (EN 2029)").
 _SQUARE = re.compile(r"\[[^\]\n]*\]")
 _AFTER_SAID = re.compile(r"(?<=[.!?…])\s*\([^)\n]*\)\s*$")
+# What is left around a note once it is out, as a file writes its rows (Alice and Steve's English SDH): a row's dialogue
+# dash, which keeps the spacing the file gives it ("-[patrons] To Mike!" is "-To Mike!"; "- [x] Hi" is "- Hi"); and an
+# ellipsis either side of a sound the speaker broke off for ("Oh, no… [chuckles] …no, no don't"), one of them enough.
+_DASH = re.compile(rf"(?:{DIRECTIONAL.pattern})*\s*[-–—]\s*")
+_LEAD_DASH = re.compile(rf"^((?:{DIRECTIONAL.pattern})*)\s*[-–—]\s*")
+_ELLIPSIS = r"(?:…|\.\.\.)"
 
 
 def shown(text: str) -> tuple[str, list[str]]:
     """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
     "label" (a note in square brackets at a row's start, a dash or direction mark aside), "bracket" (one elsewhere in
-    the row, or a note in parentheses after its sentence). A row of nothing else goes with it; a line of nothing but
-    them is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
-    rows, names = [], []
+    the row, or a note in parentheses after its sentence). A row of nothing else goes with it, and when that leaves one
+    row of a line of dash rows, its dash goes too: one speaker is left ("-[dog whimpers] / -Goodbye, Mike." is "Goodbye,
+    Mike."). A line of nothing but them is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
+    rows, names, dashed = [], [], False  # dashed: a row of a dash and notes alone went
     for row in text.split("\n"):
         was = row
         for m in reversed(list(_SQUARE.finditer(row))):
             before, after = row[:m.start()], row[m.end():]
             names.append("bracket" if re.search(r"\w", DIRECTIONAL.sub("", before)) else "label")
+            if _DASH.fullmatch(before):
+                row = before + after.lstrip()
+                continue
+            if re.search(rf"{_ELLIPSIS}\s*$", before) and re.match(rf"\s*{_ELLIPSIS}", after):
+                after = re.sub(rf"^\s*{_ELLIPSIS}", "", after)
             row = before.rstrip() + (" " if before.strip() and after.strip() else "") + after.lstrip()
         row, n = _AFTER_SAID.subn("", row)
         names += ["bracket"] * n
         if re.search(r"\w", row):
             rows.append(row if row == was else row.strip(" \t"))
+        elif _LEAD_DASH.match(was):
+            dashed = True
+    if rows and names and dashed and len(rows) == 1:
+        rows[0] = _LEAD_DASH.sub(r"\1", rows[0])
     return ("\n".join(rows), names) if rows and names else (text, [])
 
 

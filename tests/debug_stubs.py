@@ -219,7 +219,7 @@ class FakeAligner:
         self.emitted += 1
         return torch.zeros(max(1, len(audio) // 320), len(columns) + 1), 0.02  # 20 ms frames at 16 kHz
 
-    def estimate_offsets(self, em, frame_s, cues_words):
+    def estimate_offsets(self, em, frame_s, cues_words, sung=()):
         return [0.0] * len(cues_words), {"cues_used": len(cues_words), "within_0.3s": 1.0, "median_s": 0.0}
 
     def align_cue(self, em, frame_s, start, end, words, not_before=None, not_after=None):

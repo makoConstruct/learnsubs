@@ -1193,5 +1193,114 @@ class ClauseEndingTest(unittest.TestCase):
         self.assertEqual(ko.ends_clause(""), "")
 
 
+# Alice and Steve S01E02 (English), as MAI transcribed it: a segment, its words, and the translation's cuts inside it.
+MONKEY_BARS = ({"text": "But if you'd like to party in my pants, that's fine. Why do we even bother making pants? You know, "
+                        "they could just hang upside down on the monkey bars with their hoo-has hanging out. Do you "
+                        "need a second, Alice?", "start": 46.4165, "end": 56.6495},
+               [["But", 46.496, 46.596], ["if", 46.617, 46.676], ["you'd", 46.697, 46.855], ["like", 46.896, 47.036],
+                ["to", 47.056, 47.136], ["party", 47.297, 47.575], ["in", 47.657, 47.757], ["my", 47.776, 47.895],
+                ["pants,", 48.216, 48.576], ["that's", 48.736, 48.956], ["fine.", 49.216, 49.535],
+                ["Why", 49.697, 49.755], ["do", 49.776, 49.837], ["we", 49.877, 49.937], ["even", 49.977, 50.117],
+                ["bother", 50.136, 50.316], ["making", 50.356, 50.536], ["pants?", 50.657, 50.897],
+                ["You", 51.017, 51.075], ["know,", 51.096, 51.236], ["they", 51.257, 51.337], ["could", 51.377, 51.496],
+                ["just", 51.536, 51.657], ["hang", 51.736, 51.876], ["upside", 51.956, 52.255], ["down", 52.337, 52.556],
+                ["on", 53.176, 53.257], ["the", 53.297, 53.377], ["monkey", 53.416, 53.617], ["bars", 53.657, 53.876],
+                ["with", 53.936, 54.035], ["their", 54.056, 54.175], ["hoo-has", 54.216, 54.576],
+                ["hanging", 54.657, 54.835], ["out.", 54.856, 54.956], ["Do", 55.017, 55.056], ["you", 55.096, 55.176],
+                ["need", 55.197, 55.316], ["a", 55.356, 55.377], ["second,", 55.416, 55.695], ["Alice?", 55.776, 56.136]],
+               (49.292, 51.125, 53.916, 55.084))
+SELF_RESPECT = ({"text": "A little bit of self-respect that the world is constantly trying to take from them. Sorry. "
+                         "Sorry. Sorry, I just have to borrow Steve for a moment, um.", "start": 1509.6875, "end": 1525.3745},
+                [["A", 1510.328, 1510.407], ["little", 1510.447, 1510.608], ["bit", 1510.648, 1510.727],
+                 ["of", 1510.767, 1510.828], ["self-respect", 1510.928, 1511.547], ["that", 1511.608, 1511.747],
+                 ["the", 1511.807, 1511.888], ["world", 1511.928, 1512.147], ["is", 1512.547, 1512.668],
+                 ["constantly", 1512.767, 1513.147], ["trying", 1513.207, 1513.388], ["to", 1513.408, 1513.467],
+                 ["take", 1513.527, 1513.688], ["from", 1513.727, 1513.867], ["them.", 1513.928, 1514.128],
+                 ["Sorry.", 1514.487, 1514.807], ["Sorry.", 1515.408, 1515.807], ["Sorry,", 1522.688, 1522.987],
+                 ["I", 1523.168, 1523.247], ["just", 1523.328, 1523.447], ["have", 1523.527, 1523.648],
+                 ["to", 1523.688, 1523.727], ["borrow", 1523.807, 1524.006], ["Steve", 1524.168, 1524.347],
+                 ["for", 1524.368, 1524.467], ["a", 1524.507, 1524.526], ["moment,", 1524.608, 1524.888],
+                 ["um.", 1525.088, 1525.367]],
+                (1511.584, 1514.5, 1519.188))
+INSPIRING = ({"text": "Because Celia Mills is the nicest person I've ever met. She's an inspiring woman.",
+              "start": 1392.3125, "end": 1397.9725},
+             [["Because", 1393.592, 1393.792], ["Celia", 1393.872, 1394.193], ["Mills", 1394.273, 1394.553],
+              ["is", 1394.753, 1394.912], ["the", 1395.553, 1395.632], ["nicest", 1395.713, 1395.993],
+              ["person", 1396.072, 1396.252], ["I've", 1396.312, 1396.451], ["ever", 1396.473, 1396.632],
+              ["met.", 1396.672, 1396.851], ["She's", 1396.912, 1397.091], ["an", 1397.132, 1397.213],
+              ["inspiring", 1397.312, 1397.651], ["woman.", 1397.713, 1397.972]],
+             (1396.75, 1397.834))
+# S01E01: a segment the transcriber started inside a sentence ("I would husk out my own mother's | body…")
+CANOE = ({"text": "body and use it as a canoe to get you to safety. I appreciate that.", "start": 95.15, "end": 100.083},
+         [["body", 95.39, 95.57], ["and", 95.59, 95.71], ["use", 95.75, 95.87], ["it", 95.91, 95.95],
+          ["as", 95.99, 96.07], ["a", 96.09, 96.129], ["canoe", 96.19, 96.409], ["to", 96.43, 96.53],
+          ["get", 96.55, 96.649], ["you", 96.69, 96.77], ["to", 96.81, 96.889], ["safety.", 96.95, 97.35],
+          ["I", 98.43, 98.509], ["appreciate", 98.59, 98.989], ["that.", 99.03, 99.31]],
+         (95.584, 97.792))
+
+
+class EnglishClauseTest(unittest.TestCase):
+    """An English transcript runs a sentence's clauses together with no comma: the word after a translation's cut
+    opens a clause (langs/en.py), and the cut is made though the speech runs on (RUN_ON_S). In Alice and Steve S01E01
+    and S01E02, 12 of the cuts declined before such a word are where the English captions cut too; the 9 declined
+    rightly are before none of them."""
+
+    def cut(self, heard, english=True):
+        seg, rows, at = heard
+        from learnsubs.langs import en
+        return [t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=at, spaced=True,
+                                                          ends_clause=en.ends_clause if english else None)]
+
+    def test_english_has_its_clause_ending(self):
+        from learnsubs.langs import en
+        self.assertIs(transcribe.clause_ending("en"), en.ends_clause)
+
+    def test_a_cut_before_a_clause_opener_is_made(self):
+        """"they could just hang upside down on the monkey bars | with their hoo-has hanging out", 0.06 s apart, two
+        lines of the captions; "that's | fine." runs on (the captions cut after "fine.")."""
+        lines = ["But if you'd like to party in my pants, that's fine. Why do we even bother making pants?",
+                 "You know, they could just hang upside down on the monkey bars", "with their hoo-has hanging out.",
+                 "Do you need a second, Alice?"]
+        self.assertEqual(self.cut(MONKEY_BARS), lines)
+        self.assertEqual(self.cut(MONKEY_BARS, english=False), [lines[0], " ".join(lines[1:3]), lines[3]])
+        self.assertEqual(self.cut(SELF_RESPECT)[:2], ["A little bit of self-respect",
+                                                      "that the world is constantly trying to take from them."])
+
+    def test_a_cut_before_another_word_still_runs_on(self):
+        """"She's an inspiring | woman.", one line of the captions."""
+        self.assertIn("She's an inspiring woman.", self.cut(INSPIRING))
+
+    def test_a_lone_word_before_the_opener_runs_on(self):
+        """"body | and use it as a canoe": "body" ends the sentence the segment before began, and would be a line of
+        its own."""
+        self.assertEqual(self.cut(CANOE)[0], "body and use it as a canoe to get you to safety.")
+
+    def test_the_cut_made_names_the_opener(self):
+        seg, rows, at = MONKEY_BARS
+        from learnsubs.langs import en
+        _, notes = noted("transcribe.boundary", lambda: transcribe.sentence_cues(
+            seg, words(rows), cuts=at, spaced=True, ends_clause=en.ends_clause))
+        self.assertEqual([n.get("ending") for n in notes if n["why"] == "translation"], [None, "with", None])
+
+    def test_what_opens_a_clause(self):
+        from learnsubs.langs import en
+        e = en.ends_clause
+        self.assertEqual(e("I have worked with some celebrities", "and I've seen firsthand how the press"), "and")
+        self.assertEqual(e("Hey, I was just wondering", "whether you wanted to come"), "whether")
+        self.assertEqual(e("You would be nervous", "if you'd fucked your girlfriend's mum?"), "if")
+        self.assertEqual(e("for the homeless people", "who are helped out on the weekends"), "who")
+        self.assertEqual(e("A little bit of self-respect", "that the world is constantly trying"), "that")
+        self.assertEqual(e("I know", "that's what you said."), "that")  # "that" contracted
+        self.assertEqual(e("on my head", "“And then trace around the shape of the bowl,"), "and")  # its case, a quote
+        self.assertEqual(e("I talked to", "that man in the foyer"), "")  # a determiner
+        self.assertEqual(e("I didn't know", "that."), "")
+        self.assertEqual(e("I want you to go over there and woo the shit out", "of her."), "")
+        self.assertEqual(e("It's probably more to do with", "the fact that I find it hard"), "")
+        self.assertEqual(e("body", "and use it as a canoe"), "")  # a lone word before it
+        self.assertEqual(e("So does she make you sleep in a dungeon", "chained to the wall"), "")  # no case to go on
+        self.assertEqual(e("", "and"), "")
+        self.assertEqual(e("You would be nervous", ""), "")
+
+
 if __name__ == "__main__":
     unittest.main()

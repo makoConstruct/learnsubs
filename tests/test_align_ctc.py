@@ -86,6 +86,24 @@ class AlignSectionTest(unittest.TestCase):
         # is the middle of those that keep its speech in the search's window (3.85 to 5.15 s): -0.35 to +0.15 s.
         self.assertEqual((cue["start"], cue["end"], cue["offset"]), (4.0, 4.74, -0.1))
 
+    def test_a_sung_line_is_not_what_the_shifts_are_fitted_to_and_the_trace_says_so(self):
+        from learnsubs import trace
+        from learnsubs.align import align_section
+        write_section(self.d, "♪ Bonjour mon ami ♪")
+        kept = self.d / "kept"
+        kept.mkdir()
+        with trace.recording(kept):
+            align_section(self.aligner("Bonjour mon ami", []), self.d, langs.get("fr"))
+        result = json.loads((self.d / "src_aligned.json").read_text())
+        # its own shift, -0.1 s, isn't taken: with no line heard, the file's times are kept
+        self.assertEqual({k: result["offset_stats"][k] for k in ("cues_used", "cues_fitted", "median")},
+                         {"cues_used": 1, "cues_fitted": 0, "median": -0.1})
+        self.assertEqual(result["cues"][0]["offset"], 0.0)
+        notes = [json.loads(line) for line in (kept / "trace.jsonl").read_text().splitlines()]
+        [note] = [n for n in notes if n["kind"] == "align.unfitted"]
+        self.assertEqual({k: note[k] for k in ("t0", "t1", "text", "line", "why", "shift_s")},
+                         {"t0": 4000, "t1": 5000, "text": "Bonjour mon ami", "line": 0, "why": "sung", "shift_s": 0.0})
+
     def test_cache_is_not_reused_with_different_columns(self):
         import torch
         from learnsubs.align import align_section

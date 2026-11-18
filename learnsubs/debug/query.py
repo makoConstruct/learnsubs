@@ -42,14 +42,18 @@ RULES = {
     "sound-line": "a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
     "sound-kept": "a supplied line of sounds alone that was kept: a translation line is its own, or the translation "
                   "covers too little to tell (ingest.sounds_alone)",
+    "no-words": "a supplied line with no words, only notes of sounds or music ([phone buzzing], [♪ \"Livin' Thing\" "
+                "playing]), taken out (ingest)",
     "credit": "a line of credits (translator, editor, an uploader's name or link) at a file's start or end taken out "
               "(ingest.credits)",
-    "label": "a speaker label taken out of a supplied line (Lang.shown)",
+    "label": "a note at a row's start taken out of a supplied line: in brackets, a speaker or a sound; in Chinese, a "
+             "speaker's dash (Lang.shown)",
     "bracket": "a note in brackets taken out of a supplied line's shown text: unsaid (Lang.shown)",
     "reading": "a reading the file gave for a word, taken out of the shown text (Lang.shown)",
     "split": "a supplied line's rows above the ones shown on, made a line of their own (ingest.shown_on)",
     "song-window": "where a song plays: by a song style, by lines marked with a note, or untranslated (transcribe.py)",
-    "on-screen": "a translation line taken for text on the screen: no cut is made at it (text.on_screen_lines)",
+    "on-screen": "a translation line taken for text on the screen, in capitals or only notes in brackets: no cut is "
+                 "made at it (text.on_screen_lines)",
     "song": "a transcript line left out as a song the translation doesn't translate (transcribe.untranslated_songs)",
     "silence": "a transcript segment left out: nothing sounds there (transcribe.filter_silence)",
     "unsupported": "a transcript segment or line left out: neither sound nor a dialogue line supports it",
@@ -72,6 +76,9 @@ RULES = {
     "guard": "a supplied line whose words were looked for again, held to its cue or off a neighbour (ctc/engine.py)",
     "frame": "a line that kept its cue's time, not its words' (frames.by_words)",
     "placement": "the supplied translation moved with the source's shifts, or kept as it was (pair.choose_placement)",
+    "pair.bracketed": "a translation line only of notes in brackets (a caller's name, a text, a sign) joined to the "
+                      "source line under it when more than half of that line lies under it, else kept alone, with the "
+                      "share (pair.py)",
     "merge": "two units merged: their translations cross (influence.merge_crossed)",
     "merge-refused": "two units kept apart with one answer likely (influence.merge_crossed)",
     "merge-echo": "two units not asked about: the second opens by repeating the first, so each translates its own "
@@ -84,7 +91,8 @@ RULES = {
 }
 # Listed as a count unless asked for by name: not a judgement, and a hundred a translation.
 QUIET = ("merge-gap",)
-READER_RULES = {"sounds": "sound-line", "repeat": "repeat", "sign": "sign", "song": "song-style", "furigana": "furigana"}
+READER_RULES = {"sounds": "sound-line", "repeat": "repeat", "sign": "sign", "song": "song-style", "furigana": "furigana",
+                "no-words": "no-words"}
 
 
 def flat(text) -> str:
@@ -261,7 +269,8 @@ def _transcript(r: Reading, v: str) -> list[dict]:
                                                  .startswith("song") for i in r.items(f"{v}.dropped"))}))
     for s in data.get("on_screen") or []:
         out.append(decision("on-screen", v, t0=s.get("start"), t1=s.get("end"), text=s.get("text", ""),
-                            why="all in capitals: no cut is made at it, and it supports nothing heard",
+                            why="on-screen text, in capitals or only notes in brackets: no cut is made at it, and it "
+                                "supports nothing heard",
                             english=[flat(s.get("text", ""))]))
     for i in r.items(f"{v}.dropped"):
         why = i["attrs"].get("why") or ""
@@ -567,7 +576,8 @@ def diff(now: list[dict], before: list[dict]) -> dict:
 def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict] | None:
     """The two sources' pairs of the kinds asked for (default: compare.DISAGREEMENTS; with `note` and no kinds, of
     any kind) that have `note` (if given), in time order: {"kind", "notes", "group", "t0", "t1", "written", "heard",
-    "dt_ms", "score" (the written word's), "line" (the subtitle line it is counted with), "subtitles_line",
+    "dt_ms", "score" (the written word's), "line" (the subtitle line it is counted with), "sung" (whether that line is
+    a lyric, which the summary counts apart), "subtitles_line",
     "transcript_line" (the texts; None where there is none), "english"}. From the comparison's pairs
     (job.<n>/compare.json), else from the bundle's compare tracks, which have no equal pairs. None for a job whose
     sources weren't compared."""
@@ -577,6 +587,7 @@ def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict]
     words = {side: r.items(f"{v}.src.words") for side, v in (("sub", "subtitles"), ("heard", "transcript"))}
     lines = {side: r.items(f"{v}.src.lines") for side, v in (("sub", "subtitles"), ("heard", "transcript"))}
     comparison = r.comparison()
+    lyrics = {x["line"] for x in (comparison or r.data("compare")).get("lines") or [] if x.get("sung")}
     if comparison and comparison.get("pairs") is not None:
         pairs = comparison["pairs"]
     elif r.stage("compare") and r.stage("compare")["state"] == "done":
@@ -606,7 +617,7 @@ def disagreements(r: Reading, kinds=None, note: str | None = None) -> list[dict]
         out.append({"kind": p.get("kind"), "notes": list(p.get("notes") or []), "group": p.get("group"),
                     "t0": t0, "t1": t1, "written": w["sub"] and w["sub"]["text"].strip(),
                     "heard": w["heard"] and w["heard"]["text"].strip(), "dt_ms": p.get("dt_ms"),
-                    "score": w["sub"] and w["sub"]["attrs"].get("score"), "line": k,
+                    "score": w["sub"] and w["sub"]["attrs"].get("score"), "line": k, "sung": k in lyrics,
                     "subtitles_line": sub_line and flat(sub_line["text"]),
                     "transcript_line": heard_line and flat(heard_line["text"]),
                     "english": english_of(r, "subtitles", k if sub_line else None, t0, t1)})
@@ -979,10 +990,12 @@ def main_disagreements(argv) -> int:
     by = {}
     for d in found:
         by[d["kind"]] = by.get(d["kind"], 0) + 1
-    print(f"{heading(r)}: {len(found)} pairs ({', '.join(f'{k} {n}' for k, n in by.items()) or 'none'})")
+    sung = sum(d["sung"] for d in found)
+    print(f"{heading(r)}: {len(found)} pairs ({', '.join(f'{k} {n}' for k, n in by.items()) or 'none'})"
+          + (f", {sung} of them on lyric lines (sung)" if sung else ""))
     for d in found:
         more = [f"dt {d['dt_ms']:+d} ms" if d["dt_ms"] is not None else None,
-                f"score {d['score']}" if d["score"] is not None else None, *d["notes"]]
+                f"score {d['score']}" if d["score"] is not None else None, *d["notes"], "sung" if d["sung"] else None]
         print(f"\n  {span(d['t0'], d['t1']):<19} {d['kind']:<12} written {d['written'] or '-'}  /  heard "
               f"{d['heard'] or '-'}   {', '.join(m for m in more if m)}")
         print(f"      subtitles : {d['subtitles_line'] or '(no subtitle line there)'}")

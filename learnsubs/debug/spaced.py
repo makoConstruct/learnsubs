@@ -2,7 +2,9 @@
 gives it no compare_words of its own: each word's facts as compare_words gives them (sound, written, loose, lemma,
 vocal), and for a word written in digits, `numeral`.
 
-From the comparisons the round of 2026-11-18 audited (Russian, Korean, Hebrew), whose own errors were these:
+From the comparisons the round of 2026-11-18 audited (Russian, Korean, Hebrew; and English, Alice and Steve's SDH
+captions against the transcript, where British spellings, interjections and stutters written with hyphens were some
+35 of each episode's disagreements), whose own errors were these:
 
 - written: the language's compare_key of the word without the marks inside it: a quotation mark closed on its
   particle (Korean 누구지?’라고 against 누구지? 라고, "'who am I?' — [quote marker]"), dots or a hyphen inside a word
@@ -10,13 +12,15 @@ From the comparisons the round of 2026-11-18 audited (Russian, Korean, Hebrew), 
 - sound: as written, but the numbers a language says otherwise than it writes said its way (Korean native numbers:
   열 "ten" for 10, 서른여섯 시간 "36 hours", 세 시 "3 o'clock", 유월 "June" for 6월) and an abbreviation as said
   (Hebrew ד"ר, דוקטור "doctor"): the same word in another script.
-- loose: the sound without how it was delivered: a stutter on the word's front (아..아니야, 미-미안한데 "s-sorry"), a
-  word cut off as only what it starts with (го... and г-, a false start of говорит "says"); and the language's own:
-  Korean without its case particle (비밀번호를 and 비밀번호 "the password"; 인생에 and 인생의, "in life" and "of life",
-  one sound), Hebrew without the letters that only spell a vowel inside a word (הכול and הכל "everything", 'תה and
-  אתה "you").
-- vocal: the language's sounds a voice makes (Korean 아 어 음 응, Hebrew אוי אה, Russian э-э мм угу), and a stutter
-  cut off before the word it starts (Лю- Людмила).
+- loose: the sound without how it was delivered: a stutter on the word's front, each piece that begins the next
+  (아..아니야, 미-미안한데 "s-sorry", H-Ho-Hold, I'm-I'm-I'm), a word cut off as only what it starts with (го... and
+  г-, a false start of говорит "says"); and the language's own: Korean without its case particle (비밀번호를 and
+  비밀번호 "the password"; 인생에 and 인생의, "in life" and "of life", one sound), Hebrew without the letters that only
+  spell a vowel inside a word (הכול and הכל "everything", 'תה and אתה "you"), English as America spells it (realise
+  realize, favourite, humour, pyjamas, paedo; mum and mom, Ms and Miss, one word in two dialects) with a short form
+  said in full (gonna and going to, 'cause and because, OK and okay).
+- vocal: the language's sounds a voice makes (Korean 아 어 음 응, Hebrew אוי אה, Russian э-э мм угу, English uh um oh
+  ooh aw mm hmm mm-hmm ugh), and a stutter cut off before the word it starts (Лю- Людмила).
 - numeral: for a word written in digits, what its number spelled out starts with in consonants, cardinal and ordinal,
   and what the word adds after the digits (4-м: "chtvrt" of четвёртый "fourth", "m"), so that the same number in
   words, in any case, is its spelling (четвёртом, пятидесятилетие "fiftieth anniversary" for 50-летие).
@@ -30,7 +34,7 @@ from num2words import num2words
 
 # Marks that cut a word off or join a stutter to it: a hyphen or dash, two dots or more, an ellipsis
 _CUT = r"(?:-|–|\.{2,}|…)"
-_STUTTER = re.compile(rf"^(\w{{1,3}}){_CUT}(?=\w)")  # 아..아니야, 미-미안한데, 나-나
+_PIECES = re.compile(rf"(?<=[\w']){_CUT}(?=\w)")  # where a word's pieces meet: 아..아니야, H-Ho-Hold, I'm-I'm-I'm
 _CUT_OFF = re.compile(rf"\w{_CUT}[\W_]*$")  # го..., г-, Лю-: a word cut off
 _THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+(?!\d)")  # 5,000: commas group thousands, in any language
 _VOWELS = re.compile(r"[aeiouy']")
@@ -46,6 +50,20 @@ def _bare(text: str) -> str:
 def _key(lang, text: str) -> str:
     """compare_key of a word's bare text (an apostrophe in it is a letter's: Hebrew ע is 'l in על "on")."""
     return lang.compare_key(_bare(text)) if text else ""
+
+
+def _stuttered(lang, core: str) -> str | None:
+    """The word a stutter is written onto: what is left of `core` once each piece that begins the next (by its key) is
+    taken off its front (아..아니야 아니야, 미-미안한데 미안한데, H-Ho-Hold Hold, I'm-I'm-I'm I'm, what-what what); None
+    for a word that isn't one (가-깜빡했다, well-being)."""
+    cuts = list(_PIECES.finditer(core))
+    starts = [0, *(m.end() for m in cuts)]
+    ends = [*(m.start() for m in cuts), len(core)]
+    k = 0
+    while k + 1 < len(starts) and (head := _key(lang, core[starts[k]:ends[k]])) and \
+            _key(lang, core[starts[k + 1]:ends[k + 1]]).startswith(head):
+        k += 1
+    return core[starts[k]:] if k else None
 
 
 # ---------- Korean ----------
@@ -140,7 +158,56 @@ def _he_loose(surface: str, bare: str) -> str:
 # (of a word's bare text, its hyphens out: э-э ээ, м-м мм; а alone is "and", not a sound)
 _RU_VOCAL = re.compile(r"э+|[эа]*э[эа]*|аа+|э+м+|м+|хм+|угу|ага|ой|ай|ах|ох|эх|ух|(?:ха)+|(?:хи)+")
 
-VOCAL = {"ko": _KO_VOCAL, "he": _HE_VOCAL, "ru": _RU_VOCAL}
+# ---------- English ----------
+
+# Sounds a voice makes, of a word's bare text in small letters, its hyphens out (mm-hmm mmhmm, uh-huh uhhuh, uh-oh
+# uhoh): uh um er erm, ah oh ooh aw, mm hmm mhm um-hmm, ugh ew eh huh hmph, a laugh (ha haha heh), oof ow phew shh
+# whoo. A word that is also one of the language's (of, off, he, yeah, hey, wow, whoa, okay) isn't.
+_EN_VOCAL = re.compile(r"u+h+|u+h*m+|e+r+m*|e+h+|a+h+|a+w+|o+h+|o{2,}h*|m{2,}|h+m+|u*m+h+m+|u+h+u+h+|u+h+o+h+|u+g+h+"
+                       r"|e+w+|h+u+h+|h+m+p+h+|(?:h+a+)+h*|he+h|(?:he){2,}|o{2,}f+|o+w+|p+h+e+w+|s+h+|p+s+t+|t+s+k+"
+                       r"|p+f+t+|a+r+g+h+|g+r{2,}|w+h+o{2,}")
+# One word spelt in Britain and in America (and the Commonwealth's with Britain), by the British key: the American.
+# Said alike but for mum and Ms (/mɪz/), which the transcriber writes as mom and Miss: the same word in another dialect.
+_EN_WORDS = {"pyjama": "pajama", "pyjamas": "pajamas", "grey": "gray", "aluminium": "aluminum", "programme": "program",
+             "catalogue": "catalog", "dialogue": "dialog", "analogue": "analog", "cheque": "check", "tyre": "tire",
+             "kerb": "curb", "plough": "plow", "mould": "mold", "moustache": "mustache", "sceptic": "skeptic",
+             "sceptical": "skeptical", "defence": "defense", "offence": "offense", "pretence": "pretense",
+             "licence": "license", "practise": "practice", "practised": "practiced", "practising": "practicing",
+             "jewellery": "jewelry", "storey": "story", "whisky": "whiskey", "maths": "math", "mum": "mom",
+             "mummy": "mommy", "ms": "miss", "arse": "ass"}
+# The same in rules, each a British ending or stem and the American: realise, recognised, normalisation, analyse;
+# favourite, humour, colourful (three letters before it at least: four, your, hour, flour aren't); centre, fibre;
+# travelled, cancelling (four letters before them: smaller, filled, spelled aren't); paedo, anaesthetic, oestrogen.
+_EN_RULES = [(re.compile(r"(?<=\w{3})is(e|es|ed|ing|er|ers|ation|ations)$"), r"iz\1"),
+             (re.compile(r"(?<=\w{2})ys(e|es|ed|ing)$"), r"yz\1"),
+             (re.compile(r"(?<=\w{3})our(s|ed|ing|ite|ites|able|ably|ful|less|hood|er|ers)?$"), r"or\1"),
+             (re.compile(r"(?<=\w{2})([tb])re(s?)$"), r"\1er\2"),
+             (re.compile(r"(?<=\w{3}[aeiou])ll(ed|ing|er|ers|or|ors|ous)$"), r"l\1"),
+             (re.compile(r"paed|haem|(?<=an)ae|(?<=leuk)ae|gynaec|faec|^oe(?=st|soph)|^foet|diarrhoe"),
+              lambda m: m[0].replace("ae", "e").replace("oe", "e"))]
+# Words said in speech as a few (gonna, going to), by their key: the key of the few, which the sequences join to
+# compare; and, after an apostrophe, a short form ('cause, because).
+_EN_SAID = {"gonna": "goingto", "wanna": "wantto", "gotta": "gotto", "kinda": "kindof", "sorta": "sortof",
+            "outta": "outof", "lotta": "lotof", "dunno": "dontknow", "lemme": "letme", "gimme": "giveme",
+            "cmon": "comeon", "ok": "okay", "alright": "allright", "till": "until", "ya": "you", "yknow": "youknow"}
+_EN_CLIPPED = {"cause": "because", "cos": "because", "til": "until", "em": "them"}
+
+
+def _en_loose(surface: str, key: str) -> str:
+    """An English word's key as American spelling has it (realise realize, favourite favorite, mum mom, mum's mom's)
+    and a short form as said in full (gonna goingto, 'cause because)."""
+    if re.match(r"^\W*['’]", surface) and key in _EN_CLIPPED:
+        return _EN_CLIPPED[key]
+    key = _EN_SAID.get(key, key)
+    for k in (key, key[:-1] if key.endswith("s") else None):  # a plural or a possessive (mum's: mums) too
+        if k in _EN_WORDS:
+            return _EN_WORDS[k] + key[len(k):]
+    for rule, to in _EN_RULES:
+        key = rule.sub(to, key)
+    return key
+
+
+VOCAL = {"ko": _KO_VOCAL, "he": _HE_VOCAL, "ru": _RU_VOCAL, "en": _EN_VOCAL}
 
 
 def _numeral(lang, core: str) -> tuple | None:
@@ -198,21 +265,22 @@ def compare_words(lang, text: str, words: list[dict]) -> list[dict]:
     out = []
     for k, (core, surface, bare, as_said) in enumerate(zip(cores, surfaces, bares, said)):
         written, sound = _key(lang, bare), _key(lang, as_said)
-        stutter = _STUTTER.match(core)
-        if stutter and _key(lang, core[stutter.end():]).startswith(_key(lang, stutter[1])):
-            as_said = _said(code, [_bare(core[stutter.end():])], [core[stutter.end():]])[0]  # 아..아니야: 아니야
+        if stutter := _stuttered(lang, core):  # 아..아니야: 아니야; H-Ho-Hold: Hold
+            as_said = _said(code, [_bare(stutter)], [stutter])[0]
         loose = _key(lang, _ko_loose(as_said)) if code == "ko" else \
-            _he_loose(surface, as_said) if code == "he" else _key(lang, as_said)
+            _he_loose(surface, as_said) if code == "he" else \
+            _en_loose(surface, _key(lang, as_said)) if code == "en" else _key(lang, as_said)
+        sounded = bool(bare) and bool(vocal and vocal.fullmatch(bare.lower()))
         # cut off: by a hyphen, or by dots when no longer than two letters (го...; קודם כול... "first of all..." only
-        # trails off)
-        cut = bool(_CUT_OFF.search(surface)) and not stutter and (surface.endswith(("-", "–")) or len(bare) <= 2)
+        # trails off; a sound, Aw…, only fades)
+        cut = bool(_CUT_OFF.search(surface)) and not stutter and not sounded and \
+            (surface.endswith(("-", "–")) or len(bare) <= 2)
         if cut and loose:
             loose = loose[0]  # a false start: only what it starts with (го... and г-)
         nxt = _key(lang, bares[k + 1]) if k + 1 < len(bares) else ""
         # a stutter: cut off, before the word it begins (Лю- Людмила)
         stammer = cut and surface.endswith(("-", "–")) and len(sound) < len(nxt) and nxt.startswith(sound)
         out.append({"sound": sound, "written": written, "loose": loose, "lemma": None,
-                    "vocal": bool(bare) and (bool(vocal and vocal.fullmatch(bare.lower())) or stammer
-                                             or (lang.noise is not None and lang.noise(core))),
+                    "vocal": bool(bare) and (sounded or stammer or (lang.noise is not None and lang.noise(core))),
                     "numeral": _numeral(lang, bare) if any(c.isdigit() for c in bare) else None})
     return out

@@ -19,7 +19,8 @@ loose sound; its sounds a voice makes; and a word in digits' numeral, which make
   １ and 一), or alike in sound and the same word in another script (後 and あと, 臭い and 匂い: "script"); or one word
   each side alone that the two put in another order (вы бы written, бы вы heard: "moved").
 - spelling: the same word said with a vowel held or cut, or a small っ or ー at its end (なあ and な, だろ and だろう,
-  ホント and 本当); in a spaced language, as its loose sound or numeral has it.
+  ホント and 本当); in a spaced language, as its loose sound or numeral has it; with "moved", one such word each side
+  alone that the two put in another order (-Mum. against Mom. said earlier, in a line of two speakers).
 - sound: a vocal sound (a cry, a laugh, a grunt) on one side only, or on both spelled differently.
 - different, only-written, only-heard: the disagreements. different includes a homophone: alike in sound, other words
   (要度 and 洋度, わ and は: "homophone").
@@ -29,8 +30,8 @@ loose sounds, joined, are alike (the most characters so matched); the words left
 pairs whose spans overlap most, or come within NEAR_MS of each other, none crossing another), not by place, and a word
 with no partner is on one side only. A lone word the sequences align with one of the same sound more than MARGIN_MS
 from it (another of a short word, at another place) is such a stretch too; a run of such words is equal however far
-apart, its dt saying how far. Last, a word only written and one only heard, equal and within NEAR_MS, are one pair
-("moved"). Times are reported as dt_ms: the transcript word's start less the subtitle word's, both on the audio's
+apart, its dt saying how far. Last, a word only written and one only heard, equal or of one spelling, within NEAR_MS
+or counted with one subtitle line and within MARGIN_MS, are one pair ("moved"). Times are reported as dt_ms: the transcript word's start less the subtitle word's, both on the audio's
 timeline (a subtitle word's times are where alignment found it, after its line's shift).
 
 Standard library and spaced.py only (the language's facts are given with `lang`)."""
@@ -82,8 +83,9 @@ def facts(aligned: dict, lang) -> list[dict]:
     return out
 
 
-def compare(subtitles: dict, transcript: dict, lang) -> dict:
-    """The two sources' words aligned (see the module's docstring).
+def compare(subtitles: dict, transcript: dict, lang, sung=()) -> dict:
+    """The two sources' words aligned (see the module's docstring). `sung`: the subtitle lines that are a song's lyrics
+    (tracks.sung of their text as shown), whose pairs are counted apart in the summary.
 
     `pairs`, in order: {"sub": the subtitle word's place (flat) or None, "heard": the transcript word's or None,
     "kind" (KINDS), "line", "dt_ms"}, with "notes" (NOTES) when it has any, and "group" (a number shared by the pairs of
@@ -100,18 +102,24 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
     only_heard_outside.
 
     `lines`: for each subtitle line, `heard_frac`, the count of each kind and `dt_ms`, the median of its equal pairs'
-    (None without one). heard_frac is the share of the line's sound characters matched in sequence alignment, as
+    (None without one), and `sung` for a line of `sung`. heard_frac is the share of the line's sound characters matched in sequence alignment, as
     transcribe.compare measures it: all of a word that is equal (or of one sound with its partner, a homophone), and in
     a stretch where the two differ, of the words left the characters a character-level match finds. Like
     transcribe.compare's it has a chance baseline: unrelated text in the same script shares characters (kana, a-z) in
     order, so a line nobody said scores above 0, and short lines most. None for a line with no sound character.
 
-    `summary`: the count of each kind, `disagreements` (different, only-written and only-heard together),
-    only_heard_outside (pairs without a line), `written` and `heard` (the words each side compared: the pairs with a
-    word of that side), `notes` (the pairs with each note), `heard_frac` over all lines, the median and 90th percentile
-    (nearest rank) of the equal pairs' |dt_ms|, `dt_abs_median_ms` and `dt_abs_p90_ms` (None without one), and
-    `strict`: the count of each of the four kinds the comparison had before it told them apart (strict), so nothing
-    the kinds fold is hidden."""
+    `summary`, of the pairs not counted with a sung line (dialogue, and what is heard where no line is): the count of
+    each kind, `disagreements` (different, only-written and only-heard together), only_heard_outside (pairs without a
+    line), `written` and `heard` (the words each side compared: the pairs with a word of that side), `notes` (the pairs
+    with each note), `heard_frac` over the lines not sung, the median and 90th percentile (nearest rank) of the equal
+    pairs' |dt_ms|, `dt_abs_median_ms` and `dt_abs_p90_ms` (None without one); `sung`, the sung lines' own: `lines`, the
+    count of each kind, `disagreements`, `written`, `heard` and `heard_frac` (None without a sound character); and
+    `strict`: the count of each of the four kinds the comparison had before it told them apart (strict), over every
+    line, so nothing the kinds fold is hidden.
+
+    Lyrics are counted apart because the transcript leaves out by design what the translation doesn't translate (songs
+    among it) and the transcriber hears a song's words worst: counted with dialogue, a song the subtitles write in full
+    would make a film's only-written and heard share say how its songs are subtitled, not how its speech is heard."""
     written, heard = flat(subtitles), flat(transcript)
     fw, fh = facts(subtitles, lang), facts(transcript, lang)
     same = lang.same_word or (lambda x, y: True)
@@ -305,10 +313,13 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
                 credit[owner[c]] += 1
 
     def moved() -> None:
-        """A word only written and one only heard, of one written form or sound, whose spans overlap or come within
-        NEAR_MS: one word the two sources put in another order (вы бы and бы вы, "you would"; дверцы холодильника and
-        холодильника дверцы, "the fridge's door"), which the sequences could pair only one side of. One pair, equal,
-        noted "moved", where the word written was; the nearest first, each word once."""
+        """A word only written and one only heard, alike (equal) or the same word delivered otherwise (spelling),
+        whose spans overlap or come within NEAR_MS, or which are counted with one subtitle line and start within
+        MARGIN_MS of each other: one word the two sources put in another order (вы бы and бы вы, "you would"; дверцы
+        холодильника and холодильника дверцы, "the fridge's door"; in a line of two speakers, the second's "Hi." said
+        during the first's words, which alignment can only put after them: "-Uh, Zuli, Tray, and Nelson. / -Hi."),
+        which the sequences could pair only one side of. One pair of that kind, noted "moved", where the word written
+        was; the nearest first, each word once."""
         def span(side, k):
             w = (written if side == "sub" else heard)[k][1]
             return (w.get("start"), w.get("end")) if None not in (w.get("start"), w.get("end")) else None
@@ -319,16 +330,20 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
         for n, i in lone_w:
             for m, j in lone_h:
                 x, y = span("sub", i), span("heard", j)
-                if x and y and (o := min(x[1], y[1]) - max(x[0], y[0])) > -NEAR_MS / 1000 and \
-                        judge([i], [j])[0] == "equal":
-                    near.append((o, n, m))
+                if not (x and y):
+                    continue
+                o = min(x[1], y[1]) - max(x[0], y[0])
+                one_line = written[i][0] == line_of(heard_at[j]) and abs(dt(i, j)) <= MARGIN_MS
+                if (o > -NEAR_MS / 1000 or one_line) and (kind := judge([i], [j])[0]) in ("equal", "spelling"):
+                    near.append((o, n, m, kind))
         gone, taken = set(), set()
-        for _, n, m in sorted(near, key=lambda o: (-o[0], o[1], o[2])):
+        for _, n, m, kind in sorted(near, key=lambda o: (-o[0], o[1], o[2])):
             if n not in taken and m not in gone:
                 i, j = pairs[n]["sub"], pairs[m]["heard"]
-                pairs[n] = {"sub": i, "heard": j, "kind": "equal", "line": pairs[n]["line"], "dt_ms": dt(i, j),
+                pairs[n] = {"sub": i, "heard": j, "kind": kind, "line": pairs[n]["line"], "dt_ms": dt(i, j),
                             "notes": ["moved"]}
-                credit[i] = len(fw[i]["sound"])
+                if kind == "equal":
+                    credit[i] = len(fw[i]["sound"])
                 taken.add(n)
                 gone.add(m)
         pairs[:] = [p for m, p in enumerate(pairs) if m not in gone]
@@ -343,12 +358,12 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
                 run([i], [j])
         else:
             stretch(a[i1:i2], b[j1:j2])
+    line_of = nearest_line(subtitles)
     moved()
 
-    near = nearest_line(subtitles)
     for p in pairs:
         if p["sub"] is None and "group" not in p:
-            p["line"] = near(heard_at[p["heard"]])
+            p["line"] = line_of(heard_at[p["heard"]])
 
     count = [{kind: 0 for kind in KINDS} for _ in subtitles["cues"]]
     together = [[] for _ in subtitles["cues"]]  # each line's equal pairs' dt_ms
@@ -361,19 +376,28 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
     for k in a:
         chars[written[k][0]] += len(fw[k]["sound"])
         got[written[k][0]] += credit[k]
+    sung = set(sung)
     lines = [{"line": i, "heard_frac": round(got[i] / chars[i], 3) if chars[i] else None, **count[i],
-              "dt_ms": round(statistics.median(together[i])) if together[i] else None} for i in range(len(count))]
+              "dt_ms": round(statistics.median(together[i])) if together[i] else None,
+              **({"sung": True} if i in sung else {})} for i in range(len(count))]
 
-    chars = sum(len(fw[k]["sound"]) for k in a)
-    apart = sorted(abs(p["dt_ms"]) for p in pairs if p["kind"] == "equal" and p["dt_ms"] is not None)
-    kinds = {kind: sum(p["kind"] == kind for p in pairs) for kind in KINDS}
-    summary = {**kinds, "disagreements": sum(kinds[k] for k in DISAGREEMENTS),
-               "only_heard_outside": sum(p["line"] is None for p in pairs),
-               "written": sum(p["sub"] is not None for p in pairs), "heard": sum(p["heard"] is not None for p in pairs),
-               "notes": {n: sum(n in p.get("notes", ()) for p in pairs) for n in NOTES},
-               "heard_frac": round(sum(credit.values()) / chars, 3) if chars else None,
+    def counted(ps: list[dict], ks: list[int]) -> dict:
+        """The summary's counts of these pairs, and heard_frac of these subtitle words."""
+        heard_chars = sum(len(fw[k]["sound"]) for k in ks)
+        kinds = {kind: sum(p["kind"] == kind for p in ps) for kind in KINDS}
+        return {**kinds, "disagreements": sum(kinds[k] for k in DISAGREEMENTS),
+                "written": sum(p["sub"] is not None for p in ps), "heard": sum(p["heard"] is not None for p in ps),
+                "heard_frac": round(sum(credit[k] for k in ks) / heard_chars, 3) if heard_chars else None}
+
+    said = [p for p in pairs if p["line"] not in sung]
+    apart = sorted(abs(p["dt_ms"]) for p in said if p["kind"] == "equal" and p["dt_ms"] is not None)
+    summary = {**counted(said, [k for k in a if written[k][0] not in sung]),
+               "only_heard_outside": sum(p["line"] is None for p in said),
+               "notes": {n: sum(n in p.get("notes", ()) for p in said) for n in NOTES},
                "dt_abs_median_ms": round(statistics.median(apart)) if apart else None,
                "dt_abs_p90_ms": apart[math.ceil(0.9 * len(apart)) - 1] if apart else None,
+               "sung": {"lines": len(sung), **counted([p for p in pairs if p["line"] in sung],
+                                                      [k for k in a if written[k][0] in sung])},
                "strict": strict(subtitles, transcript, lang)}
     return {"pairs": pairs, "lines": lines, "summary": summary}
 

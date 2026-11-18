@@ -282,6 +282,37 @@ class InvariantTest(Temp):
         self.assertEqual(self.failed(self.scored()), {"no song line dropped over a subtitle's dialogue line": [
             "0:04.0 どこへ  |  the subtitles' line 0:03.5: どこへ行きますか"]})
 
+    def test_a_song_line_dropped_over_a_subtitle_s_lyric_is_no_lost_dialogue(self):
+        # Alice and Steve S01E01 27:33.6-28:00.0: the transcript's lines of the final song, left out as a song, over
+        # the subtitles' lyrics of it, which aren't dialogue; and 27:19.7, the transcriber's "Um…" swept into the
+        # song's run, over a line said: still lost
+        job = film(self.run, subtitles=[
+            SUBTITLES[0], (3500, 5000, "♪ Silver and sunshine\nThat's what our love is made of ♪"),
+            (6000, 7000, "Oh, that's really funny. Um…"), *SUBTITLES[3:]])
+        why = {"why": "song: one of 9 lines over 50 s that no line of the translation overlaps"}
+        dropped = job.put("transcribe", "transcript")["tracks"][0]["items"]
+        dropped.append(item(9, 4000, 4800, "Sunshine.", why))
+        dropped.append(item(10, 6200, 6800, "And...", why))
+        job.write()
+        self.assertEqual(self.failed(self.scored()), {"no song line dropped over a subtitle's dialogue line": [
+            "0:06.2 And...  |  the subtitles' line 0:06.0: Oh, that's really funny. Um…"]})
+
+    def test_the_lyrics_are_counted_apart_where_the_comparison_did(self):
+        lyrics = {"lines": 2, "equal": 3, "spelling": 0, "sound": 0, "different": 1, "only-written": 11,
+                  "only-heard": 2, "disagreements": 14, "written": 15, "heard": 6, "heard_frac": 0.25}
+        film(self.run, summary={**SUMMARY, "sung": lyrics}).write()
+        c = self.scored()
+        self.assertEqual(c["compare"]["sung"], lyrics)
+        self.assertIn("  lyrics (lines in music notes), counted apart: 2 lines, disagreements 14 (different 1, "
+                      "only-written 11, only-heard 2), heard 25.0% of their sounds", score.text(c).splitlines())
+        self.assertEqual((score.numbers(c)["compare.sung.only-written"], score.measure("compare.sung.only-written")),
+                         (11, (None, 0, 0)))
+        film(self.run, 2, summary={**SUMMARY, "sung": {**lyrics, "lines": 0}}).write()
+        self.assertIn("  lyrics (lines in music notes): none", score.text(self.scored()).splitlines())
+        film(self.run, 3).write()  # recorded before the lyrics were counted apart: no line
+        self.assertIsNone(self.scored()["compare"]["sung"])
+        self.assertNotIn("lyrics", score.text(self.scored()))
+
     def test_failed_invariants_are_listed_first_and_the_exit_status_is_1(self):
         film(self.run, subtitles=[(1000, 3000, "（男）今日は"), *SUBTITLES[1:]]).write()
         code, out, _ = self.main()

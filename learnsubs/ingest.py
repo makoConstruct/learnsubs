@@ -187,7 +187,9 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
             from .langs.ja import normalize_sdh
             normalize_sdh(subs)
         tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {}, kept)
-    dialogue = sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
+    if traced:
+        dropped += [_dropped(e, "no-words") for e in no_words(subs, lang)]
+    dialogue =sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
@@ -204,6 +206,16 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         else:
             _readings_file(out).unlink(missing_ok=True)
     return songs
+
+
+def no_words(subs, lang) -> list:
+    """The lines with no word left once cleaned as they will be read (the language's Lang.clean, a translation's
+    text.clean_tr): a sound, a speaker's note, a song's title alone ("[phone buzzing]", '[♪ "Do You Trust Me?"
+    playing]', "(Смех)", Laughter). They stay in the file, and text.load_cues leaves them out of what is aligned or
+    paired; the trace notes them here (ingest.read's `dropped`, "no-words"), where their times are still the file's."""
+    from .text import clean_tr
+    clean = getattr(lang, "clean", None) or clean_tr
+    return [e for e in subs if not e.is_comment and e.plaintext.strip() and not re.search(r"\w", clean(e.text))]
 
 
 def _readings_file(srt: Path) -> Path:

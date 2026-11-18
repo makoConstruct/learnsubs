@@ -56,7 +56,7 @@ Also: sign text in right-to-left scripts gets `dir="auto"` (Task 6 markup).
 - Produces (Python): `ingest.sign_only_styles(subs, other_starts=()) -> set[str]` = `sign_styles(subs, other_starts)[0] - song_styles(subs)`.
 
 - [ ] **Step 1: Make fixtures.** With `ffmpeg -i "<file>" -map 0:<index> out.ass` (or the `.ass` files directly), cut trimmed excerpts (header and styles kept, at most ~80 Dialogue lines each) into `web/src/lib/subs/fixtures/`:
-  - `signs-link-click.ass`: from `/Users/jmz/test_media/Link Click - S01E01 - Emma.mkv`, the English track that has the "Signs" and "News" styles (streams 4 "Signs & Songs" and 5 "Dialogue"; check which). Keep the phone messages ("Mom" and her messages, all at one start) and the newscast ("FEMALE BODY FOUND IN RIVER" with its "Breaking News"), some motion-tracked frames of one sign, a `\p1` drawing, and a stretch of dialogue.
+  - `signs-link-click.ass`: from `/Volumes/aux/test_media/Link Click - S01E01 - Emma.mkv`, the English track that has the "Signs" and "News" styles (streams 4 "Signs & Songs" and 5 "Dialogue"; check which). Keep the phone messages ("Mom" and her messages, all at one start) and the newscast ("FEMALE BODY FOUND IN RIVER" with its "Breaking News"), some motion-tracked frames of one sign, a `\p1` drawing, and a stretch of dialogue.
   - `signs-evangelion.ass`: from `/Users/jmz/git/learnsubs/work/pipeline-rounds/2026-11-16/reader/extra/Evangelion_1_0_You_Are_3_eng_R1Unamericanized_NoKaraoke_Styled.ass`: one sign written in pieces at the same start with different `\pos`, plus dialogue.
   - `signs-apothecary.ass`: from `.../extra/The_Apothecary_Diaries_S_4_eng_Dialogue.ass`: a few OP and ED karaoke lines, the episode title and the "Next Time" sign, plus dialogue.
   Write the extraction script under `/Users/jmz/git/learnsubs/work/film-signs/`.
@@ -257,6 +257,6 @@ it('chooses the supplied translation, else the most signs, per language', () => 
 
 ### Task 9: End to end on the dev backend
 
-- [ ] **Step 1:** Tell the user the time this will take and ask before starting. Then, on the local Convex backend (memory "local-convex-backend") with the dev pipeline, make a learnsub from `/Users/jmz/test_media/Link Click - S01E01 - Emma.mkv` with the English translation.
+- [ ] **Step 1:** Tell the user the time this will take and ask before starting. Then, on the local Convex backend (memory "local-convex-backend") with the dev pipeline, make a learnsub from `/Volumes/aux/test_media/Link Click - S01E01 - Emma.mkv` with the English translation.
 - [ ] **Step 2:** Watch it: signs shown with the English translation (phone group, newscast) in the bar with Tight off and the card with Tight on; no chip with the gloss alone in a language the file has no signs in; an older learnsub (made before this branch) unchanged. Screenshots to `/Users/jmz/git/learnsubs/work/film-signs/`; send them to the user.
 - [ ] **Step 3:** Report results with numbers (signs stored per language, from which tracks), and that the branch is ready to commit and push (web and pipeline deploy together).

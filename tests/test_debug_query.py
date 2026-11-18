@@ -307,6 +307,23 @@ class DecisionsTest(Temp):
                       '      on: gap_s 1.2; words "9 items"\n', out)
         self.assertEqual(self.main("decisions", "--rule=nothing")[2].splitlines()[-1].split()[:2], ["transcribe.inside", "1"])
 
+    def test_the_reader_s_and_the_pairing_s_newer_rules_are_described(self):
+        # Alice and Steve S01E01 0:16.7: a cue of a music tag alone, dropped for having no words; a translation line
+        # only of notes in brackets, taken for on-screen text; and one joined to the source line under it
+        job = rich(self.run, 2)
+        job.put("read", "subtitles")["tracks"][0]["items"].append(
+            item(3, 16667, 17667, "[♪ \"Livin' Thing\" playing]", {"side": "src", "why": "no-words", "timeline": "file"}))
+        job.put("transcribe", "transcript")["data"]["on_screen"] = [
+            {"cue": 4, "start": 30000, "end": 31000, "text": "（來電：麥克）"}]  # "(Caller: Mike)"
+        job.note("subtitles", "pair.bracketed", t0=30000, t1=31000, text="（來電：麥克）", why="joined", share=0.8)
+        job.write()
+        found = {d["rule"]: d for d in query.decisions(self.read())}
+        for rule in ("no-words", "on-screen", "pair.bracketed"):
+            self.assertTrue(query.RULES.get(rule), rule)
+        self.assertIn("only notes in brackets", found["on-screen"]["why"])
+        self.assertIn("only notes in brackets", query.RULES["on-screen"])
+        self.assertEqual(found["no-words"]["text"], "[♪ \"Livin' Thing\" playing]")
+
     def test_a_job_whose_trace_is_gone_still_has_what_its_bundle_says(self):
         for v in ("subtitles", "transcript"):
             (self.run / "job.1" / v / "trace.jsonl").unlink()
@@ -559,11 +576,22 @@ class DisagreementsTest(Temp):
         found = query.disagreements(self.read())
         self.assertEqual(found, [
             {"kind": "only-written", "notes": [], "group": None, "t0": 1700, "t1": 3000, "written": "いい天気ですね",
-             "heard": None, "dt_ms": None, "score": 0.4, "line": 2, "subtitles_line": "はい",
+             "heard": None, "dt_ms": None, "score": 0.4, "line": 2, "sung": False, "subtitles_line": "はい",
              "transcript_line": "今日はいい天気ですね。", "english": ["gloss 2"]},
             {"kind": "different", "notes": ["homophone"], "group": None, "t0": 3500, "t1": 9000, "written": "どこへ行きますか",
-             "heard": "駅まで歩きます。", "dt_ms": 50, "score": 0.9, "line": 3, "subtitles_line": "駅まで歩きます",
+             "heard": "駅まで歩きます。", "dt_ms": 50, "score": 0.9, "line": 3, "sung": False,
+             "subtitles_line": "駅まで歩きます",
              "transcript_line": "駅まで歩きます。", "english": ["I walk there. Thank you."]}])
+
+    def test_a_pair_on_a_lyric_line_says_it_is_sung(self):
+        job = rich(self.run, 2)
+        job.comparison["lines"] = [{"line": 3, "sung": True}]
+        job.write()
+        self.assertEqual([(d["line"], d["sung"]) for d in query.disagreements(self.read())], [(2, False), (3, True)])
+        code, out, _ = self.main("disagreements")
+        self.assertEqual(out.splitlines()[0], "film job 2: 2 pairs (only-written 1, different 1), 1 of them on lyric "
+                                              "lines (sung)")
+        self.assertIn("dt +50 ms, score 0.9, homophone, sung\n", out)
 
     def test_pairs_are_asked_for_by_kind_or_by_note(self):
         kinds = lambda **asked: [d["kind"] for d in query.disagreements(self.read(), **asked)]

@@ -44,8 +44,11 @@ ENGINES = {
     # are no song, and leave the audio under them to be transcribed (ingest.song_styles). lines-6: a piece still too long
     # with no mark left in it is cut at its widest pause between words (transcribe.sentence_cues, TIE_S). lines-7: with
     # spaces between words, a translation's cut at no mark moves on a word to its mark when the speech runs on (MOVE_S).
-    # lines-8: nor does a cut run on after a Korean verb's connective or final ending (langs/ko.py ends_clause)
-    "transcribe": "speech-filter-2 lines-8",
+    # lines-8: nor does a cut run on after a Korean verb's connective or final ending (langs/ko.py ends_clause).
+    # lines-9: nor before a word English opens a clause with, "and", "if", "who"... (langs/en.py ends_clause).
+    # lines-10: a translation line of nothing but notes in brackets (a message, a caller) is on-screen text, and no
+    # line's cut or hint (text.on_screen_lines, text.bracketed)
+    "transcribe": "speech-filter-2 lines-10",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
@@ -57,14 +60,18 @@ ENGINES = {
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
     # ingest.credits, nor in a language written with spaces a note in square brackets or one in parentheses after a
-    # row's sentence, spaced.shown);
+    # row's sentence, spaced.shown; 5: what is left reads as the file writes it, a lone row without its dialogue dash, a
+    # dash spaced as the file spaces it where a label went, one ellipsis where a sound broke a row off);
     # frames: each line from its first found word to its last (2: the words looked for around the middle of the shifts
     # that fit the line, not the first; 3: which lines are held to their cues, ctc/engine.py align_lines: a line's end
     # checked against the next line as that one ends up, and an earlier line's words counted up to its own cue's end,
     # and a line unheard after its cue looked for inside it; 4: a line held back from the next line's words is looked
     # for no earlier than its own cue, and the line before it ends where it then starts; 5: two lines the file keeps
-    # apart don't overlap as found, the one outside its own cue held)
-    "align-subtitles": "shown-4 frames-5 words-3",
+    # apart don't overlap as found, the one outside its own cue held; 6: a line the model didn't hear at the shift that
+    # fits it best, or a sung one, votes in the shifts' running median as the heard lines around it do, not for its own
+    # shift: ctc/engine.py estimate_offsets; 7: a last word the model didn't hear, found past its cue and into the next
+    # line's cue, is looked for inside its own)
+    "align-subtitles": "shown-5 frames-7 words-3",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
@@ -73,10 +80,13 @@ ENGINES = {
     "readings": "prompt-2 matres-1 stress-1 rr-1",
     # after gloss.MODEL. turns: a supplied line of two speakers is given with a dash before each turn (gloss.turns).
     # prompt-2: grammatical English in English word order, slang by its sense, names as names, a character's tics kept;
-    # 8 lines before a batch and 3 after it
-    "gloss": "prompt-2 turns-1",
-    # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits)
-    "pair": "overlap-2 credits-1",
+    # 8 lines before a batch and 3 after it. script-1: a Chinese batch with more characters only its other script writes
+    # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json)
+    "gloss": "prompt-2 turns-1 script-1",
+    # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
+    # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
+    # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)
+    "pair": "overlap-3 credits-1",
     # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
     # lines, nor a line that opens by repeating the one before it)
     "influence": "jev-latest ctx_srconly_aligned merge-3",

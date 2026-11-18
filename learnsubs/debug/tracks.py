@@ -34,6 +34,29 @@ def word_span(w: dict, line: dict) -> tuple[int, int, bool]:
     return (ms(w["start"]), ms(w["end"]), True) if timed else (ms(line["start"]), ms(line["end"]), False)
 
 
+NOTES = "♪♫"  # music notes, which mark a song's lyrics in a subtitle line
+_ROW_START = "-‐‑–—―－ \t‎‏"  # a speaker's dash, spaces and direction marks before a row's words
+
+
+def sung(text: str) -> bool:
+    """Whether a source line, as shown (rows split by "\\n"), is a song's lyric: each of its rows with a letter or
+    digit in it begins or ends with a music note, its speaker dash and italics aside, or lies between a row that opens
+    a note and the one that closes it ("♪ Sailin' away on the crest of a wave\\nIt's like magic ♪", "-♪ War, huh
+    ♪\\n-♪ Yeah ♪"). A line with a row said ("-♪ It's time to… ♪\\n-Okay.") is dialogue, as is one without a note."""
+    if not any(n in text for n in NOTES):
+        return False
+    rows = [r.replace("<i>", "").replace("</i>", "").strip(_ROW_START) for r in text.split("\n")]
+    rows = [r for r in rows if any(c.isalnum() for c in r)]
+    inside = False
+    for row in rows:
+        starts, ends, count = row[0] in NOTES, row[-1] in NOTES, sum(c in NOTES for c in row)
+        if not (starts or ends or inside):
+            return False
+        if count % 2:  # a note that opens a row and goes on, or one that closes it
+            inside = starts and not ends
+    return bool(rows)
+
+
 def item(id, t0, t1, text="", attrs=None, came_from=()) -> dict:
     return {"id": str(id), "t0": int(t0), "t1": int(t1), "text": text or "", "attrs": attrs or {},
             "from": list(came_from)}

@@ -135,9 +135,15 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
         assert sr == SR
         em, frame_s = aligner.emissions(audio, columns)
         torch.save((em, frame_s, columns, cut), cache)
-    offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words)
+    from .transcribe import sung
+    songs = [k for k, c in enumerate(cues) if sung(c.raw)]  # a song's lines are no evidence of the file's shift
+    offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words, sung=songs)
+    left_out = stats.pop("left_out", {})
     print(f"  subtitle offsets {stats}")
     trace.note("align.offsets", stats=stats, offsets_s=offsets)
+    for k, why in sorted(left_out.items()):  # the lines whose own shift wasn't taken: each voted as the heard around it
+        trace.note("align.unfitted", t0=cues[k].start, t1=cues[k].end, text=cues[k].text, line=k, why=why,
+                   shift_s=offsets[k])
     spans = [(s + off, e + off) for ((s, e), _), off in zip(cues_words, offsets)]
     guard = aligner.align_lines(em, frame_s, cues_words, offsets)
     bounds = guard.pop("bounds")

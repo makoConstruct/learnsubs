@@ -78,8 +78,26 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   each as original. Choosing the work re-applies the default, unless the viewer has already chosen.
 - **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
   `Japanese 2` don't qualify, and two candidates means neither. Chinese is the exception: a script may stand beside the
-  name (`Chinese (Simplified)`, `中文（繁體）`), and of a simplified and a traditional track, the simplified one is the
-  default (`trackScript`).
+  name, or alone (`Chinese (Simplified)`, `中文（繁體）`, `Simplified`, `繁体`), and of a simplified and a traditional track,
+  the simplified one is the default (`trackScript`).
+- **A label only rules a track out by naming another language.** `English (日本語)` on a Japanese track, `Cantonese
+  Chinese` on a Chinese one, a Chinese script on anything else or two languages at once (`简日双语`) say the tag is
+  wrong. Every other full track in the language is a candidate, in tiers (`labelKind`), and a tier is looked at only
+  when every tier before it is empty; two tracks in one tier are ambiguous:
+  1. plain (rules `only-plain`, `simplified`);
+  2. qualified (`qualified`): the language's names, or none, beside words saying only where it's spoken, that it's
+     subtitles, full or primary, its format or its service (`Spanish (Latin America)`, `Brazil`, `English Subtitles
+     (CR)`, `Japanese Subtitle`, `German Full`): `QUALIFIERS` and Intl's region names, in English and the spoken
+     languages' own;
+  3. SDH (`sdh`), qualified or not (`English (UK) [CC]`);
+  4. any other label (`other-label`): a group's or a translator's name, a number (`Commie`, `[FBI]`, `Japanese 2`);
+  5. secondary (`secondary`): `Secondary`, `Alternative`, honorifics versions, and Chinese from Hong Kong or Macau,
+     which may be written Cantonese.
+
+  A track whose tag is wrong and whose label doesn't say so (an English `Commie` track tagged `jpn`, in *My Teen
+  Romantic Comedy SNAFU* S02E04) is chosen; the job's fit check then refuses it at alignment. On the 615 files of the
+  media server and the test media folder (2026-11-18), the tiers chose a track in 478 more of 1,333 file-and-language
+  cases and changed one earlier choice (Terminator Salvation: `Full` over `SDH`).
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to

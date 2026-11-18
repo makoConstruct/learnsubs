@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from learnsubs import gloss, langs
+from learnsubs import credentials, gloss, langs
 from learnsubs.text import Cue
 
 LANG = langs.get("en")
@@ -20,6 +20,24 @@ SERBIAN = ["Рекао сам ти да се не враћаш овде.", "О �
 GEORGIAN_AS_RUSSIAN = ["მე сказал тебе не приходить назад сюда.", "О чем ты говоришь? Я никогда не сказал это.", "Батоу!"]
 GEORGIAN = ["მე გითხარი, რომ აქ არ დაბრუნებულიყავი.", "ბატოუ!", "ბატონი არამაკი მუშაობს NASA-ში."]
 CHINESE = ["我告诉过你不要回到这里。", "Batou！", "Aramaki先生为NASA工作。", "第九课昨天在东京。"]
+# Batches deepseek-v4-flash answered in traditional characters for a simplified gloss (zh), in round 2026-11-18, with
+# the other lines of each the same: alicesteve-s01e02-en's subtitles at 10:28-12:34 ("Are you nervous?", "Yeah.
+# Terrified.", "He looks like my dad.", "- Hiya. - Darling!", "There's wine in the fridge.", "Do you want some?", "No,
+# thank you.", "Do, do you want some wine?"), its transcript at 20:44-22:02 with Taiwan's titles for films ("La La Land
+# thought it had won, but it was actually Moonlight. Oh,", "Moonlight is a classic.", "Steve walked out halfway, said
+# it felt like a student film.", "I didn't walk out halfway. I love Moonlight. I was crying."), and
+# alicesteve-s01e01-en's transcript ("According to her, her words, not mine.", "He said I'm too emotional.", "I was
+# mostly just thinking about the dress and my hair.", "I can't believe you're still single.", "Thanks.").
+TRADITIONAL_SUBTITLES = ["你緊張嗎？", "是啊。嚇壞了。", "他看起來像我爸。", "- 嗨呀。 - 親愛的！", "冰箱裡有酒。", "你想要一些嗎？",
+                         "不，謝謝。", "你、你想要一些酒嗎？"]
+TRADITIONAL_TRANSCRIPT = ["《樂來越愛你》以為自己得獎了，但實際上是《月光下的藍色男孩》。哦，", "《月光下的藍色男孩》是經典。",
+                          "史提夫中途離場，說它感覺像學生電影。", "我沒有中途離場。我愛《月光下的藍色男孩》。我當時在哭。"]
+TRADITIONAL_E01 = ["根據她說的，她的原話，不是我的。", "他說我太情緒化了。", "我主要只是在想婚紗和髮型。", "我真不敢相信你還是單身。", "謝謝。"]
+# And lines of the same film's gloss in simplified characters, as asked ("Not yet, not here yet, Mum.", "Thanks, Gran.
+# Lovely to see you.", "- I'll get him. - He knows how to get here.", "No, you're right. It's definitely a trap.", "Do
+# you think Daniel will punch me?", "Oh, it's Steve.")
+SIMPLIFIED = ["还没，还没到，妈。", "谢谢，奶奶。很高兴见到你。", "——我去接他。——他知道怎么来这儿。", "不，你说得对。这绝对是个陷阱。",
+              "你觉得丹尼尔会揍我吗？", "哦，是史蒂夫。"]
 
 
 class WrongScriptTest(unittest.TestCase):
@@ -43,6 +61,46 @@ class WrongScriptTest(unittest.TestCase):
         for lines in (["Batou！"], ["NASA"], ["…"], ["9"], []):
             with self.subTest(lines=lines):
                 self.assertIsNone(langs.wrong_script("zh", lines))
+
+    def test_a_chinese_batch_in_the_other_of_its_two_scripts_fails(self):
+        for lines, n in ((TRADITIONAL_SUBTITLES, 13), (TRADITIONAL_TRANSCRIPT, 23), (TRADITIONAL_E01, 11)):
+            with self.subTest(lines=lines[0]):
+                why = langs.wrong_script("zh", lines)
+                self.assertEqual(why, "the lines are mostly in traditional Chinese characters, not simplified Chinese "
+                                      f"characters ({n} characters written only in traditional, 0 only in simplified)")
+                self.assertFalse(set(why) & set("".join(lines)) - set(" (),0123456789"))  # no text of theirs
+        self.assertEqual(langs.wrong_script("yue", SIMPLIFIED), "the lines are mostly in simplified Chinese characters, "
+                         "not traditional Chinese characters (22 characters written only in simplified, 0 only in traditional)")
+
+    def test_a_chinese_batch_in_its_own_script_passes_with_a_name_in_the_other(self):
+        # A film's title as Taiwan writes it (樂來越愛你 La La Land: 3 traditional-only characters) in a simplified
+        # batch is a name, not the batch's script.
+        for code, lines in (("zh", SIMPLIFIED), ("zh", SIMPLIFIED + TRADITIONAL_TRANSCRIPT[:1]), ("zh", CHINESE),
+                            ("yue", TRADITIONAL_SUBTITLES), ("yue", TRADITIONAL_TRANSCRIPT + ["哦，是史蒂夫。"])):
+            with self.subTest(code=code, lines=lines[-1]):
+                self.assertIsNone(langs.wrong_script(code, lines))
+
+    def test_a_few_chinese_characters_are_too_few_to_judge_their_script(self):
+        # "No, thank you.", "There's wine in the fridge.", La La Land: fewer than JUDGED characters.
+        for lines in (["不，謝謝。"], ["冰箱裡有酒。"], ["《樂來越愛你》"]):
+            with self.subTest(lines=lines):
+                self.assertIsNone(langs.wrong_script("zh", lines))
+
+    def test_only_characters_one_script_writes_and_the_other_doesn_t_are_counted(self):
+        only = langs.HAN_ONLY
+        self.assertEqual(set(only), {"Hans", "Hant"})
+        self.assertFalse(only["Hans"] & only["Hant"])
+        # Written alike in both (着 and 真 are standard in both; 台, 只, 干, 里 and 才 also stand for another
+        # traditional character), or Hong Kong's traditional form (温, 户).
+        for c in "你不是着著真台只干里才温户么":
+            with self.subTest(c=c):
+                self.assertNotIn(c, only["Hans"] | only["Hant"])
+        self.assertLessEqual(set("们这说谢还觉经"), only["Hans"])
+        self.assertLessEqual(set("們這說謝還覺經裡後眞爲"), only["Hant"])
+
+    def test_the_table_is_what_its_builder_makes_of_the_installed_opencc_s(self):
+        from learnsubs import han_scripts
+        self.assertEqual(json.loads(han_scripts.OUT.read_text()), han_scripts.build(han_scripts.installed()))
 
     def test_every_language_s_script_has_a_name_and_its_unicode_scripts(self):
         for code, entry in langs.REGISTRY.items():
@@ -105,6 +163,35 @@ class GlossScriptTest(unittest.TestCase):
         self.assertEqual(str(out), "gloss: the lines are mostly in Latin letters, not Cyrillic script, 4 times")
         self.assertEqual((len(calls), len(spent), cached), (4, 4, []))  # not split into smaller batches
         self.assertNotIn("Rekao", str(out) + "".join(printed))  # what a job reports holds no subtitle text
+
+    def test_a_simplified_gloss_answered_in_traditional_is_asked_for_again(self):
+        out, spent, calls, cached, printed = self.batch("zh", answer(TRADITIONAL_SUBTITLES), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5]),
+                                                        cues=len(TRADITIONAL_SUBTITLES))
+        self.assertEqual(out, SIMPLIFIED[:3] + SIMPLIFIED[:5])
+        self.assertEqual((len(calls), len(spent), len(cached)), (2, 2, 1))
+        self.assertEqual(printed, ["  gloss: asked again, the lines are mostly in traditional Chinese characters, not "
+                                   "simplified Chinese characters (13 characters written only in traditional, 0 only in simplified)"])
+
+    def test_offline_a_cached_answer_in_the_wrong_script_is_one_request_not_sent(self):
+        # What an offline run of a film whose cache kept such an answer finds (one cached before the check knew the
+        # script): the run that pays asks again once, with the next seed, and nothing says it was asked 4 times.
+        cues = [Cue(i, i + 1, f"line {i}") for i in range(len(TRADITIONAL_E01))]
+        tr, sent = langs.translation("zh"), []
+
+        class Client:
+            async def post(self, url, json):
+                sent.append(json)
+                raise AssertionError("offline: nothing is sent")
+
+        with tempfile.TemporaryDirectory() as temp, patch.object(gloss, "CACHE", Path(temp)), \
+                patch("builtins.print", lambda *a, **k: None):
+            _, _, calls, _, _ = self.batch("zh", *[answer(TRADITIONAL_E01)] * 4, cues=len(cues))  # the request it was cached under
+            key = gloss.hashlib.sha256(json.dumps(calls[0], sort_keys=True).encode()).hexdigest()
+            (Path(temp) / f"{key}.json").write_text(json.dumps(answer(TRADITIONAL_E01).json()))
+            with credentials.offline() as unsent:
+                with self.assertRaises(credentials.Offline) as raised:
+                    asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), LANG, tr, [], cues, gloss.Tally()))
+        self.assertEqual((unsent, raised.exception.count, sent), ({"gloss": 1}, 1, []))
 
     def test_a_miscounted_answer_is_still_split_into_smaller_batches(self):
         out, _, calls, _, _ = self.batch("sr", *[answer(SERBIAN[:2])] * 4, answer(SERBIAN[:1]), answer(SERBIAN[1:]))
