@@ -73,7 +73,8 @@
 		noMatch = missed; searched = false; on = auto;
 		if (auto && !missed) void lookUp(p);
 	}
-	// The tab keeps a file dropped on the video area from opening in it, enabled or not.
+	// The tab keeps a file dropped on the video area from opening in it, enabled or not. dragenter is cancelled too: where it
+	// isn't (crossing into a line of text), the browser may hand the drop to the page's body, which opens the file.
 	const files = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
 	function dragover(e: DragEvent) {
 		if (!files(e)) return;
@@ -157,11 +158,11 @@
 	{/if}
 {/snippet}
 
-<svelte:window ondragover={(e) => { if (page) dragover(e); }} ondrop={(e) => { if (page) drop(e); }}
+<svelte:window ondragenter={(e) => { if (page) dragover(e); }} ondragover={(e) => { if (page) dragover(e); }} ondrop={(e) => { if (page) drop(e); }}
 	ondragleave={(e) => { if (page && !e.relatedTarget) over = false; }} />
 <!-- The same element whether it's enabled or not, so a change of control doesn't rebuild the player. -->
 <!-- svelte-ignore a11y_no_static_element_interactions: a drop target; the page's own file choosers do the same -->
-<div ondragover={(e) => { if (!page) dragover(e); }} ondragleave={(e) => { if (!page && !e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }}
+<div ondragenter={(e) => { if (!page) dragover(e); }} ondragover={(e) => { if (!page) dragover(e); }} ondragleave={(e) => { if (!page && !e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }}
 	ondrop={(e) => { if (!page) drop(e); }}>
 	{@render children(prompt)}
 </div>

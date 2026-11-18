@@ -37,8 +37,9 @@
 	class="drop"
 	class:over
 	class:inline
+	ondragenter={(e) => { e.preventDefault(); over = true; }}
 	ondragover={(e) => { e.preventDefault(); over = true; }}
-	ondragleave={() => (over = false)}
+	ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false; }}
 	ondrop={drop}
 >
 	<input type="file" {accept} {multiple} onclick={click} onchange={(e) => { take(e.currentTarget.files); e.currentTarget.value = ''; }} />
