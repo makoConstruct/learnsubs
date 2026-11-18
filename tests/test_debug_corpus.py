@@ -77,10 +77,10 @@ class ListTest(Temp):
             {"lang": "ja", "vendor": "Amazon", "format": "SRT (SDH)", "tuned": ["amazon-e01"], "held-out": ["amazon-e02"]},
             {"lang": "ko", "vendor": "?", "format": "?", "tuned": [], "held-out": ["plain"]}])
 
-    def test_the_films_directory_is_the_environment_s_or_test_media_at_home(self):
+    def test_the_films_directory_is_the_environment_s_or_test_media_on_the_aux_drive(self):
         self.assertEqual(corpus.media_dir(), self.media)
         with patch.dict(os.environ, {"LEARNSUBS_MEDIA": ""}):
-            self.assertEqual(corpus.media_dir(), Path("~/test_media").expanduser())
+            self.assertEqual(corpus.media_dir(), Path("/Volumes/aux/test_media"))
 
     def test_a_list_that_is_not_one_says_what_is_wrong_with_it(self):
         ok = FILMS[0]

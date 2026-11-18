@@ -17,7 +17,7 @@ the code: the rule, a test built from the real lines that decided it, a comment 
 
 | command | for |
 |---|---|
-| `corpus list` | the films (`corpus.json` in `$LEARNSUBS_MEDIA`, default `~/test_media`), `held-out` or `tuned`, and the coverage map |
+| `corpus list` | the films (`corpus.json` in `$LEARNSUBS_MEDIA`, default `/Volumes/aux/test_media`), `held-out` or `tuned`, and the coverage map |
 | `corpus run [NAMES] [--offline] [--budget=USD]` | each film made both ways; paid unless `--offline` |
 | `corpus score` | every film's scorecard in one table, against the job before |
 | `score RUN [--against=prev\|N]` | one run's scorecard: invariants, each rule's decisions, the sources compared, what moved |

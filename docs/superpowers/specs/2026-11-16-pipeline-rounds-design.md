@@ -33,7 +33,7 @@ lines that decided it, and the comment that says what those lines were.
 
 ## Design
 
-**The film list** (`corpus.json`, beside the films, outside git: `$LEARNSUBS_MEDIA` or `~/test_media`). One entry a
+**The film list** (`corpus.json`, beside the films, outside git: `$LEARNSUBS_MEDIA` or `/Volumes/aux/test_media`). One entry a
 film: the run's name, the file, the spoken language, the flags a run of both sources needs, and free notes (vendor,
 subtitle format, what it is there to exercise). A film is `held-out` until a round has audited it, then `tuned`: a
 rule is tuned on tuned films and must hold on held-out ones, and a new film always arrives held-out. The list is also

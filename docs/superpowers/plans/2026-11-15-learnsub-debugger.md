@@ -390,7 +390,7 @@ layers, as the spec's "supplied translation and the gloss" paragraph lists them.
   with 100 bytes; `POST /runs` while one is going answers 409. CLI: `--confirm` on the Task 4 film prints decisions
   and writes nothing.
 - [ ] **Step 2 to 4:** fail, implement, pass. Then one real run by hand on a short clip of a file from
-  `/Users/jmz/test_media` (see its `catalog.md`), `--source=transcript --from=60 --to=120`, with the local key:
+  `/Volumes/aux/test_media` (see its `catalog.md`), `--source=transcript --from=60 --to=120`, with the local key:
   expected spend a few cents. Report the bundle's `validate` result and its spend.
 - [ ] **Step 5:** Commit.
 
@@ -424,7 +424,7 @@ score and note, lets each be changed (including "none" and "a file…" by path),
   returns undefined for a missing one.
 - [ ] **Step 2 to 4:** fail, implement, pass; `npm run check`; open the page on the stubbed bundle (generate one
   into `work/debug/fixture/` with a small script kept in `tests/debug_stubs.py`) and take a screenshot of the rail
-  with a failed stage selected and of the new-run form on a real film from `/Users/jmz/test_media`. Verify
+  with a failed stage selected and of the new-run form on a real film from `/Volumes/aux/test_media`. Verify
   `npm run build` output has no `debug` chunk (`grep -r "learnsubs.debug\|/runs/" .svelte-kit/output` is empty).
 - [ ] **Step 5:** Commit.
 

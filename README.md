@@ -168,7 +168,7 @@ or only heard (other kinds and notes by `--kind` and `--note`), each with the li
 source's lines with their words (times, scores, readings) and their English, the translations' lines, units and
 pages, the pairs that aren't equal and every decision made there.
 
-`corpus` works on the film list, `corpus.json` in the films' directory (`$LEARNSUBS_MEDIA`, else `~/test_media`;
+`corpus` works on the film list, `corpus.json` in the films' directory (`$LEARNSUBS_MEDIA`, else `/Volumes/aux/test_media`;
 outside git): an entry a film with its run's `name`, its `film` file, its `lang`, a `state` (`held-out` until a round
 has audited it, then `tuned`), `vendor` and `format` (the coverage map is language by vendor by format), free
 `notes`, and whatever its run must be told (`originals`, `srcSubs`, `trSubs`, `audioTrack`, `target`, ...). `corpus

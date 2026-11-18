@@ -9,7 +9,7 @@ docs/superpowers/specs/2026-11-16-pipeline-rounds-design.md):
 
 each with --runs=DIR and (list, score, decisions) --json.
 
-The list is corpus.json in the films' directory ($LEARNSUBS_MEDIA, else ~/test_media), outside git: {"films": [...]},
+The list is corpus.json in the films' directory ($LEARNSUBS_MEDIA, else /Volumes/aux/test_media), outside git: {"films": [...]},
 one entry a film: "name" (its run's), "film" (the file, from that directory), "lang" (the spoken language), "state"
 ("held-out": no round has audited it yet, as a new film always is; "tuned": one has, and rules may have been tuned on
 it), and optionally "vendor" and "format" (who made its spoken-language subtitles and how they are written: with
@@ -52,8 +52,8 @@ class BadList(ValueError):
 
 
 def media_dir() -> Path:
-    """Where the films and their list are: $LEARNSUBS_MEDIA, else ~/test_media."""
-    return Path(os.environ.get("LEARNSUBS_MEDIA") or "~/test_media").expanduser()
+    """Where the films and their list are: $LEARNSUBS_MEDIA, else /Volumes/aux/test_media."""
+    return Path(os.environ.get("LEARNSUBS_MEDIA") or "/Volumes/aux/test_media").expanduser()
 
 
 def load(media: Path | None = None) -> list[dict]:
