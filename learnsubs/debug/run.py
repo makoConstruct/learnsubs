@@ -24,7 +24,7 @@ from pathlib import Path
 from .. import credentials, job, langs, trace
 from ..report import Refused, Reporter, error_text
 from ..sealed import unseal
-from . import compare, hybrids
+from . import compare, hybrids, tracks
 from .tracks import load_json
 
 KEY = "00" * 32  # the fixed sealing key: a run doesn't need the film's own
@@ -126,9 +126,10 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
 
 
 def compare_sources(out: Path, lang, failures: dict) -> bool:
-    """out/compare.json: the two variants' sources (their src_aligned.json) compared (compare.compare), as
-    {"started", "ended" (Unix ms), "comparison"}; with "skipped" (why) in place of the comparison when a variant's job
-    failed (`failures`: variant: its error, or None; a source refused after it was aligned is no source) or made no
+    """out/compare.json: the two variants' sources (their src_aligned.json) compared (compare.compare), the subtitle
+    lines that are lyrics (tracks.sung of the texts of the subtitles' source layer, its lines as shown) counted apart,
+    as {"started", "ended" (Unix ms), "comparison"}; with "skipped" (why) in place of the comparison when a variant's
+    job failed (`failures`: variant: its error, or None; a source refused after it was aligned is no source) or made no
     source, or "error" when comparing failed. Whether they were compared."""
     record = {"started": time.time_ns() // 1_000_000}
     sides = {v: load_json(out / v / "src_aligned.json") for v in VARIANTS}
@@ -137,8 +138,11 @@ def compare_sources(out: Path, lang, failures: dict) -> bool:
     elif missing := [v for v in VARIANTS if sides[v] is None]:
         record["skipped"] = f"the {' and the '.join(missing)} job made no aligned source"
     else:
+        texts = (load_json(out / "subtitles" / "layers" / "source.json") or {}).get("texts") or []
+        sung = [i for i, text in enumerate(texts) if tracks.sung(text)] \
+            if len(texts) == len(sides["subtitles"]["cues"]) else []
         try:
-            record["comparison"] = compare.compare(sides["subtitles"], sides["transcript"], lang)
+            record["comparison"] = compare.compare(sides["subtitles"], sides["transcript"], lang, sung)
         except Exception as e:
             traceback.print_exc()
             record["error"] = error_text(e)

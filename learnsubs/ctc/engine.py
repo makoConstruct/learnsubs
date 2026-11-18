@@ -35,8 +35,14 @@ BEFORE_S = 0.05  # a line starts before its cue when its first word does by more
 # The stretch of judged lines over which estimate_offsets' within_0.3s_least is taken. A part of a file for another
 # cut, past what the shifts follow, is a stretch of lines that fit nowhere; noise spreads what doesn't fit over the
 # whole file. Over 40 lines in a row, at worst 55 to 93% fit on twelve films that fit (2026-11-18: the least, 55%,
-# Underground Mossad's music and crowds), and 8 to 28% with a quarter of each put 5 s late.
+# Underground Mossad's music and crowds), and 8 to 28% with a quarter of each put 5 s late. With unheard and sung
+# lines voting as the heard lines around them (estimate_offsets), 47.5 to 95% on fifteen (the least Alice and Steve
+# S01E01's, its songs) and 2.5 to 27.5% with a quarter late (Hanamaru's 19 lines too few either way).
 LOCAL_CUES = 40
+# The heard lines whose shifts' median a line that is no evidence of its own shift votes for (estimate_offsets). On the
+# fifteen films of 2026-11-18, as they are, with every cue 1.2 s early and with the second half 1.5 s early, a vote of
+# the 21 nearest and of the 41 nearest put the same lines within 0.3 s of the transcript but one or two a film either way.
+VOTE_CUES = 41
 
 
 def plateau_middle(offsets, lps) -> float:
@@ -194,37 +200,87 @@ class CtcAligner:
         _, scores = AF.forced_align(em[None, f0:f1], torch.tensor([tokens], dtype=torch.int32), blank=self.blank)
         return float(scores.sum())
 
-    def estimate_offsets(self, em, frame_s, cues_words, search=3.0, step=0.05, window=9):
+    def own_shift(self, em, frame_s, start_s, end_s, words, offsets) -> tuple[float, float] | None:
+        """The shift of `offsets` (s) that best explains a line's words in its cue (the middle of those that do equally
+        well: plateau_middle), and the best score a word has (as align_cue gives it) on the path at the best-scoring
+        shift; None for a line too short to judge."""
+        tokens, owner, _ = self.targets(words)
+        if len(tokens) < self.spec.min_tokens:
+            return None
+        lps = [self.path_logprob(em, frame_s, start_s + o - 0.15, end_s + o + 0.15, tokens) for o in offsets]
+        if any(lp is None for lp in lps):
+            return None
+        o = offsets[int(np.argmax(lps))]
+        heard = self.best_word(em, frame_s, start_s + o - 0.15, end_s + o + 0.15, tokens, owner)
+        return plateau_middle(offsets, lps), heard
+
+    def best_word(self, em, frame_s, start_s, end_s, tokens, owner) -> float:
+        """The best score of a word on the path of `tokens` through start_s to end_s: the mean of its tokens'
+        probabilities, rounded as align_cue rounds it."""
+        import torch
+        import torchaudio.functional as AF
+        f0, f1 = max(0, int(start_s / frame_s)), min(em.shape[0], int(end_s / frame_s))
+        path, scores = AF.forced_align(em[None, f0:f1], torch.tensor([tokens], dtype=torch.int32), blank=self.blank)
+        per_word: dict[int, list] = {}
+        for o, sp in zip(owner, AF.merge_tokens(path[0], scores[0].exp(), blank=self.blank)):
+            if o >= 0:
+                per_word.setdefault(o, []).append(sp.score)
+        return max((round(float(np.mean(ps)), 3) for ps in per_word.values()), default=0.0)
+
+    def estimate_offsets(self, em, frame_s, cues_words, sung=(), search=3.0, step=0.05, window=9):
         """Subtitle tracks ripped from other releases are shifted, and the shift drifts (A: +0.25 s,
-        B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text (the middle of those that do
-        equally well: plateau_middle), then smooth with a running median over neighbouring cues. Cues too short to
-        judge take their neighbours'. within_0.3s is the share of the judged cues whose own shift is no more than 0.3 s
-        from the smoothed one, and within_0.3s_least the least such share of LOCAL_CUES judged cues in a row (of all
-        of them, when there are fewer)."""
+        B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text (own_shift), then smooth with
+        a running median over the `window` nearest judged cues, each voting for its own shift. Cues too short to judge
+        take their neighbours'. These are no evidence of where their speech is, and vote for the median shift of the
+        VOTE_CUES nearest heard lines instead of their own:
+
+        - "unheard": no word on the line's path at its best-scoring shift scored HEARD. The model didn't write any of
+          it there: a quiet line or a song's is put wherever its letters cost least, as far as the search goes. (Alice
+          and Steve S01E01: eight lines of a club song, best at -3.0 to +2.975 s with every word 0.00 there, and a line
+          heard at -1.875 s moved two of them -1.875 s, over the line before; five lines at 5:38 to 5:51, best at -2.7
+          to +2.625 s, moved three lines +0.525 s, "Mum." out of its Chinese cue.)
+        - "sung": the line is a song's (`sung`: indices, transcribe.sung), heard or not. On fifteen films (2026-11-18)
+          a heard sung line's own shift was within 0.3 s of what its heard spoken neighbours' made in 7 of 38 (Alice
+          and Steve's two episodes, Replay's theme, a Chainsmoker Cat line), a heard spoken line's in 3,567 of 4,008.
+
+        They still vote, so that a stretch of heard lines whose own shifts scatter (Underground Mossad 0:51 to 0:57: a
+        crowd shouting, five lines heard at -2.9 to +1.6 s) isn't all the median has. With no line heard, the
+        subtitles' own times are kept. cues_used is the count of the judged lines, cues_fitted of those heard.
+        within_0.3s is the share of the judged lines whose own shift is no more than 0.3 s from the smoothed one, heard
+        or not (a line of another cut is mostly unheard, and fits nowhere), and within_0.3s_least the least such share
+        of LOCAL_CUES judged lines in a row (of all of them, when there are fewer). left_out: {line: why} for each
+        judged line that voted as the heard lines around it."""
         offsets = np.arange(-search, search + 1e-9, step)
-        best = np.full(len(cues_words), np.nan)
+        sung = set(sung)
+        best, heard, left_out = np.full(len(cues_words), np.nan), np.zeros(len(cues_words), dtype=bool), {}
         for k, ((s, e), words) in enumerate(cues_words):
-            tokens, _, _ = self.targets(words)
-            if len(tokens) < self.spec.min_tokens:
+            if (own := self.own_shift(em, frame_s, s, e, words, offsets)) is None:
                 continue
-            lps = [self.path_logprob(em, frame_s, s + o - 0.15, e + o + 0.15, tokens) for o in offsets]
-            if any(lp is None for lp in lps):
-                continue
-            best[k] = plateau_middle(offsets, lps)
-        known = np.flatnonzero(~np.isnan(best))
+            best[k] = own[0]
+            if k in sung:
+                left_out[k] = "sung"
+            elif own[1] < HEARD:
+                left_out[k] = "unheard"
+            else:
+                heard[k] = True
+        known, fitted = np.flatnonzero(~np.isnan(best)), np.flatnonzero(heard)
         if not len(known):  # no cue long enough to judge: keep the subtitles' own times
-            return [0.0] * len(best), {"cues_used": 0}
-        smooth = []
-        for k in range(len(best)):
-            near = known[np.argsort(np.abs(known - k))[:window]]
-            smooth.append(round(float(np.median(best[near])), 3))
+            return [0.0] * len(best), {"cues_used": 0, "left_out": left_out}
+        vote = np.where(heard, best, 0.0)  # with none heard, the subtitles' own times
+        if len(fitted):
+            for k in left_out:
+                vote[k] = np.median(best[fitted[np.argsort(np.abs(fitted - k))[:VOTE_CUES]]])
+        smooth = [round(float(np.median(vote[known[np.argsort(np.abs(known - k))[:window]]])), 3)
+                  for k in range(len(best))]
         dev = np.abs(best[known] - np.array(smooth)[known])
         fits = dev < 0.3 + 1e-6
         n = min(LOCAL_CUES, len(fits))
         least = min(float(np.mean(fits[i:i + n])) for i in range(len(fits) - n + 1))
-        return smooth, {"cues_used": int(len(known)), "median": round(float(np.median(best[known])), 3),
-                        "range": [min(smooth), max(smooth)], "mad_after_smoothing": round(float(np.median(dev)), 3),
-                        "within_0.3s": round(float(np.mean(fits)), 2), "within_0.3s_least": round(least, 3)}
+        return smooth, {"cues_used": int(len(known)), "cues_fitted": int(len(fitted)),
+                        "median": round(float(np.median(best[known])), 3), "range": [min(smooth), max(smooth)],
+                        "mad_after_smoothing": round(float(np.median(dev)), 3),
+                        "within_0.3s": round(float(np.mean(fits)), 2), "within_0.3s_least": round(least, 3),
+                        "left_out": left_out}
 
     def align_lines(self, em, frame_s, cues_words, offsets) -> dict:
         """Times every line's words (in place, as align_cue does) inside its cue moved by its shift and PAD_S either
@@ -251,6 +307,15 @@ class CtcAligner:
           the last back, each against the next as it ends up (你赶紧忙吧 | 拜拜, "Hurry and get on with your work" |
           "bye-bye": 拜拜 was held back into its cue, onto the unheard 吧 that had been checked while 拜拜 was still
           after it).
+        - "next-cue": its last word, unheard, was found past its own cue's end and past the start of the next line's
+          cue (a line the file starts after this one ends), short of that line's words. It is looked for again up to
+          its cue's end, as for "next-line": where the next line's translation starts is no place for a word the
+          model didn't hear. (Alice and Steve S01E01 0:24.7: ♪ …And slippin' and slidin' ♪, every word 0.00, ended
+          0.5 s into the cue of "Do you think we're meant to go up?", and the lyric's unit showed that question's
+          translation, 你覺得我們應該上去嗎？, "Do you think we should go up?", 4.7 s before it was asked. Of 15
+          spoken lines so on fifteen films judged by the transcript's end for the same word, 10 end nearer it held
+          (by up to 0.5 s), 2 farther (by 0.1 s each) and 2 the same; of those past their cue but not into the next
+          one's, 27 would be nearer and 10 farther, and they are left.)
         - "overlap": two lines the file keeps apart still overlap as found, neither past its own cue by the rules
           above. The later one is looked for again from its cue's start if it was found before that and the earlier
           one ends before it (שייגעץ!, "Shaygetz!", Underground Mossad 1:16: found 0.38 s before its cue at 0.13, over
@@ -365,10 +430,12 @@ class CtcAligner:
                 last = max(found, key=lambda w: w.end, default=None)
                 after = [w for w in cues_words[k + 1][1] if w.score is not None]
                 nxt = min((w.start for w in after), default=None)
-                if last is not None and nxt is not None and last.end > nxt \
-                        and (last.end > spans[k][1] or k + 1 in back):
-                    hold(k, "next-line", found)
-                    bounds[k][1] = min(spans[k][1], nxt) if nxt > spans[k][0] else spans[k][1]
+                next_line = last is not None and nxt is not None and last.end > nxt \
+                    and (last.end > spans[k][1] or k + 1 in back)
+                if next_line or (last is not None and last.score < HEARD
+                                 and last.end > max(spans[k][1], spans[k + 1][0])):
+                    hold(k, "next-line" if next_line else "next-cue", found)
+                    bounds[k][1] = min(spans[k][1], nxt) if next_line and nxt > spans[k][0] else spans[k][1]
                     bounds[k][0] = max(bounds[k][0] or 0.0, min(min(w.start for w in found), spans[k][0]))
                     back.add(k)
                     found = from_cue(k, place(k))

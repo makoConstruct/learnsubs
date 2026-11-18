@@ -22,7 +22,7 @@ class Reader(unittest.TestCase):
     def convert(self, events, code):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        d = Path(temp.name)
+        self.d = d = Path(temp.name)
         write(d / "native.srt", events)
         lang = langs.get(code)
         with trace.recording(d):
@@ -157,6 +157,50 @@ class ShownTest(Reader):
         lines = [(249640, 252000, "- 뭐야? 브이로그?\n- 응, 인사해"), (32816, 37551, "♪ 널 처음 마주친 그 순간이 ♪")]
         self.assertEqual(sorted(t for _, _, t in self.convert(lines, "ko")), sorted(t for _, _, t in lines))
         self.assertEqual(self.read["changed"], [])
+
+
+class TidyTest(Reader):
+    """What is left of a line once its notes are out reads as the file writes its lines: Alice and Steve's English SDH
+    captions (round 2026-11-18-alice, S01E01 and S01E02), whose two-speaker lines are dash rows ("-Hi."), each speaker's
+    label and sound in square brackets."""
+
+    def test_a_row_left_alone_loses_its_dialogue_dash(self):
+        # The other speaker's row was only a sound: one speaker is left, and a dash marks none
+        self.assertEqual([t for *_, t in self.convert([
+            (9330, 11500, "-And Mike's star will continue…\n-[sniffles]"),
+            (15210, 17000, "-[dog whimpers]\n-Goodbye, Mike."),
+            (105960, 107500, "-[friend] To Mike.\n-[patrons cheer]"),
+            (341960, 343000, "-[groans] Mum.\n-[grunts]")], "en")],
+            ["And Mike's star will continue…", "Goodbye, Mike.", "To Mike.", "Mum."])
+
+    def test_a_dash_keeps_its_own_spacing_where_a_label_went(self):
+        self.assertEqual([t for *_, t in self.convert([
+            (103830, 105900, "-To Mike.\n-[patrons] To Mike!"),
+            (170670, 172500, "-[Daniel] What are you doing, Alice?\n-Ow! [groans]"),
+            (821750, 823000, "-[Alice] Mmm.\n-[Izzy] Mmm.")], "en")],
+            ["-To Mike.\n-To Mike!", "-What are you doing, Alice?\n-Ow!", "-Mmm.\n-Mmm."])
+        # A file that spaces its dashes keeps them spaced (made up after the Korean "- 뭐야? 브이로그? / - 응, 인사해")
+        self.assertEqual([t for *_, t in self.convert([(0, 2000, "- [Alice] Sorry to bother you.\n- Hi.")], "en")],
+                         ["- Sorry to bother you.\n- Hi."])
+
+    def test_a_sound_between_two_ellipses_leaves_one(self):
+        self.assertEqual([t for *_, t in self.convert([
+            (379540, 382000, "I mean, not, you know, yay,\nbut… [stammers] …yay."),
+            (550250, 553000, "Oh, no… [chuckles] …no, no don't, Alice."),
+            (1024830, 1027000, "Now, what… [chuckles] …what about you?")], "en")],
+            ["I mean, not, you know, yay,\nbut… yay.", "Oh, no… no, no don't, Alice.", "Now, what… what about you?"])
+        # Across rows, each row's own (the file carries a line over so)
+        self.assertEqual([t for *_, t in self.convert([
+            (138540, 141000, "I, um… I've had a… [inhales sharply]\n…regular amount of sex.")], "en")],
+            ["I, um… I've had a…\n…regular amount of sex."])
+
+    def test_lines_with_no_word_to_align_are_traced_and_kept_in_the_file(self):
+        # Left out of the source by text.load_cues (nothing for the aligner), as before; now each is in the trace
+        lines = [(10290, 11710, "-[sighs]\n-[phone buzzes]"), (13920, 15170, "Sorry."),
+                 (1293880, 1295380, '[♪ "Do You Trust Me?" playing]')]
+        self.assertEqual(self.convert(lines, "en"), [(13920, 15170, "Sorry.")])
+        self.assertEqual(self.dropped("no-words"), ["-[sighs]\n-[phone buzzes]", '[♪ "Do You Trust Me?" playing]'])
+        self.assertEqual(len(pysubs2.load(str(self.d / "src.srt"))), 3)
 
 
 class NumbersTest(unittest.TestCase):

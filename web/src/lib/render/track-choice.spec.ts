@@ -78,7 +78,7 @@ describe('conservative spoken-language subtitle defaults', () => {
   expect(defaultSpokenSubtitles([track(5, tag, name)], language)).toBe(5);
  });
  it.each(['Japanese (Signs)', 'Japanese (Forced)', 'Japanese Commentary', 'Japanese (SDH)', '[CicakRumah] Japanese', 'Japanese (日本語) CicakRumah',
-  'Japanese (English)', 'English (日本語)', 'Japanese 2', 'Japanese (日本語) 2', '日本語 Full', 'Japanese (Simplified)', 'Japanese (中文)'])
+  'Japanese (English)', 'English (日本語)', 'Japanese 2', 'Japanese (日本語) 2', 'Japanese (Simplified)', 'Japanese (中文)'])
  ('does not take a Japanese label with anything but its names in it: %s', name => {
   expect(defaultSpokenSubtitles([track(5, 'jpn', name)], 'ja')).toBeNull();
  });
@@ -97,7 +97,7 @@ describe('conservative spoken-language subtitle defaults', () => {
   expect(defaultSpokenSubtitles([partial, track(6,'ja','Japanese')], 'ja')).toBe(6);
  });
  it('rejects forced flags, conflicting labels, unknown names and ambiguous candidates', () => {
-  for(const candidate of [track(1,'ja','',{isForced:true}), track(1,'ja','English [Full]'), track(1,'ja','Full'), track(1,'ja','Dialogue'), track(1,'ja','[Group] Japanese'), track(1,'ja','SDH'), track(1,'und',''), track(1,'ja','',{supported:false})]) {
+  for(const candidate of [track(1,'ja','',{isForced:true}), track(1,'ja','English [Full]'), track(1,'ja','[Group] Japanese'), track(1,'ja','SDH'), track(1,'und',''), track(1,'und','Full'), track(1,'ja','',{supported:false})]) {
    expect(defaultSpokenSubtitles([candidate], 'ja')).toBeNull();
   }
   expect(defaultSpokenSubtitles([track(1,'ja','',{isDefault:true}),track(2,'ja','Japanese')], 'ja')).toBeNull();
@@ -151,6 +151,116 @@ describe('conservative spoken-language subtitle defaults', () => {
   expect(defaultSpokenSubtitles([track(1,'chi','简体中文'), track(2,'chi','中文（简体）')], 'zh')).toBeNull();
   // Japanese is not paired by script.
   expect(defaultSpokenSubtitles([track(1,'ja-Hans',''), track(2,'ja-Hant','')], 'ja')).toBeNull();
+ });
+});
+
+// Labels from real files (the 2026-11-18 scan of the media server): each names a full track in its tag's language with
+// words that say only where the language is spoken, that the track is subtitles, full or primary, its format, or the
+// service it came from.
+describe('qualified labels: a second tier after plain ones', () => {
+ it.each([
+  ['spa', 'es', 'Spanish (Latin America)'], ['por', 'pt', 'Portuguese (Brazil)'], ['es', 'es', 'Latin American Spanish'],
+  ['pt', 'pt', 'Iberian Portuguese'], ['pt-BR', 'pt', 'Brazil'], ['es-ES', 'es', 'Spain'], ['es-419', 'es', 'Latin America'],
+  ['es-ES', 'es', 'European'], ['ar-SA', 'ar', 'Saudi Arabia'], ['es-419', 'es', 'CR_Spanish(Latin_America)'],
+  ['en', 'en', 'English Subtitles (CR)'], ['en', 'en', 'CR_English'], ['en', 'en', 'CR'], ['ja', 'ja', 'Japanese Subtitles (AMZN)'],
+  ['en', 'en', 'English subs'], ['chi', 'zh', 'Chinese Subs'], ['jpn', 'ja', 'Japanese Subtitle'], ['eng', 'en', 'English Subs (ASS)'],
+  ['eng', 'en', 'English [Full]'], ['de', 'de', 'German Full'], ['eng', 'en', 'Full'], ['eng', 'en', 'Dialogue'], ['jpn', 'ja', '日本語 Full'],
+  ['en', 'en', 'Original | English'], ['chi', 'zh', 'Chinese Subs Primary'], ['eng', 'en', 'Styled Subtitles'],
+  ['eng', 'en', 'English Subs without Karaoke (ASS)'],
+ ])('takes %s %s as qualified when no label is plain: %s', (tag, language, name) => {
+  const t = track(5, tag, name);
+  expect(isPartialSubtitle(t)).toBe(false);
+  expect(defaultSpokenSubtitles([t], language)).toBe(5);
+  expect(chooseSubtitles({ text: [t], audio: [], spoken: [language], native: 'xx', learning: null, lang: language }).srcSubs)
+   .toMatchObject({ value: 5, rule: 'qualified', considered: [{ number: 5, score: null, note: 'qualified' }] });
+ });
+ // Localized: the same words in the languages a film can be spoken in.
+ it.each([
+  ['spa', 'es', 'Español (Latinoamérica)'], ['por', 'pt', 'Português (Brasil)'], ['fre', 'fr', 'Français (Canada)'],
+  ['ger', 'de', 'Deutsch (Untertitel)'], ['jpn', 'ja', '日本語 字幕'], ['kor', 'ko', '한국어 자막'], ['rus', 'ru', 'Русский (полные)'],
+  ['spa', 'es', 'Subtítulos (Español)'], ['tur', 'tr', 'Türkçe Altyazı'], ['chi', 'zh', '中文（台灣）'], ['chi', 'zh', '简体中文（中国大陆）'],
+ ])('reads the qualifying words in other languages too: %s %s %s', (tag, language, name) => {
+  expect(defaultSpokenSubtitles([track(5, tag, name)], language)).toBe(5);
+ });
+ it.each([
+  ['zh-HK', 'zh', 'Hong Kong'], ['zh', 'zh', 'Cantonese Chinese'], ['chi', 'zh', 'Chinese (Hong Kong)'], ['chi', 'zh', '中文（香港）'],
+  ['chi', 'zh', 'Chinese Subs Secondary'], ['spa', 'es', 'Spanish subs 1'], ['eng', 'en', 'English Honorific Subtitles by Sephirotic v1.3'],
+  ['eng', 'en', 'Commie'], ['eng', 'en', '[MaruChanSubs]'], ['en', 'en', 'Full Dialogue [FBI]'], ['ru', 'ru', 'Goblin/Д. Пучков'],
+  ['en-US', 'en', 'SDH / Dub Transcript'], ['eng', 'en', 'English (Traditional)'], ['jpn', 'ja', 'Japanese (Simplified)'],
+ ])('does not read %s %s as plain or qualified: %s', (tag, language, name) => {
+  expect(defaultSpokenSubtitles([track(5, tag, name)], language)).toBeNull();
+ });
+ // A group's or a translator's name, a number or 'Secondary' says nothing against the track: alone in its language, it is
+ // the one (if its text isn't what's said after all, the job's fit check refuses it).
+ it.each([
+  ['eng', 'en', 'Commie', 'other-label'], ['eng', 'en', '[MaruChanSubs]', 'other-label'], ['en', 'en', 'Full Dialogue [FBI]', 'other-label'],
+  ['ru', 'ru', 'Goblin/Д. Пучков', 'other-label'], ['eng', 'en', 'English Honorific Subtitles by Sephirotic v1.3', 'secondary'],
+  ['spa', 'es', 'Spanish subs 1', 'other-label'], ['jpn', 'ja', '[CicakRumah] Japanese', 'other-label'], ['jpn', 'ja', 'Japanese 2', 'other-label'],
+  ['en-US', 'en', 'SDH / Dub Transcript', 'other-label'], ['por', 'pt', 'Português  (Legenda por Sephirotic QC por romaNii v1.1)', 'other-label'],
+  ['chi', 'zh', 'Chinese Subs Secondary', 'secondary'], ['zh-HK', 'zh', 'Hong Kong', 'secondary'], ['chi', 'zh', 'Chinese (Hong Kong)', 'secondary'],
+  ['chi', 'zh', '中文（香港）', 'secondary'],
+ ])('takes %s %s with a label it does not read when it is the only one: %s', (tag, language, name, rule) => {
+  expect(chooseSubtitles({ text: [track(5, tag, name)], audio: [], spoken: [language], native: 'xx', learning: null, lang: language }).srcSubs)
+   .toMatchObject({ value: 5, rule });
+ });
+ it.each([
+  ['zh', 'zh', 'Cantonese Chinese'], ['eng', 'en', 'English (Traditional)'], ['jpn', 'ja', 'Japanese (Simplified)'], ['jpn', 'ja', 'Japanese (English)'],
+  ['jpn', 'ja', 'English (日本語)'], ['jpn', 'ja', 'Japanese (中文)'], ['chi', 'zh', '简日双语'], ['ja', 'ja', 'English [Full]'],
+ ])('never takes %s %s whose label names another language: %s', (tag, language, name) => {
+  const src = chooseSubtitles({ text: [track(5, tag, name)], audio: [], spoken: [language], native: 'xx', learning: null, lang: language }).srcSubs;
+  expect(src).toMatchObject({ value: null, rule: 'none' });
+  expect(src.considered[0].note).toBe(`names another language: ${name}`);
+ });
+ it('takes a label it reads before one it does not, and that before a secondary one', () => {
+  const sub = (language: string, ...text: TrackChoice[]) => chooseSubtitles({ text, audio: [], spoken: [language], native: 'xx', learning: null, lang: language }).srcSubs;
+  // Neon Genesis Evangelion (Sephirotic): the main fan translation and a secondary one.
+  expect(sub('en', track(3, 'eng', 'English Subtitles (2D4U TS/ADV Translation)'), track(4, 'eng', 'English Secondary subs (Central Anime/akaOPDR)')))
+   .toMatchObject({ value: 3, rule: 'other-label', considered: [{ number: 3, note: 'other label' }, { number: 4, note: 'secondary; a track with another label comes first' }] });
+  // Steins;Gate (deanzel): two groups' tracks and an official one.
+  expect(sub('en', track(2, 'eng', 'Signs & Songs (BSEnc modified)'), track(3, 'eng', 'Commie (BSEnc modified)'), track(4, 'eng', 'Steins;Sub (deanzel modified)'),
+   track(5, 'eng', 'Official Subs'))).toMatchObject({ value: 5, rule: 'qualified', considered: [{ note: 'partial' }, { note: 'other label; a qualified track comes first' },
+   { note: 'other label; a qualified track comes first' }, { note: 'qualified' }] });
+  // The Tatami Time Machine Blues: Hong Kong beside a simplified and a traditional track.
+  expect(sub('zh', track(0, 'zh-HK', 'Hong Kong'), track(1, 'zh-Hans', 'Simplified'), track(2, 'zh-Hant', 'Traditional'))).toMatchObject({ value: 1, rule: 'simplified' });
+  // The End of Evangelion (Sephirotic): standard before honorifics, in English and in Portuguese.
+  expect(sub('en', track(1, 'eng', 'English Standard Subtitles by Sephirotic v1.3'), track(2, 'eng', 'English Honorific Subtitles by Sephirotic v1.3')))
+   .toMatchObject({ value: 1, rule: 'other-label' });
+  expect(sub('pt', track(1, 'por', 'Legenda Standard em Português por Sephirotic v1.3'), track(2, 'por', 'Legenda com Honoríficos e Notas em Português por Sephirotic v1.3')))
+   .toMatchObject({ value: 1, rule: 'other-label' });
+  expect(sub('en', track(2, 'eng', 'English Honorific Subtitles by Sephirotic v1.3'))).toMatchObject({ value: 2, rule: 'secondary' });
+  // Two tracks it can't read are as ambiguous as two plain ones.
+  expect(sub('en', track(1, 'eng', 'Commie'), track(2, 'eng', 'WhyNot'))).toMatchObject({ value: null, rule: 'ambiguous' });
+ });
+ it('reads a Chinese label that is only its script as plain, and pairs it', () => {
+  // Evangelion 3.0+1.01 and The Last Dance.
+  expect(defaultSpokenSubtitles([track(3, 'zh-Hans', 'Simplified'), track(4, 'zh-Hant', 'Traditional')], 'zh')).toBe(3);
+  expect(defaultSpokenSubtitles([track(4, 'zh', '繁体'), track(3, 'zh', '简体')], 'zh')).toBe(3);
+  expect(chooseSubtitles({ text: [track(3, 'zh', '简体'), track(4, 'zh', '繁体')], audio: [], spoken: ['zh'], native: 'xx', learning: null, lang: 'zh' })
+   .srcSubs).toMatchObject({ value: 3, rule: 'simplified' });
+ });
+ it('takes a plain track before a qualified one, and a qualified one before SDH', () => {
+  const sub = (...text: TrackChoice[]) => chooseSubtitles({ text, audio: [], spoken: ['es'], native: 'xx', learning: null, lang: 'es' }).srcSubs;
+  expect(sub(track(1, 'spa', 'Spanish (Latin America)'), track(2, 'spa', 'Spanish'))).toMatchObject({ value: 2, rule: 'only-plain',
+   considered: [{ number: 1, note: 'qualified; a plain track comes first' }, { number: 2, note: 'plain' }] });
+  expect(sub(track(1, 'spa', 'Spanish SDH'), track(2, 'spa', 'Spanish (Latin America)'))).toMatchObject({ value: 2, rule: 'qualified',
+   considered: [{ number: 1, note: 'SDH; a qualified track comes first' }, { number: 2, note: 'qualified' }] });
+  // Link Click: '简体中文 BStation' is qualified, so the plain pair is still chosen from.
+  expect(defaultSpokenSubtitles([track(4, 'chi', '简体中文'), track(5, 'chi', '繁體中文'), track(6, 'chi', '简体中文 BStation')], 'zh')).toBe(4);
+ });
+ it('chooses neither of two qualified tracks', () => {
+  // Re:Zero S04E02 (ToonsHub): Spain and Latin America.
+  expect(chooseSubtitles({ text: [track(9, 'es-419', 'Latin America'), track(10, 'es-ES', 'Spain')], audio: [], spoken: ['es'], native: 'xx',
+   learning: null, lang: 'es' }).srcSubs).toMatchObject({ value: null, rule: 'ambiguous' });
+ });
+ it('reads SDH beside a region or a service as SDH', () => {
+  // Alice and Steve (2026): the film's only English track.
+  const alice = [track(0, 'eng', 'English (UK) [CC]'), track(1, 'chi', 'Chinese (Traditional)'), track(2, 'hrv', 'Croatian')];
+  expect(chooseTracks({ audio: [{ number: 0, language: 'eng' }], text: alice, spoken: ['en', 'zh'], native: 'zh', learning: null }))
+   .toMatchObject({ srcSubs: { value: 0, rule: 'sdh' }, trSubs: { value: 1 } });
+  for (const [tag, language, name] of [['es-419', 'es', 'Latin America | CC'], ['es-ES', 'es', 'European (CC)'], ['pt-BR', 'pt', 'Brazil | CC'],
+   ['en', 'en', 'Original | English | (SDH)'], ['spa', 'es', 'Español (Sordos)'], ['fre', 'fr', 'Français (sourds et malentendants)']])
+   expect(chooseSubtitles({ text: [track(5, tag, name)], audio: [], spoken: [language], native: 'xx', learning: null, lang: language }).srcSubs,
+    `${tag} ${name}`).toMatchObject({ value: 5, rule: 'sdh' });
  });
 });
 
@@ -301,8 +411,10 @@ describe('chooseTracks: the Get page\'s decisions, in order', () => {
 		expect(other.srcSubs.considered.map((x) => x.note)).toEqual(['in en', 'in en']);
 		// A Japanese tag with an English name is not a plain SDH label either.
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'English SDH')] }).srcSubs).toMatchObject({ value: null, rule: 'none' });
-		for (const name of ['SDH Forced', 'Signs (SDH)', 'SDH Commentary', '[Group] SDH'])
+		for (const name of ['SDH Forced', 'Signs (SDH)', 'SDH Commentary'])
 			expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', name)] }).srcSubs.value, name).toBeNull();
+		// A group's name doesn't make it partial: alone in the language, it is taken, as a label not read.
+		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', '[Group] SDH')] }).srcSubs).toMatchObject({ value: 2, rule: 'other-label' });
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH', { isForced: true })] }).srcSubs.value).toBeNull();
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH', { supported: false })] }).srcSubs.value).toBeNull();
 		expect(chooseTracks({ ...base, audio, text: [track(2, 'jpn', 'SDH'), track(3, 'jpn', 'CC')] }).srcSubs)

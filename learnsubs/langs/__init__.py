@@ -70,6 +70,10 @@ def script_name(code: str) -> str:
 # name in capitals but for Han ("CJK UNIFIED IDEOGRAPH-4E00", and "IDEOGRAPHIC ITERATION MARK" for 々).
 _NAMED = {"Han": ("CJK", "IDEOGRAPHIC")}
 JUDGED = 20  # letters: with fewer, a batch that is a name or two in Latin letters says nothing about its script
+# Chinese's two scripts are one Unicode script: for each, the characters only it writes (han_scripts.json, from
+# OpenCC's tables by learnsubs/han_scripts.py). Most characters are written alike in both and count for neither.
+HAN_ONLY: dict[str, frozenset[str]] = {script: frozenset(chars) for script, chars in json.loads(
+    (Path(__file__).parent / "han_scripts.json").read_text())["only"].items()}
 
 
 def _letters(line: str) -> list[str]:
@@ -81,8 +85,13 @@ def wrong_script(code: str, lines: list[str]) -> str | None:
     """Why `lines`, a batch written in language `code`, are not in its script, or None. Counts and script names
     only, never the text. Latin letters are allowed in any language (names, NASA), so two things fail: a line with
     most of its letters in another script that isn't Latin (a Georgian gloss in Russian), and, for a language with
-    its own script, a batch of JUDGED letters or more that is mostly Latin (Serbian in Latin letters). Simplified
-    and traditional Chinese characters are one Unicode script and aren't told apart."""
+    its own script, a batch of JUDGED letters or more that is mostly Latin (Serbian in Latin letters). And for Chinese
+    in simplified or traditional characters, a batch of JUDGED characters or more with more of those only the other
+    script writes than of those only its own does (HAN_ONLY): a simplified gloss came back a whole batch at a time
+    in traditional, 3 of the 141 batches cached for alicesteve-s01e01-en and s01e02-en (round 2026-11-18), each with
+    44 to 104 traditional-only characters and no simplified-only one, where every other batch had 19 or more
+    simplified-only characters and no traditional-only one. A name the other script writes, as Taiwan titles a film
+    (樂來越愛你 La La Land, 3 such characters), doesn't make a batch of its own script's lines the other's."""
     script = SCRIPTS[REGISTRY[code]["script"]]
     own = tuple(p for u in script["unicode"] for p in _NAMED.get(u, (u.upper(),)))
     named = [_letters(line) for line in lines]
@@ -98,6 +107,16 @@ def wrong_script(code: str, lines: list[str]) -> str | None:
     everything = [n for names in named for n in names]
     if own != ("LATIN",) and len(everything) >= JUDGED and sum(n.startswith(own) for n in everything) * 2 < len(everything):
         return f"the lines are mostly in Latin letters, not {script['name']}"
+    mine = REGISTRY[code]["script"]
+    if mine in HAN_ONLY and sum(n.startswith("CJK UNIFIED") for n in everything) >= JUDGED:
+        text = "".join(lines)
+        ours = sum(c in HAN_ONLY[mine] for c in text)
+        for other, only in HAN_ONLY.items():
+            theirs = sum(c in only for c in text)
+            if other != mine and theirs > ours:
+                short = lambda s: SCRIPTS[s]["name"].split()[0]  # "traditional"
+                return (f"the lines are mostly in {SCRIPTS[other]['name']}, not {script['name']} ({theirs} characters "
+                        f"written only in {short(other)}, {ours} only in {short(mine)})")
     return None
 
 

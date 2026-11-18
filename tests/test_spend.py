@@ -171,7 +171,7 @@ class AlignOffsetTest(unittest.TestCase):
         aligner = CtcAligner(REGISTRY["mms"], {"<blank>": 0, "a": 1}, remote=True)
         words = [SimpleNamespace(roman="a")]
         offsets, stats = aligner.estimate_offsets(torch.zeros(100, 3), 0.02, [((0.1, 0.5), words), ((1.0, 1.4), words)])
-        self.assertEqual((offsets, stats), ([0.0, 0.0], {"cues_used": 0}))
+        self.assertEqual((offsets, stats), ([0.0, 0.0], {"cues_used": 0, "left_out": {}}))
 
 
 if __name__ == "__main__":

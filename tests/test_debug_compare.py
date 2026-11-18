@@ -631,6 +631,297 @@ class SpacedTest(unittest.TestCase):
         self.assertEqual(sum(p[0] == "бы" for p in pairs) + sum(p[1] == "бы" for p in pairs), 2)  # one pair of two
 
 
+class EnglishTest(unittest.TestCase):
+    """English, from the round of 2026-11-18's audit of Alice and Steve S01E01 and S01E02 (SDH captions in British
+    spelling against the transcript's American): the comparison's own errors there were spellings, interjections and
+    stutters written with hyphens, about 35 an episode. The lines are the runs' job 2, as they are."""
+
+    kinds = SpacedTest.kinds
+
+    def test_british_and_american_spellings_are_one_word(self):
+        # E02 10:02.6 "You do realise this is probably a trap?", 7:59.0 Ms Garstang heard Miss, 9:09.0 "your mum's
+        # best friend" heard mom's, 28:56.8 "Thanks, Mum."; E01 4:18.8 humour, 5:39.7 pyjamas (and "in your" heard
+        # "and your": a real mishearing), 23:03.2 apologise
+        c, pairs = self.kinds("en", [
+            (602.384, 604.586, 'You do realise this is probably a trap?', [
+                ('You', 602.384, 602.484), ('do', 602.484, 602.625), ('realise', 602.625, 602.965),
+                ('this', 602.965, 603.165), ('is', 603.165, 603.245), ('probably', 603.825, 604.266),
+                ('a', 604.266, 604.326), ('trap?', 604.326, 604.586)]),
+            (479.002, 481.003, "Ms Garstang can't come because of her fibroids.", [
+                ('Ms', 479.002, 479.162), ('Garstang', 479.162, 479.582), ("can't", 479.582, 479.842),
+                ('come', 479.842, 479.982), ('because', 479.982, 480.182), ('of', 480.182, 480.262),
+                ('her', 480.262, 480.423), ('fibroids.', 480.423, 481.003)]),
+            (547.047, 549.689, "Exactly. Perfectly normal to date your mum's best friend.", [
+                ('Exactly.', 547.047, 547.528), ('Perfectly', 547.948, 548.448), ('normal', 548.448, 548.708),
+                ('to', 548.708, 548.808), ('date', 548.808, 548.949), ('your', 548.949, 549.049),
+                ("mum's", 549.049, 549.269), ('best', 549.269, 549.469), ('friend.', 549.469, 549.689)]),
+            (1736.466, 1736.946, 'Thanks, Mum.', [('Thanks,', 1736.466, 1736.766), ('Mum.', 1736.766, 1736.946)]),
+            (255.972, 261.136, 'And, um, I also use humour as a shield. Uh-oh.', [
+                ('And,', 255.972, 256.373), ('um,', 256.373, 256.473), ('I', 257.794, 257.854),
+                ('also', 257.854, 258.174), ('use', 258.174, 258.354), ('humour', 258.774, 259.054),
+                ('as', 259.054, 259.155), ('a', 259.155, 259.275), ('shield.', 259.275, 259.595),
+                ('Uh-oh.', 261.016, 261.136)]),
+            (338.068, 342.531, 'Oh, look at you in your pyjamas and your sweet hair.', [
+                ('Oh,', 338.068, 338.208), ('look', 338.208, 338.428), ('at', 338.428, 338.528),
+                ('you', 339.108, 339.168), ('in', 339.168, 339.329), ('your', 339.329, 339.669),
+                ('pyjamas', 339.669, 340.589), ('and', 340.589, 340.709), ('your', 340.709, 340.97),
+                ('sweet', 340.97, 342.13), ('hair.', 342.13, 342.531)]),
+            (1382.691, 1384.673, "Oh, don't apologise.", [
+                ('Oh,', 1382.691, 1383.012), ("don't", 1383.012, 1383.172), ('apologise.', 1383.172, 1384.673)])], [
+            (602.317, 604.736, 'You do realize this is probably a trap?', [
+                ('You', 602.3165, 602.4365), ('do', 602.4765, 602.5955), ('realize', 602.6765, 602.9565),
+                ('this', 603.0365, 603.1565), ('is', 603.2165, 603.3565), ('probably', 603.9165, 604.2155),
+                ('a', 604.2765, 604.3165), ('trap?', 604.4365, 604.7355)]),
+            (479.0, 481.04, "Miss Garstang can't come because of her fibroids.", [
+                ('Miss', 479.0, 479.12), ('Garstang', 479.16, 479.599), ("can't", 479.64, 479.819),
+                ('come', 479.84, 479.96), ('because', 480.0, 480.16), ('of', 480.2, 480.259), ('her', 480.28, 480.4),
+                ('fibroids.', 480.48, 481.04)]),
+            (547.082, 549.763, "Exactly. Perfectly normal to date your mom's best friend.", [
+                ('Exactly.', 547.0825, 547.6425), ('Perfectly', 548.0025, 548.4215), ('normal', 548.4825, 548.6615),
+                ('to', 548.6825, 548.7815), ('date', 548.8025, 548.9425), ('your', 548.9625, 549.0615),
+                ("mom's", 549.0825, 549.2825), ('best', 549.3225, 549.4825), ('friend.', 549.5225, 549.7625)]),
+            (1736.47, 1737.089, 'Thanks, mom.', [('Thanks,', 1736.47, 1736.729), ('mom.', 1736.83, 1737.089)]),
+            (255.99, 259.67, 'And, I also use humor as a shield.', [
+                ('And,', 255.99, 256.21), ('I', 257.67, 257.75), ('also', 257.87, 258.049), ('use', 258.15, 258.37),
+                ('humor', 258.79, 258.99), ('as', 259.05, 259.13), ('a', 259.17, 259.21), ('shield.', 259.31, 259.67)]),
+            (337.514, 341.874, 'Oh, look at you and your pajamas and your sweet hair.', [
+                ('Oh,', 337.5135, 338.0535), ('look', 338.2735, 338.4335), ('at', 338.4735, 338.6125),
+                ('you', 338.7135, 338.8335), ('and', 339.1135, 339.2935), ('your', 339.3135, 339.4925),
+                ('pajamas', 339.7535, 340.5335), ('and', 340.5535, 340.7135), ('your', 340.7535, 340.9135),
+                ('sweet', 341.0335, 341.3125), ('hair.', 341.4935, 341.8735)]),
+            (1382.875, 1383.895, "Oh, don't apologize.", [
+                ('Oh,', 1382.875, 1383.055), ("don't", 1383.095, 1383.194), ('apologize.', 1383.235, 1383.895)])])
+        for written, heard in (("realise", "realize"), ("Ms", "Miss"), ("mum's", "mom's"), ("Mum", "mom"),
+                               ("humour", "humor"), ("pyjamas", "pajamas"), ("apologise", "apologize")):
+            self.assertIn((written, heard, "spelling", ()), pairs)
+        self.assertIn(("in", "and", "different", ()), pairs)
+        self.assertIn(("um", None, "sound", ()), pairs)
+        self.assertIn(("Uh-oh", None, "sound", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 1)
+
+    def test_a_british_rule_leaves_words_that_only_look_like_it(self):
+        from learnsubs.debug.spaced import _en_loose
+        for british, american in (("volumiser", "volumizer"), ("normalise", "normalize"), ("paedo", "pedo"),
+                                  ("favourite", "favorite"), ("recognised", "recognized"), ("centre", "center"),
+                                  ("travelled", "traveled"), ("neighbourhood", "neighborhood"), ("analyse", "analyze"),
+                                  ("anaesthetic", "anesthetic"), ("mums", "moms")):
+            self.assertEqual(_en_loose(british, british), american)
+        for word in ("four", "your", "hour", "flour", "noise", "raise", "rise", "smaller", "filled", "spelled",
+                     "cause", "michael", "there", "ogre"):
+            self.assertEqual(_en_loose(word, word), word)
+
+    def test_interjections_are_sounds(self):
+        # E02 17:44.8 Aw… heard Aww.; 18:23.8 Mm-hmm. heard Mm.; 13:58.5 "Hmm, yeah. Ugh, what-what was your
+        # speciality?" heard "Mm, yeah." and "But what...": Ugh heard But, a real difference; 21:15.7 "Um,
+        # uh, first female…", heard only "uh."
+        c, pairs = self.kinds("en", [
+            (1064.815, 1065.495, 'Aw…', [('Aw…', 1064.815, 1065.495)]),
+            (1103.761, 1105.122, 'Mm-hmm.', [('Mm-hmm.', 1103.761, 1105.122)]),
+            (838.603, 840.684, 'Hmm, yeah. Ugh, what-what was your speciality?', [
+                ('Hmm,', 838.603, 838.903), ('yeah.', 838.903, 839.003), ('Ugh,', 839.343, 839.644),
+                ('what-what', 839.644, 839.944), ('was', 839.944, 840.044), ('your', 840.044, 840.204),
+                ('speciality?', 840.204, 840.684)]),
+            (1275.696, 1279.759, 'Um, uh, first female…', [
+                ('Um,', 1275.696, 1276.217), ('uh,', 1276.737, 1277.017), ('first', 1277.418, 1277.998),
+                ('female…', 1278.538, 1279.759)])], [
+            (1064.91, 1065.469, 'Aww.', [('Aww.', 1064.91, 1065.469)]),
+            (1103.775, 1104.175, 'Mm.', [('Mm.', 1103.775, 1104.175)]),
+            (838.452, 839.092, 'Mm, yeah.', [('Mm,', 838.452, 838.672), ('yeah.', 838.852, 839.092)]),
+            (839.572, 840.811, 'But what was your speciality?', [
+                ('But', 839.572, 839.752), ('what', 839.792, 839.891), ('was', 839.912, 840.011),
+                ('your', 840.052, 840.192), ('speciality?', 840.292, 840.811)]),
+            (1275.65, 1276.146, 'uh.', [('uh.', 1275.65, 1276.146)])])
+        self.assertIn(("Aw", "Aww", "sound", ()), pairs)
+        self.assertIn(("Mm-hmm", "Mm", "sound", ()), pairs)
+        self.assertIn(("Hmm", "Mm", "sound", ()), pairs)
+        self.assertIn(("what-what", "what", "spelling", ()), pairs)
+        self.assertIn(("Um", None, "sound", ()), pairs)
+        self.assertEqual([p for p in pairs if p[2] in ("different", "only-written", "only-heard")],
+                         [("Ugh", "But", "different", ()), ("first", None, "only-written", ()),
+                          ("female", None, "only-written", ())])  # the transcript heard only "uh."
+
+    def test_a_word_of_the_language_is_no_sound(self):
+        from learnsubs.debug.spaced import compare_words
+        words = ["uh", "Um", "Erm", "Ahh", "Oh", "Ooh", "Aww", "Mm", "Mmm", "Hmm", "Mm-hmm", "um-hmm", "Uh-huh", "Uh-oh",
+                 "Ugh", "Ew", "Huh", "Ha", "Haha", "Heh", "Oof", "Ow", "Shh", "Whoo", "of", "off", "he", "her", "a", "I",
+                 "M", "oh-so", "yeah", "hey", "wow", "whoa", "okay"]
+        facts = compare_words(langs.get("en"), "", [{"core": w, "surface": w} for w in words])
+        self.assertEqual([w for w, f in zip(words, facts) if not f["vocal"]],
+                         ["of", "off", "he", "her", "a", "I", "M", "oh-so", "yeah", "hey", "wow", "whoa", "okay"])
+
+    def test_a_stutter_written_with_hyphens_is_its_word(self):
+        # E02 21:52.8 "H-Ho-Hold on. Wh-Whoa. No." heard "Uh, hold on. Whoa, whoa. No,"; 0:45.0 "I'm-I'm-I'm six,"
+        # heard "I'm, I'm six." The transcript's second whoa and I'm are its own count of the repetition: still told
+        c, pairs = self.kinds("en", [
+            (1312.841, 1314.222, 'H-Ho-Hold on. Wh-Whoa. No.', [
+                ('H-Ho-Hold', 1312.841, 1313.122), ('on.', 1313.122, 1313.362), ('Wh-Whoa.', 1313.362, 1313.642),
+                ('No.', 1314.142, 1314.222)]),
+            (43.829, 46.051, '"Oh, hello. I\'m-I\'m-I\'m six,', [
+                ('"Oh,', 43.829, 43.95), ('hello.', 43.95, 44.19), ("I'm-I'm-I'm", 45.09, 45.731),
+                ('six,', 45.731, 46.051)])], [
+            (1311.893, 1314.353, 'Uh, hold on. Whoa, whoa. No,', [
+                ('Uh,', 1311.893, 1312.232), ('hold', 1312.893, 1313.052), ('on.', 1313.093, 1313.253),
+                ('Whoa,', 1313.373, 1313.512), ('whoa.', 1313.573, 1313.773), ('No,', 1314.133, 1314.353)]),
+            (43.77, 46.209, "Oh, hello. I'm, I'm six.", [
+                ('Oh,', 43.77, 43.949), ('hello.', 44.01, 44.33), ("I'm,", 45.01, 45.269), ("I'm", 45.33, 45.57),
+                ('six.', 45.81, 46.209)])])
+        self.assertIn(("H-Ho-Hold", "hold", "spelling", ()), pairs)
+        self.assertIn((None, "Uh", "sound", ()), pairs)
+        self.assertIn(("Wh-Whoa", "whoa", "spelling", ()), pairs)
+        self.assertIn(("I'm-I'm-I'm", "I'm", "spelling", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 2)  # whoa and I'm once more heard
+
+    def test_a_short_form_is_the_words_it_stands_for(self):
+        # E02 0:34.3 "we're gonna do two versions" heard "going to"; 27:17.1 'cause heard because; 20:15.7 "I wanna
+        # say '74?" heard "I, I want to say 74."
+        c, pairs = self.kinds("en", [
+            (34.163, 37.745, "So, we're gonna do two versions of this, one with streamers, one without.", [
+                ('So,', 34.163, 34.203), ("we're", 34.203, 34.303), ('gonna', 34.303, 34.483), ('do', 34.483, 34.703),
+                ('two', 34.703, 34.923), ('versions', 34.923, 35.304)]),
+            (1637.219, 1638.24, "'cause she got dumped two minutes ago.", [
+                ("'cause", 1637.219, 1637.379), ('she', 1637.379, 1637.479), ('got', 1637.479, 1637.579)]),
+            (1215.276, 1217.257, "Uh, I wanna say '74?", [
+                ('Uh,', 1215.276, 1215.596), ('I', 1215.596, 1215.656), ('wanna', 1215.656, 1215.896),
+                ('say', 1215.896, 1216.176), ("'74?", 1216.777, 1217.257)])], [
+            (34.09, 37.729, "So we're going to do two versions of this, one with streamers, one without.", [
+                ('So', 34.09, 34.19), ("we're", 34.21, 34.33), ('going', 34.35, 34.449), ('to', 34.47, 34.51),
+                ('do', 34.55, 34.629), ('two', 34.77, 34.89), ('versions', 34.97, 35.269)]),
+            (1637.07, 1638.35, 'because she got dumped 2 minutes ago.', [
+                ('because', 1637.07, 1637.329), ('she', 1637.35, 1637.449), ('got', 1637.49, 1637.57)]),
+            (1215.15, 1217.27, 'I, I want to say 74.', [
+                ('I,', 1215.15, 1215.41), ('I', 1215.51, 1215.59), ('want', 1215.67, 1215.77), ('to', 1215.79, 1215.87),
+                ('say', 1215.95, 1216.149), ('74.', 1216.79, 1217.27)])])
+        self.assertIn(("gonna", "going", "spelling", ("split",)), pairs)
+        self.assertIn((None, "to", "spelling", ("split",)), pairs)
+        self.assertIn(("cause", "because", "spelling", ()), pairs)
+        self.assertIn(("wanna", "want", "spelling", ("split",)), pairs)
+        self.assertEqual([p for p in pairs if p[2] in ("different", "only-written", "only-heard")],
+                         [(None, "I", "only-heard", ())])  # "I, I": the transcript's repetition
+
+    def test_a_second_speaker_s_word_said_during_the_first_s_line_is_one_moved_pair(self):
+        # E02 12:30.3 "-Uh, Zuli, Tray, and Nelson. / -Hi.": the second speaker's Hi. is said at 12:32.0, between Tray
+        # and and, and aligned (score 0.001) after Nelson; 27:11.6 "-…and have sex in-in my house? / -Mum.": Mum
+        # heard as Mom 1.5 s before the end it was aligned to. 18:08.3: the sequences pair the Yeah. written after "Do
+        # you like him?" with the one heard at the start of the next line, which leaves one Yeah. each side 1.5 s
+        # apart, counted with two lines: those stay apart (a pair of them across lines could be two real misses)
+        c, pairs = self.kinds("en", [
+            (750.324, 753.626, 'Uh, Zuli, Tray, and Nelson. Hi.', [
+                ('Uh,', 750.324, 750.464), ('Zuli,', 750.464, 750.724), ('Tray,', 751.525, 751.805),
+                ('and', 752.565, 752.845), ('Nelson.', 753.166, 753.566), ('Hi.', 753.566, 753.606)]),
+            (1631.635, 1634.447, '…and have sex in-in my house? Mum.', [
+                ('…and', 1631.635, 1631.795), ('have', 1631.795, 1632.096), ('sex', 1632.096, 1632.396),
+                ('in-in', 1633.036, 1633.597), ('my', 1633.597, 1633.897), ('house?', 1633.897, 1634.357),
+                ('Mum.', 1634.357, 1634.417)]),
+            (1087.75, 1089.451, 'What do you think? Do you like him? Yeah.', [
+                ('What', 1087.75, 1087.83), ('do', 1087.83, 1087.87), ('you', 1087.87, 1087.97),
+                ('think?', 1087.97, 1088.191), ('Do', 1088.451, 1088.551), ('you', 1088.551, 1088.631),
+                ('like', 1088.631, 1088.811), ('him?', 1088.811, 1088.951), ('Yeah.', 1088.951, 1089.451)]),
+            (1089.852, 1090.832, "Yeah. He's really nice.", [
+                ('Yeah.', 1089.852, 1090.012), ("He's", 1090.012, 1090.232), ('really', 1090.232, 1090.472),
+                ('nice.', 1090.472, 1090.832)])], [
+            (750.45, 751.849, 'Zully, Trey.', [('Zully,', 750.45, 750.91), ('Trey.', 751.57, 751.849)]),
+            (752.05, 752.29, 'Hi.', [('Hi.', 752.05, 752.29)]),
+            (752.61, 753.629, 'And Nelson.', [('And', 752.61, 752.789), ('Nelson.', 753.21, 753.629)]),
+            (1631.55, 1632.509, 'And have sex.', [('And', 1631.55, 1631.749), ('have', 1631.83, 1632.009),
+                                                      ('sex.', 1632.15, 1632.509)]),
+            (1632.83, 1633.01, 'Mom.', [('Mom.', 1632.83, 1633.01)]),
+            (1633.03, 1634.309, 'In in my house.', [('In', 1633.03, 1633.129), ('in', 1633.31, 1633.43),
+                                                        ('my', 1633.67, 1633.79), ('house.', 1633.99, 1634.309)]),
+            (1087.655, 1088.195, 'What do you think?', [
+                ('What', 1087.655, 1087.794), ('do', 1087.815, 1087.875), ('you', 1087.935, 1088.014),
+                ('think?', 1088.035, 1088.195)]),
+            (1088.335, 1088.475, 'Yeah.', [('Yeah.', 1088.335, 1088.475)]),
+            (1088.495, 1089.054, 'Do you like him?', [
+                ('Do', 1088.495, 1088.534), ('you', 1088.595, 1088.675), ('like', 1088.715, 1088.834),
+                ('him?', 1088.855, 1089.054)]),
+            (1089.815, 1090.894, "Yeah, he's really nice.", [
+                ('Yeah,', 1089.815, 1089.995), ("he's", 1090.015, 1090.214), ('really', 1090.255, 1090.475),
+                ('nice.', 1090.535, 1090.894)])])
+        self.assertIn(("Hi", "Hi", "equal", ("moved",)), pairs)
+        self.assertIn(("Mum", "Mom", "spelling", ("moved",)), pairs)
+        self.assertIn(("Zuli", "Zully", "different", ()), pairs)  # a name the transcriber spelt its way: still told
+        self.assertIn(("in-in", "In", "equal", ("split",)), pairs)
+        self.assertEqual([p for p in pairs if "Yeah" in p], [(None, "Yeah", "only-heard", ()),
+                                                             ("Yeah", "Yeah", "equal", ()), ("Yeah", None, "only-written", ())])
+
+    def test_a_mishearing_stays_different(self):
+        # E01 1:40.8 "To Mike!" heard "Tomorrow."; E02 30:46.1 "Hi, Alice." heard "Hi, Olive."
+        c, pairs = self.kinds("en", [
+            (100.788, 101.228, 'To Mike!', [('To', 100.788, 100.988), ('Mike!', 100.988, 101.228)]),
+            (1846.119, 1846.92, 'Hi, Alice.', [('Hi,', 1846.119, 1846.44), ('Alice.', 1846.74, 1846.92)])], [
+            (100.843, 101.723, 'Tomorrow.', [('Tomorrow.', 100.843, 101.723)]),
+            (1846.11, 1846.91, 'Hi, Olive.', [('Hi,', 1846.11, 1846.409), ('Olive.', 1846.43, 1846.91)])])
+        self.assertIn(("Alice", "Olive", "different", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 3)  # To and Mike against Tomorrow, Alice against Olive
+        self.assertEqual(c["summary"]["spelling"] + c["summary"]["sound"], 0)
+
+
+class SungTest(unittest.TestCase):
+    """A song's lyrics in the subtitles are counted apart: the transcript leaves songs out by design (Alice and Steve
+    S01E01's final song took its only-written from 305 to 353 and its heard share from 0.902 to 0.886)."""
+
+    def test_a_line_in_music_notes_is_sung_and_one_with_a_row_said_is_not(self):
+        from learnsubs.debug.tracks import sung
+        for text in ("♪ Sailin' away on the crest of a wave\nIt's like magic ♪", "♪ You took me\nOh ♪",
+                     "-♪ War, huh ♪\n-♪ Yeah ♪", "♪ <i>I'm going out tonight</i>\n<i>Feeling good</i> ♪",
+                     "♪ Don't call me up", "now you're outta my life ♪", "♪ one\ntwo\nthree ♪",
+                     "♪ 面倒くせえにゃ～", "♪ 널 처음 마주친 그 순간이 ♪"):  # Chainsmoker Cat, Replay
+            self.assertTrue(sung(text), text)
+        for text in ("-♪ It's time to… ♪\n-Okay.", "Oh, that's really funny. Um…", "He hums ♪ badly", "",
+                     "♪ one\ntwo ♪\nthree", "[♪ \"Livin' Thing\" playing]"):
+            self.assertFalse(sung(text), text)
+
+    def test_the_lyrics_pairs_are_counted_apart_from_the_dialogue_s(self):
+        # Alice and Steve S01E01 0:18.1: a lyric the transcript leaves out, then a line said, "go up?" heard "go off?"
+        written = spaced_source("en", [
+            (18.052, 23.496, "Sailin' away on the crest of a wave It's like magic", [
+                ("Sailin'", 18.052, 22.095), ('away', 22.095, 22.495), ('on', 22.495, 22.735),
+                ('the', 22.735, 22.955), ('crest', 22.955, 23.056), ('of', 23.056, 23.096), ('a', 23.096, 23.116),
+                ('wave', 23.116, 23.216), ("It's", 23.216, 23.316), ('like', 23.316, 23.396),
+                ('magic', 23.396, 23.496)]),
+            (30.02, 31.481, "Do you think we're meant to go up? Don't know.", [
+                ('Do', 30.02, 30.14), ('you', 30.14, 30.22), ('think', 30.22, 30.4), ("we're", 30.4, 30.521),
+                ('meant', 30.521, 30.661), ('to', 30.661, 30.701), ('go', 30.701, 30.761), ('up?', 30.761, 30.801),
+                ("Don't", 30.801, 31.021), ('know.', 31.021, 31.481)])])
+        heard = spaced_source("en", [(29.033, 30.273, "Do you think we're meant to go off?", [
+            ('Do', 29.033, 29.132), ('you', 29.153, 29.212), ('think', 29.233, 29.393), ("we're", 29.433, 29.552),
+            ('meant', 29.633, 29.773), ('to', 29.793, 29.853), ('go', 29.873, 29.993), ('off?', 30.033, 30.273)])])
+        en = langs.get("en")
+        c = compare(written, heard, en, sung=[0])
+        s = c["summary"]
+        # up? and off? 1 s apart (the line was aligned late), and Don't know. not heard
+        self.assertEqual((s["only-written"], s["only-heard"], s["written"], s["disagreements"]), (3, 1, 10, 4))
+        self.assertEqual(s["sung"], {"lines": 1, "equal": 0, "spelling": 0, "sound": 0, "different": 0,
+                                     "only-written": 11, "only-heard": 0, "disagreements": 11, "written": 11,
+                                     "heard": 0, "heard_frac": c["lines"][0]["heard_frac"]})
+        self.assertEqual(s["heard_frac"], c["lines"][1]["heard_frac"])
+        self.assertEqual((c["lines"][0].get("sung"), c["lines"][1].get("sung")), (True, None))
+        together = compare(written, heard, en)["summary"]
+        self.assertEqual((together["only-written"], together["sung"]["lines"]), (14, 0))
+        self.assertEqual(s["strict"], together["strict"])  # as first counted: every line
+
+    def test_a_run_counts_apart_the_lines_its_source_layer_shows_in_music_notes(self):
+        written = spaced_source("en", [(18.0, 19.0, "It's like magic", [("It's", 18.0, 18.3), ("like", 18.3, 18.6),
+                                                                        ("magic", 18.6, 19.0)]),
+                                       (30.0, 30.5, "Don't know.", [("Don't", 30.0, 30.2), ("know.", 30.2, 30.5)])])
+        heard = spaced_source("en", [(30.0, 30.5, "Don't know.", [("Don't", 30.0, 30.2), ("know.", 30.2, 30.5)])])
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            for v, value in (("subtitles", written), ("transcript", heard)):
+                (out / v).mkdir()
+                (out / v / "src_aligned.json").write_text(json.dumps(value))
+            (out / "subtitles" / "layers").mkdir()
+            (out / "subtitles" / "layers" / "source.json").write_text(json.dumps(
+                {"texts": ["♪ <i>It's like magic</i> ♪", "-Don't know."]}))
+            self.assertTrue(run.compare_sources(out, langs.get("en"), {}))
+            s = json.loads((out / "compare.json").read_text())["comparison"]["summary"]
+            self.assertEqual((s["only-written"], s["sung"]["lines"], s["sung"]["only-written"]), (0, 1, 3))
+            (out / "subtitles" / "layers" / "source.json").write_text(json.dumps({"texts": ["♪ It's like magic ♪"]}))
+            run.compare_sources(out, langs.get("en"), {})  # a layer that isn't of these lines: none sung
+            s = json.loads((out / "compare.json").read_text())["comparison"]["summary"]
+            self.assertEqual((s["only-written"], s["sung"]["lines"]), (3, 0))
+
+
 class NearestLineTest(unittest.TestCase):
     def test_one_long_line_among_many_doesn_t_slow_every_word(self):
         sign = (0.0, 600.0, 0, "看板", [])  # a sign shown for 10 minutes, under 2,000 dialogue lines

@@ -12,9 +12,15 @@ from pathlib import Path
 
 from .extract import WORK, load_config, section_lang
 from . import langs, trace
-from .text import clean_tr, load_cues, tokenize_tr
+from .text import bracketed, clean_tr, load_cues, tokenize_tr
 
 MIN_OVERLAP = 0.25  # fraction of the shorter cue
+# A translation line of nothing but notes in brackets (text.bracketed) translates a source line only when more than this
+# share of the source line is under it: a voice heard over a scene is said while its line is shown (Replay's [A band...?]
+# over all of 밴드..부?, Band... club?; the transcript's 잡았다, Got it, under [I got it]). Text on the screen shown during
+# a line of dialogue that runs on past it is not that line's translation: Alice and Steve's messages and calls were
+# under 0.30 of the line in the supplied English, 0.36-0.47 of the transcript's, which was cut where they start.
+SAID_UNDER = 0.5
 MASK_TOLERANCE = 0.3  # s; a translation and a src cue this close in time may translate each other
 LONG_UNIT_S = 15  # the trace's unit.longest_s check, informational: a unit has no length limit
 
@@ -36,7 +42,12 @@ def allowed_mask(tr_words, src_words, tr_cues, src_cues):
 
 def build_units(src_cues, tr_cues, lang, tr=None, trace_dir=None):
     """tr: the translation's langs.TrLang (None: English). trace_dir: the directory's name its trace notes give (dir),
-    to tell translations paired at once apart."""
+    to tell translations paired at once apart.
+
+    A source and a translation line are one unit's when they overlap by more than MIN_OVERLAP of the shorter; a
+    translation line of nothing but notes in brackets (text.bracketed) only with a source line more than SAID_UNDER of
+    which is under it, and else stands alone. Each such line some source line overlapped by more than MIN_OVERLAP is
+    traced (pair.bracketed): joined or not, and how much of each of those lines was under it."""
     tr = tr or langs.translation("en")
     nodes = [("src", i, c["start"], c["end"]) for i, c in enumerate(src_cues)] + \
             [("tr", i, c["start"], c["end"]) for i, c in enumerate(tr_cues)]
@@ -48,14 +59,33 @@ def build_units(src_cues, tr_cues, lang, tr=None, trace_dir=None):
             x = parent[x]
         return x
 
+    notes = {i for i, c in enumerate(tr_cues) if bracketed(c["text"])}
+    weighed: dict[int, list] = {}  # a bracketed line's: the source lines that overlap it as much as joins two others
     for a in range(len(nodes)):
         for b in range(a + 1, len(nodes)):
             na, nb = nodes[a], nodes[b]
             if na[0] == nb[0]:
                 continue
             ov = _overlap(na[2:], nb[2:])
-            if ov > MIN_OVERLAP * min(na[3] - na[2], nb[3] - nb[2]):
-                parent[find(a)] = find(b)
+            if ov <= MIN_OVERLAP * min(na[3] - na[2], nb[3] - nb[2]):
+                continue
+            s, t = (na, nb) if na[0] == "src" else (nb, na)
+            if t[1] in notes:
+                under = ov / (s[3] - s[2])
+                weighed.setdefault(t[1], []).append((s[1], under))
+                if under <= SAID_UNDER:
+                    continue
+            parent[find(a)] = find(b)
+    if trace.active():
+        for i, found in sorted(weighed.items()):
+            c, said = tr_cues[i], any(under > SAID_UNDER for _, under in found)
+            trace.note("pair.bracketed", dir=trace_dir, t0=round(c["start"] * 1000), t1=round(c["end"] * 1000),
+                       text=c["text"], joined=said,
+                       why="a line of nothing but notes in brackets, with a source line said under it: its translation"
+                       if said else "a line of nothing but notes in brackets (text on the screen, a sound) over source "
+                                    "lines that run on past it: it stands alone",
+                       lines=[{"text": src_cues[k]["text"], "under": round(under, 3)} for k, under in found],
+                       limit={"under": SAID_UNDER})
     groups: dict[int, list] = {}
     for k in range(len(nodes)):
         groups.setdefault(find(k), []).append(nodes[k])

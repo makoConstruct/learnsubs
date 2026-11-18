@@ -22,6 +22,7 @@ SPEC = REGISTRY["mms"]
 VOCAB = {"<blank>": 0, **{ch: i + 1 for i, ch in enumerate(string.ascii_lowercase)}}
 BLANK, OTHER = VOCAB["<blank>"], VOCAB["z"]  # no cue below uses z
 FRAME_S = 0.02
+SHIFTS = [round(-3.0 + 0.05 * i, 2) for i in range(121)]  # estimate_offsets' candidate shifts
 
 
 def word(roman):
@@ -498,6 +499,44 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(first[2].end, 2.1)  # the line before stays as it was
         self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(1, "overlap", 2.04)])
 
+    def test_an_unheard_end_past_its_cue_into_the_next_lines_cue_is_looked_for_inside_its_own(self):
+        # Alice and Steve S01E01, 0:24.7 to 0:31, here 20 s earlier: ♪ Oh, rollin' and ridin' / And slippin' and
+        # slidin' ♪ (24.708 to 29.000) and -Do you think we're meant to go up? -Don't know. (29.083 to 31.042). Every
+        # word of the lyric scored 0.00, and its last four were put at 29.08 to 29.58: past its cue's end and 0.5 s
+        # into the next line's cue. That line was found at 30.02 (its first three words 0.14 to 0.18), so the lines'
+        # words didn't overlap and the lyric stayed; its unit showed the question's translation, 你覺得我們應該上去嗎？
+        # ("Do you think we should go up?"), from 0:24.4.
+        said = {}
+        self.say(said, 237, "ohrollinandridin", p=0.03, step=2)  # 4.74 s
+        self.say(said, 454, "andslippinandslidin", p=0.03, step=1)  # 9.08 s
+        f = self.say(said, 501, "doyouthink")  # 10.02 s
+        self.say(said, f + 2, "weremeanttogoupdontknow", p=0.03, step=2)
+        em = self.quiet(700, said)
+        lyric = ((4.708, 9.0), cue("oh", "rollin", "and", "ridin", "and", "slippin", "and", "slidin"))
+        question = ((9.083, 11.042), cue("do", "you", "think", "were", "meant", "to", "go", "up", "dont", "know"))
+        a = aligner()
+        a.align_cue(em, FRAME_S, *lyric[0], lyric[1])
+        a.align_cue(em, FRAME_S, *question[0], question[1])
+        self.assertGreater(lyric[1][-1].end, 9.083)  # as it was: into the next line's cue
+        self.assertGreater(question[1][0].start, lyric[1][-1].end)  # but not its words
+        guard = a.align_lines(em, FRAME_S, [lyric, question], [0.0, 0.0])
+        self.assertLessEqual(lyric[1][-1].end, 9.0)
+        self.assertEqual(question[1][0].start, 10.02)
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-cue")])
+
+    def test_an_unheard_end_past_its_cue_short_of_the_next_lines_cue_stays(self):
+        # as above, with the next line's cue from 9.6 s: what the lyric's end ran into is no line's
+        said = {}
+        self.say(said, 237, "ohrollinandridin", p=0.03, step=2)
+        self.say(said, 454, "andslippinandslidin", p=0.03, step=1)
+        f = self.say(said, 501, "doyouthink")
+        self.say(said, f + 2, "weremeanttogoupdontknow", p=0.03, step=2)
+        lyric = ((4.708, 9.0), cue("oh", "rollin", "and", "ridin", "and", "slippin", "and", "slidin"))
+        question = ((9.6, 11.042), cue("do", "you", "think", "were", "meant", "to", "go", "up", "dont", "know"))
+        guard = aligner().align_lines(self.quiet(700, said), FRAME_S, [lyric, question], [0.0, 0.0])
+        self.assertGreater(lyric[1][-1].end, 9.0)
+        self.assertEqual(guard["moved"], [])
+
     def test_a_heard_end_past_its_cue_stays(self):
         # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most
         said = {}
@@ -584,7 +623,7 @@ class EngineTest(unittest.TestCase):
         aligner().align_cue(em, FRAME_S, 0.0, 0.12, words)
         self.assertIsNone(words[0].start)
         offsets, stats = aligner().estimate_offsets(em, FRAME_S, [((0.0, 0.12), words)])
-        self.assertEqual((offsets, stats), ([0.0], {"cues_used": 0}))
+        self.assertEqual((offsets, stats), ([0.0], {"cues_used": 0, "left_out": {}}))
 
     def test_local_emissions_keep_the_columns_and_append_the_star(self):
         import numpy as np
@@ -611,6 +650,168 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(tuple(full.shape), (1500, len(VOCAB)))
         self.assertTrue(torch.allclose(full.exp().sum(1), torch.ones(1500)))
         self.assertTrue(torch.equal(em[1500:3000, :-1], full[:, cols]))
+
+
+def letters(text):
+    """`text` as the test VOCAB's words: its letters a-z, z taken out (OTHER), one word per word of the text."""
+    return cue(*filter(None, ("".join(ch for ch in w.lower() if "a" <= ch < "z") for w in text.split())))
+
+
+# Alice and Steve S01E01, lines 84 to 112 (5:38 to 6:17): each line's times in the file (s), its text, the shift that
+# best explained its words (plateau_middle) and the best word score on its path at the best-scoring shift (None: too
+# short to judge). Before 2026-11-18 the shifts were fitted to every judged line: lines 97 to 99 were moved +0.525 s,
+# from the unheard 96, 98 and 101, which put "Mum." outside its Chinese cue (媽, "Mum").
+QUIET = [
+    (278.167, 280.375, "I'll be fine. It won't be a big one.", -0.075, 0.957),  # 84
+    (282.0, 285.583, "Steve is… is, like, really upset.", 0.1, 0.634),
+    (285.667, 288.667, "I just feel like I should be there for him.", 0.35, 0.921),
+    (288.75, 291.292, "Mmm. You're such a good friend.", 0.425, 0.903),
+    (292.292, 294.208, "I know, right?", 0.15, 0.631),
+    (294.75, 297.167, "And you're the best husband.", 0.125, 0.2),
+    (301.292, 307.042, "Maybe if we wake up early, we can have sex in the morning.", -0.125, 0.623),  # 90
+    (308.125, 309.125, "Sounds good.", -0.2, 0.215),
+    (322.208, 323.708, "Love you. Love you.", 2.85, 0.203),
+    (325.583, 328.25, "Oh, Al, could you close the door please?", -0.0, 0.593),
+    (333.417, 334.75, "What are you doing up?", 2.125, 0.665),
+    (334.833, 337.458, "Getting a glass of water. You woke me up.", -0.15, 0.843),
+    (337.542, 341.875, "Oh, look at you in your pyjamas and your sweet hair.", 0.6, 0.083),  # 96
+    (341.958, 343.25, "Mum.", None, None),
+    (344.625, 345.833, "Sorry. Sorry.", -2.7, 0.013),
+    (345.917, 347.833, "Go back to bed, you got school tomorrow.", -0.125, 0.003),
+    (348.417, 349.75, "Love you.", 2.625, 0.011),  # 100
+    (349.833, 351.708, "If you only want one marshmallow and you…", 0.525, 0.04),
+    (351.792, 353.542, "Found it.", 1.875, 0.104),
+    (355.167, 356.625, "Found what?", 0.175, 0.594),
+    (356.708, 359.083, "What are you doing here? What's happened?", -0.225, 0.93),
+    (359.167, 360.417, "Uh, Janis and I broke up.", 0.05, 0.567),
+    (362.333, 363.583, "Yeah, I'm fine.", -0.15, 0.555),
+    (363.667, 367.292, "I feel absolutely no urges to rip his head off and shit in his neck.", -0.525, 0.95),
+    (368.0, 369.375, "Oh. Great.", -0.275, 0.115),
+    (370.0, 372.167, "I've decided he has Borderline Personality Disorder.", 0.05, 0.985),
+    (372.917, 375.417, "Sounds right. So, would it be okay", -0.075, 0.786),  # 110
+    (375.5, 377.583, "if I move back in just for a couple of weeks?", 0.1, 0.906),
+    (377.667, 379.458, "Of course! Yay!", 0.1, 0.378),
+]
+# Alice and Steve S01E01, lines 210 to 232 (11:12 to 12:02), as QUIET, and whether the line is sung (♪): a club song
+# (218 to 226, 230), every word of it scoring 0.00 where the shifts were tried but for "So don't call me up" and the
+# last "Don't call me up", which the model "heard" at shifts of +0.95 and -2.525 s. Fitted to every judged line, 219 and
+# 220 were moved -1.875 s, 218 -0.2 s: the cues crossed, and 219 was held to its cue over the start of 218.
+CLUB = [
+    (667.917, 669.25, "Camila, hi.", -0.125, 0.373, False),  # 210
+    (669.875, 670.875, "So, you cut hair?", 0.025, 0.398, False),
+    (670.958, 672.833, "Uh, well, I'm a… I'm a hairstylist.", -0.05, 0.53, False),
+    (672.917, 675.625, "I st… I style hair. I-I-I don't cut hair. Oh.", 0.55, 0.548, False),
+    (675.708, 678.292, "I style hair with scissors. Sorry, I don't know what I'm doing.", 0.025, 0.361, False),
+    (678.375, 681.167, "I don't know why I'm doing a voice. It's not my voice. This is my voice.", -0.2, 0.301, False),
+    (681.25, 682.292, "You have a nice voice. Yeah.", -1.875, 0.181, False),
+    (682.375, 684.125, "Oh, thank you. You too. Thank you.", -0.025, 0.631, False),
+    (687.042, 688.167, "Don't call me up", -2.975, 0.0, True),  # 218
+    (688.25, 691.25, "I'm going out tonight Feeling good now you're outta my life", -3.0, 0.0, True),
+    (693.208, 694.375, "Gotta leave it behind", 1.525, 0.001, True),  # 220
+    (694.458, 696.167, "One drink And you're out of my mind", 0.1, 0.0, True),
+    (696.875, 698.0, "Take it up", -2.075, 0.001, True),
+    (698.083, 700.958, "Baby, I'm on a high And you're alone, going out of your mind", -3.0, 0.0, True),
+    (701.042, 702.75, "But I'm here up in the club", 2.1, 0.0, True),
+    (703.667, 705.042, "And I don't wanna talk", 2.975, 0.053, True),
+    (706.167, 707.542, "So don't call me up", 0.95, 0.149, True),
+    (707.625, 708.792, "Hello.", None, None, False),
+    (710.125, 712.708, "How may I help you?", -0.075, 0.764, False),
+    (713.292, 715.125, "Are you Izzy's mum?", -0.125, 0.325, False),
+    (716.125, 717.25, "Don't call me up", -2.525, 0.434, True),  # 230
+    (718.917, 722.25, "Yes. Ye… Yes. I am indeed.", -0.05, 0.852, False),
+    (722.333, 725.167, "I'm Mawaan. I-I went to sixth form with her.", 0.275, 0.872, False),
+]
+
+
+# Underground Mossad E01 (Kan, Hebrew), lines 14 to 37 (0:41 to 1:18), as QUIET; an English translation beside each.
+CROWD = [
+    (41.52, 43.92, "נו, קטנה, מה יש לו, זה? נו.", -0.2, 0.554),  # 14 Come on, a little one, what's with him? Come on.
+    (44.039, 46.52, "חברים יקרים, רוצים להיות בשמחה? -כן.", 0.05, 0.751),  # Dear friends, want to be happy? -Yes.
+    (46.52, 47.679, "קחו את הסמרטפון,", -0.225, 0.741),  # Take your smartphone,
+    (47.679, 48.719, "תטבלו במקווה.", -0.125, 0.911),  # dip it in the mikveh.
+    (48.719, 50.719, "ככה יהיה לכם טלפון גם כשר וגם טהור.", 0.025, 0.97),  # So your phone is kosher and pure too.
+    (51.079, 52.32, "מה זה, החרטא הזאת?", 1.625, 0.518),  # 19 What is this rubbish?
+    (52.32, 53.32, "נו, תן משהו נורמלי.", -2.85, 0.625),  # Come on, give us something normal.
+    (53.32, 54.759, "עזוב אותי. נו, בנדא, תסגור את זה,", -0.025, 0.913),  # Leave me alone. Come on, Banda, shut it,
+    (54.759, 55.84, "די, חלאס. -מה \"סגור את זה\"?!", -0.95, 0.698),  # Enough, that's it. -What "shut it"?!
+    (55.84, 57.24, "מה זה? מה אתה עושה, אתה?", -1.125, 0.698),  # What is this? What are you doing, you?
+    (57.24, 59.159, "תסתלק מפה, לא לצלם פה. -עזוב. די, די...", -2.9, 0.361),  # Get out, no filming. -Leave it. Enough...
+    (59.159, 60.56, "די, לא מתאים. -מה קרה? -לא לצלם פה!", 2.9, 0.009),  # 25 Enough, not right. -What? -No filming!
+    (60.56, 61.92, "למה, איפה הבן שלך? שימי! -חלאס, בנדא!", 2.475, 0.023),  # Why, where's your son? Shimi! -Enough, Banda!
+    (61.92, 63.479, "לא מתאים. -חצוף!", 2.65, 0.128),  # Not right. -Cheeky!
+    (63.479, 64.959, "בגלל אנשים כמוך", 2.35, 0.074),  # Because of people like you
+    (64.959, 66.719, "הילדים שלנו נופלים! -יאללה, יאללה!", 0.2, 0.089),  # our children fall away! -Come on, come on!
+    (66.719, 68.359, "אתם רק יודעים להטיף מוסר, נכון?", 0.05, 0.134),  # 30 All you can do is preach, right?
+    (68.359, 69.719, "אני מבטל לך את המינוי של המקווה,", -0.05, 0.266),  # I'm cancelling your mikveh membership,
+    (69.719, 70.879, "תעוף מפה! -בסדר. -סליחה, סליחה.", -1.575, 0.104),  # Get lost! -Fine. -Sorry, sorry.
+    (70.879, 71.719, "אחת, שתיים.", -0.375, 0.183),  # One, two.
+    (71.76, 73.0, "זה החברים שלכם, אה?", -0.125, 0.616),  # These are your friends, huh?
+    (73.319, 74.719, "תתביישו לכם.", -0.15, 0.656),  # Shame on you.
+    (75.439, 76.599, "מה זה, הדבר הזה?!", -0.1, 0.277),  # What is this thing?!
+    (76.879, 77.84, "שייגעץ!", -0.075, 0.121),  # 37 Shaygetz! (Yiddish: an impious boy)
+]
+
+
+class FittedShiftsTest(unittest.TestCase):
+    """estimate_offsets fits the shifts to the lines the model heard where they fit best, and not to sung ones, each
+    line's own shift and best word score as CtcAligner.own_shift measured them on the real film."""
+
+    def estimate(self, rows, sung=()):
+        cues_words = [((s, e), letters(text)) for s, e, text, *_ in rows]
+        own = [None if shift is None else (shift, score) for _, _, _, shift, score, *_ in rows]
+        with patch.object(engine.CtcAligner, "own_shift", side_effect=own):
+            return aligner().estimate_offsets(None, FRAME_S, cues_words, sung=sung)
+
+    def test_lines_the_model_did_not_hear_are_not_what_the_shifts_follow(self):
+        offsets, stats = self.estimate(QUIET)
+        mum = 97 - 84
+        self.assertEqual(offsets[mum - 1:mum + 3], [0.05, 0.05, 0.05, 0.05])  # were 0.0, 0.525, 0.525, 0.525
+        left = stats.pop("left_out")
+        self.assertEqual(left, {k - 84: "unheard" for k in (96, 98, 99, 100, 101)})
+        self.assertEqual(stats["cues_used"], 28)  # every line judged, Mum. too short
+        self.assertEqual(stats["cues_fitted"], 23)
+
+    def test_sung_lines_are_not_what_the_shifts_follow_however_they_scored(self):
+        sung = {k for k, row in enumerate(CLUB) if row[-1]}
+        offsets, stats = self.estimate(CLUB, sung)
+        self.assertEqual(set(offsets), {-0.05})  # 218 to 220 were -0.2, -1.875 and -1.875
+        self.assertEqual(stats.pop("left_out"), {k: "sung" for k in sung})
+        self.assertEqual((stats["cues_used"], stats["cues_fitted"]), (22, 12))  # Hello. too short to judge
+
+    def test_unheard_lines_vote_as_the_heard_lines_around_them(self):
+        # Underground Mossad 0:51 to 0:57, a crowd shouting: five lines heard at shifts of -2.9 to +1.6 s. Fitted to
+        # the heard lines alone, lines 25 to 28 were moved -0.95 to -0.375 s, and 26 started 0.85 s before the
+        # transcript has it; fitted to every judged line, +0.2 s (0.17 to 0.29 s late). Voting as the heard lines
+        # around them, the unheard ones keep the median near what the lines either side of the crowd have.
+        offsets, stats = self.estimate(CROWD)
+        self.assertEqual(offsets[25 - 14:29 - 14], [-0.125] * 4)
+        self.assertEqual(stats.pop("left_out"), {k - 14: "unheard" for k in (25, 26, 28, 29)})
+
+    def test_with_no_line_heard_the_files_times_are_kept(self):
+        offsets, stats = self.estimate([row for row in QUIET if row[4] is not None and row[4] < 0.1])
+        self.assertEqual(offsets, [0.0] * 5)
+        self.assertEqual((stats["cues_used"], stats["cues_fitted"]), (5, 0))
+        self.assertEqual(stats["within_0.3s"], 0.2)  # their own shifts against the file's times: only -0.125 is near
+
+
+@unittest.skipUnless(HAS_TORCH, "needs torch")
+class OwnShiftTest(unittest.TestCase):
+    def test_a_line_is_heard_where_a_word_on_its_best_path_scores_heard_or_more(self):
+        # 10 s of quiet with the line's letters said from 5.0 to 5.32 s: as the model writes them (0.9), and as it
+        # doesn't (0.05, under HEARD). The line's cue, 4.75 to 5.05 s, is about 0.25 s early.
+        for p, heard in ((0.9, True), (0.05, False)):
+            said = {}
+            EngineTest.say(None, said, 250, "badcog", p=p)
+            em = EngineTest.quiet(None, 500, said)
+            shift, score = aligner().own_shift(em, FRAME_S, 4.75, 5.05, cue("bad", "cog"), SHIFTS)
+            self.assertEqual(score >= engine.HEARD, heard)
+            if heard:
+                self.assertAlmostEqual(shift, 0.25, delta=0.15)
+
+    def test_a_line_too_short_for_its_tokens_or_too_near_the_start_is_not_judged(self):
+        em = EngineTest.quiet(None, 500, {})
+        self.assertIsNone(aligner().own_shift(em, FRAME_S, 4.0, 4.12, cue("badcoghen"), SHIFTS))
+        self.assertIsNone(aligner().own_shift(em, FRAME_S, 0.2, 0.6, cue("bad", "cog"), SHIFTS))  # no -3 s before it
 
 
 class BilledTest(unittest.TestCase):

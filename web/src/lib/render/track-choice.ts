@@ -6,6 +6,7 @@ export type TrackChoice = Readonly<{
 }>;
 
 const words = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
 export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name'>): string {
 	const tag = normalizeLanguage(track.language);
 	if (tag && !['und', 'mul', 'zxx', 'mis'].includes(tag)) return tag;
@@ -42,20 +43,41 @@ export function defaultSpoken<L extends string>(audio: readonly string[], spoken
 export function defaultSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
 	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => subtitleScore(t, language));
 }
-/** Words that mark a track as subtitles for the deaf and hard of hearing (speaker names, sounds), in words() form. */
-const SDH = /\b(?:sdh|cc|closed captions?|hearing impaired|hard of hearing)\b/;
+/** A label's words (words() form), one a token. */
+const tokens = (s: string): string[] => words(s).split(' ').filter(Boolean);
+type Phrase = readonly string[];
+/** Phrases as folded tokens, longest first. */
+const phraseList = (list: readonly string[]): Phrase[] => list.map((p) => tokens(p).map(fold)).sort((a, b) => b.length - a.length);
+/** `t` without every run of tokens that is one of `phrases` (compared folded), and whether there was one. */
+function without(t: readonly string[], phrases: readonly Phrase[]): { rest: string[]; found: boolean } {
+	const rest: string[] = [];
+	let found = false;
+	for (let i = 0; i < t.length;) {
+		const p = phrases.find((p) => p.every((w, j) => i + j < t.length && fold(t[i + j]) === w));
+		if (p) { found = true; i += p.length; } else rest.push(t[i++]);
+	}
+	return { rest, found };
+}
+/** Words that mark a track as subtitles for the deaf and hard of hearing (speaker names, sounds), in English and in the
+ * spoken languages' own words ('Español (Sordos)', 'Français SME'). */
+const SDH_WORDS = phraseList(['sdh', 'cc', 'closed caption', 'closed captions', 'hearing impaired', 'hard of hearing', 'hoh',
+	'sme', 'sourds et malentendants', 'sourds', 'malentendants', 'para sordos', 'sordos', 'para surdos', 'surdos',
+	'für hörgeschädigte', 'hörgeschädigte', 'für gehörlose', 'gehörlose', 'для слабослышащих', 'слабослышащих', 'для глухих',
+	'청각장애인용', '聴覚障害者用', '听障', '聽障']);
 /** How full a track in `language` is: what defaultSubtitles takes the highest of. */
 function subtitleScore(t: TrackChoice, language: string): number {
 	const name = words(t.name);
 	const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
 	const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
-	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (SDH.test(name) ? 1 : 0)
+	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (without(tokens(name), SDH_WORDS).found ? 1 : 0)
 		+ (language === 'zh' && trackScript(t) === 'Hans' ? 0.5 : 0); // of equals, simplified (as defaultSpokenSubtitles)
 }
 
+/** What a label says a track goes without ('English Subs without Karaoke (ASS)'): that doesn't make it partial. */
+const WITHOUT_PARTS = /(?<![\p{L}\p{N}])(?:without|no|non|sans|sin|sem|ohne) (?:karaoke|songs?|signs?|lyrics?)(?![\p{L}\p{N}])/gu;
 /** Partial translations are never a source transcript, regardless of the language tag. */
 export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' | 'commentary' | 'description'>): boolean {
-	const name = words(track.name ?? '');
+	const name = words(track.name ?? '').replace(WITHOUT_PARTS, ' ');
 	return !!(track.isForced || track.commentary || track.description ||
 		/\b(signs?|songs?|forced|karaoke|lyrics?|typesetting|partial|foreign|op|ed|opening|ending|commentary|description)\b|\bs s\b|\b(?:no|non) dialogue\b/.test(name));
 }
@@ -81,17 +103,20 @@ export function trackScript(t: { language: string; name?: string }): 'Hans' | 'H
 
 /** Words that only say which Chinese script a track is in: 'Chinese (Simplified)' and '中文（繁體）' are plain labels. */
 const SCRIPT_WORDS = new Set(['simplified', 'traditional', '简体', '簡體', '簡体', '繁體', '繁体', '正體', '简', '繁', 'hans', 'hant', 'chs', 'cht', 'sc', 'tc', 'gb', 'big5']);
+// A label that is only a script ('Simplified', '繁体': Evangelion 3.0+1.01, The Last Dance) leaves nothing, as no name does.
 function withoutScript(name: string): string {
 	const w = name.split(' ');
-	while (w.length > 1 && SCRIPT_WORDS.has(w[w.length - 1])) w.pop();
-	while (w.length > 1 && SCRIPT_WORDS.has(w[0])) w.shift();
+	while (w.length && SCRIPT_WORDS.has(w[w.length - 1])) w.pop();
+	while (w.length && SCRIPT_WORDS.has(w[0])) w.shift();
 	return w.join(' ');
 }
 
-/** Conservative spoken-language defaults: plain language labels only, and no guessing between candidates, except that
- * of a simplified and a traditional Chinese track, the simplified one (the script the pipeline and the site write). */
+/** Conservative spoken-language defaults: the plainly labelled track, else the qualified one (labelKind), and no guessing
+ * between candidates, except that of a simplified and a traditional Chinese track, the simplified one (the script the
+ * pipeline and the site write). Two plain tracks are ambiguous, not a reason to take a qualified one. */
 export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	return onlyOne(spokenCandidates(tracks, language), language);
+	const plain = spokenCandidates(tracks, language, 'plain');
+	return onlyOne(plain.length ? plain : spokenCandidates(tracks, language, 'qualified'), language);
 }
 /** The one of `candidates`, or the simplified of a simplified and a traditional Chinese pair; else null. */
 function onlyOne(candidates: readonly TrackChoice[], language: string): number | null {
@@ -113,7 +138,6 @@ function plainName(name: string, language: string): boolean {
 	if (!name.includes(' ')) return !name || languageFromName(name) === language;
 	return onlyNames(name.split(' '), language);
 }
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
 /** Whether `tokens` (words() form) are nothing but `language`'s names (languageNames) and codes, each whole, in any
  * order: 'japanese 日本語', 'indonesian bahasa indonesia', 'japanese ja'. */
 function onlyNames(tokens: readonly string[], language: string): boolean {
@@ -127,18 +151,94 @@ function onlyNames(tokens: readonly string[], language: string): boolean {
 	}
 	return true;
 }
-// A plain label but for its SDH words: 'SDH', 'Japanese (SDH)', '日本語 [CC]', 'English (Hearing Impaired)'.
-function sdhLabel(t: TrackChoice, language: string): boolean {
-	const name = words(t.name ?? '');
-	return SDH.test(name) && plainName(name.replace(new RegExp(SDH.source, 'g'), ' ').replace(/ +/g, ' ').trim(), language);
+/** Words a label may add to its language's names and still name a full track in it, each seen on real files (the
+ * media server's 712 Matroska files, 2026-11-18) or the same word in another spoken language: that it is subtitles, that
+ * it is the full, main or official one, its format, the service it came from, and where the language is spoken beyond
+ * the region names Intl knows (regionNames). Not 'secondary', honorifics, numbers, groups' or translators' names. */
+const QUALIFIERS = phraseList([
+	'sub', 'subs', 'subtitle', 'subtitles', 'subtítulos', 'subtítulo', 'legenda', 'legendas', 'sous titres', 'sous titre', 'untertitel',
+	'субтитры', 'субтитри', 'altyazı', 'altyazi', '자막', '字幕', 'כתוביות', 'ترجمة', 'زیرنویس', 'उपशीर्षक',
+	'full', 'complete', 'dialogue', 'dialog', 'primary', 'main', 'standard', 'official', 'original', 'styled',
+	'completo', 'completos', 'completa', 'completas', 'diálogos', 'complet', 'complets', 'komplett', 'vollständig', 'полные', 'полный', 'повні',
+	'without karaoke', 'no karaoke', 'without songs', 'no songs', 'without signs', 'no signs', 'without lyrics', 'no lyrics',
+	'ass', 'ssa', 'srt', 'pgs', 'sup', 'vobsub', 'vtt', 'webvtt',
+	'cr', 'crunchyroll', 'amzn', 'amazon', 'prime video', 'nf', 'netflix', 'dsnp', 'disney', 'hulu', 'hbo', 'hmax', 'max', 'atvp',
+	'apple tv', 'itunes', 'bilibili', 'bstation', 'iqiyi', 'viki', 'wetv', 'funimation', 'hidive', 'adn', 'bd', 'bluray', 'blu ray',
+	'dvd', 'web', 'web dl',
+	'uk', 'us', 'usa', 'gb', 'br', 'latam', 'lat', 'la', 'eu', 'mx', 'ca', 'au', 'tw', 'cn', 'sg', '419',
+	'british', 'american', 'australian', 'canadian', 'irish', 'indian', 'european', 'iberian', 'latin american', 'latinoamericano',
+	'neutral', 'neutro', 'mexican', 'mexicano', 'brazilian', 'brasileiro', 'brasileño', 'europeu', 'canadien', 'québécois', 'belge',
+	'suisse', 'swiss', 'austrian', 'mainland', '中国大陆', '中國大陸', '大陆', '大陸', '台灣', '台湾',
+]);
+const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const REGION_CODES = LETTERS.flatMap((a) => LETTERS.map((b) => a + b)).filter((c) => c !== 'ZZ').concat('419', '150');
+const REGIONS = new Map<string, Phrase[]>();
+/** The world's regions as Intl names them in English and in `language` ('Brazil', 'Latin America', 'Brasil', 'España'),
+ * long and short. For Chinese, not Hong Kong or Macau: Chinese subtitles from there may be written Cantonese. */
+function regionNames(language: string): Phrase[] {
+	let found = REGIONS.get(language);
+	if (!found) {
+		const names = new Set<string>();
+		for (const locale of ['en', language]) for (const style of ['long', 'short'] as const) {
+			let d: Intl.DisplayNames;
+			try { d = new Intl.DisplayNames([locale], { type: 'region', style, fallback: 'none' }); } catch { continue; }
+			for (const code of REGION_CODES) {
+				if (language === 'zh' && (code === 'HK' || code === 'MO')) continue;
+				try { const name = d.of(code); if (name && name !== code) names.add(name); } catch { /* not a region */ }
+			}
+		}
+		found = phraseList([...names]);
+		REGIONS.set(language, found);
+	}
+	return found;
 }
-/** The tracks defaultSpokenSubtitles chooses between. */
-function spokenCandidates(tracks: readonly TrackChoice[], language: string): TrackChoice[] {
-	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && plainLabel(t, language));
+/** The tiers a full track in the spoken language is chosen from, in order: only when no track is in a tier is the next
+ * one looked at, and two tracks in one tier are ambiguous. */
+const TIERS = ['plain', 'qualified', 'sdh', 'other', 'secondary'] as const;
+type LabelKind = typeof TIERS[number];
+/** What marks a track as the lesser of two in its language ('English Secondary subs', 'Spanish Subs Secndary'), or the
+ * variant beside a standard one (Sephirotic's Evangelion: 'English Honorific Subtitles', 'Legenda com Honoríficos e Notas'). */
+const SECONDARY = phraseList(['secondary', 'secndary', 'alternative', 'alternate', 'alt', 'honorific', 'honorifics', 'honoríficos', 'honorificos']);
+/** Hong Kong and Macau: Chinese subtitles from there may be written Cantonese, so they come last. */
+const CANTONESE_REGIONS = phraseList(['hong kong', 'hk', '香港', 'macau', 'macao', '澳门', '澳門']);
+/** Labels of subtitles in two languages at once ('简日双语': Chinese and Japanese). */
+const BILINGUAL = /双语|雙語|双字|雙字|(?<![\p{L}\p{N}])(?:bilingual|dual subs?)(?![\p{L}\p{N}])/u;
+/** Whether `rest` (a label's tokens) names a language other than `language`: 'English' on a Japanese track, 'Cantonese'
+ * on a Chinese one, a Chinese script on anything else, two languages at once. Short Latin tokens are not read as codes
+ * here ('ts', 'adv', 'qc'): only names count. */
+function namesAnother(rest: readonly string[], language: string): boolean {
+	if (BILINGUAL.test(rest.join(' '))) return true;
+	return rest.some((w) => {
+		if (/^\p{Script=Latin}{1,3}$/u.test(w)) return false;
+		if (language !== 'zh' && SCRIPT_WORDS.has(w)) return true;
+		const named = languageFromName(w);
+		return !!named && named !== language;
+	});
 }
-/** The SDH tracks in `language` (sdhLabel), which chooseSubtitles falls back on when no track has a plain label. */
-function sdhCandidates(tracks: readonly TrackChoice[], language: string): TrackChoice[] {
-	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && sdhLabel(t, language));
+/** What a track's label says of it in `language`, its tier: 'plain' (plainLabel); 'qualified' (its language's names or
+ * none, beside QUALIFIERS or region names only: 'Spanish (Latin America)', 'Brazil', 'English Subtitles (CR)'); 'sdh'
+ * (either, beside SDH words: 'Japanese (SDH)', 'English (UK) [CC]'); 'secondary' (SECONDARY, and Chinese from Hong Kong
+ * or Macau); 'other' (anything else it doesn't read: a group's or a translator's name, a number, honorifics). Null only
+ * when the label names another language (namesAnother): then it says the tag is wrong, or the text is in two languages. */
+function labelKind(t: TrackChoice, language: string): LabelKind | null {
+	if (plainLabel(t, language)) return 'plain';
+	const sdh = without(tokens(t.name ?? ''), SDH_WORDS);
+	const rest = without(sdh.rest, [...QUALIFIERS, ...regionNames(language)]).rest;
+	if (namesAnother(rest, language)) return null;
+	const secondary = without(rest, language === 'zh' ? [...SECONDARY, ...CANTONESE_REGIONS] : SECONDARY);
+	if (secondary.found) return 'secondary';
+	if (rest.length < sdh.rest.length || sdh.found) {
+		if (plainName(rest.join(' '), language)) return sdh.found ? 'sdh' : 'qualified';
+	}
+	return 'other';
+}
+/** For the debugger, by tier (TIERS): a track's note, the rule that chose it, and what the note says came first. */
+const TIER_NOTES = ['plain', 'qualified', 'SDH', 'other label', 'secondary'];
+const TIER_RULES = ['only-plain', 'qualified', 'sdh', 'other-label', 'secondary'];
+const TIER_TRACKS = ['a plain track', 'a qualified track', 'an SDH track', 'a track with another label', 'a secondary track'];
+/** The full tracks in `language` whose label is of `kind`. */
+function spokenCandidates(tracks: readonly TrackChoice[], language: string, kind: LabelKind): TrackChoice[] {
+	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && labelKind(t, language) === kind);
 }
 
 export type AudioChoice = { number: number; language: string; name?: string };
@@ -192,9 +292,10 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 }
 
 /** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
- * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses, else, when no
- * track in the language has a plain label, the one labelled SDH (rule "sdh": its speaker names and sounds are less
- * trouble than a transcription's mishearings); none when the language is likely a dub (likelyDub), which is transcribed. */
+ * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses (rules
+ * "only-plain", "simplified", "qualified"), else, when no track in the language has a plain or a qualified label, the one
+ * labelled SDH (rule "sdh": its speaker names and sounds are less trouble than a transcription's mishearings); none when
+ * the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
 	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: `in ${trackLanguage(t)}` }
@@ -204,15 +305,20 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
 
 	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map((a) => a.language));
-	const candidates = lang ? spokenCandidates(text, lang) : [], sdh = lang ? sdhCandidates(text, lang) : [];
-	const srcConsidered = !lang ? [] : text.map((t) => ({ number: t.number, score: null,
-		note: candidates.includes(t) ? 'plain' : sdh.includes(t) ? (candidates.length ? 'SDH; a plain track comes first' : 'SDH')
+	const tiers = TIERS.map((kind) => lang ? spokenCandidates(text, lang, kind) : []);
+	// A tier only when the ones before it have no track at all: two plain tracks are ambiguous, not a reason to take a third.
+	const chosenTier = Math.max(0, tiers.findIndex((tier) => tier.length));
+	const pool = tiers[chosenTier];
+	const srcConsidered = !lang ? [] : text.map((t) => {
+		const tier = tiers.findIndex((tier) => tier.includes(t));
+		const note = tier >= 0 ? TIER_NOTES[tier] + (tier > chosenTier ? `; ${TIER_TRACKS[chosenTier]} comes first` : '')
 			: !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
-			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `label not plain: ${t.name}` }));
-	// SDH only when there's no plain track at all: two plain tracks are ambiguous, not a reason to take a third.
-	const pool = candidates.length ? candidates : sdh;
+			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `names another language: ${t.name}`;
+		return { number: t.number, score: null, note };
+	});
 	const src = lang && !dub ? onlyOne(pool, lang) : null;
 	const rule = !lang ? 'none' : dub ? 'dub'
-		: src !== null ? (pool === sdh ? 'sdh' : candidates.length === 2 ? 'simplified' : 'only-plain') : pool.length > 1 ? 'ambiguous' : 'none';
+		: src !== null ? (chosenTier === 0 ? (pool.length === 2 ? 'simplified' : 'only-plain') : TIER_RULES[chosenTier])
+		: pool.length > 1 ? 'ambiguous' : 'none';
 	return { trSubs, srcSubs: { value: src, rule, considered: srcConsidered }, dub };
 }

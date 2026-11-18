@@ -20,6 +20,7 @@ import unicodedata
 from . import bundle, query, reading
 from .query import wrapped
 from .reading import Reading, clock
+from .tracks import sung
 
 SHORT_LINE_S = 0.5  # a source line shorter than this is counted (a viewer can't read it)
 SHORT_PAGE_S, LONG_PAGE_S = 0.6, 7.0  # a page shown for less, or more, is counted (pagination's own limit is 7 s)
@@ -223,8 +224,9 @@ def checks(r: Reading) -> list[dict]:
 
 def compared(r: Reading) -> dict | None:
     """The two sources compared: the comparison's summary (the count of each kind; `disagreements`; `homophones`;
-    heard_frac; dt_abs_p90_ms; `strict`, the four kinds as the comparison first counted them, which is all a job
-    recorded before the kinds were told apart has), `apart_share` (of the equal pairs with both times, those more
+    heard_frac; dt_abs_p90_ms; all of the dialogue's, the lyrics' apart in `sung`, which a job recorded before they
+    were is None for; `strict`, the four kinds as the comparison first counted them, which is all a job recorded
+    before the kinds were told apart has), `apart_share` (of the dialogue's equal pairs with both times, those more
     than APART_MS apart) and `starts_agree` (for each source, the share of its lines that start within APART_MS of
     a line start of the other). None for a job whose sources weren't compared."""
     summary = (r.comparison() or {}).get("summary") or r.data("compare").get("summary")
@@ -239,8 +241,10 @@ def compared(r: Reading) -> dict | None:
                                                                           "only-heard")} if not refined else None)
     for k in ("only_heard_outside", "written", "heard", "heard_frac", "dt_abs_median_ms", "dt_abs_p90_ms"):
         out[k] = summary.get(k)
+    out["sung"] = summary.get("sung")  # None for a job that counted the lyrics' words with the dialogue's
+    lyrics = {x["line"] for x in (r.comparison() or {}).get("lines") or [] if x.get("sung")}
     apart = [abs(p["dt_ms"]) for p in (r.comparison() or {}).get("pairs") or []
-             if p.get("kind") == "equal" and p.get("dt_ms") is not None]
+             if p.get("kind") == "equal" and p.get("dt_ms") is not None and p.get("line") not in lyrics]
     out["apart_share"] = round(sum(d > APART_MS for d in apart) / len(apart), 4) if apart else None
     out["apart"] = {"n": sum(d > APART_MS for d in apart), "of": len(apart)} if apart else None
     starts = {v: sorted(i["t0"] for i in r.items(f"{v}.src.lines")) for v in ("subtitles", "transcript")}
@@ -294,7 +298,7 @@ def invariants(r: Reading, c: dict) -> list[dict]:
         [f"{v} {clock(x['t0'])} over the next by {x['by_ms']} ms: {x['text']}  |  {x['next']}"
          for v, s in c["sources"].items() for x in s["detail"]["overlaps_made"]])
     if all(v in c["sources"] for v in ("subtitles", "transcript")):
-        said = r.items("subtitles.src.lines")
+        said = [i for i in r.items("subtitles.src.lines") if not sung(i["text"])]  # a lyric line is no dialogue
         lost = []
         for d in r.items("transcript.dropped"):
             if not (d["attrs"].get("why") or "").startswith("song"):
@@ -366,6 +370,11 @@ MEASURES = {
     # disagreements were the comparison's own, and a cry heard and not written is one (taking sound lines out of
     # Ghost in the Shell E01's subtitles took its only-heard from 24 to 32). Reported.
     "strict": (None, 0, 0),
+    # The lyrics (subtitle lines in music notes), counted apart from the dialogue the numbers above are of: the
+    # transcript leaves out by design what the translation doesn't translate, songs among it, so Alice and Steve
+    # S01E01's final song, left out, took its only-written from 305 to 353 and its heard share from 0.902 to 0.886 with
+    # nothing heard worse. Reported.
+    "sung": (None, 0, 0),
     # The job's own checks, by name (a check that fails is said whatever its number did).
     "check.alignment.fit": ("higher", 0.05, 0),  # the share of lines whose shift agrees with their neighbours'
     "check.alignment.confidence": (None, 0, 0),  # whether the aligner's model would have written it: not timing
@@ -392,7 +401,7 @@ def measure_name(key: str) -> str:
         return parts[0]
     if parts[0] == "check":
         return "check." + ".".join(parts[2:]).split("@")[0]
-    return next((name for name in ("strict", "starts_agree") if name in parts), parts[-1])
+    return next((name for name in ("strict", "starts_agree", "sung") if name in parts), parts[-1])
 
 
 def measure(key: str) -> tuple:
@@ -403,7 +412,7 @@ def measure(key: str) -> tuple:
 def numbers(c: dict) -> dict:
     """The scorecard's numbers, flat: {key: value}, None for what the job doesn't have. Keys: source.<variant>.<name>,
     translation.<variant>/<translation>.<name>, rule.<scope>.<rule>[.<reason>], check.<scope>.<name>[@<side>],
-    checks_failed, compare.<name>, spend.total and spend.<stage>."""
+    checks_failed, compare.<name> (compare.sung.<name>: the lyrics'), spend.total and spend.<stage>."""
     out = {}
     for v, s in c["sources"].items():
         out.update({f"source.{v}.{k}": x for k, x in s.items() if k != "detail"})
@@ -426,6 +435,8 @@ def numbers(c: dict) -> dict:
             out.update({f"compare.strict.{kind}": n for kind, n in (x or {}).items()})
         elif k == "starts_agree":
             out.update({f"compare.starts_agree.{v}": (s or {}).get("share") for v, s in x.items()})
+        elif k == "sung":
+            out.update({f"compare.sung.{name}": n for name, n in (x or {}).items()})
         elif k != "apart" and not isinstance(x, dict):
             out[f"compare.{k}"] = x
     out["spend.total"] = c["spend"]["total"]
@@ -654,6 +665,11 @@ def text(c: dict) -> str:
         apart = cmp.get("apart")
         out.append(f"  heard {percent(cmp['heard_frac'])} of the subtitles' sounds; heard where no subtitle line is: "
                    f"{number(cmp['only_heard_outside'])} words")
+        if (sung := cmp.get("sung")) is not None:
+            kinds = ", ".join(f"{k} {number(sung[k])}" for k in ("different", "only-written", "only-heard"))
+            out.append(f"  lyrics (lines in music notes), counted apart: {number(sung['lines'])} lines, disagreements "
+                       f"{number(sung['disagreements'])} ({kinds}), heard {percent(sung['heard_frac'])} of their sounds"
+                       if sung["lines"] else "  lyrics (lines in music notes): none")
         out.append(f"  same-word starts differ by {number(cmp['dt_abs_median_ms'])} ms (median), "
                    f"{number(cmp['dt_abs_p90_ms'])} ms (90th percentile); over {APART_MS} ms apart: "
                    f"{percent(cmp['apart_share'])}" + (f" ({apart['n']} of {apart['of']})" if apart else ""))

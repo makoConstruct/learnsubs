@@ -27,7 +27,7 @@ class Shifting(FakeAligner):
     """FakeAligner finding every line's speech 0.4 s after its subtitle: the supplied translation's placement is
     scored, moved against kept."""
 
-    def estimate_offsets(self, em, frame_s, cues_words):
+    def estimate_offsets(self, em, frame_s, cues_words, sung=()):
         return [0.4] * len(cues_words), {"cues_used": len(cues_words), "within_0.3s": 1.0, "median_s": 0.4}
 
 
