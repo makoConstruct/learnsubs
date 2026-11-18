@@ -64,11 +64,19 @@ def released(spans, rate=1.0, late=0, step=(float("inf"), 0)):
             for start, end in spans]
 
 # The gloss prompt as it was when glosses were always English: unchanged, so cached glosses stay valid.
-ENGLISH_PROMPT = """You write a gloss of French film subtitles for people learning French: a very direct English translation of each line.
+ENGLISH_PROMPT = """You write a gloss of French film subtitles for people learning French: a close English translation of each line, read
+beside it.
 
-Translate as literally as readable English allows. Keep each French word's own meaning rather than an idiomatic
-equivalent, keep the order of ideas where English permits, and don't add, drop or smooth over anything that is
-said. Write the English in Latin script. Keep names as they are. Each line is translated on its own; the lines before it are only context.
+Stay close to the French: give each word the sense it has in its line, keep a word's own meaning rather than a looser
+idiom, and don't add, drop or smooth over anything that is said: keep a speaker's interjections, fillers and verbal
+tics (an ending a character puts on every line), romanised where English has no word for them. But write every line as
+grammatical English, in English word order, with the articles, linking verbs and pronouns English needs where French leaves them out:
+"I was young", never "I young was". Translate greetings, slang and set phrases by what they mean where they are said,
+not word by word. Keep the names of people and places as names, as English writes them. Write the English in Latin script.
+
+The lines follow each other in one film: read them together, as a sentence can run on from one line to the next, and
+give a word the same sense throughout. Translate each line as one line of the gloss. In a line where turns start with
+a dash ("- ... - ..."), each turn is a different speaker's: translate each turn on its own, after its dash.
 
 Lines to translate (index: text):
 0: Bonjour
@@ -114,7 +122,7 @@ class GlossFileTest(unittest.TestCase):
     def test_prompt_asks_for_the_target_language(self):
         prompt = self.prompt("de")
         self.assertNotIn("English", prompt)
-        self.assertIn("a very direct German translation of each line", prompt)
+        self.assertIn("a close German translation of each line", prompt)
         self.assertIn("one German line per index", prompt)
         self.assertEqual(prompt, ENGLISH_PROMPT.replace("English", "German"))
 
@@ -1462,8 +1470,10 @@ class AlignmentGateTest(unittest.TestCase):
         job.check_alignment(self.result(10, 0.18, 0.22, cues=10))
         self.assertIsNone(job.check_alignment(self.result(19, 0.0, 0.0)))
 
-    def guarded(self, cues_used, within, score, lines, before_cue, unwritten=0):
+    def guarded(self, cues_used, within, score, lines, before_cue, unwritten=0, least=None):
         result = self.result(cues_used, within, score)
+        if least is not None:
+            result["offset_stats"]["within_0.3s_least"] = least
         result["cues"] = [{"words": [{"score": 0.05}] * unwritten + [{"score": score}] * (100 - unwritten)}]
         return {**result, "guard": {"lines": lines, "before_cue": before_cue, "moved": []}}
 
@@ -1476,16 +1486,33 @@ class AlignmentGateTest(unittest.TestCase):
         self.assertIsNone(job.check_alignment(self.guarded(204, 0.86, 0.64, 279, 15, unwritten=41)))
         self.assertIsNone(job.check_alignment(self.guarded(201, 0.94, 0.69, 289, 9, unwritten=36)))
 
-    def test_many_lines_found_before_their_own_cue_are_a_warning_not_a_failure(self):
-        # Ghost in the Shell S01E01's subtitles with their second half put 5 s late (another cut, past what the
-        # shifts follow): 92 of 289 lines were first found before their cue, where the file as it is has 9.
-        self.assertEqual(job.check_alignment(self.guarded(201, 0.57, 0.29, 289, 92)),
-                         "32% of the subtitles' lines were first found before their own time in the file (a few percent "
-                         "in subtitles that fit): parts of them may be for another cut")
-        # the same file with its second half 3 s late, which the shifts follow: 19 lines
-        self.assertIsNone(job.check_alignment(self.guarded(201, 0.95, 0.45, 289, 19)))
-        self.assertIsNone(job.check_alignment(self.guarded(15, 0.9, 0.5, 15, 9)))  # too few lines to tell
+    def test_subtitles_that_fit_noisy_audio_are_no_warning(self):
+        # Underground Mossad E01 (Kan, Hebrew: a music bed, crowds; confidence 0.39): 88 of 242 lines first found before
+        # their cue, and the transcript has them within a second of where they were found; at worst 22 of 40 lines in
+        # a row fit as their neighbours do. Sebasi (Korean): 108 of 464 before their cue, 36 of 40 at worst.
+        self.assertIsNone(job.check_alignment(self.guarded(232, 0.77, 0.39, 242, 88, least=0.55)))
+        self.assertIsNone(job.check_alignment(self.guarded(460, 0.97, 0.795, 464, 108, least=0.9)))
+
+    def test_a_stretch_for_another_cut_is_a_warning_not_a_failure(self):
+        # Ghost in the Shell S01E01's subtitles with their last quarter put 5 s late (another cut, past what the shifts
+        # follow): 45 of 263 lines first found before their cue, about as many as in noisy subtitles that fit, but at
+        # worst 8 of 40 lines in a row fit as their neighbours do.
+        self.assertEqual(job.check_alignment(self.guarded(200, 0.77, 0.505, 263, 45, least=0.2)),
+                         "in one stretch of the subtitles only 20% of 40 lines in a row fit their speech where the lines "
+                         "around them do (half or more in subtitles that fit): parts of them may be for another cut")
+        # the same file with its second half 5 s late
+        self.assertIsNotNone(job.check_alignment(self.guarded(200, 0.58, 0.37, 263, 88, least=0.1)))
+        # and with its second half 3 s late, which the shifts follow: 11 lines before their cue, 35 of 40 at worst
+        self.assertIsNone(job.check_alignment(self.guarded(200, 0.96, 0.61, 263, 11, least=0.875)))
+        self.assertIsNone(job.check_alignment(self.guarded(15, 0.9, 0.5, 15, 9, least=0.1)))  # too few lines to tell
         self.assertIsNone(job.check_alignment(self.result(201, 0.57, 0.29)))  # an aligned source that doesn't say
+
+    def test_many_lines_found_before_their_own_cue_are_a_warning_not_a_failure(self):
+        # Ghost in the Shell S01E01's subtitles with their second half put 4 s late: the shifts follow it as far as
+        # they look (3 s) and agree with each other, but 127 of 263 lines were first found before their cue.
+        self.assertEqual(job.check_alignment(self.guarded(200, 0.94, 0.573, 263, 127, least=0.875)),
+                         "48% of the subtitles' lines were first found before their own time in the file (at most about "
+                         "a third in subtitles that fit): parts of them may be for another cut")
 
     def test_subtitles_for_other_speech_fail_whatever_else_they_say(self):
         # the same subtitles 5 minutes late: fit 0.15, confidence 0.017, 139 of 289 lines before their cue

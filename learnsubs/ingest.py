@@ -175,6 +175,11 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         n, pieces = count(), sum(not e.is_comment and e.style in typeset for e in subs)
         join_fragments(subs, typeset, line_height(subs))
         tally.append(f"{pieces} typeset pieces joined into {pieces - n + count()} lines ({', '.join(sorted(typeset))})")
+    if credited := credits(subs, lang):
+        gone = {id(e) for e in credited}
+        subs.events = [e for e in subs if id(e) not in gone]
+        dropped += [_dropped(e, "credit") for e in credited]
+        tally.append(f"{len(credited)} line{'s' * (len(credited) != 1)} of credits taken out")
     changed = []  # source lines whose text was changed, as the trace has them
     kept = [] if traced else None  # lines of sounds alone that were kept, and why: worked out only for the trace
     if lang is not None:  # the spoken language's own subtitles, as the source
@@ -293,6 +298,79 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
         if id(e) in found:
             readings.setdefault(canon(e.plaintext), found[id(e)])
     return tally
+
+
+# Credits: who wrote, translated or edited the subtitles, in lines of their own at the file's start or end, which
+# nobody says. Round 2026-11-18 found them in 3 of the 6 new films: TED's "Переводчик: Olga Lazareva / Редактор: Olga
+# Mansurova" (Translator, Editor) and "תמלול: Gavriella Pollack / עריכה: Adham Tarek" (Transcription, Editing) at
+# 0:00-0:07, and an uploader's "Субтитры: Юрий Белов, 2024 / linkedin.com/in/belov" (Subtitles) as the last line; read as
+# speech they were aligned onto silence and glossed into the first sentence ("Transcription: Gavriella Pollack Editing:
+# Adham Tarek Hard to me to understand my sister."). None of the other films' first or last lines is one, and of the
+# test media's 140 text tracks every first or last line shaped "label: name" is a credit or a sign ("Episode 2: Chilly
+# Apothecary"), never speech. A row is a credit row when it is a label, a colon and names: the label starts with one of
+# the language's credit words (Lang.credits: Субтитры, תמלול, Untertitel von, 자막, ...), or, on the file's first line
+# at 0 ms, the label is a word and the names are Latin names in capitals (TED's shape, in every language: "Translator:
+# Maria Amelchenko / Reviewer: Yulia Kallistratova"). Names end with no sentence mark. A row can also be an address
+# (linkedin.com/in/belov, YTS.MX); with one, a row of a few words leading to it is the line's too ("Downloaded from /
+# YTS.MX").
+_LABELLED = re.compile(r"(?P<label>[^:：\d.!?…]{1,40}?)\s*[:：]\s*(?P<names>\S.*)")
+_ADDRESS = re.compile(r"(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:[a-z]{2,6}|[A-Z]{2,6})(?:/\S*)?")
+_SAID_ENDS = ".!?…。！？"
+NAMES_WORDS = 8  # at most, after a credit word ("Translated by: Fy, geckyzz")
+LEAD_WORDS = 5  # at most, in a row leading to an address ("Official YIFY movies site:")
+
+
+def _latin_names(names: str) -> bool:
+    """Names in Latin letters, each word in capitals: "Olga Lazareva", "Maria Amelchenko, Yulia Kallistratova"."""
+    parts = [p.strip() for p in re.split(r"[,&/]| and ", names) if p.strip()]
+    return bool(parts) and all(
+        1 <= len(words := p.split()) <= 4 and all(
+            unicodedata.name(w[0], "").startswith("LATIN CAPITAL") and re.fullmatch(r"[^\W\d_][\w'’.-]*", w)
+            for w in words) for p in parts)
+
+
+def credit_line(text: str, credit_words, *, first_at_0: bool) -> bool:
+    """Whether a line's text (rows split by "\\n") is a credit (see above). first_at_0: it is the file's first line and
+    starts at 0 ms, where TED's shape is one."""
+    from .text import DIRECTIONAL
+    rows = [r.strip() for r in DIRECTIONAL.sub("", text).split("\n") if r.strip()]
+    kinds = []
+    for row in rows:
+        if _ADDRESS.fullmatch(row):
+            kinds.append("address")
+            continue
+        m = _LABELLED.fullmatch(row)
+        label, names = (m["label"].strip(), m["names"].strip()) if m else ("", "")
+        if not m or names[-1] in _SAID_ENDS or len(label.split()) > 4:
+            kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
+        elif label.casefold().startswith(tuple(credit_words)) and len(names.split()) <= NAMES_WORDS:
+            kinds.append("credit")
+        elif first_at_0 and " " not in label and _latin_names(names):
+            kinds.append("credit")
+        else:
+            kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
+    if not rows or None in kinds:
+        return False
+    return all(k == "credit" for k in kinds) or "address" in kinds
+
+
+def credits(subs, lang) -> list:
+    """The lines of credits (credit_line) at the start and the end of subtitles, as many in a row as there are, but
+    never every line. lang: the spoken language of a source, whose credit words are looked for; None for a translation,
+    whose language isn't told here, and every language's are (the English track of the Russian TED talk opens
+    "Translator: Maria Amelchenko / Reviewer: Yulia Kallistratova", which became a page of its own over no speech)."""
+    from . import langs
+    events = sorted((e for e in subs if not e.is_comment and e.plaintext.strip()), key=lambda e: e.start)
+    words = getattr(lang, "credits", ()) if lang is not None else tuple(
+        w.casefold() for e in langs.REGISTRY.values() for w in e.get("spoken", {}).get("credits", ()))
+    head = 0
+    while head < len(events) - 1 and credit_line(events[head].plaintext, words,
+                                                 first_at_0=head == 0 and events[head].start == 0):
+        head += 1
+    tail = len(events)
+    while tail - 1 > head and credit_line(events[tail - 1].plaintext, words, first_at_0=False):
+        tail -= 1
+    return events[:head] + events[tail:]
 
 
 # A line's rows shown on as a line of their own start this soon after it ends (ms), as do the lines that come or go

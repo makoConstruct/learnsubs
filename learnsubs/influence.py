@@ -1,7 +1,8 @@
 """Translation<->src word influence with Jev (src: the spoken language, e.g. Japanese; the translation is in
 any langs.TrLang, English by default; units call its side "tr": tr_words, tr_text).
 
-1. merge_crossed: adjacent units whose translated lines borrow from each other's src lines get merged.
+1. merge_crossed: adjacent units whose translated lines borrow from each other's src lines get merged (never a
+   gloss's, made line by line, nor a line that opens by repeating the one before it).
 2. For every translated word, ask (one request, one Score question per src word) how much of its
    meaning comes from each src word; and for every src word, how much it contributes to
    each translated word. influence[en][src] = mean of the two directions, in 0..1.
@@ -19,6 +20,7 @@ import asyncio
 import dataclasses
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 from . import langs, trace
@@ -32,6 +34,17 @@ CTX = 3  # neighbours on each side quoted by the "ctx" reference mode
 # to 0.83 to 1.59; 15 were not (each line translates its own), and 14 of those add up to 0.56 to 0.74: one answer
 # barely likely, 0.51 to 0.62, and the other 0.05 to 0.21. The other adds up to 0.89, at a cut that is no longer made.
 CROSSED_SUM = 0.8
+# Words repeated across a boundary are no evidence of a crossing (each line's translation has its own copy of them), but
+# Jev reads them as one. On the 2026-11-18 corpus every merge of a pair whose second line opens with the words the first
+# ended on, or with the two or more it began with, was each line translating its own: Federmesser (Russian TEDx) 8:15
+# "...очень любивший музыку. | Любивший музыку — я всю жизнь..." ("...and very loving music. | Loving music — all my
+# life I..."), twice, and 16:38 "...осмелеть. | Осмелеть. ..." ("...get bold. | Get bold. ..."); Link Click S01E01
+# 14:52 "...谁愿意干这倒霉活 | 倒霉活" ("...who'd do this rotten job | Rotten job"); and S01E03's chant "龙阳龙阳 称霸球场 |
+# 龙阳龙阳 势不可挡" ("Longyang Longyang, rule the court | Longyang Longyang, unstoppable"), five times: 9 merges, none
+# a crossing, and none of the other 72 pairs merged in supplied subtitles (13 films) opens so. Words
+# repeated anywhere else stay askable: Sebasi (Korean talk) 4:18 repeats "잠들어 있을 거야" ("will be asleep") at both
+# lines' ends, and 1:49 opens both lines with one word alike (그래서, "so"), and the English reorders each's clauses.
+ECHO_OPENING = 2  # words two lines must open with alike for the second to repeat the first's opening
 ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
 
 # Question texts name the spoken language as {L} ("Japanese") and the translation's as {T} ("English").
@@ -123,6 +136,19 @@ def _cores(unit):
     return src, en
 
 
+def said_words(unit) -> list[str]:
+    """A unit's src words as echoed() compares them: each word's core, case folded, without punctuation."""
+    folded = (unicodedata.normalize("NFC", w.get("core") or "").casefold() for w in unit["src_words"])
+    return [k for k in ("".join(c for c in f if unicodedata.category(c)[0] in "LNM") for f in folded) if k]
+
+
+def echoed(a: list[str], b: list[str]) -> bool:
+    """Whether line b (its said_words) opens by repeating line a, the line before it: with the words a ended on, or
+    with the ECHO_OPENING or more that a began with."""
+    n = min(len(a), len(b))
+    return any(a[-k:] == b[:k] for k in range(1, n + 1)) or n >= ECHO_OPENING and a[:ECHO_OPENING] == b[:ECHO_OPENING]
+
+
 async def together(aws) -> list:
     """The awaitables' results, run at once, as gather's. The first one to raise stops the others (cancelled, and
     awaited), and its error is raised: nothing goes on being paid for once the outcome is decided."""
@@ -139,13 +165,19 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
     """Merge neighbours when a translated line translates content of the other unit's src line: two questions, one
     each way, whose answers together say so (CROSSED_SUM). The trace's influence.merge has the answers of each merge
     made ("crossed") and of each pair kept apart on one likely answer alone ("one-sided").
+    Never asked: units of a gloss (marked "gloss" by pair.pair_section), whose lines each translate their own, so none
+    is merged (one note, "gloss"); and a pair whose second line opens by repeating the first (echoed: "echo").
     tr: the translation's langs.TrLang (None: English). trace_dir: the directory's name its trace notes give (dir):
     a job scores its translations at once.
 
     The question about each pair of neighbours the walk could ask goes out at once first, once for each alike pair, and
     the walk takes the answers from Jev's cache: it only asks again about a pair that follows a merge (whose first unit
     is then the merged one), so a question asked ahead about the unit after a merged one is paid for and not used."""
+    if any(u.get("gloss") for u in units):
+        trace.note("influence.merge", dir=trace_dir, why="gloss")
+        return units
     joiner = (tr or langs.translation("en")).joiner  # between the translated texts of merged units
+    lines = {u["id"]: said_words(u) for u in units}  # as paired: the walk changes a unit it merges into in place
     named, tr = labels(lang, tr)
     L, key, T, tkey = named.name, _key(named.name), tr.name, _key(tr.name)
 
@@ -167,20 +199,22 @@ async def merge_crossed(jev: Jev, units: list[dict], lang, max_gap=2.0, max_len=
 
     def askable(p, u):
         bilingual = p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]
-        return bilingual and u["start"] - p["end"] < max_gap and u["end"] - p["start"] < max_len
-
-    # Alike pairs (a line repeated) make the same request: asked at once, each would be paid for.
-    ahead = {(a["src_text"], a["tr_text"], b["src_text"], b["tr_text"]): (a, b)
-             for a, b in zip(units, units[1:]) if askable(a, b)}
-    await together(crossed(a, b) for a, b in ahead.values())
+        return bilingual and not limit(p, u)
 
     def limit(p, u):
-        """Which limit keeps two bilingual neighbours apart (the trace's influence.merge), if one does."""
+        """What keeps two bilingual neighbours from being asked about (the trace's influence.merge), if anything."""
         if p["src_words"] and p["tr_words"] and u["src_words"] and u["tr_words"]:
             if not u["start"] - p["end"] < max_gap:
                 return "gap"
             if not u["end"] - p["start"] < max_len:
                 return "length"
+            if echoed(lines[p.get("merged", [p["id"]])[-1]], lines[u["id"]]):
+                return "echo"
+
+    # Alike pairs (a line repeated) make the same request: asked at once, each would be paid for.
+    ahead = {(a["src_text"], a["tr_text"], b["src_text"], b["tr_text"]): (a, b)
+             for a, b in zip(units, units[1:]) if askable(a, b)}
+    await together(crossed(a, b) for a, b in ahead.values())
 
     out, said = [units[0]], {}  # said: the answers each merged unit was made on, by the unit (the trace's)
     for u in units[1:]:

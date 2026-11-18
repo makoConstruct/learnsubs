@@ -82,11 +82,13 @@ class InfluenceTest(unittest.TestCase):
         self.assertEqual(merged, [units[0], both, dict(units[3], id=2), dict(units[4], id=3), dict(units[5], id=4)])
 
     def test_a_question_asked_ahead_twice_over_is_paid_for_once(self):
-        """Three alike lines in a row make the same question of both their pairs, which asked one at a time came from
-        the cache the second time."""
-        units = [unit(i, 1.5 * i, 1.5 * i + 1, "Oui", "Yes") for i in range(3)]
+        """Two alike pairs of lines (a pair said twice over, as a chorus is) make the same question, which asked one
+        at a time came from the cache the second time. (Three alike lines in a row once did too; the second line
+        opens by repeating the first, which is no longer asked about.)"""
+        units = [unit(i, 10.0 * (i // 2) + 1.5 * (i % 2), 10.0 * (i // 2) + 1.5 * (i % 2) + 1, *said)
+                 for i, said in enumerate([("Oui", "Yes"), ("Non", "No")] * 2)]
         merged, j = self.merge(units)
-        self.assertEqual((len(merged), self.merge_questions(), self.spent), (3, [("Yes", "Yes")], [0.001]))
+        self.assertEqual((len(merged), self.merge_questions(), self.spent), (4, [("Yes", "No")], [0.001]))
 
     def test_one_answer_barely_yes_and_the_other_no_is_not_a_crossing(self):
         """Ghost in the Shell S01E02's two longest units (8.9 s; 8.2 s with the gloss) were one such merge: "part of
@@ -114,6 +116,85 @@ class InfluenceTest(unittest.TestCase):
                          [{"a": 0, "b": 1, "why": "one-sided", "answers": [0.1, 0.59]},
                           {"into": 2, "from": [2, 3], "why": "crossed", "answers": [[0.66, 0.47]]},
                           {"into": 3, "from": [4, 5], "why": "crossed", "answers": [[0.12, 0.79]]}])
+
+    def merge_noted(self, units, lang=FR):
+        """merge_crossed's units, and its influence.merge notes (without kind, at and dir)."""
+        from learnsubs import trace
+
+        async def go():
+            j = jev.Jev(spend=self.spent.append)
+            try:
+                return await influence.merge_crossed(j, units, lang)
+            finally:
+                await j.close()
+        with trace.recording(self.temp):
+            merged = asyncio.run(go())
+        notes = [json.loads(l) for l in (self.temp / "trace.jsonl").read_text().splitlines()]
+        return merged, [{k: v for k, v in n.items() if k not in ("kind", "at", "dir")} for n in notes
+                        if n["kind"] == "influence.merge"]
+
+    def test_a_gloss_is_never_merged_nor_asked_about(self):
+        """A gloss is written a line for each source line (gloss.PROMPT), so nothing can cross between its lines. On
+        the 2026-11-18 corpus all 13 gloss merges were each line translating its own: Jev took a repeated phrase for a
+        crossing, as in TEDx Yanai (Hebrew) 0:11.6, 0.54 and 0.39 (sum 0.93): "Hard to me to know what passes in her
+        head, if comfortable to her and good to her." | "Hard to me," the start of the next sentence."""
+        he = langs.get("he")
+        know = dict(unit(0, 11.6, 15.9, "קשה לי לדעת מה עובר לה בראש, אם נוח לה וטוב לה.",
+                         "Hard to me to know what passes in her head, if comfortable to her and good to her."),
+                    gloss=True)
+        hard = dict(unit(1, 15.9, 17.0, "קשה לי,", "Hard to me,"), gloss=True)
+        self.answers = {(know["tr_text"], hard["tr_text"]): {"e1j2": 0.54, "e2j1": 0.39}}
+        merged, notes = self.merge_noted([know, hard], he)
+        self.assertEqual(([u.get("merged") for u in merged], self.posted), ([None, None], []))
+        self.assertEqual(notes, [{"why": "gloss"}])  # one note for the translation, none a pair
+
+    def test_a_line_opening_with_what_the_line_before_said_is_not_asked_about(self):
+        """Words repeated across a boundary aren't evidence of a crossing: each line's translation has its own copy.
+        Merged before on Jev's answers: Federmesser (Russian TEDx) 8:15.4, a line that opens with the words the one
+        before ended on ("…and very loving music. | Loving music — I grew up in that music all my life,"), 0.54 and
+        0.29; and Link Click S01E03's chant, lines that open with the same two words or more ("Longyang Longyang,
+        dominate the court | Longyang Longyang, unstoppable"), 0.15 and 0.67, merged four times over."""
+        ru = langs.get("ru")
+        humour = unit(0, 495.4, 498.5, "с прекрасным чувством юмора и очень любивший музыку.",
+                      "with a splendid sense of humor and a love for music.")
+        music = unit(1, 498.5, 501.5, "Любивший музыку — я всю жизнь росла в этой музыке,",
+                     "He loved music, my whole life I was growing up with that music,")
+        music["src_words"] = [{"core": w, "surface": w} for w in "Любивший музыку я всю жизнь росла в этой музыке".split()]
+        self.answers = {(humour["tr_text"], music["tr_text"]): {"e1j2": 0.54, "e2j1": 0.29}}
+        merged, notes = self.merge_noted([humour, music], ru)
+        self.assertEqual(([u.get("merged") for u in merged], self.posted), ([None, None], []))
+        self.assertEqual(notes, [{"a": 0, "b": 1, "why": "echo"}])
+
+        zh = langs.get("zh")
+        chant = [unit(0, 280.68, 284.27, "龙阳龙阳 称霸球场", "Longyang, Longyang! Dominate the ball!"),
+                 unit(1, 284.27, 287.85, "龙阳龙阳 势不可挡", "Longyang, Longyang! Win it for us all!")]
+        for u, words in zip(chant, (["龙阳", "龙阳", "称霸", "球场"], ["龙阳", "龙阳", "势不可挡"])):
+            u.update(src_words=[{"core": w, "surface": w} for w in words],
+                     allowed=[[1] * len(words) for _ in u["tr_words"]])
+        self.answers = {tuple(u["tr_text"] for u in chant): {"e1j2": 0.15, "e2j1": 0.67}}
+        self.temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        merged, notes = self.merge_noted(chant, zh)
+        self.assertEqual(([u.get("merged") for u in merged], self.posted), ([None, None], []))
+        self.assertEqual(notes, [{"a": 0, "b": 1, "why": "echo"}])
+
+    def test_words_repeated_elsewhere_in_the_lines_are_still_asked_about(self):
+        """Lines that repeat words but don't open with them are asked, and merged on the answers as before. Right
+        merges of Sebasi (Korean talk) whose English reorders the clauses: 4:18.0 "This small piece of chance will be
+        asleep in you | I don't know if I'll remember you, but this chance will be asleep" (English: "I do not know
+        if I will remember you | but this will be in you"), and 1:49.4, two lines that open with one word alike, 그래서
+        ("so"): "So, ah, if I stay like this it'll keep going up | So I said I won't sell" ("I said I am not selling |
+        as I thought the price would keep going up")."""
+        ko = langs.get("ko")
+        chance = unit(0, 258.0, 261.0, "이 작은 우연의 조각이 너 안에 잠들어 있을 거야", "I do not know if I will remember you")
+        asleep = unit(1, 261.0, 265.5, "나도 너를 기억할지 못할지 모르겠지만 이 우연이 잠들어 있을 거야",
+                      "but this will be in you")
+        up = unit(2, 300.0, 302.5, "그래서 아 이렇게 있으면 계속 올라가겠구나", "I said I am not selling")
+        sell = unit(3, 302.5, 305.0, "그래서 안 판다고 했어요", "as I thought the price would keep going up")
+        self.answers = {(chance["tr_text"], asleep["tr_text"]): {"e1j2": 0.64, "e2j1": 0.34},
+                        (up["tr_text"], sell["tr_text"]): {"e1j2": 0.52, "e2j1": 0.88}}
+        merged, notes = self.merge_noted([chance, asleep, up, sell], ko)
+        self.assertEqual([u.get("merged") for u in merged], [[0, 1], [2, 3]])
+        self.assertEqual([n["why"] for n in notes if n["why"] != "gap"], ["crossed", "crossed"])
 
     def test_scoring_reports_word_pairs_as_it_goes(self):
         d = self.temp / "gloss-de"

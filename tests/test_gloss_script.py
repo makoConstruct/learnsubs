@@ -87,7 +87,7 @@ class GlossScriptTest(unittest.TestCase):
             with self.subTest(target=target):
                 _, _, calls, _, _ = self.batch(target, answer(["x", "y", "z"]), answer(["x", "y", "z"]), answer(["x", "y", "z"]),
                                                answer(["x", "y", "z"]))
-                self.assertIn(f"said. {sentence} Keep names as they are.", calls[0]["messages"][0]["content"])
+                self.assertIn(f" as {langs.translation(target).name} writes them. {sentence}\n", calls[0]["messages"][0]["content"])
 
     def test_an_answer_in_another_script_is_asked_for_again_and_never_cached(self):
         out, spent, calls, cached, printed = self.batch("ka", answer(GEORGIAN_AS_RUSSIAN, 0.002), answer(GEORGIAN, 0.003))

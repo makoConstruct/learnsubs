@@ -200,6 +200,20 @@ class EngineTest(unittest.TestCase):
             _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
         self.assertEqual(stats["within_0.3s"], 1.0)
 
+    def test_the_least_share_that_fits_in_a_stretch_of_lines(self):
+        # A part of a file for another cut, past what the shifts follow, fits nowhere: each of its lines' own shifts
+        # is wherever its words best matched something else. (Ghost in the Shell S01E01 with its last quarter put 5 s
+        # late: 77% of the lines fit as their neighbours do, and 8 of 40 lines in a row at worst.)
+        em, cues_words = self.shifted_film()
+        cues_words = (cues_words * 3)[:12]
+        with patch.object(engine, "LOCAL_CUES", 4), \
+                patch.object(engine, "plateau_middle", side_effect=[0.0] * 8 + [2.0, -2.0, 0.0, 2.0]):
+            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        self.assertEqual((stats["within_0.3s"], stats["within_0.3s_least"]), (0.75, 0.25))
+        with patch.object(engine, "plateau_middle", side_effect=[0.0] * 8 + [2.0, -2.0, 0.0, 2.0]):
+            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        self.assertEqual(stats["within_0.3s_least"], 0.75)  # fewer lines than a stretch: the whole file's
+
     # Where a line's words may be looked for (align_lines). The films are quiet (blank) but for `said`: a frame's
     # letter and how sure the model is of it.
 
@@ -436,6 +450,53 @@ class EngineTest(unittest.TestCase):
         # the third line was found in what the second was first heard as, after the second's cue: left where it was
         self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]],
                          [(0, "next-line"), (1, "next-line"), (2, "after-earlier-cue")])
+
+    def test_a_last_word_just_past_its_cue_gives_way_to_the_next_lines_first(self):
+        # Sebasi (Korean), 7:58: 그래서 책을 읽는 거 독서하는 거는 사실은 자기가 좋아야 하는 거고 ("So reading books, reading,
+        # is really something you have to like yourself") and 운명적으로 어느 순간은... ("At some fated moment..."). The
+        # first line's 거고 (0.79) ran 34 ms past its cue's end, and the second line's 운명적으로 was found 14 ms after
+        # its own cue's start, 20 ms before 거고 ended: under the twentieth of a second a last word may run past its
+        # cue, the two lines the file keeps apart overlapped.
+        said = {}
+        self.say(said, 60, "geureoseo")
+        self.say(said, 88, "geog")  # 1.76 s
+        self.say(said, 132, "nmyeong")  # 2.64 s: past where the first line is looked for
+        em = self.quiet(300, said)
+        em[100, VOCAB["o"]] = em[100, VOCAB["u"]] = math.log(0.4)  # 2.0 s: 거고's o, and where 운명 was found
+        cues_words = [((1.0, 1.99), cue("geureoseo", "geogo")), ((1.99, 3.5), cue("unmyeong"))]
+        a = aligner()
+        a.align_cue(em, FRAME_S, 1.0, 1.99, cues_words[0][1])
+        a.align_cue(em, FRAME_S, 1.99, 3.5, cues_words[1][1])
+        self.assertEqual((cues_words[0][1][1].end, cues_words[1][1][0].start), (2.02, 2.0))  # as they were
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        first, second = (words for _, words in cues_words)
+        self.assertEqual(second[0].start, 2.0)
+        self.assertLessEqual(first[1].end, 1.99)
+        self.assertEqual([(m["line"], m["why"]) for m in guard["moved"]], [(0, "next-line"), (1, "after-earlier-cue")])
+
+    def test_a_line_over_the_line_before_and_before_its_cue_is_looked_for_from_its_cue(self):
+        # Underground Mossad E01 (Kan, Hebrew), 1:15 and 1:16: מה זה, הדבר הזה?! ("What is this thing?!", its last word
+        # 0.03, put to 76.41) and שייגעץ! ("Shaygetz!"), shown from 76.73 (shifted). The model wrote a little of
+        # שייגעץ 0.38 s before its cue (0.13: heard), over the end of the line before, which the file ends before
+        # this one starts; the transcript has it at 77.03.
+        said = {}
+        self.say(said, 55, "ma")
+        self.say(said, 64, "hadavar")
+        self.say(said, 95, "hahe", p=0.03)  # 1.9 s: the line's last word, unheard, to 2.1 s
+        said[102] = ("s", 0.15)  # 2.04 s: the s of shaygets, faintly, in it
+        self.say(said, 146, "haygets", p=0.5)  # 2.92 s: the rest, in its cue
+        em = self.quiet(300, said)
+        cues_words = [((1.0, 2.2), cue("ma", "hadavar", "hahe")), ((2.5, 3.5), cue("shaygets"))]
+        a = aligner()
+        for (s, e), words in cues_words:
+            a.align_cue(em, FRAME_S, s, e, words)
+        first, second = (words for _, words in cues_words)
+        self.assertEqual((first[2].end, second[0].start), (2.1, 2.04))  # as they were: over the line before's end
+        self.assertGreaterEqual(second[0].score, engine.HEARD)
+        guard = a.align_lines(em, FRAME_S, cues_words, [0.0, 0.0])
+        self.assertGreaterEqual(second[0].start, 2.5)
+        self.assertEqual(first[2].end, 2.1)  # the line before stays as it was
+        self.assertEqual([(m["line"], m["why"], m["was"][0]) for m in guard["moved"]], [(1, "overlap", 2.04)])
 
     def test_a_heard_end_past_its_cue_stays(self):
         # speech does run past its cue's end: of the lines that ended after their cue, the transcript agreed with most

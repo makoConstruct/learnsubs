@@ -124,7 +124,7 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose
     """units.json from src_aligned.json and tr.srt, the translation (in tr, a langs.TrLang; None: English), moved with
     the source's shifts (place) or, with `choose`, as choose_placement decides (supplied subtitles; a gloss, written on
     the source's own lines, always moves with them). gloss: tr.srt is a gloss, read a line for each source line
-    (load_cues' every_line)."""
+    (load_cues' every_line), and each unit is marked "gloss"."""
     tr = tr or langs.translation("en")
     if not (d / "tr.srt").exists():
         sys.exit(f"{d.name}: no translation subtitles (tr.srt). Point the source's \"tr_subs\" in sections.json "
@@ -142,6 +142,9 @@ def pair_section(d: Path, lang, aligned_name="src_aligned.json", tr=None, choose
         trace.note("pair.placement", dir=d.name, moved=True, z_moved=None, z_kept=None)
     en = place(aligned["cues"], tr_cues, moved)
     units = build_units(aligned["cues"], en, lang, tr, trace_dir=d.name)
+    if gloss:  # each unit says its translation is a gloss, made line by line: influence.merge_crossed never merges one
+        for u in units:
+            u["gloss"] = True
     longest = max((u["end"] - u["start"] for u in units), default=0)
     trace.note("check", name="unit.longest_s", dir=d.name, value=longest, op="<=", threshold=LONG_UNIT_S,
                **{"pass": longest <= LONG_UNIT_S})

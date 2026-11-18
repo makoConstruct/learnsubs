@@ -41,27 +41,45 @@ MAX_JOBS = 4  # run_job containers at once, which bounds what a burst of jobs sp
 ENGINES = {
     # after the language's transcriber. lines-5: a fragment the chunks cut is joined to the next line by the pause
     # between their words (transcribe.join_fragments), and a translation's captions shown as a lyric is (in capitals)
-    # are no song, and leave the audio under them to be transcribed (ingest.song_styles)
-    "transcribe": "speech-filter-2 lines-5",
+    # are no song, and leave the audio under them to be transcribed (ingest.song_styles). lines-6: a piece still too long
+    # with no mark left in it is cut at its widest pause between words (transcribe.sentence_cues, TIE_S). lines-7: with
+    # spaces between words, a translation's cut at no mark moves on a word to its mark when the speech runs on (MOVE_S).
+    # lines-8: nor does a cut run on after a Korean verb's connective or final ending (langs/ko.py ends_clause)
+    "transcribe": "speech-filter-2 lines-8",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
-    # spelt, and in a transcript a name written one way); other languages' words are as they were
-    "align-transcript": "transcriber-timestamps frames-1 words-2",
+    # spelt, and in a transcript a name written one way); other languages' words are as they were. words-3: a number's
+    # thousands are grouped as its language writes them (Hebrew 5,000, German 5.000: spaced.spell_numbers), in the
+    # letters the aligner is given and Korean's romanisation shown
+    "align-transcript": "transcriber-timestamps frames-1 words-3",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
-    # nor Chinese signs in brackets, lyric rows and speaker dashes);
+    # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
+    # ingest.credits, nor in a language written with spaces a note in square brackets or one in parentheses after a
+    # row's sentence, spaced.shown);
     # frames: each line from its first found word to its last (2: the words looked for around the middle of the shifts
     # that fit the line, not the first; 3: which lines are held to their cues, ctc/engine.py align_lines: a line's end
     # checked against the next line as that one ends up, and an earlier line's words counted up to its own cue's end,
     # and a line unheard after its cue looked for inside it; 4: a line held back from the next line's words is looked
-    # for no earlier than its own cue, and the line before it ends where it then starts)
-    "align-subtitles": "shown-3 frames-4 words-2",
-    "readings": "prompt-1",  # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment
-    "gloss": "prompt-1",  # after gloss.MODEL
-    "pair": "overlap-2",
-    # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed)
-    "influence": "jev-latest ctx_srconly_aligned merge-2",
+    # for no earlier than its own cue, and the line before it ends where it then starts; 5: two lines the file keeps
+    # apart don't overlap as found, the one outside its own cue held)
+    "align-subtitles": "shown-4 frames-5 words-3",
+    # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
+    # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
+    # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
+    # is the Revised Romanization as said (langs/ko_roman.py), not the aligner's uroman. prompt-2: names read as names;
+    # Hebrew's transliteration in one scheme (kh, ts) and its points on the word's own letters
+    "readings": "prompt-2 matres-1 stress-1 rr-1",
+    # after gloss.MODEL. turns: a supplied line of two speakers is given with a dash before each turn (gloss.turns).
+    # prompt-2: grammatical English in English word order, slang by its sense, names as names, a character's tics kept;
+    # 8 lines before a batch and 3 after it
+    "gloss": "prompt-2 turns-1",
+    # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits)
+    "pair": "overlap-2 credits-1",
+    # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
+    # lines, nor a line that opens by repeating the one before it)
+    "influence": "jev-latest ctx_srconly_aligned merge-3",
 }
 
 # uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it. certifi is pinned so
@@ -70,7 +88,8 @@ TORCH = ("torch==2.14.1", "torchaudio==2.11.0")
 PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2", "unidic-lite==1.0.8", "pykakasi==2.3.0",
             "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "certifi==2026.10.19",
             "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "icu4py==1.1.0", "pypinyin==0.55.0", "cn2an==0.5.24",
-            "opencc-python-reimplemented==0.1.7", "cryptography==50.0.2", "fastapi[standard]==0.142.2")
+            "opencc-python-reimplemented==0.1.7", "kiwipiepy==0.24.1", "kiwipiepy-model==0.24.0", "ko-pron==1.3",
+            "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
 

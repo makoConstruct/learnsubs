@@ -21,7 +21,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-3 frames-4 words-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-4 frames-5 words-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 1 lines in, 1 dialogue lines out", "kind": ""},
@@ -65,13 +65,13 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 4, "total": 4}
   ],
   [
-   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-2 credits-1", "influence": "jev-latest ctx_srconly_aligned merge-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "subtitles (en): 1 units made", "kind": "ok"}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-2 turns-1", "pair": "overlap-2 credits-1", "influence": "jev-latest ctx_srconly_aligned merge-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 1 units made", "kind": "ok"}
@@ -102,7 +102,7 @@
    {"type": "log", "stage": "align", "text": "5 words timed in 5 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-3 frames-4 words-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 5, "words": 5, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-4 frames-5 words-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 5, "words": 5, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 2 lines in, 2 dialogue lines out", "kind": ""},
@@ -144,7 +144,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 5}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-2 turns-1", "pair": "overlap-2 credits-1", "influence": "jev-latest ctx_srconly_aligned merge-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 5}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 5 units made", "kind": "ok"}
@@ -190,7 +190,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-1", "pair": "overlap-2", "influence": "jev-latest ctx_srconly_aligned merge-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4-flash prompt-2 turns-1", "pair": "overlap-2 credits-1", "influence": "jev-latest ctx_srconly_aligned merge-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (es): 1 units made", "kind": "ok"}
@@ -221,7 +221,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-3 frames-4 words-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-4 frames-5 words-3"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "stage", "id": "gloss", "state": "active"}

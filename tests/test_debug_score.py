@@ -43,10 +43,12 @@ class CardTest(Temp):
         sources = {v: {k: x for k, x in s.items() if k != "detail"} for v, s in c["sources"].items()}
         self.assertEqual(sources["subtitles"], {
             "lines": 5, "words": 5, "over_limit": 0, "under_short": 1, "longest_s": 2.0, "overlaps": 1,
-            "overlaps_file": 1, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
+            "overlaps_file": 1, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0,
+            "mixed_script": 0})
         self.assertEqual(sources["transcript"], {
             "lines": 3, "words": 3, "over_limit": 0, "under_short": 0, "longest_s": 1.95, "overlaps": 0,
-            "overlaps_file": 0, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0})
+            "overlaps_file": 0, "overlaps_made": 0, "unsaid_lines": 0, "unsaid_words": 0, "unknown_starts": 0,
+            "mixed_script": 0})
         self.assertEqual((c["run"], c["job"], c["state"], c["lang"], c["target"], c["source"]),
                          ("film", 1, "done", "ja", "en", "both"))
         self.assertEqual(c["film"], {"path": "/films/a.mkv", "duration_ms": 60000, "clip": None})
@@ -226,6 +228,30 @@ class InvariantTest(Temp):
             (9, ["brackets"])])
         self.assertEqual((s["unsaid_lines"], s["unsaid_words"], c["status"]), (7, 6, 1))
         self.assertEqual(len(self.failed(c)["nothing unsaid in shown text or words"]), 13)
+
+    def test_a_label_in_capitals_is_one_in_any_script_that_has_them(self):
+        self.assertEqual(score.unsaid("ИВАН: Привет"), ["label"])  # "IVAN: Hi"
+        self.assertEqual(score.unsaid("- ΓΙΑΝΝΗΣ: γεια"), ["label"])  # "YANNIS: hi"
+        self.assertEqual(score.unsaid("ÉLODIE: oui"), ["label"])
+        # TEDx Federmesser 1:52.5, the subtitles' "She: 'You see, we came into the ward." and 18:17.1, the transcript's
+        # "Says: 'You know,'", which is said: a capital and small letters tell no label from speech
+        self.assertEqual(score.unsaid("Она: «Вы понимаете, мы заехали в палату."), [])
+        self.assertEqual(score.unsaid("Говорит: «Знаете,"), [])
+        self.assertEqual(score.unsaid("НИР? Это сокращённо"), [])  # "NIR? That's short for"
+        # TEDx Yanai 3:56.8, the transcript's "a surprising fact:": Hebrew has no capitals
+        self.assertEqual(score.unsaid("נתון מפתיע:"), [])
+
+    def test_a_word_begun_in_one_script_and_ended_in_another_is_counted(self):
+        # TEDx Yanai 5:10.0: the transcript's وترשו for ותרשו ("and allow me"), its first letters Arabic
+        self.assertTrue(score.mixed_script("وترשו"))
+        self.assertTrue(score.mixed_script("кoт"))  # "cat", its o Latin
+        for word in ("ל-white", "Ｔシャツ", "CD를", "我々", "ニャー", "ハート型", "ג’ון", "‏مرحبا", "сокращённо"):
+            self.assertFalse(score.mixed_script(word), word)
+        film(self.run, transcript=[(1000, 2000, "وترשו לי")]).write()
+        c = self.scored()
+        self.assertEqual(c["sources"]["transcript"]["mixed_script"], 1)
+        self.assertEqual(c["sources"]["subtitles"]["mixed_script"], 0)
+        self.assertIn("  words of two scripts: subtitles 0, transcript 1 (0:01.0 وترשו לי)", score.text(c).splitlines())
 
     def test_direction_marks_are_text_where_the_script_is_written_right_to_left(self):
         self.assertEqual(score.unsaid("‏مرحبا", rtl=True), [])

@@ -169,17 +169,32 @@ def check_coverage(srt: Path, source: dict) -> None:
 # judges nothing: on four Japanese episodes (2026-11) it was 22 to 41% in subtitles that fit, and those words were as
 # near the transcriber's times as the ones scoring over 0.9.
 UNWRITTEN = 0.1
-# The lines first found before their own cue (align_lines' before_cue: a subtitle doesn't start after its speech, so
-# such a line was found on something else): 0 to 6.1% of the lines in the same four, up to 7.2% with half of each file
-# put 3 s late (which the shifts follow), 26 to 37% with half put 5 s late, 48 to 54% against other speech.
-MAX_BEFORE_CUE = 0.15
+# Whether parts of supplied subtitles are for another cut (a warning, never a failure), from twelve films that fit and
+# the same made bad on purpose (2026-11-18: each film's cached emissions, its offsets estimated and lines aligned
+# again; Hanamaru's 19 lines are too few to judge):
+# - MIN_LOCAL_FIT: of LOCAL_CUES judged lines in a row, the least share that fit as their neighbours do
+#   (estimate_offsets' within_0.3s_least). 55 to 93% in the films as they are (the least Underground Mossad's, music
+#   and crowds; Replay's 63%); with a quarter of each put 5 s late 8 to 28%, half 5 s late or early 5 to 30%.
+#   The whole file's share can't tell those apart: 77% in Underground Mossad, 70 to 82% with a quarter 5 s late.
+# - MAX_BEFORE_CUE: the share of lines first found before their own cue (align_lines' before_cue). Half of a file put
+#   4 s late is followed by shifts that stop at 3 s and agree with each other (35 of 40 in a row fit in Ghost in the
+#   Shell S01E01), but 46 to 61% of its lines are first found before their cue; in the films as they are 0 to 36%,
+#   most where the model wrote little of the words (Underground Mossad 36%, Sebasi 23%, Replay 20%, the Russian TEDx
+#   talk 16%: their lines start within 0.1 s of the transcript's), and up to 47% with half 3 s late, which the shifts
+#   follow. Measured against the transcript (more than 1 s from where it heard the word: 0 to 3% as they are, 48 to
+#   53% with half 5 s late) they would part cleanly, but a job made from subtitles has no transcript.
+# Both together warn on every film with half of it 4 or 5 s late or early, and on every one with a quarter 5 s late
+# (a tenth: 6 of 12); on none as it is (15% before the cue warned on four of them), and with half 3 s late only on
+# Underground Mossad (46% before their cue). Against other speech, fit and confidence fail the job.
+MIN_LOCAL_FIT = 0.4
+MAX_BEFORE_CUE = 0.4
 
 
 def check_alignment(result: dict) -> str | None:
     """Fail a job whose supplied subtitles don't fit the audio (align_section's result): few cues near where their
     speech was found, and its words poorly recognised. A dub against subtitles translated from the original passes.
-    Returns a warning for the job's log when many of the lines were first found before their own cue
-    (MAX_BEFORE_CUE), which never fails it."""
+    Returns a warning for the job's log when a stretch of the lines fits nowhere (MIN_LOCAL_FIT) or many of them were
+    first found before their own cue (MAX_BEFORE_CUE), which never fails it."""
     stats = result.get("offset_stats") or {}
     scores = [w["score"] for c in result.get("cues", []) for w in c["words"] if w.get("score") is not None]
     if not scores or "within_0.3s" not in stats:
@@ -194,6 +209,9 @@ def check_alignment(result: dict) -> str | None:
                    **{"pass": value >= threshold})
     trace.note("check", name="alignment.unwritten", value=sum(s < UNWRITTEN for s in scores) / len(scores), op="",
                threshold=None, applies=False, **{"pass": True})
+    local = stats.get("within_0.3s_least", fit)  # a result from before the stretches were measured: the whole file's
+    trace.note("check", name="alignment.local_fit", value=local, op=">=", threshold=MIN_LOCAL_FIT, applies=applies,
+               **{"pass": local >= MIN_LOCAL_FIT})
     guard = result.get("guard") or {}
     before, judged = 0.0, guard.get("lines", 0) >= ENOUGH_LINES
     if guard.get("lines"):
@@ -204,9 +222,15 @@ def check_alignment(result: dict) -> str | None:
         raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")
+    if applies and local < MIN_LOCAL_FIT:
+        from .ctc.engine import LOCAL_CUES
+        return (f"in one stretch of the subtitles only {local:.0%} of {min(LOCAL_CUES, stats['cues_used'])} lines in a "
+                "row fit their speech "
+                "where the lines around them do (half or more in subtitles that fit): parts of them may be for another "
+                "cut")
     if judged and before > MAX_BEFORE_CUE:
-        return (f"{before:.0%} of the subtitles' lines were first found before their own time in the file (a few percent "
-                "in subtitles that fit): parts of them may be for another cut")
+        return (f"{before:.0%} of the subtitles' lines were first found before their own time in the file (at most "
+                "about a third in subtitles that fit): parts of them may be for another cut")
     return None
 
 

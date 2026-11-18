@@ -1,10 +1,17 @@
-"""A gloss: gloss.srt written from src.srt as a very direct translation of each cue into the viewer's language
+"""A gloss: gloss.srt written from src.srt as a close translation of each cue into the viewer's language
 (`target`, a langs.TRANSLATION_NAMES code), on the same timings.
 
 Used when the viewer has no subtitles in a language they read, or alongside them. Cues go to a chat LLM in
-batches, each with a few lines before it for context. The prompt names the script to write in, and an answer in
-another script is asked for again (langs.wrong_script): on 2026-11-10 the model wrote Serbian in Latin letters every
-time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script).
+batches, each with the lines just before and after it for context. The prompt names the script to write in, and an
+answer in another script is asked for again (langs.wrong_script): on 2026-11-10 the model wrote Serbian in Latin
+letters every time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script).
+
+The prompt asks for grammatical English in English word order: asked for a translation "as literal as readable
+English allows", keeping "the order of ideas", the model sometimes wrote a whole batch word for word ("I young was",
+"He to war went and died": tedx-federmesser-ru lines 60-89, 0 of 30 long lines with an article; Kan, Link Click), and
+did again when the new prompt still said "literally". In round 2026-11-18, batches where fewer than a quarter of the
+long lines had an article went from 15 to 9 on the 13 corpus films; a character's verbal tic (Chainsmoker Cat's にゃ,
+"nya") is kept as often as before only because the prompt names it.
 """
 import asyncio
 import hashlib
@@ -23,20 +30,47 @@ MODEL = "deepseek/deepseek-v4-flash"
 EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
 CACHE = Path("work/cache/gloss")
 BATCH = 30    # cues per request
-CONTEXT = 4   # cues before the batch, shown but not glossed
+CONTEXT = 8   # cues before the batch, shown but not glossed
+AFTER = 3     # and after it
 ANSWERS = 4   # asked for, per batch, before a miscounted one is split up or one in the wrong script fails the gloss
 ATTEMPTS = 5  # per request, 2, 4, 8 and 16 s apart, on transport errors, 408, 429 and 5xx
 
-PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a very direct {T} translation of each line.
+PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a close {T} translation of each line, read
+beside it.
 
-Translate as literally as readable {T} allows. Keep each {L} word's own meaning rather than an idiomatic
-equivalent, keep the order of ideas where {T} permits, and don't add, drop or smooth over anything that is
-said. Write the {T} in {S}. Keep names as they are. Each line is translated on its own; the lines before it are only context.
+Stay close to the {L}: give each word the sense it has in its line, keep a word's own meaning rather than a looser
+idiom, and don't add, drop or smooth over anything that is said: keep a speaker's interjections, fillers and verbal
+tics (an ending a character puts on every line), romanised where {T} has no word for them. But write every line as
+grammatical {T}, in {T} word order, with the articles, linking verbs and pronouns {T} needs where {L} leaves them out:
+"I was young", never "I young was". Translate greetings, slang and set phrases by what they mean where they are said,
+not word by word. Keep the names of people and places as names, as {T} writes them. Write the {T} in {S}.
+
+The lines follow each other in one film: read them together, as a sentence can run on from one line to the next, and
+give a word the same sense throughout. Translate each line as one line of the gloss. In a line where turns start with
+a dash ("- ... - ..."), each turn is a different speaker's: translate each turn on its own, after its dash.
 
 {context}Lines to translate (index: text):
 {lines}
-
+{after}
 Reply with JSON only: {{"lines": [...{n} strings, one {T} line per index, in order...]}}"""
+
+
+# Where a supplied line gives a speaker's turn: a dash at a row's start ("- 근데 하영아\n- 응?", replay-e01-ko), or after
+# a sentence's end inside a row ("חברים יקרים, רוצים להיות בשמחה? -כן." Dear friends, want to be happy? -Yes., Kan;
+# "Здорово! - Привет!" Hi! - Hello!, nofilms-1967-ru). Not a dash inside a sentence ("Снимать нельзя - туча большая."
+# We can't film - a big cloud.), nor a hyphen inside a word.
+TURN = re.compile(r"^[ \t]*[-–—][ \t]*|(?<=[.?!…])[ \t]+[-–—][ \t]*(?=\w)", re.M)
+
+
+def turns(clean):
+    """A cleaner (lang.clean) that keeps a line's speakers apart: where a line holds two turns or more, each is cleaned
+    on its own and written after a dash ("- 근데 하영아 - 응?"). Cleaned as one, the two read as one sentence, and its
+    gloss joined them in 6 of the 18 such lines of replay-e01-ko ("But Hayoung – Yeah?" as "But Hayoung, huh?")."""
+    def cleaner(text: str) -> str:
+        rows = re.sub(r"{[^}]*}", "", text).replace("\\N", "\n")
+        said = [c for part in TURN.split(rows) if (c := clean(part))]
+        return " ".join(f"- {c}" for c in said) if len(said) > 1 and TURN.search(rows) else clean(text)
+    return cleaner
 
 
 class Tally:
@@ -71,12 +105,13 @@ async def post(client, sem, body, what: str) -> dict:
     raise RuntimeError(f"{what}: {error}, {ATTEMPTS} times")
 
 
-async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
-    """tr: the langs.TrLang to translate into."""
+async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=()):
+    """tr: the langs.TrLang to translate into. before, after: the cues around them, shown as context."""
     oneline = lambda c: c.text.replace("\n", " ")
     context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
+    after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
-                L=lang.name, T=tr.name, S=langs.script_name(tr.code), context=context, n=len(cues),
+                L=lang.name, T=tr.name, S=langs.script_name(tr.code), context=context, n=len(cues), after=after_text,
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
@@ -113,8 +148,8 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally):
         raise RuntimeError(f"gloss: {off}, {ANSWERS} times")
     if len(cues) > 1:  # the model keeps miscounting: smaller batches
         h = len(cues) // 2
-        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally)
-                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally))
+        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally, (cues[h:] + list(after))[:AFTER])
+                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally, after))
     if unkept:
         sending("gloss")  # offline, and no answer for this line is in the cache: counted, and Offline raised
     raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
@@ -126,13 +161,14 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
     spend is called with each request's cost as it is paid."""
     tr = langs.translation(target)
     CACHE.mkdir(parents=True, exist_ok=True)
-    cues = load_cues(d / "src.srt", lang.clean)
+    cues = load_cues(d / "src.srt", turns(lang.clean))
     tally, done = Tally(spend), 0
     sem = asyncio.Semaphore(8)
 
     async def one(k):
         nonlocal done
-        out = await gloss_batch(client, sem, lang, tr, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally)
+        out = await gloss_batch(client, sem, lang, tr, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally,
+                                cues[k + BATCH:k + BATCH + AFTER])
         done += len(out)
         progress(done, len(cues))
         return out

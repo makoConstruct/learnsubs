@@ -1003,5 +1003,195 @@ class SpokenSpanTest(unittest.TestCase):
         self.assertEqual(len(transcribe.join_fragments(opener, words=words([["ま", 657.472, 657.552]]))), 1)
 
 
+# TEDx Sunny Yanai (Hebrew), as MAI transcribed it: sentences over MAX_CUE_S with no comma in them
+SHANI = ({"text": "קשה לי כי אחותי שני חירשת ואילמת ומאובחנת עם פיגור שכלי רב-מערכתי ועם אוטיזם.",
+          "start": 16.59, "end": 24.909},  # "It's hard for me because my sister Shani is deaf and mute and diagnosed
+         [["קשה", 16.59, 16.91], ["לי", 16.99, 17.11], ["כי", 17.63, 17.75],  # with multi-system intellectual
+          ["אחותי", 17.91, 18.31], ["שני", 18.67, 18.95], ["חירשת", 19.63, 20.069],  # disability and with autism."
+          ["ואילמת", 20.11, 20.71], ["ומאובחנת", 21.11, 21.85], ["עם", 21.91, 21.99], ["פיגור", 22.07, 22.329],
+          ["שכלי", 22.39, 22.689], ["רב-מערכתי", 22.75, 23.469], ["ועם", 23.95, 24.23], ["אוטיזם.", 24.31, 24.909]])
+SYNDROME = ({"text": "גילינו שבסכרים עם התסמונת יש פגיעה בהתנהגות החברתית שבאה לידי ביטוי בהתנהגות חברתית מוגברת.",
+             "start": 370.23, "end": 378.57},  # "We found that in males with the syndrome | there is damage to social
+            [["גילינו", 370.23, 370.67], ["שבסכרים", 371.15, 371.87], ["עם", 371.91, 372.01],  # behaviour, expressed
+             ["התסמונת", 372.05, 372.689], ["יש", 373.27, 373.39], ["פגיעה", 373.51, 373.809],  # in increased social
+             ["בהתנהגות", 373.91, 374.45], ["החברתית", 374.49, 375.13], ["שבאה", 375.55, 375.91],  # behaviour."
+             ["לידי", 375.95, 376.229], ["ביטוי", 376.31, 376.63], ["בהתנהגות", 376.71, 377.29],
+             ["חברתית", 377.35, 377.789], ["מוגברת.", 377.91, 378.57]])
+
+
+class WidestPauseTest(unittest.TestCase):
+    """A piece still over MAX_CUE_S when it has no sentence's or clause's mark left to cut at is cut where the speech
+    stops longest between two of its words, again in each half that is still too long. Of the 8 such lines in TEDx
+    Sunny Yanai (Hebrew), 7 are then cut within 0.07 s of where the Hebrew subtitles start a line."""
+
+    def cut(self, heard, **kw):
+        seg, rows = heard
+        return transcribe.sentence_cues(seg, words(rows), **kw)
+
+    def test_a_long_sentence_without_commas_is_cut_at_its_widest_pause(self):
+        """"We found that in males with the syndrome | there is damage…": 0.58 s before יש ("there is"), where the
+        subtitles start a line (373.26)."""
+        lines = self.cut(SYNDROME)
+        self.assertEqual([t for _, _, t in lines], ["גילינו שבסכרים עם התסמונת",
+                                                     "יש פגיעה בהתנהגות החברתית שבאה לידי ביטוי בהתנהגות חברתית מוגברת."])
+        self.assertEqual([(a, b) for a, b, _ in lines], [(370.23, 372.689), (373.27, 378.57)])
+
+    def test_the_widest_pause_wins_even_where_the_subtitles_cut_elsewhere(self):
+        """"It's hard for me | because my sister Shani…" is where the subtitles cut (a pause of 0.52 s); the widest is
+        0.68 s, after "my sister Shani": both halves fit, and that is the one miss of the 8."""
+        self.assertEqual([t for _, _, t in self.cut(SHANI)],
+                         ["קשה לי כי אחותי שני", "חירשת ואילמת ומאובחנת עם פיגור שכלי רב-מערכתי ועם אוטיזם."])
+
+    def test_each_half_still_too_long_is_cut_again_and_ties_go_toward_the_middle(self):
+        names = "alpha bravo charlie delta echo foxtrot golf hotel india juliet".split()
+        # 0.5 s a word, back to back but for a 0.3 s pause after "bravo" and after "golf": 5.6 s in all. The tie is
+        # broken toward the middle (2.8 s): the pause at 4.1 s, not the one at 1.3 s, which would leave 4.3 s.
+        t, rows = 0.0, []
+        for w in names:
+            rows.append([w, t, t + 0.5])
+            t += 0.5 + {"bravo": 0.3, "golf": 0.3}.get(w, 0)
+        heard = ({"text": " ".join(names), "start": 0.0, "end": rows[-1][2]}, rows)
+        self.assertEqual([t for _, _, t in self.cut(heard, max_s=4.0)],
+                         ["alpha bravo charlie delta echo foxtrot golf", "hotel india juliet"])
+        self.assertEqual([t for _, _, t in self.cut(heard, max_s=3.0)],  # the first half, 3.8 s, is cut again
+                         ["alpha bravo", "charlie delta echo foxtrot golf", "hotel india juliet"])
+
+    def test_a_cut_at_the_widest_pause_is_noted_as_a_pause_with_what_was_measured(self):
+        seg, rows = SYNDROME
+        _, notes = noted("transcribe.boundary", lambda: transcribe.sentence_cues(seg, words(rows)))
+        self.assertEqual([n["why"] for n in notes], ["segment", "pause"])
+        self.assertEqual(notes[1]["pause"], {"s": 0.581, "after": "word", "limit": None, "widest_in_s": 8.34})
+
+
+# TEDx Nyuta Federmesser (Russian), as MAI transcribed it
+LAST_MINUTES = ({"text": "Не хочу пить. Это вот её последние минуты жизни. Всё было очевидно очень, она быстро умерла. "
+                         "Я говорю: а что тебе холодно, не холодно, больно, не больно? Говорю: ну а что? Ну должны же "
+                         "быть какие-то стандартные вещи, о чём люди думают перед смертью. Воды.",
+                 "start": 442.95, "end": 456.399},
+                [["Не", 443.35, 443.449], ["хочу", 443.51, 443.689], ["пить.", 443.75, 443.929], ["Это", 443.99, 444.109],
+                 ["вот", 444.15, 444.25], ["её", 444.31, 444.449], ["последние", 444.55, 444.929],
+                 ["минуты", 444.99, 445.25], ["жизни.", 445.35, 445.57], ["Всё", 445.67, 445.789],
+                 ["было", 445.83, 445.97], ["очевидно", 446.03, 446.469], ["очень,", 446.55, 446.869],
+                 ["она", 446.99, 447.15], ["быстро", 447.23, 447.529], ["умерла.", 447.63, 448.05], ["Я", 449.01, 449.05],
+                 ["говорю:", 449.07, 449.249], ["а", 449.27, 449.289], ["что", 449.31, 449.43], ["тебе", 449.47, 449.629],
+                 ["холодно,", 449.71, 450.01], ["не", 450.11, 450.169], ["холодно,", 450.19, 450.449],
+                 ["больно,", 450.55, 450.769], ["не", 450.83, 450.93], ["больно?", 450.99, 451.289],
+                 ["Говорю:", 451.59, 451.769], ["ну", 451.81, 451.89], ["а", 451.95, 451.99], ["что?", 452.07, 452.269],
+                 ["Ну", 452.35, 452.449], ["должны", 452.51, 452.709], ["же", 452.75, 452.809], ["быть", 452.85, 452.969],
+                 ["какие-то", 453.03, 453.27], ["стандартные", 453.39, 453.85], ["вещи,", 453.95, 454.209],
+                 ["о", 454.51, 454.549], ["чём", 454.59, 454.709], ["люди", 454.79, 454.93], ["думают", 454.99, 455.23],
+                 ["перед", 455.27, 455.43], ["смертью.", 455.51, 455.769], ["Воды.", 456.19, 456.398]])
+HERSELF = ({"text": "Это фантастическое, вот человек может остаться самим собой тогда, когда всё уже сказано.",
+            "start": 464.55, "end": 471.856},
+           [["Это", 464.79, 464.97], ["фантастическое,", 465.15, 466.07], ["вот", 466.11, 466.269],
+            ["человек", 466.67, 467.029], ["может", 467.27, 467.509], ["остаться", 467.67, 468.069],
+            ["самим", 468.19, 468.489], ["собой", 468.63, 468.969], ["тогда,", 469.31, 469.63], ["когда", 469.75, 469.929],
+            ["всё", 470.07, 470.189], ["уже", 470.31, 470.55], ["сказано.", 471.27, 471.79]])
+BATHE = ({"text": "Перед его приходом. Естественно, она искупалась, а это трудно тяжело болеющему человеку искупаться, это "
+                  "дело. Он ушёл, а вечером она умерла. Неожиданно для всех.", "start": 855.7075, "end": 869.5495},
+         [["Перед", 856.188, 856.367], ["его", 856.428, 856.587], ["приходом.", 856.707, 857.207],
+          ["Естественно,", 858.188, 858.707], ["она", 858.747, 858.867], ["искупалась,", 858.947, 859.528],
+          ["а", 859.587, 859.648], ["это", 859.688, 859.807], ["трудно", 859.908, 860.126], ["тяжело", 860.227, 860.506],
+          ["болеющему", 860.587, 861.028], ["человеку", 861.107, 861.506], ["искупаться,", 861.788, 862.327],
+          ["это", 862.428, 862.587], ["дело.", 862.707, 863.047], ["Он", 864.387, 864.507], ["ушёл,", 864.627, 865.067],
+          ["а", 865.308, 865.387], ["вечером", 865.467, 865.747], ["она", 865.808, 865.947], ["умерла.", 866.028, 866.486],
+          ["Неожиданно", 867.467, 867.987], ["для", 868.067, 868.188], ["всех.", 868.308, 868.707]])
+
+
+class NextWordMarkTest(unittest.TestCase):
+    """In a language written with spaces, a line of the translation that turns one word before the source's mark
+    ("these were her last minutes || of life." in Russian) is cut after that word, when the speech runs straight on
+    where it fell (MOVE_S): SNAP's three letters reach no further than the word's first letters."""
+
+    def cut(self, heard, *at, spaced=True):
+        seg, rows = heard
+        return [t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=at, spaced=spaced)]
+
+    def test_a_cut_one_word_before_a_sentences_end_moves_to_it(self):
+        """"These were her last minutes || of life. | Everything was very obvious": the subtitles cut after "жизни."
+        (of life.); the next word followed 0.10 s after the cut."""
+        self.assertEqual(self.cut(LAST_MINUTES, 445.429, 448.144)[:2],
+                         ["Не хочу пить. Это вот её последние минуты жизни.", "Всё было очевидно очень, она быстро умерла."])
+        # Written without spaces (ja, zh), a word is no unit to move by: the cut runs on, and isn't made
+        self.assertEqual(self.cut(LAST_MINUTES, 445.429, 448.144, spaced=False)[0],
+                         "Не хочу пить. Это вот её последние минуты жизни. Всё было очевидно очень, она быстро умерла.")
+
+    def test_a_cut_where_the_speaker_paused_does_not_move(self):
+        """"a person can remain themselves || then, when everything has been said" (0.34 s) and "hard for a seriously
+        ill person || to bathe, that's a feat" (0.28 s): the subtitles cut where the speaker paused, not at the comma
+        a word on. The cut still runs on (RUN_ON_S), and isn't made."""
+        self.assertEqual(self.cut(HERSELF, 468.996), [HERSELF[0]["text"]])
+        self.assertEqual(self.cut(BATHE, 857.645, 861.485, 863.663)[1],
+                         "Естественно, она искупалась, а это трудно тяжело болеющему человеку искупаться, это дело.")
+
+    def test_a_cut_moved_to_the_next_words_mark_says_so(self):
+        seg, rows = LAST_MINUTES
+        _, notes = noted("transcribe.boundary", lambda: transcribe.sentence_cues(seg, words(rows), cuts=[445.429],
+                                                                                   spaced=True))
+        self.assertEqual([(n["why"], n.get("moved")) for n in notes][:2],
+                         [("segment", None), ("translation", {"over": "жизни.", "gap_s": 0.1})])
+
+
+# Sebasi talk, Na Min-ae (Korean), as MAI transcribed it
+MEET_A_BOOK = ({"text": "저는 독서 얘기를 하러 왔는데 이 독서라는 거는 사람을 만나는 거랑 똑같아요. 우연히 어떤 책을 만나서 그 "
+                        "책의 어떤 한 구절이 우연히 내 마음에 들어오는 거예요. 운명적으로 걔를 만나야겠다.",
+                "start": 332.45, "end": 347.455},
+               [["저는", 332.61, 332.85], ["독서", 333.21, 333.45], ["얘기를", 333.61, 333.93], ["하러", 334.01, 334.169],
+                ["왔는데", 334.25, 334.69], ["이", 335.37, 335.45], ["독서라는", 335.61, 336.15], ["거는", 336.21, 336.409],
+                ["사람을", 336.61, 336.89], ["만나는", 337.01, 337.309], ["거랑", 337.37, 337.53],
+                ["똑같아요.", 337.69, 338.209], ["우연히", 338.89, 339.289], ["어떤", 340.09, 340.289],
+                ["책을", 340.45, 340.69], ["만나서", 340.81, 341.17], ["그", 341.33, 341.41], ["책의", 341.49, 341.729],
+                ["어떤", 341.81, 341.97], ["한", 342.09, 342.17], ["구절이", 342.25, 342.57], ["우연히", 342.73, 343.05],
+                ["내", 343.17, 343.25], ["마음에", 343.33, 343.549], ["들어오는", 343.61, 343.91], ["거예요.", 344.01, 344.309],
+                ["운명적으로", 344.85, 345.609], ["걔를", 346.01, 346.289], ["만나야겠다.", 346.45, 347.25]])
+ENCOURAGEMENT = ({"text": "시골에서 고등학교를 나왔는데요. 고등학교에서 고등학교 2학년 학생들이 지금 막 힘들 때니까 네가 선배니까 "
+                          "와서 애들한테 이제 꿈과 희망의 그런 응원의 메시지 강연을 좀 해달래요. 그래서 옳다구나 됐다.",
+                  "start": 133.138, "end": 147.45},
+                 [["시골에서", 133.338, 133.878], ["고등학교를", 133.978, 134.378], ["나왔는데요.", 134.458, 135.077],
+                  ["고등학교에서", 135.578, 136.298], ["고등학교", 136.778, 137.177], ["2학년", 137.298, 137.618],
+                  ["학생들이", 137.778, 138.118], ["지금", 138.178, 138.338], ["막", 138.418, 138.498],
+                  ["힘들", 138.698, 138.857], ["때니까", 138.938, 139.378], ["네가", 139.938, 140.098],
+                  ["선배니까", 140.218, 140.738], ["와서", 141.018, 141.258], ["애들한테", 141.658, 142.098],
+                  ["이제", 142.218, 142.378], ["꿈과", 142.658, 142.938], ["희망의", 143.058, 143.417],
+                  ["그런", 143.498, 143.658], ["응원의", 143.818, 144.098], ["메시지", 144.218, 144.497],
+                  ["강연을", 144.658, 144.938], ["좀", 144.978, 145.058], ["해달래요.", 145.178, 145.697],
+                  ["그래서", 145.858, 146.057], ["옳다구나", 146.418, 146.897], ["됐다.", 146.978, 147.258]])
+
+
+class ClauseEndingTest(unittest.TestCase):
+    """A Korean transcript marks no clause's end: a verb's connective or final ending is one (langs/ko.py), and a
+    line of the translation that starts after it doesn't run on (RUN_ON_S). In Sebasi's talk all 20 of the cuts
+    declined after such an ending are where the Korean subtitles cut too."""
+
+    def cut(self, heard, *at):
+        seg, rows = heard
+        from learnsubs.langs import ko
+        return [t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=at, spaced=True,
+                                                          ends_clause=ko.ends_clause)]
+
+    def test_a_cut_after_a_connective_ending_is_made(self):
+        """"By chance you meet a book, and… | a passage of that book comes into your heart by chance": 만나서 (meet,
+        and…), 0.16 s before the next word."""
+        self.assertEqual(self.cut(MEET_A_BOOK, 335.305, 338.727, 341.301, 344.723)[2:4],
+                         ["우연히 어떤 책을 만나서", "그 책의 어떤 한 구절이 우연히 내 마음에 들어오는 거예요."])
+
+    def test_a_cut_after_a_particle_still_runs_on(self):
+        """"a message of encouragement": 응원의 | 메시지 (of encouragement | message), one line of the subtitles."""
+        self.assertIn("이제 꿈과 희망의 그런 응원의 메시지 강연을 좀 해달래요.",
+                      self.cut(ENCOURAGEMENT, 139.761, 144.041, 145.821)[1])
+
+    def test_what_ends_a_clause(self):
+        from learnsubs.langs import ko
+        self.assertEqual(ko.ends_clause("우연히 어떤 책을 만나서", "그 책의"), "EC")  # meet, and…
+        self.assertEqual(ko.ends_clause("이런 얘기를 하니까", "집에서"), "EC")  # because I say this…
+        self.assertEqual(ko.ends_clause("너는 참 사치스럽구나", "이렇게"), "EF")  # how extravagant you are
+        self.assertEqual(ko.ends_clause("그런 응원의", "메시지"), "")  # of encouragement (a particle)
+        self.assertEqual(ko.ends_clause("내가 여기 있는 줄도 몰랐고 너도", "내가"), "")  # you too
+        self.assertEqual(ko.ends_clause("내가 오늘 줬던", "만 원이"), "")  # that I gave (a modifier)
+        self.assertEqual(ko.ends_clause("인생의 지도", "이쪽으로"), "")  # a map
+        self.assertEqual(ko.ends_clause("친구 사귀고", "싶어서"), "")  # making friends | wanting to: one verb
+        self.assertEqual(ko.ends_clause(""), "")
+
+
 if __name__ == "__main__":
     unittest.main()

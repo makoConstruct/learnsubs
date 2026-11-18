@@ -412,6 +412,225 @@ class KindsTest(unittest.TestCase):
         self.assertEqual(c["summary"]["strict"], {"equal": 1, "different": 1, "only-written": 0, "only-heard": 1})
 
 
+def spaced_source(code: str, lines) -> dict:
+    """A src_aligned.json value of a language written with spaces, as a job writes one: lines of (start, end, text,
+    [(surface, start, end)]), each word's core its surface without the marks at its ends (text._core). The lines are
+    those of the round of 2026-11-18's runs (work/debug/<run>/job.1), copied as they are."""
+    from learnsubs.text import _core
+    return {"lang": code, "cues": [
+        {"start": a, "end": b, "offset": 0.0, "text": text,
+         "words": [{"surface": s, "core": _core(s), "reading": "", "roman": "", "pos": "", "start": t0, "end": t1,
+                    "score": None, "above": "", "below": ""} for s, t0, t1 in words]}
+        for a, b, text, words in lines]}
+
+
+class SpacedTest(unittest.TestCase):
+    """A language written with spaces has no compare_words of its own: its words are compared by spaced.py's facts,
+    from the comparison's own errors the audits of Korean, Hebrew and Russian found (round 2026-11-18): a mark inside
+    a word, a number or an abbreviation said otherwise than written, a stutter or a false start, a particle, a vowel
+    letter, the language's sounds a voice makes, and one word the two sources put in another order."""
+
+    def kinds(self, code, written, heard):
+        written, heard = spaced_source(code, written), spaced_source(code, heard)
+        c = compare(written, heard, langs.get(code))
+        return c, said(c, written, heard)
+
+    def test_korean_a_quotation_closed_on_its_particle_is_the_same_words(self):
+        # Sebasi 0:15.4 "I asked him, 'Father, who am I?'": 누구지?’라고 written as one word, heard as two; 0:25.5
+        # "'I wish there were a map of life' was what I needed most": 좋겠다’라는 and 좋겠다라는, and 인생에 ("in life")
+        # heard 인생의 ("of life"), one sound: only the particle differs
+        c, pairs = self.kinds("ko", [
+            (14.47, 16.621, '‘아버지 나는 누구지?’라고 물어봤더니', [
+                ('‘아버지', 14.47, 14.75), ('나는', 15.09, 15.39), ('누구지?’라고', 15.39, 16.171),
+                ('물어봤더니', 16.171, 16.611)]),
+            (25.537, 29.36, '‘인생에 지도가 있으면 좋겠다’라는 게 제일 절실했어요', [
+                ('‘인생에', 25.537, 26.037), ('지도가', 26.037, 26.478), ('있으면', 26.478, 26.858),
+                ('좋겠다’라는', 26.858, 28.139), ('게', 28.139, 28.259), ('제일', 28.259, 28.699),
+                ('절실했어요', 28.699, 29.36)])], [
+            (14.48, 16.66, '아버지, 나는 누구지? 라고 물어봤더니.', [
+                ('아버지,', 14.48, 14.839), ('나는', 15.16, 15.32), ('누구지?', 15.44, 15.82), ('라고', 16.0, 16.12),
+                ('물어봤더니.', 16.16, 16.66)]),
+            (25.55, 29.37, '인생의 지도가 있으면 좋겠다라는 게 제일 절실했어요.', [
+                ('인생의', 25.55, 25.949), ('지도가', 26.11, 26.43), ('있으면', 26.51, 26.79),
+                ('좋겠다라는', 26.91, 28.03), ('게', 28.05, 28.149), ('제일', 28.35, 28.59), ('절실했어요.', 28.75, 29.37)])])
+        self.assertIn(("누구지?’라고", "누구지", "equal", ("split",)), pairs)
+        self.assertIn((None, "라고", "equal", ("split",)), pairs)
+        self.assertIn(("좋겠다’라는", "좋겠다라는", "equal", ()), pairs)
+        self.assertIn(("인생에", "인생의", "spelling", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 0)
+
+    def test_korean_a_stutter_a_contraction_and_a_sound_are_no_disagreement(self):
+        # Replay 8:41.6 "Th-that..." and 8:45.5 "N-no! Not that": the stutter written, not heard; 11:27.6 "Sorry, I'll
+        # go in first": heard 미-미안한데, 나-나; 5:52.9 "Yeah, you?": 응 ("yeah") heard as 음 ("hm"), 넌 ("you", topic)
+        # as 너 ("you")
+        c, pairs = self.kinds("ko", [
+            (521.583, 522.303, '그...그게', [('그...그게', 521.583, 522.303)]),
+            (525.465, 526.466, '아..아니야! 그런거', [('아..아니야!', 525.465, 526.166), ('그런거', 526.166, 526.426)]),
+            (352.912, 353.912, '응, 넌?', [('응,', 352.912, 353.732), ('넌?', 353.732, 353.912)]),
+            (687.552, 689.073, '미안한데 나 먼저 들어가 볼게!', [
+                ('미안한데', 687.552, 687.892), ('나', 688.332, 688.412), ('먼저', 688.412, 688.612),
+                ('들어가', 688.612, 688.852), ('볼게!', 688.852, 689.073)])], [
+            (522.084, 522.404, '그게.', [('그게.', 522.0845, 522.4035)]),
+            (525.804, 526.604, '아니야, 그런 거.', [('아니야,', 525.8045, 526.1045), ('그런', 526.1645, 526.3045),
+                                                   ('거.', 526.3245, 526.6045)]),
+            (352.938, 354.077, '음. 너?', [('음.', 352.938, 353.237), ('너?', 353.658, 354.077)]),
+            (684.541, 689.181, '아, 가-깜빡했다. 미-미안한데 나-나 먼저 들어가 볼게.', [
+                ('아,', 684.541, 684.98), ('가-깜빡했다.', 685.461, 686.621), ('미-미안한데', 687.221, 687.9),
+                ('나-나', 688.061, 688.381), ('먼저', 688.421, 688.58), ('들어가', 688.621, 688.841),
+                ('볼게.', 688.861, 689.181)])])
+        self.assertIn(("그...그게", "그게", "spelling", ()), pairs)
+        self.assertIn(("아..아니야", "아니야", "spelling", ()), pairs)
+        self.assertIn(("응", "음", "sound", ()), pairs)
+        self.assertIn(("넌", "너", "spelling", ()), pairs)
+        self.assertIn(("미안한데", "미-미안한데", "spelling", ()), pairs)
+        self.assertIn(("나", "나-나", "spelling", ()), pairs)
+        self.assertIn((None, "아", "sound", ()), pairs)
+        self.assertIn((None, "가-깜빡했다", "only-heard", ()), pairs)  # 가 is no piece of 깜빡: a real difference
+
+    def test_korean_a_native_number_is_its_digits_and_another_counter_stays_different(self):
+        # Sebasi 6:28.6 "you may meet ten books and not..." written 열 권을 ("ten volumes"), heard 10번을 ("ten
+        # times"); 6:36.8 "even if I went on ten blind dates": 열 번을 and 10번을, one number said in native Korean
+        c, pairs = self.kinds("ko", [
+            (388.641, 391.283, '열 권을 만나도 못 할 수 있어요', [
+                ('열', 388.641, 389.001), ('권을', 389.001, 389.301), ('만나도', 389.301, 389.761)]),
+            (395.265, 398.087, '남자 친구 사귀고 싶어서 열 번을 소개팅을 나가도', [
+                ('사귀고', 395.746, 396.066), ('싶어서', 396.066, 396.366), ('열', 396.786, 397.146),
+                ('번을', 397.146, 397.407), ('소개팅을', 397.407, 397.867)])], [
+            (388.686, 391.325, '10번을 만나도 못 할 수 있어요.', [('10번을', 388.686, 389.245), ('만나도', 389.366, 389.766)]),
+            (395.61, 400.329, '친구 사귀고 싶어서 10번을 소개팅을 나가도', [
+                ('사귀고', 395.85, 396.07), ('싶어서', 396.09, 396.369), ('10번을', 396.89, 397.37),
+                ('소개팅을', 397.45, 397.81)])])
+        self.assertIn(("열", None, "equal", ("split", "script")), pairs)
+        self.assertIn(("번을", "10번을", "equal", ("split", "script")), pairs)
+        self.assertEqual(pairs[:2], [("열", "10번을", "different", ()), ("권을", None, "only-written", ())])
+        self.assertEqual(c["summary"]["disagreements"], 2)  # 열 권을 against 10번을: 10 volumes, 10 times
+
+    def test_korean_yes_is_a_word_not_a_sound(self):
+        # Replay 12:47.3: 네 ("yes") heard and not written stays only heard, as Japanese はい does
+        c, pairs = self.kinds("ko", [(766.0, 767.0, '수업 잘 듣고!', [('수업', 766.0, 766.3), ('잘', 766.3, 766.5),
+                                                                   ('듣고!', 766.5, 767.0)])],
+                              [(765.8, 767.0, '음. 수업 잘 듣고.', [('음.', 765.8, 765.95), ('수업', 766.0, 766.3),
+                                                                ('잘', 766.3, 766.5), ('듣고.', 766.5, 767.0)]),
+                               (767.3, 767.5, '네.', [('네.', 767.3, 767.5)])])
+        self.assertEqual([p for p in pairs if p[0] is None], [(None, "음", "sound", ()), (None, "네", "only-heard", ())])
+
+    def test_hebrew_vowel_letters_numbers_and_abbreviations(self):
+        # Underground 2:42.6 "what are you worth if you don't work?": 'תה, spoken אתה ("you") cut; 5:12.4 "5,000 views
+        # we have on it already", heard חמשת אלפים ("five thousand"); 6:20.9 "this year's discovery goes to... Bladi
+        # Wadi!", ל ("to") ending one line and heard on the name; TEDx Yanai 5:13.8 "Dr. John Gray's book", heard
+        # דוקטור ("doctor"); 3:13.7 הכול and הכל ("everything")
+        c, pairs = self.kinds("he", [
+            (160.571, 163.332, 'אמר לי "מה אתה שווה בכלל אם \'תה לא עובד?"', [
+                ('בכלל', 161.891, 162.432), ('אם', 162.432, 162.612), ("'תה", 162.612, 162.752),
+                ('לא', 162.752, 162.912), ('עובד?"', 162.912, 163.332)]),
+            (312.435, 314.036, '5,000 צפיות יש לנו על זה כבר.', [
+                ('5,000', 312.435, 312.775), ('צפיות', 312.775, 313.376), ('יש', 313.376, 313.496)]),
+            (378.541, 380.932, 'ותגלית השנה 2012 הולכת ל...', [
+                ('2012', 379.441, 380.422), ('הולכת', 380.422, 380.902), ('ל...', 380.902, 380.922)]),
+            (381.343, 382.403, 'בלאדי ואדי!', [('בלאדי', 381.343, 382.043), ('ואדי!', 382.043, 382.403)]),
+            (400.0, 401.0, 'ד“ר ג’ון גריי איך הכול מתחיל.', [
+                ('ד“ר', 400.0, 400.2), ('ג’ון', 400.2, 400.4), ('גריי', 400.4, 400.6), ('הכול', 400.6, 400.8)])], [
+            (158.05, 163.369, 'בכלל אם אתה לא עובד?', [
+                ('בכלל', 161.93, 162.29), ('אם', 162.45, 162.55), ('אתה', 162.57, 162.73), ('לא', 162.77, 162.89),
+                ('עובד?', 162.97, 163.369)]),
+            (312.5, 316.559, 'חמשת אלפים צפיות יש', [
+                ('חמשת', 312.5, 312.8), ('אלפים', 312.82, 313.04), ('צפיות', 313.06, 313.339), ('יש', 313.38, 313.46)]),
+            (378.43, 384.61, 'ותגלית השנה 2012 הולכת לבלדי ואדי,', [
+                ('2012', 379.47, 380.03), ('הולכת', 380.47, 380.829), ('לבלדי', 380.91, 381.79),
+                ('ואדי,', 382.03, 382.53)]),
+            (400.0, 401.0, "דוקטור ג'ון גריי איך הכל מתחיל.", [
+                ('דוקטור', 400.0, 400.2), ("ג'ון", 400.2, 400.4), ('גריי', 400.4, 400.6), ('הכל', 400.6, 400.8)])])
+        self.assertIn(("תה", "אתה", "spelling", ()), pairs)
+        self.assertIn(("5,000", "חמשת", "equal", ("split",)), pairs)
+        self.assertIn((None, "אלפים", "equal", ("split",)), pairs)
+        self.assertIn(("ל", None, "spelling", ("split",)), pairs)
+        self.assertIn(("בלאדי", "לבלדי", "spelling", ("split",)), pairs)
+        self.assertIn(("ד“ר", "דוקטור", "equal", ("script",)), pairs)
+        self.assertIn(("הכול", "הכל", "spelling", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 0)
+
+    def test_hebrew_another_preposition_or_letter_stays_different(self):
+        # Underground 7:40.7 "you can sleep here on a sofa": על ספה ("on a sofa") heard לספה ("to a sofa"), ע a
+        # letter of its own; TEDx Yanai 4:01.7 זכרים ("males") heard שכרים: a real mishearing; and אוי ("oy") is a
+        # sound
+        c, pairs = self.kinds("he", [
+            (459.376, 461.538, 'אתה יכול לישון פה על ספה, אחי, הלילה.', [
+                ('פה', 460.597, 460.657), ('על', 460.657, 460.777), ('ספה,', 460.777, 461.037),
+                ('אחי,', 461.037, 461.218)]),
+            (241.0, 243.0, 'באוטיזם יש פי ארבעה יותר זכרים', [('יותר', 241.0, 241.5), ('זכרים', 241.7, 242.2)])], [
+            (460.03, 463.51, 'אתה יכול לישון פה לספה, אחי, הלילה.', [
+                ('פה', 460.59, 460.67), ('לספה,', 460.71, 461.01), ('אחי,', 461.05, 461.21)]),
+            (240.5, 243.0, 'אוי. יותר שכרים', [('אוי.', 240.5, 240.8), ('יותר', 241.0, 241.5), ('שכרים', 241.7, 242.2)])])
+        self.assertIn(("ספה", "לספה", "different", ()), pairs)
+        self.assertIn(("על", None, "only-written", ()), pairs)
+        self.assertIn(("זכרים", "שכרים", "different", ()), pairs)
+        self.assertIn((None, "אוי", "sound", ()), pairs)
+
+    def test_russian_yo_numbers_false_starts_and_hesitations(self):
+        # No Films 2:59.5 "on the 4th floor", heard четвёртом ("fourth"); 12:36.9 "Who's sp... who's speaking?", a
+        # false start written го..., heard г-; 13:00 "Er... Lyudmila Nikolaevna?", heard with Лю- before the name;
+        # TEDx Federmesser 16:19.5 "the fiftieth anniversary", 50-летие heard; 13:53.2 жёлтая and желтая ("yellow")
+        c, pairs = self.kinds("ru", [
+            (174.738, 180.462, 'за угол налево на 4-м этаже.', [
+                ('налево', 178.781, 179.361), ('на', 179.361, 179.481), ('4-м', 179.481, 180.062),
+                ('этаже.', 180.062, 180.462)]),
+            (756.732, 757.292, 'Кто го... кто говорит?', [
+                ('Кто', 756.732, 756.872), ('го...', 756.872, 756.912), ('кто', 756.912, 756.992),
+                ('говорит?', 756.992, 757.292)]),
+            (780.968, 781.989, 'Э... Людмила Николавна?', [('Э...', 780.968, 780.988), ('Людмила', 780.988, 781.428)]),
+            (978.897, 981.139, 'Когда будет пятидесятилетие со дня свадьбы.', [
+                ('будет', 979.177, 979.477), ('пятидесятилетие', 979.477, 980.338), ('со', 980.338, 980.478)]),
+            (990.0, 991.0, 'что она жёлтая, бледная', [('жёлтая,', 990.0, 990.5), ('бледная', 990.5, 991.0)])], [
+            (174.756, 180.415, 'за угол налево, на четвёртом этаже.', [
+                ('налево,', 178.8355, 179.2545), ('на', 179.3955, 179.4755), ('четвёртом', 179.5555, 180.0155),
+                ('этаже.', 180.0755, 180.4145)]),
+            (755.93, 757.45, 'Кто г- кто говорит?', [
+                ('Кто', 755.93, 756.149), ('г-', 756.21, 756.489), ('кто', 756.73, 756.93), ('говорит?', 757.01, 757.45)]),
+            (779.844, 782.083, 'Э-э, Лю- Людмила Николаевна?', [
+                ('Э-э,', 779.8435, 780.1035), ('Лю-', 780.2435, 780.5825), ('Людмила', 781.0435, 781.4235)]),
+            (978.884, 981.323, 'когда будет 50-летие со дня свадьбы.', [
+                ('будет', 979.164, 979.383), ('50-летие', 979.524, 980.283), ('со', 980.324, 980.424)]),
+            (990.0, 991.0, 'что она желтая, бледная', [('желтая,', 990.0, 990.5), ('бледная', 990.5, 991.0)])])
+        self.assertIn(("4-м", "четвёртом", "spelling", ()), pairs)
+        self.assertIn(("го", "г", "spelling", ()), pairs)
+        self.assertIn((None, "Лю", "sound", ()), pairs)
+        self.assertIn(("пятидесятилетие", "50-летие", "spelling", ()), pairs)
+        self.assertIn(("жёлтая", "желтая", "equal", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 0)
+        self.assertEqual(c["summary"]["sound"] + c["summary"]["spelling"], 5)  # Э... and Э-э one pair of the five
+
+    def test_a_number_in_digits_is_not_any_word_its_consonants_start(self):
+        # No Films 3:01.0 двор ("yard") heard второй ("second"): no digits, no numeral; and 1911 heard 11-го: both
+        # in digits, other numbers
+        c, pairs = self.kinds("ru", [(612.0, 613.0, 'в 1911 году', [('в', 612.0, 612.1), ('1911', 612.1, 612.6),
+                                                                    ('году', 612.6, 613.0)])],
+                              [(612.0, 613.0, 'в 11-го году', [('в', 612.0, 612.1), ('11-го', 612.1, 612.6),
+                                                               ('году', 612.6, 613.0)])])
+        self.assertIn(("1911", "11-го", "different", ()), pairs)
+
+    def test_one_word_the_sources_put_in_another_order_is_one_equal_pair(self):
+        # No Films 4:01.0 "otherwise you would have got lost here": вы бы written, бы вы heard; TEDx Federmesser
+        # 8:03.8 "from the fridge's door": дверцы холодильника written, холодильника дверцы heard. Each word once.
+        c, pairs = self.kinds("ru", [
+            (239.442, 241.924, 'а то вы бы здесь заблудились.', [
+                ('а', 240.803, 240.863), ('то', 240.863, 240.983), ('вы', 240.983, 241.023), ('бы', 241.023, 241.183),
+                ('здесь', 241.183, 241.343), ('заблудились.', 241.343, 241.924)]),
+            (480.222, 484.385, 'звон бутылочный от дверцы холодильника.', [
+                ('бутылочный', 482.924, 483.565), ('от', 483.565, 483.605), ('дверцы', 483.605, 483.785),
+                ('холодильника.', 483.785, 484.385)])], [
+            (239.4, 241.96, 'а то бы вы здесь заблудились.', [
+                ('а', 240.82, 240.839), ('то', 240.88, 240.939), ('бы', 240.98, 241.04), ('вы', 241.08, 241.139),
+                ('здесь', 241.18, 241.359), ('заблудились.', 241.4, 241.96)]),
+            (480.176, 485.096, 'звон бутылочный от холодильника дверцы...', [
+                ('бутылочный', 482.976, 483.535), ('от', 483.656, 483.755), ('холодильника', 483.856, 484.375),
+                ('дверцы...', 484.536, 485.096)])])
+        self.assertIn(("бы", "бы", "equal", ("moved",)), pairs)
+        self.assertIn(("холодильника", "холодильника", "equal", ("moved",)), pairs)
+        s = c["summary"]
+        self.assertEqual((s["disagreements"], s["notes"]["moved"]), (0, 2))
+        self.assertEqual(sum(p[0] == "бы" for p in pairs) + sum(p[1] == "бы" for p in pairs), 2)  # one pair of two
+
+
 class NearestLineTest(unittest.TestCase):
     def test_one_long_line_among_many_doesn_t_slow_every_word(self):
         sign = (0.0, 600.0, 0, "看板", [])  # a sign shown for 10 minutes, under 2,000 dialogue lines
