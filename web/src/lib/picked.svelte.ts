@@ -6,10 +6,15 @@ export const picked: {
 	file: File | null;
 	handle: FileSystemFileHandle | null; // where the browser offers one: lets outputs be saved beside the video
 	fp: string | null;
+	// A version to be made of recording `no` from the video `file`, chosen on its title's page: the spoken text it is to
+	// be made from (a subtitle track of the video, or a subtitle file; none: the form's defaults). /get takes it on
+	// arrival, once, and only for that video.
+	making: { no: number; file: File; spoken?: { track: number } | { file: File } } | null;
 } = $state({
 	file: null,
 	handle: null,
-	fp: null
+	fp: null,
+	making: null
 });
 
 /** Which learner readings go with the spoken words (languages.ts READING_AIDS: `above` is the aid over or in place of the

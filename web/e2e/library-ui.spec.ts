@@ -17,11 +17,11 @@ const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠�
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
 const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
 	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
-const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
+const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', level: 3, entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
 	sources: [{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, mine: true }, { ...recording.sources[0], _id: 'source-3', kind: 'subtitles', level: 1, mine: false, createdAt: 1793600000000 }] }], seasons: [] };
-const special = { ...episode, id: 'special-1', seasonNumber: 0, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
+const special = { ...episode, id: 'special-1', seasonNumber: 0, level: 2, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
-const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm }, nativeFilm, adminEntry, metadata };
+const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm, 'film-recordings': { ...film, id: 'film-recordings', href: '/library/film-recordings', entries: [{ ...recording, workId: 'film-recordings' }], seasons: [] } }, nativeFilm, adminEntry, metadata };
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-library-ui-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
@@ -31,25 +31,36 @@ test.beforeAll(async () => {
 	writeFileSync(env, `export const PUBLIC_CONVEX_URL='http://127.0.0.1:3210';`);
 	writeFileSync(router, `export const page = $state({url:new URL(location.href),params:{id:location.pathname.split('/').at(-1),no:location.pathname.split('/').at(-1)}});
 const sync = () => {page.url=new URL(location.href);page.params={id:location.pathname.split('/').at(-1)};};
-addEventListener('popstate',sync); export async function goto(href){history.pushState({},'',href);sync();}`);
-	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; import Home from '/src/routes/+page.svelte'; window.queries=[];mount(location.pathname==='/home-test'?Home:location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
-	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
+addEventListener('popstate',sync); export async function goto(href,o){history[o?.replaceState?'replaceState':'pushState']({},'',href);sync();}`);
+	const audio = join(directory, 'audio.js'), mkv = join(directory, 'mkv.js');
+	writeFileSync(audio, `export const audioTracks=async()=>{window.audioReads=(window.audioReads??0)+1;return window.audioTracks??[];}; export const extractAudio=async()=>new Blob(['fixture']);`);
+	// For a copy compared with a title's recordings: the file's rows are live (a match the server records arrives through
+	// them), the audio isn't really read, and the verdict is the test's (window.verdicts, by entry).
+	const live = join(directory, 'live.svelte.js'), probe = join(directory, 'probe.js'), reference = join(directory, 'fingerprint-audio.js');
+	writeFileSync(live, `export const live=$state({fileRows:null});`);
+	writeFileSync(probe, `export const videoDuration=async()=>600; export const mediaTitles=async()=>[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:{jpn:'ja',fra:'fr'}[(window.audioTracks??[]).find(a=>a.number===track)?.language]??'ja'}});`);
+	writeFileSync(reference, `export const fingerprintAudio=async(file,profile,windows)=>{(window.checks??=[]).push({track:profile.audio.track,entry:windows?.[0]?.start});return {version:1,windows:[]};};`);
+	writeFileSync(mkv, `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[]; export const mkvSubtitles=async()=>new Map();`);
+	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import {picked} from '/src/lib/picked.svelte.ts'; window.picked=picked; if(window.heldFile){picked.file=new File(['held film'],window.heldFile.name);picked.fp=window.heldFile.fp;} import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; import Home from '/src/routes/+page.svelte'; window.queries=[];mount(location.pathname==='/home-test'?Home:location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
+	writeFileSync(fake, `import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js'; import {live} from '${live}';
 const fixtures=${JSON.stringify(fixtures)};
 export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(reference),a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a});
- if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',level:2,mine:false,createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
+ if(a==='skip'||window.failing?.includes(name))return undefined; if(name==='compatibility:status')return window.compatStatus??null; if(name==='entries:byNo'&&a.no===404)return null; if(name==='entries:byNo')return {...fixtures.adminEntry,...(window.entryWork?{workId:window.entryWork}:{}),_creationTime:window.entryCreated??1,title:'千と千尋の神隠し',media:{titles:fixtures.metadata.titles},minutes:125,words:1}; if(name==='entries:layers')return {sources:window.entryLayers??[{_id:'s1',kind:'transcript',level:2,mine:false,createdAt:1,cues:1200,words:7000,translations:[{_id:'t1',kind:'gloss',language:'en',cues:900,createdAt:1},{_id:'t2',kind:'subtitles',language:'fr',cues:800,createdAt:1}]}]}; if(name==='entries:totals')return {count:4}; if(name==='library:facets')return fixtures.facets;
  if(name==='library:browse')return a.q==='gap'?{items:[],nextCursor:'film-1'}:a.q==='nothing'?{items:[],nextCursor:null}:a.genre?{items:[fixtures.nativeFilm],nextCursor:null}:a.cursor?fixtures.second:fixtures.first;
  if(name==='library:work')return fixtures.works[a.id]??null;
+ if(name==='entries:byFile')return live.fileRows??window.fileRows??[]; if(name==='compatibility:candidates')return window.matchCandidates??[];
  if(name==='library:recent')return [{_id:'e2',no:31,title:'ヤニねこ · S01E01',lang:'ja',addedAt:1793500000000,localized:'Chainsmoker Cat'},{_id:'e1',no:30,title:'Plain',lang:'en',addedAt:1793400000000}].filter(e=>!a.lang||e.lang===a.lang);
  if(a==='skip')return undefined;
  if(name==='identity:suggest')return [];
  if(name==='identity:playable')return null;
  if(name==='metadata:results')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,get error(){return window.failing?.includes(getFunctionName(reference))?new Error('The server is down.'):undefined;}});
-export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';throw new Error('Unexpected mutation '+name);}});
+export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';throw new Error('Unexpected mutation '+name);},
+ action:async(reference,args)=>{const name=getFunctionName(reference);(window.actions??=[]).push({name,args});const verdict=window.verdicts?.[args.entryId];if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action '+name);if(verdict.rows)live.fileRows=verdict.rows;return verdict;}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
 		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
-		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router, '$app/env/public': env }, conditions: ['browser'] },
+		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router, '$app/env/public': env, '#lib/extract/audio.ts': audio, '#lib/subs/mkv.ts': mkv, './probe': probe, './fingerprint-audio': reference }, conditions: ['browser'] },
 		server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -195,6 +206,193 @@ test('an entry page dates its entry as the home and title pages do, and says whi
 	await expect(page.getByRole('link', { name: 'Make another version' })).toHaveAttribute('href', '/get?entry=99'); // which asks for the video
 	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/entry.png`, fullPage: true });
 });
+test('an entry with a title goes to its title page, at its recording, in the entry page\'s place', async ({ page }) => {
+	await page.addInitScript(() => { (window as any).entryWork = 'episode-1'; });
+	await page.goto(`${base}listings`);
+	const before = await page.evaluate(() => history.length);
+	await page.goto(`${base}entry/99?gloss=ko`);
+	await expect.poll(() => page.evaluate(() => location.pathname + location.search + location.hash)).toBe('/library/episode-1?gloss=ko#entry-99');
+	expect(await page.evaluate(() => history.length)).toBe(before + 1); // the visit above: the entry page added none of its own, so Back leaves it
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toHaveCount(0); // the entry page shows nothing of its own (this harness mounts one page a load, so the title page isn't seen here)
+});
+test('a title page brings the recording named in its address into view', async ({ page }) => {
+	await page.setViewportSize({ width: 800, height: 300 });
+	await page.goto(`${base}library/episode-1#entry-43`);
+	await expect(page.locator('#entry-43')).toBeInViewport();
+});
+// A title's page with the viewer's copy. episode-1 has recording 42 (Japanese, one transcript) and 43 (French, supplied
+// subtitles of levels 3 and 1).
+const known = (no: number, track: number | null, entry: object = {}) => ({ entry: { _id: no === 42 ? 'entry-1' : no === 43 ? 'entry-2' : `entry-${no}`, no, title: 'Voyagers', lang: no === 43 ? 'fr' : 'ja', workId: 'episode-1', ...entry }, audioTrack: track, compatible: false });
+const JPN = { number: 1, language: 'jpn', channels: 2, seconds: 1500 }, FRA = { number: 2, language: 'fra', channels: 2, seconds: 1500 };
+const JAPANESE_SUBS = { number: 3, codec: 'S_TEXT/UTF8', language: 'jpn', name: 'Japanese', isDefault: false, isForced: false };
+type Copy = { rows?: unknown[]; audio?: unknown[]; subs?: unknown[] };
+const withCopy = (page: import('@playwright/test').Page, o: Copy = {}) => page.addInitScript((o) => { Object.assign(window, { fileRows: o.rows, audioTracks: o.audio, subtitleTracks: o.subs }); },
+	{ rows: o.rows ?? [], audio: o.audio ?? [JPN], subs: o.subs ?? [] });
+const dropCopy = (page: import('@playwright/test').Page, name = 'Film.mkv') => page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'video/x-matroska', buffer: Buffer.alloc(8192, 7) });
+const yours = (page: import('@playwright/test').Page, no: number) => page.locator(`tr.yours[data-entry="${no}"]`);
+const shots = async (page: import('@playwright/test').Page, name: string) => {
+	if (!process.env.SHOT_DIR) return;
+	for (const width of [1280, 375]) for (const colorScheme of ['light', 'dark'] as const) {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ colorScheme });
+		await page.screenshot({ path: `${process.env.SHOT_DIR}/${name}-${width}-${colorScheme}.png`, fullPage: true });
+	}
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await page.emulateMedia({ colorScheme: 'light' });
+};
+const asked = (page: import('@playwright/test').Page, name: string) => page.evaluate((name) => (window as any).queries.filter((q: any) => q.name === name && q.args !== 'skip').length, name);
+
+test('a title page asks for your copy above its versions, and reads nothing until it has one', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)] });
+	await page.goto(`${base}library/episode-1`);
+	const heading = page.getByRole('heading', { name: 'Put your copy of this video here' });
+	await expect(heading).toBeVisible();
+	await expect(page.getByText('Choose your copy of the video', { exact: true })).toBeVisible();
+	expect(await heading.evaluate((h) => !!(h.compareDocumentPosition(document.querySelector('table.recordings')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+	expect(await asked(page, 'entries:byFile')).toBe(0);
+	expect(await page.evaluate(() => (window as any).audioReads ?? 0)).toBe(0);
+	await expect(page.locator('tr.yours')).toHaveCount(0);
+	await shots(page, 'title-no-file');
+});
+test('a file known for a recording shows Watch and what it can add, under that recording', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)], subs: [JAPANESE_SUBS] });
+	await page.goto(`${base}library/episode-1?gloss=ko`);
+	await dropCopy(page);
+	await expect(page.locator('dt:has-text("Your file") + dd')).toContainText('Film.mkv');
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toHaveCount(0);
+	const mine = yours(page, 42);
+	await expect(mine.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42&gloss=ko');
+	await expect(mine.getByRole('link', { name: 'Watch it' })).toHaveClass(/\balt\b/); // the notice's track is the one filled
+	await expect(mine.getByText('Your video has Japanese subtitles. A version made from them would be more accurate than the transcribed one.')).toBeVisible();
+	expect(await mine.locator('.version-rows [data-row]').evaluateAll((all) => all.map((e) => e.getAttribute('data-row')))).toEqual(['t3', 'file']);
+	await expect(mine.locator('[data-row="t3"]')).not.toHaveClass(/\balt\b/);
+	await expect(mine.getByRole('button', { name: 'Make another version' })).toHaveCount(0);
+	await expect(yours(page, 43)).toHaveCount(0);
+	await expect(mine.getByRole('button', { name: 'Wrong match?' })).toHaveCount(0); // the exact file
+	expect(await page.evaluate(() => localStorage.getItem('better-version-seen:entry-1'))).not.toBeNull();
+	expect(await page.evaluate(() => (window as any).picked.file?.name)).toBe('Film.mkv'); // for the player and Get a learnsub
+	await shots(page, 'title-notice');
+	await mine.locator('[data-row="t3"]').click();
+	expect(await page.evaluate(() => { const m = (window as any).picked.making; return [m.no, m.spoken, m.file === (window as any).picked.file]; })).toEqual([42, { track: 3 }, true]);
+	expect(await page.evaluate(() => location.pathname)).toBe('/get');
+});
+test('a recording the file can add nothing to offers Watch and the plain button, which carries only the recording', async ({ page }) => {
+	await withCopy(page, { rows: [known(43, 2)], audio: [FRA] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	const mine = yours(page, 43);
+	await expect(mine.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=43');
+	await expect(mine.getByRole('link', { name: 'Watch it' })).not.toHaveClass(/\balt\b/);
+	await expect(mine.locator('.version-rows')).toHaveCount(0);
+	await shots(page, 'title-nothing-to-add');
+	await mine.getByRole('button', { name: 'Make another version' }).click();
+	expect(await page.evaluate(() => { const m = (window as any).picked.making; return [m.no, m.spoken, m.file === (window as any).picked.file]; })).toEqual([43, undefined, true]);
+	expect(await page.evaluate(() => location.pathname)).toBe('/get');
+});
+test('a file with no track to make from is offered a subtitle file, which is carried along', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	const mine = yours(page, 42);
+	expect(await mine.locator('.version-rows [data-row]').evaluateAll((all) => all.map((e) => e.getAttribute('data-row')))).toEqual(['file']);
+	await expect(mine.getByText('Japanese subtitles', { exact: true })).toBeVisible();
+	await expect(mine.getByRole('button', { name: 'Make another version' })).toBeVisible();
+	await shots(page, 'title-file-row');
+	await mine.locator('[data-row="file"] input[type=file]').setInputFiles({ name: 'Film.2001.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from('not subtitles') });
+	await page.waitForTimeout(100);
+	expect(await page.evaluate(() => location.pathname)).toBe('/library/episode-1'); // a video dropped there isn't subtitles
+	await mine.locator('[data-row="file"] input[type=file]').setInputFiles({ name: 'Film.ja.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n') });
+	await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/get');
+	expect(await page.evaluate(() => { const m = (window as any).picked.making; return [m.no, m.spoken.file.name]; })).toEqual([42, 'Film.ja.srt']);
+});
+test('a dual-audio file shows each recording its own', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1), known(43, 2)], audio: [JPN, FRA], subs: [JAPANESE_SUBS] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(yours(page, 42).getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42');
+	await expect(yours(page, 43).getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=43');
+	await expect(page.locator('tr.yours')).toHaveCount(2);
+});
+test('a file known only for another title is pointed to it, with nothing offered here', async ({ page }) => {
+	await withCopy(page, { rows: [known(7, 1, { workId: 'other', title: 'Another film' })] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(page.locator('dt:has-text("Matched entry") + dd').getByRole('link')).toHaveAttribute('href', '/entry/7');
+	await expect(page.locator('dt:has-text("Matched entry") + dd')).toContainText('0007 · Another film');
+	await expect(page.locator('tr.yours')).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveCount(0);
+	await shots(page, 'title-elsewhere');
+});
+test('a file known for nothing is offered a new recording for this title', async ({ page }) => {
+	await withCopy(page);
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get?series=series-1'); // an episode: by its series, as the series' page adds one
+	await expect(page.locator('tr.yours')).toHaveCount(0);
+	expect(await page.evaluate(() => (window as any).picked.file?.name)).toBe('Film.mkv');
+	await shots(page, 'title-unknown');
+	await page.goto(`${base}library/film-recordings`);
+	await dropCopy(page);
+	await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveAttribute('href', '/get?work=film-recordings');
+});
+test('a copy the archive hasn\'t seen is compared with each recording by the file\'s track in its language, and a match shows under its recording', async ({ page }) => {
+	await withCopy(page, { audio: [FRA, JPN].map((a, i) => ({ ...a, number: i + 1 })) }); // French on track 1, Japanese on 2
+	const candidate = (no: number, id: string, lang: string) => ({ entryId: id, no, title: 'Voyagers', lang, registered: true, windows: [{ start: no, duration: 30 }] });
+	await page.addInitScript(([candidates, rows]) => { Object.assign(window, { compatStatus: { retention: true, automaticReuse: true }, matchCandidates: candidates,
+		verdicts: { 'entry-1': { status: 'compatible', reason: 'matches', subtitleOffsetSeconds: 0, entryNo: 42, rows }, 'entry-2': { status: 'incompatible', reason: 'audio' } } }); },
+		[[candidate(42, 'entry-1', 'ja'), candidate(43, 'entry-2', 'fr')], [{ ...known(42, 2), compatible: true }]] as const);
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(yours(page, 42).getByRole('link', { name: 'Watch it' })).toBeVisible();
+	await expect(yours(page, 43)).toHaveCount(0);
+	// Each recording against the file's own track for its language, and nothing listed twice: the table is the list.
+	await expect.poll(async () => (await page.evaluate(() => (window as any).checks)).map((c: any) => [c.entry, c.track]).sort()).toEqual([[42, 2], [43, 1]]);
+	await expect.poll(() => page.evaluate(() => (window as any).actions.map((a: any) => a.args.entryId).sort())).toEqual(['entry-1', 'entry-2']);
+	await expect(page.getByRole('heading', { name: 'Existing learnsubs for this title' })).toHaveCount(0);
+	await expect(page.getByRole('link', { name: 'Get a learnsub' })).toHaveCount(0); // it is known now
+	// A match made by comparing audio can be wrong: it is reported from under the recording, as from under the player.
+	await expect(yours(page, 42).getByRole('button', { name: 'Wrong match?' })).toBeVisible();
+});
+test('moving to another title\'s page leaves the last one\'s file behind, unless it is known there too', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(yours(page, 42)).toBeVisible();
+	const to = (path: string) => page.evaluate((path) => { history.pushState({}, '', path); dispatchEvent(new PopStateEvent('popstate')); }, path); // the page is kept, as SvelteKit keeps it between titles
+	await to('/library/film-recordings'); // whose one recording is not the file's
+	await expect(page.getByRole('heading', { name: 'Moon', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toBeVisible();
+	await expect(page.locator('dt:has-text("Your file")')).toHaveCount(0);
+	await expect(page.locator('dt:has-text("Matched entry")')).toHaveCount(0);
+	expect(await page.evaluate(() => (window as any).audioReads)).toBe(1); // read once, where it was dropped
+	await to('/library/episode-1'); // back where it is known: taken up again without a drop
+	await expect(yours(page, 42).getByRole('link', { name: 'Watch it' })).toBeVisible();
+	await expect(page.locator('dt:has-text("Your file") + dd')).toContainText('Film.mkv');
+});
+test('a file held from elsewhere is taken up only when it is known for this title', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)] });
+	await page.addInitScript(() => { (window as any).heldFile = { name: 'Held.mkv', fp: 'fp-held' }; });
+	await page.goto(`${base}library/episode-1`);
+	await expect(page.locator('dt:has-text("Your file") + dd')).toContainText('Held.mkv');
+	await expect(yours(page, 42).getByRole('link', { name: 'Watch it' })).toBeVisible();
+	await page.addInitScript(() => { (window as any).fileRows = [{ entry: { _id: 'entry-7', no: 7, title: 'Another film', lang: 'ja', workId: 'other' }, audioTrack: 1, compatible: false }]; });
+	await page.goto(`${base}library/episode-1`);
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toBeVisible();
+	await page.waitForTimeout(150);
+	await expect(page.locator('dt:has-text("Your file")')).toHaveCount(0);
+	expect(await page.evaluate(() => (window as any).audioReads ?? 0)).toBe(0); // its tracks were not read
+	expect(await page.evaluate(() => (window as any).picked.file?.name)).toBe('Held.mkv'); // and it is still held, for where it belongs
+});
+test('change gives the drop zone back and lets the file go', async ({ page }) => {
+	await withCopy(page, { rows: [known(42, 1)] });
+	await page.goto(`${base}library/episode-1`);
+	await dropCopy(page);
+	await expect(yours(page, 42)).toBeVisible();
+	await page.getByRole('button', { name: 'change', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Put your copy of this video here' })).toBeVisible();
+	await expect(page.locator('tr.yours')).toHaveCount(0);
+	expect(await page.evaluate(() => (window as any).picked.file)).toBeNull();
+});
 test('/watch says so when its entry does not exist', async ({ page }) => {
 	await page.goto(`${base}watch?entry=404`);
 	await expect(page.getByRole('heading', { name: 'Not found' })).toBeVisible();
@@ -272,7 +470,6 @@ test('a language that can be added leads through the title and entry pages to /w
 	const cell = page.getByRole('row').filter({ has: page.getByRole('link', { name: 'Moon', exact: true }) }).getByRole('cell').nth(3);
 	await expect(cell.getByRole('link').first()).toHaveAttribute('href', '/library/film-1?gloss=ko');
 	await page.goto(`${base}library/episode-1?gloss=ko`);
-	await expect(page.getByRole('link', { name: '0042', exact: true }).first()).toHaveAttribute('href', '/entry/42?gloss=ko');
 	await page.goto(`${base}library/series-1?gloss=ko`);
 	await expect(page.getByRole('columnheader', { name: 'Korean' }).first()).toBeVisible();
 	await page.goto(`${base}entry/99?gloss=ko`);
@@ -296,7 +493,7 @@ test('the original language is bold and first, and the others are marked dubs, i
 
 test('a title page lists each recording with its sources and translations', async ({ page }) => {
 	await page.goto(`${base}library/episode-1`);
-	const row = page.getByRole('row').filter({ has: page.getByRole('link', { name: '0042' }) }).first();
+	const row = page.locator('tr[data-entry="42"]').first();
 	await expect(row).toContainText('Japanese');
 	await expect(row).toContainText('Transcribed');
 	await expect(row).toContainText('English gloss, German');
@@ -338,15 +535,19 @@ test('series pages show available seasons and episodes, leading to each preserve
 	const episodeRow = firstSeason.getByRole('row').filter({ has: page.getByRole('link', { name: 'Voyagers', exact: true }) });
 	await expect(episodeRow).toContainText('French, Japanese');
 	await expect(episodeRow.getByRole('cell').last()).toHaveText('2');
+	// The best version an episode has, as its mark alone.
+	await expect(episodeRow.locator('[data-level]')).toHaveAttribute('data-level', '3');
+	await expect(specials.getByRole('row').filter({ has: page.getByRole('link', { name: 'Voyagers', exact: true }) }).locator('[data-level]')).toHaveAttribute('data-level', '2');
+	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/series.png`, fullPage: true });
 	await page.screenshot({ path: testInfo.outputPath('library-series-desktop.png'), fullPage: true });
 	await episodeLink.click();
 	await expect(page.getByRole('heading', { name: 'Voyagers', exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'View series' })).toHaveAttribute('href', '/library/series-1');
 	await expect(page.getByText('Season 1, episode 1', { exact: false })).toBeVisible();
-	await expect(page.getByRole('link', { name: '0042', exact: true })).toHaveAttribute('href', '/entry/42');
-	await expect(page.getByRole('link', { name: '0043', exact: true })).toHaveAttribute('href', '/entry/43');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: '0042', exact: true }) })).toContainText('Japanese');
-	await expect(page.getByRole('row').filter({ has: page.getByRole('link', { name: '0043', exact: true }) })).toContainText('French');
+	await expect(page.locator('#entry-42')).toContainText('0042');
+	await expect(page.locator('#entry-42')).toContainText('Japanese');
+	await expect(page.locator('#entry-43')).toContainText('French');
+	await expect(page.getByRole('link', { name: '0042', exact: true })).toHaveCount(0); // a recording's number is not a link: this is its page
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.screenshot({ path: testInfo.outputPath('library-episode-mobile.png'), fullPage: true });
 });

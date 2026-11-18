@@ -4,3 +4,6 @@
 const TEXT_CODECS = ['S_TEXT/UTF8', 'S_TEXT/ASS', 'S_TEXT/SSA'];
 export const readsTextTracks = (file: { name: string }) => /\.(mkv|webm|mka)$/i.test(file.name);
 export const madeFromTrack = (file: { name: string }, track: { codec: string }) => readsTextTracks(file) && TEXT_CODECS.includes(track.codec);
+/** A subtitle file a version or a translation can be made from, by its name: what the drop zones for one accept. A
+ * drop isn't held to a file input's `accept`, and anything else (the video, say) would be read whole as text. */
+export const isSubtitleFile = (file: { name: string }) => /\.(srt|ass|ssa|vtt)$/i.test(file.name);

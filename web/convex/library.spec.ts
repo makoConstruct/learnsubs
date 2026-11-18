@@ -370,13 +370,16 @@ describe('simple archive library', () => {
 		const rootId = (await t.run(ctx => ctx.db.get(main.workId)))!.seriesId;
 		const special = await t.mutation(internal.identity.confirm, { ...args, existingId: rootId, seasonNumber: 0 });
 		const otherSeason = await t.mutation(internal.identity.confirm, { ...args, existingId: rootId, seasonNumber: 2 });
-		const one = await entry(t, 1, main.workId); await entry(t, 2, main.workId);
+		const one = await entry(t, 1, main.workId), two = await entry(t, 2, main.workId);
 		await entry(t, 3, special.workId); await entry(t, 4, otherSeason.workId);
+		await t.run(ctx => ctx.db.insert('sources', { entryId: two, kind: 'subtitles', object: 'layers/2/subs.lse', engine: {}, anchorOffsetSeconds: 0, cues: 1, words: 9 }));
 		const series = (await t.query(api.library.browse, { kind: 'series' })).items;
 		expect(series).toHaveLength(1);
 		expect(series[0]).toMatchObject({ title: 'Show', entryCount: 4 });
 		const detail = await t.query(api.library.work, { id: series[0].id as Id<'works'> });
 		expect(detail?.seasons.map(s => [s.seasonNumber, s.episodes[0].episodeNumber, s.episodes[0].entryCount])).toEqual([[0, 2, 1], [1, 2, 2], [2, 2, 1]]);
+		// An episode's level is the highest of its versions', in any of its recordings.
+		expect(detail?.seasons.map(s => s.episodes[0].level)).toEqual([2, 3, 2]);
 		expect((await t.query(api.compatibility.candidates, { workId: main.workId, lang: 'ja' })).map(c => c.no)).toEqual([1, 2]);
 		await expect(t.mutation(internal.library.linkEntry, { entryId: one, workId: series[0].id as Id<'works'> })).rejects.toThrow(/film, episode or other video/i);
 	});

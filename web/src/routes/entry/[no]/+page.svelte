@@ -20,6 +20,10 @@
 	let no = $derived(Number(page.params.no));
 	const entry = useQuery(api.entries.byNo, () => ({ no }));
 	let e = $derived(entry.data);
+	// A recording with a title has no page of its own: its title's page lists it with its versions and takes the video.
+	// This page stands in its place only for one with no title yet.
+	const titled = $derived(e?.workId ? withGloss(`/library/${e.workId}`, glossParam(page.url.searchParams)) + `#entry-${e.no}` : null);
+	$effect(() => { if (titled) void goto(titled, { replaceState: true }); });
 	const layers = useQuery(api.entries.layers, () => (entry.data ? { entryId: entry.data._id } : 'skip'));
 	let sources = $derived(layers.data?.sources ?? []);
 	type Listed = (typeof sources)[number];
@@ -44,7 +48,7 @@
 
 <svelte:head><title>{t('site.entry.pageTitle', { title: e ? e.title : t('site.entry.kicker') })}</title></svelte:head>
 
-{#if entry.isLoading}
+{#if entry.isLoading || titled}
 	<div class="mast measure"><p class="dim">{t('site.entry.loading')}</p></div>
 {:else if entry.error}
 	<div class="mast measure">

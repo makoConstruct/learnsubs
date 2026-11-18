@@ -29,7 +29,7 @@
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
-	import { madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
+	import { isSubtitleFile, madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
 	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
 	import { dialogueTexts, subtitleLanguage } from '#lib/subs/text-language.ts';
@@ -61,6 +61,15 @@
 	const seriesId = $derived(page.url.searchParams.get('series'));
 	const seriesResult = useQuery(api.library.work, () => seriesId ? { id: seriesId as Id<'works'>, display: nativeLanguage.code } : 'skip');
 	const series = $derived(seriesResult.data?.kind === 'series' ? seriesResult.data : null);
+	// /get?work=<id>, from a title's page for a file the archive doesn't know: a new recording of that film or other
+	// video, the title already chosen as ?series= chooses a series. A series or an episode isn't taken (an episode's page
+	// links its series), nor one that doesn't load.
+	const workAsked = $derived(seriesId ? null : page.url.searchParams.get('work'));
+	const workResult = useQuery(api.library.work, () => workAsked ? { id: workAsked as Id<'works'>, display: nativeLanguage.code } : 'skip');
+	const titleAsked = $derived.by(() => {
+		const w = workResult.data;
+		return w && (w.kind === 'movie' || w.kind === 'other') ? { id: w.id, kind: w.kind, title: w.title, metadata: w.metadata } : null;
+	});
 	let seriesReviewed = $state(false);
 	const open = useQuery(api.settings.open, {}); // switches set from /console
 	const pipelineFormatVersion = $derived(open.data?.pipelineFormatVersion ?? 1);
@@ -109,7 +118,7 @@
 	// A match's record can reach `found` before its answer reaches the check, which stays to go to the entry.
 	let matchAssessing = $state(false);
 	let view = $derived(
-		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found && !makingFor ? 'found' : 'new'
+		!picked.file ? 'choose' : making ? 'making' : !picked.fp || match.isLoading || probing || seriesId && seriesResult.isLoading || workAsked && workResult.isLoading || matches.length && trackStartedFor !== picked.file ? 'lookup' : found && !makingFor ? 'found' : 'new'
 	);
 	const seriesCheck = $derived(series && picked.file && !probing ? prepareSeriesFile(series, { filename: picked.file.name, durationSeconds: measuredDuration, audio }) : null);
 	const seriesReady = $derived(!seriesId || !!(series && seriesCheck && !seriesCheck.blocking && (!seriesCheck.warnings.length || seriesReviewed)));
@@ -143,9 +152,12 @@
 	let makeAsked = page.url.searchParams.get('make');
 	// /get?entry=N, from the links on /watch and the entry page, and ?make=N too: a file known for that family starts on
 	// the family's audio track, so Found shows it and not another family the file is also known for (a dual-audio file).
-	const familyAsked = page.url.searchParams.get('entry') ?? makeAsked;
+	// A choice carried from a title's page (picked.making), taken once: the recording, and what to make a version from.
+	let carried = picked.making?.file === picked.file ? picked.making : null; // for the video it was made with, no other
+	picked.making = null;
+	const familyAsked = page.url.searchParams.get('entry') ?? makeAsked ?? (carried ? String(carried.no) : null);
 	onMount(() => {
-		if (familyAsked === null) return;
+		if (!page.url.searchParams.has('make') && !page.url.searchParams.has('entry')) return;
 		const url = new URL(location.href); // taken from the address now, so a reload doesn't open the form again
 		url.searchParams.delete('make'); url.searchParams.delete('entry');
 		replaceState(url, page.state);
@@ -154,6 +166,16 @@
 		if (makeAsked === null || view !== 'found' || !found || String(found.entry.no) !== makeAsked || foundLayers.isLoading || !foundLayers.data) return;
 		makeAsked = null;
 		if (betterTrack !== null) untrack(() => makeInFamily(found));
+	});
+	// The carried choice opens the form for its recording when the file's Found is that recording's, on what was chosen
+	// (a row's track or file, or the form's defaults for the plain button). It is for the file it came with: one that
+	// turns out new, or found for another recording, drops it, so it never opens a form for a later file.
+	$effect(() => {
+		if (!carried || view === 'lookup' || view === 'found' && (!found || foundLayers.isLoading || !foundLayers.data)) return;
+		const { no, file, spoken } = carried;
+		carried = null; // also when the video couldn't be read, or was let go (choose)
+		if (view !== 'found' || !found || found.entry.no !== no || picked.file !== file) return;
+		untrack(() => (spoken ? makeFrom(found, spoken) : makeInFamily(found)));
 	});
 	$effect(() => {
 		const file = picked.file, numbers = textTracks.map((t) => t.number);
@@ -301,7 +323,7 @@
 	 * Start waits on. A drop isn't held to the file row's `accept`: anything but a subtitle file (the video, say, which
 	 * would be read whole as text) is left where it fell. */
 	function makeFrom(row: NonNullable<typeof found>, spoken: { track: number } | { file: File }) {
-		if ('file' in spoken && !/\.(srt|ass|ssa|vtt)$/i.test(spoken.file.name)) return;
+		if ('file' in spoken && !isSubtitleFile(spoken.file)) return;
 		makeInFamily(row);
 		beforeRow ??= { src: srcSubs, chosen: spokenChosen };
 		srcSubs = 'file' in spoken ? { kind: 'file', file: spoken.file } : { kind: 'track', number: spoken.track };
@@ -657,7 +679,7 @@
 	{#if seriesReady && (!makingFor || formKeptFor === picked.file)}
 	<div hidden={!!makingFor}>
 	{#key picked.file}
-		<IdentityPicker initialKind={series ? 'series' : guessedKind} initialTitle={series?.title ?? guessedTitle} alternateTitles={series ? [] : taggedTitles} initialYear={series ? series.metadata?.years[0] : guessedYear} initialExistingId={series?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} attention={tried} bind:missing={identityMissing} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
+		<IdentityPicker initialKind={series ? 'series' : titleAsked?.kind ?? guessedKind} initialTitle={(series ?? titleAsked)?.title ?? guessedTitle} alternateTitles={series || titleAsked ? [] : taggedTitles} initialYear={series || titleAsked ? (series ?? titleAsked)!.metadata?.years[0] : guessedYear} initialExistingId={(series ?? titleAsked)?.id as Id<'works'> | undefined} initialSeasonNumber={seriesCheck ? seriesCheck.seasonNumber : guessedSeason} initialEpisodeNumber={seriesCheck ? seriesCheck.episodeNumber : guessedEpisode} attention={tried} bind:missing={identityMissing} durationSeconds={measuredDuration} searchLanguage={lang ?? undefined} locale={nativeLanguage.code} onselect={(selection) => { selectedWork = selection; }} />
 	{/key}
 	</div>
 	{/if}

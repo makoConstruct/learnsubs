@@ -191,13 +191,41 @@ with the mark of level 3 and a sentence naming the language (`BetterVersionNotic
   sees it. The button goes to `/get?make=<entry no>` with the same file, where the form opens at once if `/get`'s own
   decision finds the track too (else the Found view stays, with what it lists).
 
+A title's page (`/library/<id>`, for a film, an episode or another video) takes the viewer's copy too, with the same
+rules. Its input ("Put your copy of this video here") reads nothing until a file is chosen; a file the visit arrived
+with (from the player, or back from `/get`) is taken up without being chosen again only when `entries.byFile` knows it
+for one of the title's recordings. What the page makes of the file (`copyState` in
+`web/src/lib/library/your-copy.ts`):
+
+| The archive knows the file for | The page shows |
+|---|---|
+| One or more of this title's recordings | Under each, across the table: Watch it (to `/watch?entry=<no>`), the rows above (`versionRows`, from the file's audio track for that recording), the notice's sentence heading them where `betterVersionTrack` gives a track, and the plain Make another version button except while a track's row is listed. A dual-audio file shows each of its recordings its own |
+| Only a recording of another title, or one with no title | "Matched entry", linked to that recording. Nothing is offered to be made here |
+| Nothing | A link reading Get a learnsub: to `/get?work=<id>` for a film or other video, where the title is then already chosen (the picker starts on it, with no search), or to `/get?series=<id>` for an episode |
+
+A copy the archive hasn't seen is compared with the recordings it isn't known for, each by the file's first full
+track in the recording's language (`compareTracks`; a file whose one track is untagged, with each), in one run
+(`MatchCandidates` with `tracks` and no list of its own); a match is recorded and arrives through `entries.byFile`.
+
+A row, or the plain button, goes to `/get` with the file and with the choice in the `picked` store (`picked.making`:
+the recording's number, the video it was chosen for, and the track or subtitle file chosen, or neither). `/get` takes
+it once on arrival, for that video only, starts the file on that recording's audio track, and opens the form for a new
+source in the family on that choice when its own Found is that recording's; a file that turns out new, unreadable, or
+found for another recording, drops it. A recording the file was matched to by comparing audio, not as the exact file,
+has the report of a wrong match under it, as the player has. The page is kept when the address moves to another
+title: what it held of the last one's file goes, and the file is considered afresh, as on arrival.
+
+`/entry/<no>` for a recording with a title leads to the title's page, at that recording (`#entry-<no>`), in its own
+place in history: the title page is where a recording is watched from and added to. A recording with no title keeps
+the entry page, with its own input (straight to the player) and its link below.
+
 Two standing links, each reading Make another version, lead to Found for a family: under the player on `/watch`
 whenever a learnsub is open on a file (to `/get?entry=<entry no>`, the file going along; never for a guest, and not
-while hosting a room, which leaving the page would leave), and on the entry page (which clears any file held, so `/get`
-asks for the video). With `entry` or `make` in its address, `/get` starts a file known for that family on the family's
-audio track, so a file known for two families (a dual-audio file) shows the one asked for; a file not known for it, or
-on a track it can't read, goes on as any file does. Both are taken off the address on arrival, so a reload doesn't act
-on them again.
+while hosting a room, which leaving the page would leave), and on the entry page of a recording with no title (which
+clears any file held, so `/get` asks for the video). With `entry` or `make` in its address, `/get` starts a file known
+for that family on the family's audio track, so a file known for two families (a dual-audio file) shows the one asked
+for; a file not known for it, or on a track it can't read, goes on as any file does. Both are taken off the address on
+arrival, so a reload doesn't act on them again.
 
 Nothing tells the browser of a source whose job hasn't published it yet: for those minutes the same track is offered
 again. The form shows the cost and starts nothing by itself.

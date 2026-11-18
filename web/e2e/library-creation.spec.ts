@@ -29,7 +29,7 @@ return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};export const replaceState=url=>{window.replaced=String(url);history.replaceState(history.state,'',url);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
-window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
+window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],window.filename??'Film.2001.mp4',{type:'video/mp4'});picked.making=window.makingIntent?.(picked.file)??null;const component=mount(Get,{target:document.querySelector('#app')});window.leave=()=>unmount(component);`);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/state': state, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
@@ -482,6 +482,22 @@ test('series entry point waits for file checks then selects the library series a
  await page.getByRole('button', { name: 'Make the learnsub' }).click();
  await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args.identity)).toEqual({ title: '薬屋のひとりごと', kind: 'series', existingId: 'series-context', seasonNumber: 1, episodeNumber: 5 });
  await page.evaluate(() => (window as any).leave());
+});
+test('a title chosen in the archive (?work=) starts the form on it, with no search', async ({ page }) => {
+ await page.addInitScript(() => { Object.assign(window, { series: { id: 'film-1', kind: 'movie', title: 'Moon', languages: ['ja'], metadata: { titles: [], years: [2009] }, entries: [], seasons: [] } }); });
+ await page.goto(`${base}creation-test?work=film-1`);
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeVisible();
+ await expect.poll(() => page.locator('input[type=text], input:not([type])').evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value))).toContain('Moon'); // not 'Film', the file's name
+ await page.getByRole('button', { name: 'Make the learnsub' }).click();
+ await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args.identity)).toMatchObject({ title: 'Moon', kind: 'movie', existingId: 'film-1' });
+ expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'metadata:request'))).toBe(false);
+ await page.evaluate(() => (window as any).leave());
+});
+test('?work= naming a series is not taken as a title to add to', async ({ page }) => {
+ await page.addInitScript(series => { Object.assign(window, { series }); }, seriesContext);
+ await page.goto(`${base}creation-test?work=series-context`);
+ await expect(page.getByRole('button', { name: 'Make the learnsub' })).toBeVisible();
+ expect(await page.locator('input[type=text], input:not([type])').evaluateAll((all) => all.map((i) => (i as HTMLInputElement).value))).not.toContain('薬屋のひとりごと');
 });
 test('suspicious runtimes require review before applying the series and unreadable video cannot bypass checks', async ({ page }) => {
  await page.addInitScript(series => { Object.assign(window, { series, filename: 'S01E05.mkv', duration: 7200 }); }, seriesContext);
@@ -1015,6 +1031,56 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await page.waitForTimeout(150);
   await expect(form(page)).toHaveCount(0);
   expect(await rowIds(page)).toEqual(['file']);
+ });
+
+ /** What a title page leaves in the store on its way here: the recording, and the spoken text chosen for it. */
+ const carried = (page: Page) => page.evaluate(() => (window as any).picked.making);
+ test('a choice carried from a title page opens the form on it, once', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).makingIntent = (file: File) => ({ no: 7, file, spoken: { track: 4 } }); });
+  await arrive(page, { tracks: [JAPANESE, SDH] });
+  await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveValue('t4');
+  expect(await carried(page)).toBeNull();
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click(); // to this page's Found, and no further
+  await expect(form(page)).toHaveCount(0);
+  expect(await rowIds(page)).toEqual(['t3', 't4', 'file']);
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+ });
+ test('a subtitle file carried from a title page is the form\'s spoken text', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).makingIntent = (file: File) => ({ no: 7, file, spoken: { file: new File(['1\n00:00:01,000 --> 00:00:02,000\nこんにちは\n'], 'Film.ja.srt') } }); });
+  await arrive(page, { tracks: [] });
+  await expect(form(page)).toBeVisible();
+  await expect(page.locator('form')).toContainText('Film.ja.srt');
+ });
+ test('a recording carried with nothing chosen opens the form on its defaults', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).makingIntent = (file: File) => ({ no: 7, file }); });
+  await arrive(page, { tracks: [] });
+  await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveValue('none');
+ });
+ test('a choice carried for another video than the one held opens nothing', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).makingIntent = () => ({ no: 7, file: new File(['another film'], 'Other.mkv'), spoken: { track: 4 } }); });
+  await arrive(page, { tracks: [JAPANESE, SDH] });
+  expect(await rowIds(page)).toEqual(['t3', 't4', 'file']);
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+  expect(await carried(page)).toBeNull();
+ });
+ test('a choice carried for another recording opens nothing, and is not kept for a later file', async ({ page }) => {
+  await page.addInitScript(() => { (window as any).makingIntent = (file: File) => ({ no: 8, file, spoken: { track: 3 } }); });
+  await arrive(page);
+  await expect(notice(page)).toBeVisible();
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0);
+  expect(await carried(page)).toBeNull();
+  await page.evaluate(() => { (window as any).fileRows = [{ entry: { _id: 'entry-8', no: 8, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 1 }]; });
+  await page.getByRole('button', { name: 'Choose another file' }).click();
+  await page.locator('input[type=file]').first().setInputFiles({ name: 'Other.2002.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from('another film') });
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=8');
+  await page.waitForTimeout(150);
+  await expect(form(page)).toHaveCount(0); // the earlier choice was for a file that never reached that recording
  });
 
  test('supplied subtitles that don\'t fit leave a file to be offered, and no track', async ({ page }) => {

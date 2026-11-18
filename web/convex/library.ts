@@ -9,7 +9,7 @@ import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
 import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
-import { sourceLevel } from '../src/lib/learnsub/level';
+import { sourceLevel, type Level } from '../src/lib/learnsub/level';
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
@@ -177,7 +177,8 @@ export const work = query({ args: { id: v.string(), display }, handler: async (c
 	const shown = shownIn(display);
 	const id = ctx.db.normalizeId('works', raw), metadata = id && await ctx.db.get(id); if (!id || !metadata) return null;
 	const entries = await ctx.db.query('entries').withIndex('by_work', (q) => q.eq('workId', id)).collect();
-	const seasons: { seasonNumber: number; episodes: (LibraryItem & { seasonNumber?: number; episodeNumber?: number; entries: Doc<'entries'>[] })[] }[] = [];
+	// An episode's `level`: the highest of its versions' (level.ts), in any of its recordings; none while it has no source.
+	const seasons: { seasonNumber: number; episodes: (LibraryItem & { seasonNumber?: number; episodeNumber?: number; level?: Level; entries: Doc<'entries'>[] })[] }[] = [];
 	if (metadata.kind === 'series') {
 		const episodes = await ctx.db.query('works').withIndex('by_series', (q) => q.eq('seriesId', id)).collect();
 		for (const episode of episodes.sort((a, b) => (a.seasonNumber ?? 0) - (b.seasonNumber ?? 0) || (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0))) {
@@ -186,7 +187,9 @@ export const work = query({ args: { id: v.string(), display }, handler: async (c
 			const seasonNumber = episode.seasonNumber ?? 0;
 			let season = seasons.find((s) => s.seasonNumber === seasonNumber);
 			if (!season) { season = { seasonNumber, episodes: [] }; seasons.push(season); }
-			season.episodes.push({ ...await item(ctx.db, episode, versions, shown, metadata), seasonNumber, episodeNumber: episode.episodeNumber, entries: versions.sort((a, b) => a.no - b.no) });
+			const levels = (await Promise.all(versions.map((e) => ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', e._id)).collect()))).flat().map(sourceLevel);
+			season.episodes.push({ ...await item(ctx.db, episode, versions, shown, metadata), seasonNumber, episodeNumber: episode.episodeNumber,
+				...(levels.length ? { level: Math.max(...levels) as Level } : {}), entries: versions.sort((a, b) => a.no - b.no) });
 		}
 	}
 	if (!entries.length && !seasons.length) return null;
