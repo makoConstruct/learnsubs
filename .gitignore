@@ -13,6 +13,7 @@ eval/
 *.mkv
 Tange.Sazen.and.the.Pot.Worth.a.Million.Ryo.1935.1080p.BluRay.x265.HEVC.FLAC-SARTRE.ass
 *.mp4
+!web/static/demo/*.mp4
 *.webm
 *.avi
 *.mov

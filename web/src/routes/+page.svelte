@@ -18,7 +18,6 @@
 <SpokenLanguages />
 
 <div class="screen">
-	<div class="cap">EVANGELION 3.33 · CLIP B</div>
 	<Demo />
 </div>
 

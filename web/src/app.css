@@ -155,7 +155,6 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */
 .screen{background:var(--screen);padding:32px 16px 28px;margin-top:10px;color:#fff;box-shadow:0 0 0 100vmax var(--screen);clip-path:inset(0 -100vmax)}
-.screen .cap{font:500 11px var(--mono);color:#8a8a8a;margin:-14px -2px 18px;letter-spacing:.03em}
 
 /* spinner: a row of squares lit in turn (colour = work in progress) */
 .seg{display:inline-flex;gap:3px;vertical-align:middle}
