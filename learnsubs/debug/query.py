@@ -42,7 +42,10 @@ RULES = {
     "sound-line": "a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
     "sound-kept": "a supplied line of sounds alone that was kept: a translation line is its own, or the translation "
                   "covers too little to tell (ingest.sounds_alone)",
+    "credit": "a line of credits (translator, editor, an uploader's name or link) at a file's start or end taken out "
+              "(ingest.credits)",
     "label": "a speaker label taken out of a supplied line (Lang.shown)",
+    "bracket": "a note in brackets taken out of a supplied line's shown text: unsaid (Lang.shown)",
     "reading": "a reading the file gave for a word, taken out of the shown text (Lang.shown)",
     "split": "a supplied line's rows above the ones shown on, made a line of their own (ingest.shown_on)",
     "song-window": "where a song plays: by a song style, by lines marked with a note, or untranslated (transcribe.py)",
@@ -71,6 +74,10 @@ RULES = {
     "placement": "the supplied translation moved with the source's shifts, or kept as it was (pair.choose_placement)",
     "merge": "two units merged: their translations cross (influence.merge_crossed)",
     "merge-refused": "two units kept apart with one answer likely (influence.merge_crossed)",
+    "merge-echo": "two units not asked about: the second opens by repeating the first, so each translates its own "
+                  "copy (influence.merge_crossed)",
+    "merge-gloss": "a gloss's units not asked about: a gloss is written a line for each line, so none cross "
+                   "(influence.merge_crossed)",
     "merge-length": "two units not asked about: together they would be too long (influence.merge_crossed)",
     "merge-gap": "two units not asked about: too far apart (influence.merge_crossed)",
     "check": "a check the job noted, its value beside its threshold (job.py)",
@@ -413,7 +420,8 @@ def _translations(r: Reading, v: str) -> list[dict]:
                 d["english"] = [" | ".join(flat(p["text"]) for p in parts if p)]
             else:
                 a, b = units.get(str(m.get("a"))), units.get(str(m.get("b")))
-                rule = {"one-sided": "merge-refused", "gap": "merge-gap", "length": "merge-length"}.get(why, "merge-refused")
+                rule = {"one-sided": "merge-refused", "gap": "merge-gap", "length": "merge-length", "echo": "merge-echo",
+                        "gloss": "merge-gloss"}.get(why, "merge-refused")
                 values = {"units": [m.get("a"), m.get("b")], **({"answers": m["answers"]} if "answers" in m else {})}
                 if a and b:
                     values |= {"gap_s": round((b["t0"] - a["t1"]) / 1000, 2),

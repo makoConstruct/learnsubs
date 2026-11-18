@@ -119,7 +119,8 @@ class SDHTests(unittest.TestCase):
         self.assertEqual([(c.raw, c.text) for c in cues], [('僕は（せき）大丈夫', '僕は大丈夫')])
 
     def test_labels_are_only_taken_from_a_language_that_has_the_rule(self):
-        # English SDH writes its own conventions; spaced languages have no rule yet, and keep every bracket.
+        # English SDH writes its own conventions; spaced languages take out square brackets and a parenthesis after a
+        # row's sentence (spaced.shown), and keep the rest, full-width ones too.
         en = langs.get('en')
         self.assertEqual(self.shown([(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')], lang=en),
                          [(0, 1000, '(JOHN) Hello (laughs)'), (2000, 3000, '（甲）Hi')])

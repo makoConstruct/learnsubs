@@ -10,14 +10,16 @@ line's text.)
 Words are compared as a sequence, by their sound, and each difference is told for what it is: the comparison's kinds.
 A word's facts are the language's (Lang.compare_words: for Japanese its sound is the reading its own line's
 tokenisation gave it, its written form has full and half width and kanji numerals as one, its loose sound drops how its
-end was delivered, its lemma names the word, and it is vocal when it is a sound a voice makes); a language without
-them gives each word its compare_key as sound, written form and loose sound, and no lemma, so its words are compared
-by that key alone, as they always were.
+end was delivered, its lemma names the word, and it is vocal when it is a sound a voice makes); a language written
+with spaces, which has none, gets spaced.py's (its compare_key without the marks inside a word; its numbers and
+abbreviations as said; stutters, false starts and its own rules, Korean particles and Hebrew vowel letters, out of its
+loose sound; its sounds a voice makes; and a word in digits' numeral, which makes 4-м and четвёртом one number).
 
 - equal: one word, or one run of words cut differently (今月|金 written, 今月金 heard: "split"): written alike (３ and 3,
-  １ and 一), or alike in sound and the same word in another script (後 and あと, 臭い and 匂い: "script").
+  １ and 一), or alike in sound and the same word in another script (後 and あと, 臭い and 匂い: "script"); or one word
+  each side alone that the two put in another order (вы бы written, бы вы heard: "moved").
 - spelling: the same word said with a vowel held or cut, or a small っ or ー at its end (なあ and な, だろ and だろう,
-  ホント and 本当).
+  ホント and 本当); in a spaced language, as its loose sound or numeral has it.
 - sound: a vocal sound (a cry, a laugh, a grunt) on one side only, or on both spelled differently.
 - different, only-written, only-heard: the disagreements. different includes a homophone: alike in sound, other words
   (要度 and 洋度, わ and は: "homophone").
@@ -27,21 +29,23 @@ loose sounds, joined, are alike (the most characters so matched); the words left
 pairs whose spans overlap most, or come within NEAR_MS of each other, none crossing another), not by place, and a word
 with no partner is on one side only. A lone word the sequences align with one of the same sound more than MARGIN_MS
 from it (another of a short word, at another place) is such a stretch too; a run of such words is equal however far
-apart, its dt saying how far. Times are reported as dt_ms: the transcript word's start less the subtitle word's, both on the audio's
+apart, its dt saying how far. Last, a word only written and one only heard, equal and within NEAR_MS, are one pair
+("moved"). Times are reported as dt_ms: the transcript word's start less the subtitle word's, both on the audio's
 timeline (a subtitle word's times are where alignment found it, after its line's shift).
 
-Standard library only (the language's facts are given with `lang`)."""
+Standard library and spaced.py only (the language's facts are given with `lang`)."""
 import bisect
 import difflib
 import math
 import statistics
 
+from . import spaced
 from .tracks import item, ms, track, word_span
 
 KINDS = ("equal", "spelling", "sound", "different", "only-written", "only-heard")
 DISAGREEMENTS = ("different", "only-written", "only-heard")
 STRICT = ("equal", "different", "only-written", "only-heard")  # the kinds by surface keys and place (strict)
-NOTES = ("split", "script", "homophone")
+NOTES = ("split", "script", "homophone", "moved")
 # How far a word only heard may be from a subtitle line and still be counted with it, and how far apart in time two
 # words may start and still be one run (or, in the strict count, a pair by place).
 MARGIN_MS = 2000
@@ -61,26 +65,19 @@ def flat(aligned: dict) -> list[tuple[int, dict]]:
 
 def facts(aligned: dict, lang) -> list[dict]:
     """Each word's facts (flat order), the language's (Lang.compare_words, given each line's text and words) or, for a
-    language without them, its compare_key (of its core, or of its surface) as sound, written form and loose sound,
-    lemma None, and vocal when the language's noise says so of it. A word whose sound is empty is compared as its
-    written form; one with neither (punctuation alone) isn't compared."""
+    language written with spaces that has none, spaced.compare_words's (its compare_key, without the marks inside a
+    word, as written form; numbers and abbreviations as said as sound; stutters, and its own rules, out of its loose
+    sound; its sounds a voice makes as vocal; a word in digits' numeral). A word whose sound is empty is compared as
+    its written form; one with neither (punctuation alone) isn't compared."""
     out, seen = [], {}
+    words_of = lang.compare_words or (lambda text, words: spaced.compare_words(lang, text, words))
     for line in aligned["cues"]:
         texts = [w.get("core") or w.get("surface") or "" for w in line["words"]]
-        if lang.compare_words is not None:
-            at = (line.get("text") or "", tuple((t, w.get("reading") or "") for t, w in zip(texts, line["words"])))
-            if at not in seen:
-                seen[at] = lang.compare_words(at[0], line["words"])
-            got = seen[at]
-        else:
-            got = []
-            for t in texts:
-                if t not in seen:
-                    key = lang.compare_key(t)
-                    seen[t] = {"sound": key, "written": key, "loose": key, "lemma": None,
-                               "vocal": bool(t) and lang.noise is not None and lang.noise(t)}
-                got.append(seen[t])
-        for f in got:
+        at = (line.get("text") or "", tuple((t, w.get("surface") or "", w.get("reading") or "")
+                                           for t, w in zip(texts, line["words"])))
+        if at not in seen:
+            seen[at] = words_of(at[0], line["words"])
+        for f in seen[at]:
             out.append({**f, "sound": f["sound"] or f["written"], "loose": f["loose"] or f["sound"] or f["written"]})
     return out
 
@@ -143,7 +140,8 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
         lemmas = [f["lemma"] for f in fs]
         return {"sound": "".join(f["sound"] for f in fs), "written": "".join(f["written"] for f in fs),
                 "loose": "".join(f["loose"] for f in fs), "vocal": all(f["vocal"] for f in fs),
-                "lemma": None if None in lemmas else tuple(x for lemma in lemmas for x in lemma)}
+                "lemma": None if None in lemmas else tuple(x for lemma in lemmas for x in lemma),
+                "numeral": fs[0].get("numeral") if len(fs) == 1 else None}
 
     def judge(I: list[int], J: list[int]) -> tuple[str, tuple]:
         x, y = joined([fw[i] for i in I]), joined([fh[j] for j in J])
@@ -154,6 +152,9 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
             return ("equal", ("script",)) if one else ("different", ("homophone",))
         if x["loose"] == y["loose"] and one:
             return "spelling", ()
+        if (x["numeral"] is None) != (y["numeral"] is None) and \
+                spaced.numeral_alike(x["numeral"] or y["numeral"], (y if x["numeral"] else x)["sound"]):
+            return "spelling", ()  # 4-м and четвёртом: a number in digits and in words
         if x["vocal"] and y["vocal"]:
             return "sound", ()
         return "different", ()
@@ -303,6 +304,35 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
             for c in range(m.a, m.a + m.size):
                 credit[owner[c]] += 1
 
+    def moved() -> None:
+        """A word only written and one only heard, of one written form or sound, whose spans overlap or come within
+        NEAR_MS: one word the two sources put in another order (вы бы and бы вы, "you would"; дверцы холодильника and
+        холодильника дверцы, "the fridge's door"), which the sequences could pair only one side of. One pair, equal,
+        noted "moved", where the word written was; the nearest first, each word once."""
+        def span(side, k):
+            w = (written if side == "sub" else heard)[k][1]
+            return (w.get("start"), w.get("end")) if None not in (w.get("start"), w.get("end")) else None
+
+        lone_w = [(n, p["sub"]) for n, p in enumerate(pairs) if p["kind"] == "only-written" and "group" not in p]
+        lone_h = [(n, p["heard"]) for n, p in enumerate(pairs) if p["kind"] == "only-heard" and "group" not in p]
+        near = []
+        for n, i in lone_w:
+            for m, j in lone_h:
+                x, y = span("sub", i), span("heard", j)
+                if x and y and (o := min(x[1], y[1]) - max(x[0], y[0])) > -NEAR_MS / 1000 and \
+                        judge([i], [j])[0] == "equal":
+                    near.append((o, n, m))
+        gone, taken = set(), set()
+        for _, n, m in sorted(near, key=lambda o: (-o[0], o[1], o[2])):
+            if n not in taken and m not in gone:
+                i, j = pairs[n]["sub"], pairs[m]["heard"]
+                pairs[n] = {"sub": i, "heard": j, "kind": "equal", "line": pairs[n]["line"], "dt_ms": dt(i, j),
+                            "notes": ["moved"]}
+                credit[i] = len(fw[i]["sound"])
+                taken.add(n)
+                gone.add(m)
+        pairs[:] = [p for m, p in enumerate(pairs) if m not in gone]
+
     matcher = difflib.SequenceMatcher(None, [fw[k]["sound"] for k in a], [fh[k]["sound"] for k in b], autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
@@ -313,6 +343,7 @@ def compare(subtitles: dict, transcript: dict, lang) -> dict:
                 run([i], [j])
         else:
             stretch(a[i1:i2], b[j1:j2])
+    moved()
 
     near = nearest_line(subtitles)
     for p in pairs:

@@ -4,7 +4,7 @@ from . import MAI, REGISTRY, SPOKEN, UNSPACED
 
 COLUMNS = ("language", "transcriber", "aligner", "aligner reads", "numbers", "aid above", "aid below",
            "transcription checked on", "alignment", "influence", "aids")
-BY = {"module": "by its module", "aligner": "the aligner's", "llm": "by an LLM"}
+BY = {"module": "by its module", "aligner": "the aligner's", "llm": "by an LLM", "library": "by a library"}
 
 
 def _aid(aid: dict | None) -> str:

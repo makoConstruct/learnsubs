@@ -66,7 +66,11 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(words[2].roman, "zhidao")
 
     def test_korean_learners_get_its_romanisation(self):
-        self.assertEqual(langs.get("ko").tokenize("학교에")[0].below, "haggyoe")
+        ko = langs.get("ko")
+        words = ko.tokenize("학교에")
+        self.assertEqual((words[0].roman, words[0].below), ("haggyoe", ""))  # the aligner's letters, and no aid yet
+        readings.annotate(ko, [("학교에", words)])
+        self.assertEqual(words[0].below, "hakgyo-e")  # the Revised Romanization, as said
 
     def test_urdu_takes_the_urdu_letter_forms(self):
         self.assertEqual(langs.get("ur").clean("آپ كيسے ہيں"), "آپ کیسے ہیں")
@@ -259,7 +263,7 @@ class ChineseCleanTest(unittest.TestCase):
 
 
 class ReadingAidsTest(unittest.TestCase):
-    lang = SimpleNamespace(name="Arabic", asks=("harakat", "a transliteration"))
+    lang = SimpleNamespace(name="Arabic", asks=("harakat", "a transliteration"), aids={})
     words = [SimpleNamespace(core="كيف"), SimpleNamespace(core="حالك")]
 
     def test_a_rewritten_word_must_be_the_same_word_and_a_romanisation_latin(self):
@@ -274,7 +278,7 @@ class ReadingAidsTest(unittest.TestCase):
         self.assertIsNone(readings._accept(self.lang, self.words, ["كَيْفَ", "حَالَكَ"]))
 
     def test_stress_marks_count_as_marks(self):
-        ru = SimpleNamespace(name="Russian", asks=("stress", None))
+        ru = SimpleNamespace(name="Russian", asks=("stress", None), aids={})
         self.assertEqual(readings._accept(ru, [SimpleNamespace(core="туда"), SimpleNamespace(core="ещё")],
                                           ["туда́", "ещё"]), [("туда́", ""), ("", "")])
 
@@ -283,7 +287,7 @@ class ReadingAidsTest(unittest.TestCase):
 
     def test_only_llm_written_aids_are_asked_for(self):
         ko, ru = langs.get("ko"), langs.get("ru")
-        self.assertEqual(ko.asks, (None, None))  # its romanisation is the aligner's
+        self.assertEqual(ko.asks, (None, None))  # its romanisation is a library's (langs/ko_roman.py)
         with unittest.mock.patch.object(readings, "_annotate", side_effect=AssertionError("asked an LLM")):
             self.assertEqual(readings.annotate(ko, [("학교에", ko.tokenize("학교에"))])["cost"], 0.0)
         self.assertTrue(ru.asks[0].startswith("a combining acute accent"))
@@ -301,7 +305,8 @@ class RegistryTest(unittest.TestCase):
             self.assertLessEqual(set(aids), {"above", "below"}, code)
             for where, aid in aids.items():
                 with self.subTest(code=code, aid=where):
-                    self.assertIn(aid["by"], ("module", "aligner", "llm"))
+                    self.assertIn(aid["by"], ("module", "aligner", "llm", "library"))
+                    self.assertEqual("library" in aid, aid["by"] == "library")
                     self.assertEqual("ask" in aid, aid["by"] == "llm")
                     self.assertTrue(aid["id"])
                     self.assertEqual(aid.get("draw"), None if where == "below" else aid["draw"])

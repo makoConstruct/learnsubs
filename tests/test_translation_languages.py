@@ -21,8 +21,16 @@ class RegistryTest(unittest.TestCase):
 
     def test_a_language_has_a_module_only_where_its_words_are_not_split_by_spaces(self):
         from pathlib import Path
-        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts"}
-        self.assertEqual(modules, {code for code in langs.SPOKEN if code in langs.UNSPACED})
+        import importlib
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts",
+                                                                                "ko_roman"}
+        # A language split by spaces may keep helpers of its own (ko: its grammar's clause ends, transcribe.py), but no
+        # Lang: spaced.py makes that.
+        helpers = {code for code in modules if code in langs.SPOKEN and code not in langs.UNSPACED}
+        for code in helpers:
+            module = importlib.import_module(f"learnsubs.langs.{code}")
+            self.assertFalse({"clean", "tokenize", "compare_key"} & set(vars(module)), code)
+        self.assertEqual(modules - helpers, {code for code in langs.SPOKEN if code in langs.UNSPACED})
 
     def test_spoken_modules_take_name_and_direction_from_the_registry(self):
         for code in langs.SPOKEN:
@@ -165,7 +173,9 @@ class QuestionsTest(unittest.TestCase):
 
     def test_merge_questions_name_the_translation_language(self):
         jev = FakeJev()
-        a, b = unit(["die", "Katze"]), dict(unit(["schläft"]), id=1, start=1.1, end=2)
+        # line 2 says something of its own: one repeating line 1 isn't asked about (influence.echoed)
+        a, b = unit(["die", "Katze"]), dict(unit(["schläft"]), id=1, start=1.1, end=2, src_text="dort",
+                                            src_words=[{"core": "dort", "surface": "dort"}], allowed=[[1]])
         merged = asyncio.run(influence.merge_crossed(jev, [a, b], langs.get("fr"), tr=langs.translation("de")))
         self.assertEqual(len(merged), 2)
         state, questions = jev.calls[0]

@@ -161,14 +161,17 @@ class BoundaryTest(unittest.TestCase):
         self.assertEqual(len(cues), 2)
         self.assertEqual(boundaries, [(0, "segment"), (4500, "punctuation")])
 
-    def test_a_long_segment_without_punctuation_is_not_cut(self):
-        """sentence_cues makes no hard cut past MAX_CUE_S: with nowhere to cut, the segment stays one line longer than
-        MAX_CUE_S, and its only boundary is its own start."""
+    def test_a_long_segment_without_punctuation_is_cut_at_its_widest_pause(self):
+        """With no mark to cut at, a segment longer than MAX_CUE_S is cut between two words, where the speech stops
+        longest (TIE_S: here every pause is as long, and the one nearest the middle is taken), and that boundary is a
+        pause. Without the words' times there is nowhere to cut, and it stays one line longer than MAX_CUE_S."""
         seg = {"start": 0.0, "end": 12.0, "text": " ".join(f"word{i}" for i in range(24))}
         self.assertGreater(seg["end"] - seg["start"], transcribe.MAX_CUE_S)
         cues, boundaries = self.boundaries(seg)
-        self.assertEqual([c[2] for c in cues], [seg["text"]])
-        self.assertEqual(boundaries, [(0, "segment")])
+        self.assertEqual([c[2] for c in cues], [" ".join(f"word{i}" for i in range(12)),
+                                                " ".join(f"word{i}" for i in range(12, 24))])
+        self.assertEqual(boundaries, [(0, "segment"), (6000, "pause")])
+        self.assertEqual([c[2] for c in transcribe.sentence_cues(seg, [])], [seg["text"]])
 
 
 class PairTest(unittest.TestCase):
@@ -288,20 +291,23 @@ class CheckTest(unittest.TestCase):
         checks = records(d, "check")
         self.assertEqual([(c["name"], c["pass"], c["applies"]) for c in checks],
                          [("alignment.fit", False, False), ("alignment.confidence", False, False),
-                          ("alignment.unwritten", True, False)])
+                          ("alignment.unwritten", True, False), ("alignment.local_fit", False, False)])
 
     def test_the_share_of_words_the_model_did_not_write_is_a_number_that_never_fails(self):
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         result = {"offset_stats": {"within_0.3s": 0.9, "cues_used": 30},
                   "cues": [{"words": [{"score": 0.05}] * 3 + [{"score": 0.8}]}] * 30,
-                  "guard": {"lines": 30, "before_cue": 6, "moved": []}}
+                  "guard": {"lines": 30, "before_cue": 15, "moved": []}}
         with trace.recording(d):
-            self.assertIsNotNone(job.check_alignment(result))  # 6 of 30 lines found before their cue: a warning
+            self.assertIsNotNone(job.check_alignment(result))  # 15 of 30 lines found before their cue: a warning
         checks = {c["name"]: c for c in records(d, "check")}
         self.assertEqual([checks["alignment.unwritten"][k] for k in ("value", "op", "threshold", "pass", "applies")],
                          [0.75, "", None, True, False])
         self.assertEqual([checks["alignment.before_cue"][k] for k in ("value", "op", "threshold", "pass", "applies")],
-                         [0.2, "<=", job.MAX_BEFORE_CUE, False, True])
+                         [0.5, "<=", job.MAX_BEFORE_CUE, False, True])
+        # without a stretch's own share (an older result), the whole file's stands for it
+        self.assertEqual([checks["alignment.local_fit"][k] for k in ("value", "op", "threshold", "pass", "applies")],
+                         [0.9, ">=", job.MIN_LOCAL_FIT, True, True])
 
 
 if __name__ == "__main__":

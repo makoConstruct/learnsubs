@@ -4,10 +4,10 @@
 	import { untrack } from 'svelte';
 	import { setupAuth, setupConvex } from 'convex-svelte';
 	import { PUBLIC_CONVEX_URL } from '$app/env/public';
-	import { page } from '$app/state';
+	import { navigating, page, updated } from '$app/state';
 	import { dev } from '$app/env';
 	import type { Component } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import type { LayoutProps } from './$types';
 	import { loadLocale, t, tAround } from '#lib/i18n/index.svelte.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
@@ -16,6 +16,7 @@
 	import ReportDialog from '#lib/report/ReportDialog.svelte';
 	import { openReport } from '#lib/report/context.svelte.ts';
 	import { install, record } from '#lib/report/log.ts';
+	import { reloadOnStaleBuild } from '#lib/stale-build.ts';
 	import { safePage } from '#lib/report/redact.ts';
 	import { headTitle } from '#lib/head-title.svelte.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
@@ -29,6 +30,11 @@
 	$effect(() => { const code = nativeLanguage.code, second = latinScript(); untrack(() => void loadLocale(code, second)); });
 	// Problem reports (src/lib/report/): this tab's recent errors and pages, for a report to include.
 	$effect(() => install());
+	// After a deploy, code this tab hasn't loaded yet is gone from the site: load the page anew (the one being opened, if
+	// any) for the new build. And once SvelteKit has seen a newer build (it checks when the tab regains focus), a link
+	// loads its page anew rather than with this tab's old code.
+	$effect(() => reloadOnStaleBuild(() => { const to = navigating.to?.url; if (to) location.assign(to.href); else location.reload(); }));
+	beforeNavigate(({ willUnload, to }) => { if (updated.current && !willUnload && to?.url) location.assign(to.url.href); });
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
 	// A new page (not back/forward, nor to an anchor) starts below the reach, which is only there to pull down into.
 	afterNavigate(({ type, to }) => { if (type !== 'popstate' && !to?.url.hash && scrollY < reach.offsetHeight) scrollTo(0, reach.offsetHeight); });

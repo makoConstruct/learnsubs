@@ -58,11 +58,17 @@ def maori_number(n: int) -> str:
 _SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
 
 
-def spell_numbers(text: str, num_lang: str | None) -> str:
+def spell_numbers(text: str, num_lang: str | None, decimal: str = ".") -> str:
     """'15h30' -> 'quinze h trente' (num2words language code; "sw" and "mi" are ours). Numbers in a language without a
-    speller are dropped: the aligner places them between their neighbours."""
+    speller are dropped: the aligner places them between their neighbours. decimal: the mark the language writes before
+    a number's fraction, "." or ","; the other one groups thousands (three digits after it, and no more): Hebrew
+    "5,000" is five thousand, German "1.160" one thousand one hundred and sixty and "3,5" three point five. Any other
+    mark between digits parts two numbers (6.00, a clock time in Polish, is 6 and 00)."""
+    group = "," if decimal == "." else "."
+    g, d = re.escape(group), re.escape(decimal)
+
     def say(m):
-        s = unicodedata.normalize("NFKC", m.group(0)).replace(",", ".")
+        s = unicodedata.normalize("NFKC", m.group(0)).replace(group, "").replace(decimal, ".")
         try:
             n = float(s) if "." in s else int(s)
             if num_lang in _SPELLERS:
@@ -70,12 +76,12 @@ def spell_numbers(text: str, num_lang: str | None) -> str:
             return f" {num2words(n, lang=num_lang)} " if num_lang else " "
         except (NotImplementedError, ValueError, OverflowError):
             return " "
-    return re.sub(r"\d+(?:[.,]\d+)?", say, text)
+    return re.sub(rf"\d{{1,3}}(?:{g}\d{{3}}(?!\d))+(?:{d}\d+)?|\d+(?:{d}\d+)?", say, text)
 
 
-def romanize(text: str, num_lang: str | None) -> str:
+def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
     """Lowercase a-z and apostrophe, the MMS aligner's alphabet, from Latin script."""
-    s = spell_numbers(text.lower().translate(_LIGATURES), num_lang)
+    s = spell_numbers(text.lower().translate(_LIGATURES), num_lang, decimal)
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
 
@@ -83,13 +89,13 @@ def romanize(text: str, num_lang: str | None) -> str:
 _uroman = None
 
 
-def uromanize(text: str, lcode: str, num_lang: str | None = None) -> str:
+def uromanize(text: str, lcode: str, num_lang: str | None = None, decimal: str = ".") -> str:
     """The aligner's a-z from any script, by uroman (lcode: ISO 639-3, e.g. "rus")."""
     global _uroman
     if _uroman is None:
         import uroman
         _uroman = uroman.Uroman()
-    s = _uroman.romanize_string(spell_numbers(text, num_lang), lcode=lcode)
+    s = _uroman.romanize_string(spell_numbers(text, num_lang, decimal), lcode=lcode)
     return romanize(s, None)
 
 
@@ -100,6 +106,37 @@ def clean(text: str) -> str:
     text = re.sub(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|{[^}]*}|[♪♫]", "", text).replace("\\N", "\n")
     lines = [re.sub(r"^\s*[-–—]\s*", "", l).strip() for l in text.split("\n")]
     return " ".join(l for l in lines if l)
+
+
+# What a supplied source line shows that isn't said (shown), of what clean keeps from the aligner. A note in square
+# brackets: "[голос] Интересная!" ([voice] Interesting!), "[음악] Some where over the rainbow" ([music], then a lyric
+# sung, which stays said as one between ♪ does) - the only two inside a row in the round 2026-11-18 films, and no
+# square bracket in the 120 spaced-language tracks of the test media holds words said. A note in parentheses after the
+# row's sentence has ended: Kan's "שייגעץ! (שקץ)" (Shaygetz! with its Hebrew form, Sheketz), the one parenthesis inside
+# a row of either Hebrew film. Other parentheses inside a row are shown: Arabic subtitles put names in them ("في مدينة
+# (هاريما) العلمية", in Harima Science City; "(دايسكي أراماكي) في اليوم نفسه", Daisuke Aramaki on the same day: 22 rows
+# of Ghost in the Shell's Arabic track), and signs a year ("76 MILLONES (EN 2029)").
+_SQUARE = re.compile(r"\[[^\]\n]*\]")
+_AFTER_SAID = re.compile(r"(?<=[.!?…])\s*\([^)\n]*\)\s*$")
+
+
+def shown(text: str) -> tuple[str, list[str]]:
+    """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
+    "label" (a note in square brackets at a row's start, a dash or direction mark aside), "bracket" (one elsewhere in
+    the row, or a note in parentheses after its sentence). A row of nothing else goes with it; a line of nothing but
+    them is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
+    rows, names = [], []
+    for row in text.split("\n"):
+        was = row
+        for m in reversed(list(_SQUARE.finditer(row))):
+            before, after = row[:m.start()], row[m.end():]
+            names.append("bracket" if re.search(r"\w", DIRECTIONAL.sub("", before)) else "label")
+            row = before.rstrip() + (" " if before.strip() and after.strip() else "") + after.lstrip()
+        row, n = _AFTER_SAID.subn("", row)
+        names += ["bracket"] * n
+        if re.search(r"\w", row):
+            rows.append(row if row == was else row.strip(" \t"))
+    return ("\n".join(rows), names) if rows and names else (text, [])
 
 
 def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
@@ -122,13 +159,16 @@ def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
 def make(code: str, record: dict) -> Lang:
     """A spaced language, from its record (languages.json `spoken`). `uroman`: its ISO 639-3 code when it isn't written
     in Latin script. `numbers`: "num2words" spells its numbers out, "own" one of _SPELLERS; without it they are left
-    to the aligner. `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the aligner's
+    to the aligner. `decimal`: "," where the language writes a decimal comma and groups thousands with a dot ("." without
+    it: spell_numbers). `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the aligner's
     romanisation as Word.below."""
     uroman, numbers = record.get("uroman"), record.get("numbers")
     if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
         raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")
-    num = code if numbers else None
-    roman = (lambda s: uromanize(s, uroman, num)) if uroman else (lambda s: romanize(s, num))
+    num, decimal = code if numbers else None, record.get("decimal", ".")
+    if decimal not in (".", ","):
+        raise ValueError(f"{code}: decimal {decimal!r} (\".\" or \",\")")
+    roman = (lambda s: uromanize(s, uroman, num, decimal)) if uroman else (lambda s: romanize(s, num, decimal))
     fold = str.maketrans(record.get("fold", {}))
     below = record.get("aids", {}).get("below", {}).get("by") == "aligner"
 
@@ -138,5 +178,5 @@ def make(code: str, record: dict) -> Lang:
             w.below = w.roman
         return words
     return Lang(**from_record(code, record), joiner=" ", cue_sep=" ", word_gap=" ", cased=True,
-                clean=(lambda text: clean(text.translate(fold))) if fold else clean, tokenize=tok, compare_key=roman,
+                clean=(lambda text: clean(text.translate(fold))) if fold else clean, tokenize=tok, compare_key=roman, shown=shown,
                 hallucinations=re.compile(record["hallucinations"] + r"|amara\.org", re.I))

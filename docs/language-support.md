@@ -244,7 +244,7 @@ below).
 |---|---|
 | ja | furigana over the word, romaji line |
 | zh | pinyin over the word (pypinyin; neutral tones from CC-CEDICT) |
-| ko, hi | romanization line (uroman for ko, the LLM for hi) |
+| ko, hi | romanization line (for ko the Revised Romanization as pronounced, by ko_pron: `langs/ko_roman.py`; the LLM for hi) |
 | ru, uk | stress marks in the word |
 | ar, fa, he | vowel marks in the word, transliteration line |
 | ur | Roman Urdu line |
@@ -365,7 +365,7 @@ What each spoken language uses and what was checked for it, as its record in `le
 | Urdu (`ur`) | microsoft/mai-transcribe-2 | mms | uroman (urd) | left to the aligner | – | romanUrdu (by an LLM) | unscripted | read | set | unmeasured |
 | Persian (`fa`) | elevenlabs/scribe-v2 | mms | uroman (fas) | num2words | vowels (inline, by an LLM) | transliteration (by an LLM) | unscripted | read | set | unmeasured |
 | Spanish (`es`) | microsoft/mai-transcribe-2 | mms | its spelling, accents removed | num2words | – | – | unscripted | read | set | – |
-| Korean (`ko`) | microsoft/mai-transcribe-2 | mms | uroman (kor) | num2words | – | romanization (the aligner's) | unscripted | read | set | library |
+| Korean (`ko`) | microsoft/mai-transcribe-2 | mms | uroman (kor) | num2words | – | romanization (by a library) | unscripted | read | set | library |
 | Turkish (`tr`) | microsoft/mai-transcribe-2 | mms | its spelling, accents removed | num2words | – | – | unscripted | read | set | – |
 | Hebrew (`he`) | microsoft/mai-transcribe-2 | mms | uroman (heb) | num2words | vowels (inline, by an LLM) | transliteration (by an LLM) | unscripted | read | set | unmeasured |
 | Ukrainian (`uk`) | microsoft/mai-transcribe-2 | mms | uroman (ukr) | num2words | stress (inline, by an LLM) | – | read | read | set | unmeasured |

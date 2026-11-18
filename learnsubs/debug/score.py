@@ -28,11 +28,18 @@ TRANSLATIONS = ("subtitles", "gloss")
 
 # What isn't said and must not be in a source's shown text or words.
 BRACKETS = re.compile(r"[()（）\[\]［］]")  # of either width: a speaker label, a sound, a reading
-# A speaker label that isn't in brackets, at a row's start: "MAN:", "DR. JONES:", "- 田中：". A label in brackets is
-# counted by them. Capitals only before a half-width colon ("Note: he left" is something said), and letters only,
-# eight at most, before a full-width one ("３時：" isn't a name).
-LABEL = re.compile(r"^\s*[-‐‑–—―－]?\s*(?:[A-Z][A-Z0-9 .'’-]{1,24}:(?=\s|$)|[^\W\d_]{1,8}：)", re.M)
+# A speaker label that isn't in brackets, at a row's start: "MAN:", "DR. JONES:", "ИВАН:", "- 田中：". A label in
+# brackets is counted by them. Capitals only before a half-width colon, in any script that has them (Latin, Cyrillic,
+# Greek, Armenian): "Note: he left" is something said, and so is TEDx Federmesser's "Говорит: «Знаете," ("she says:
+# 'You know,'"), which a label in a capital and small letters ("Она: «Вы понимаете…", "She: 'You see…'") can't be told
+# from; nor can a script without capitals (Hebrew "נתון מפתיע:", "a surprising fact:", is said). Letters only, eight
+# at most, before a full-width colon ("３時：" isn't a name).
+CAPITALS = "A-ZÀ-ÖØ-ÞЀ-ЯΆΈ-ΏΑ-ΩԱ-Ֆ"
+LABEL = re.compile(rf"^\s*[-‐‑–—―－]?\s*(?:[{CAPITALS}][{CAPITALS}0-9 .'’-]{{1,24}}:(?=\s|$)|[^\W\d_]{{1,8}}：)", re.M)
 JOINERS = "‌‍"  # zero-width (non-)joiners are spelling in Persian and the Indic scripts, not format
+# Scripts written together in one word: Chinese characters, kana and hangul with each other and with Latin letters
+# (Ｔシャツ, CD를, 我々)
+EAST = {"CJK", "IDEOGRAPHIC", "HIRAGANA", "KATAKANA", "KATAKANA-HIRAGANA", "HALFWIDTH", "FULLWIDTH", "HANGUL", "LATIN"}
 DIRECTION = "‎‏؜‪‫‬‭‮⁦⁧⁨⁩"  # text.DIRECTIONAL
 
 
@@ -63,6 +70,21 @@ def unsaid(text: str, rtl: bool = False, line: bool = True) -> list[str]:
     if any(unicodedata.category(c) == "Cf" and c not in JOINERS and not (rtl and c in DIRECTION) for c in text):
         found.append("invisible")
     return found
+
+
+def mixed_script(text: str) -> bool:
+    """Whether a word has two letters side by side of two scripts that aren't written together: TEDx Yanai's
+    transcript wrote وترשו for ותרשו ("and allow me"), its first three letters Arabic; a Cyrillic word with a Latin
+    letter looks right and is no word. Letters only (ל-white is a Hebrew prefix on an English word)."""
+    def script(c):
+        name = unicodedata.name(c, "").split(" ")[0]
+        return None if not c.isalpha() or name in ("", "MODIFIER", "COMBINING") else name
+
+    for a, b in zip(text, text[1:]):
+        x, y = script(a), script(b)
+        if x and y and x != y and not (x in EAST and y in EAST):
+            return True
+    return False
 
 
 # The scorecard.
@@ -136,13 +158,15 @@ def source(r: Reading, v: str) -> dict | None:
     bad_words = [{"t0": w["t0"], "text": w["text"], "what": what, "line": w["attrs"].get("line")}
                  for w in words if (what := unsaid(w["text"], rtl, line=False))]
     starts = r.items(f"{v}.boundaries.lines")
+    mixed = [{"t0": w["t0"], "text": w["text"]} for w in words if mixed_script(w["text"])]
     return {"lines": len(lines), "words": len(words), "over_limit": len(over),
             "under_short": sum(s < SHORT_LINE_S for s in seconds), "longest_s": round(max(seconds), 2),
             "overlaps": len(in_file) + len(made), "overlaps_file": len(in_file), "overlaps_made": len(made),
             "unsaid_lines": len(bad_lines), "unsaid_words": len(bad_words),
             "unknown_starts": sum(i["attrs"].get("reason") == "unknown" for i in starts) if starts else None,
+            "mixed_script": len(mixed),
             "detail": {"over_limit": over, "overlaps_made": made, "unsaid_lines": bad_lines,
-                       "unsaid_words": bad_words}}
+                       "unsaid_words": bad_words, "mixed_script": mixed}}
 
 
 def line_ref(i: dict) -> dict:
@@ -311,6 +335,9 @@ MEASURES = {
     # transcriber's note by its own cue (a third of them before), so any is the join, or the trace, gone wrong. Not
     # an invariant: the job's own output is as sound either way.
     "unknown_starts": ("lower", 0, 0),
+    # Words with letters of two scripts side by side: none in the 13 films of round 2026-11-18 but one, a transcript's
+    # Hebrew word begun in Arabic letters. Not an invariant: a viewer reads it, wrong.
+    "mixed_script": ("lower", 0, 0),
     # Translations.
     "units": (None, 0, 0),  # follows the lines
     "no_translation": ("lower", 2, 0.1),  # source lines shown with no English: a sound kept, a line pulled off its cue
@@ -343,6 +370,7 @@ MEASURES = {
     "check.alignment.fit": ("higher", 0.05, 0),  # the share of lines whose shift agrees with their neighbours'
     "check.alignment.confidence": (None, 0, 0),  # whether the aligner's model would have written it: not timing
     "check.alignment.unwritten": (None, 0, 0),
+    "check.alignment.local_fit": ("higher", 0.05, 0),  # the least share of 40 lines in a row that fit their shift
     "check.alignment.before_cue": ("lower", 0.02, 0),  # lines first found before their cue: mostly wrong when checked
     "check.coverage": ("higher", 0.02, 0),  # the translation's lines over the source's
     "check.unit.longest_s": ("lower", 1.0, 0),
@@ -585,6 +613,10 @@ def text(c: dict) -> str:
                                             s["overlaps_made"], s["unsaid_lines"], s["unsaid_words"]]))
     out.append("  starts with no reason noted (boundaries.lines \"unknown\"): "
                + ", ".join(f"{v} {number(s['unknown_starts'])}" for v, s in c["sources"].items()))
+    out += wrapped("  words of two scripts: ", [
+        f"{v} {number(s.get('mixed_script'))}" + "".join(f" ({clock(x['t0'])} {x['text']})"
+                                                         for x in (s.get("detail") or {}).get("mixed_script") or [])
+        for v, s in c["sources"].items()], sep=", ")
     out.append("")
     out.append(f"TRANSLATIONS             units  no translation  no source  longest   pages  <{SHORT_PAGE_S:g} s  "
                f">{LONG_PAGE_S:g} s")

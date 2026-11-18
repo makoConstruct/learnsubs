@@ -124,13 +124,17 @@ class GlossLinesTest(unittest.TestCase):
                                   "3\n00:00:06,000 --> 00:00:07,000\n—!\n\n")
         with contextlib.redirect_stdout(io.StringIO()):
             units = pair_section(d, langs.get("ja"), tr=EN, gloss=gloss)
+        self.units = units
         return [[(w["surface"], w["core"], w["cue"]) for w in u["tr_words"]] for u in units]
 
     def test_a_gloss_keeps_a_line_for_each_source_line(self):
         self.assertEqual(self.paired(gloss=True), [[("Yes.", "Yes", 0), ("Yes.", "Yes", 1)], [("—!", "", 2)]])
+        # and says so in each unit: influence.merge_crossed never merges a gloss's lines
+        self.assertEqual([u.get("gloss") for u in self.units], [True, True])
 
     def test_supplied_subtitles_merge_lines_alike_and_leave_out_letterless_ones(self):
         self.assertEqual(self.paired(gloss=False), [[("Yes.", "Yes", 0)], []])
+        self.assertEqual([u.get("gloss") for u in self.units], [None, None])
 
 
 class SyncTranslationTest(unittest.TestCase):

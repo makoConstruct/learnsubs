@@ -32,6 +32,11 @@ PLATEAU = 0.5
 # same but one.
 HEARD = 0.1
 BEFORE_S = 0.05  # a line starts before its cue when its first word does by more than this
+# The stretch of judged lines over which estimate_offsets' within_0.3s_least is taken. A part of a file for another
+# cut, past what the shifts follow, is a stretch of lines that fit nowhere; noise spreads what doesn't fit over the
+# whole file. Over 40 lines in a row, at worst 55 to 93% fit on twelve films that fit (2026-11-18: the least, 55%,
+# Underground Mossad's music and crowds), and 8 to 28% with a quarter of each put 5 s late.
+LOCAL_CUES = 40
 
 
 def plateau_middle(offsets, lps) -> float:
@@ -194,7 +199,8 @@ class CtcAligner:
         B: -1.52 s in Eva 3.33). For each cue find the shift that best explains its text (the middle of those that do
         equally well: plateau_middle), then smooth with a running median over neighbouring cues. Cues too short to
         judge take their neighbours'. within_0.3s is the share of the judged cues whose own shift is no more than 0.3 s
-        from the smoothed one."""
+        from the smoothed one, and within_0.3s_least the least such share of LOCAL_CUES judged cues in a row (of all
+        of them, when there are fewer)."""
         offsets = np.arange(-search, search + 1e-9, step)
         best = np.full(len(cues_words), np.nan)
         for k, ((s, e), words) in enumerate(cues_words):
@@ -213,9 +219,12 @@ class CtcAligner:
             near = known[np.argsort(np.abs(known - k))[:window]]
             smooth.append(round(float(np.median(best[near])), 3))
         dev = np.abs(best[known] - np.array(smooth)[known])
+        fits = dev < 0.3 + 1e-6
+        n = min(LOCAL_CUES, len(fits))
+        least = min(float(np.mean(fits[i:i + n])) for i in range(len(fits) - n + 1))
         return smooth, {"cues_used": int(len(known)), "median": round(float(np.median(best[known])), 3),
                         "range": [min(smooth), max(smooth)], "mad_after_smoothing": round(float(np.median(dev)), 3),
-                        "within_0.3s": round(float(np.mean(dev < 0.3 + 1e-6)), 2)}
+                        "within_0.3s": round(float(np.mean(fits)), 2), "within_0.3s_least": round(least, 3)}
 
     def align_lines(self, em, frame_s, cues_words, offsets) -> dict:
         """Times every line's words (in place, as align_cue does) inside its cue moved by its shift and PAD_S either
@@ -242,6 +251,13 @@ class CtcAligner:
           the last back, each against the next as it ends up (你赶紧忙吧 | 拜拜, "Hurry and get on with your work" |
           "bye-bye": 拜拜 was held back into its cue, onto the unheard 吧 that had been checked while 拜拜 was still
           after it).
+        - "overlap": two lines the file keeps apart still overlap as found, neither past its own cue by the rules
+          above. The later one is looked for again from its cue's start if it was found before that and the earlier
+          one ends before it (שייגעץ!, "Shaygetz!", Underground Mossad 1:16: found 0.38 s before its cue at 0.13, over
+          the unheard end of the line before; the transcript has it 0.02 s after where it is then found); otherwise
+          the earlier one ends where the later one starts. (Of 13 films, 2 such pairs were left overlapping, 20 and
+          60 ms; the other, Sebasi 7:58, is a last word 34 ms past its cue: "next-line" holds a word past its cue by
+          any amount when it overlaps the next line.)
 
         A heard word outside its cue that is nobody else's stays where it is: a late-timed file, a shift that lags a
         drift, speech that runs on after its cue. Lines whose cues overlap in the file may share audio.
@@ -294,6 +310,31 @@ class CtcAligner:
             bounds[k][0] = max(bounds[k][0] or 0.0, spans[k][0])  # inside its cue: not in the line before's words
             return from_cue(k, place(k))
 
+        def apart(k, found) -> list:
+            """Lines k and k + 1, which the file keeps apart, no longer overlap: k + 1 is looked for again from its
+            cue's start if its first word is before that and k's words end before it; otherwise k ends where k + 1
+            starts."""
+            after = [w for w in cues_words[k + 1][1] if w.score is not None]
+            if not found or not after:
+                return found
+            end, nxt = max(w.end for w in found), min(w.start for w in after)
+            if end <= nxt:
+                return found
+            if nxt < spans[k + 1][0] and end <= spans[k + 1][0]:
+                hold(k + 1, "overlap", after)
+                bounds[k + 1][0] = max(spans[k + 1][0], bounds[k + 1][0] or 0.0)
+                after = place(k + 1)
+                # as it was checked against the line after it: no later than that line starts
+                if k + 2 < len(cues_words) and cues_words[k + 2][0][0] >= cues_words[k + 1][0][1] \
+                        and (later := [w.start for w in cues_words[k + 2][1] if w.score is not None]) \
+                        and max((w.end for w in after), default=0.0) > min(later):
+                    bounds[k + 1][1] = min(later)
+                    place(k + 1)
+                return found
+            hold(k, "overlap", found)
+            bounds[k][1] = nxt
+            return place(k)
+
         for k, ((s, _), _) in enumerate(cues_words):
             found = place(k)
             if found:
@@ -325,12 +366,13 @@ class CtcAligner:
                 after = [w for w in cues_words[k + 1][1] if w.score is not None]
                 nxt = min((w.start for w in after), default=None)
                 if last is not None and nxt is not None and last.end > nxt \
-                        and (last.end > spans[k][1] + BEFORE_S or k + 1 in back):
+                        and (last.end > spans[k][1] or k + 1 in back):
                     hold(k, "next-line", found)
                     bounds[k][1] = min(spans[k][1], nxt) if nxt > spans[k][0] else spans[k][1]
                     bounds[k][0] = max(bounds[k][0] or 0.0, min(min(w.start for w in found), spans[k][0]))
                     back.add(k)
                     found = from_cue(k, place(k))
+                found = apart(k, found)
             if to_cue(k, found) is not found:
                 back.add(k)
         return {"lines": lines, "before_cue": int(before_cue), "moved": [moved[k] for k in sorted(moved)],

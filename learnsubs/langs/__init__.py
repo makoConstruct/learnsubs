@@ -125,6 +125,9 @@ class Lang:
     # Langs equal: the code says which language it is.
     aids: Mapping[str, Mapping] = field(default_factory=lambda: MappingProxyType({}), hash=False, compare=False)
     name: str = ""                              # in Jev questions: "the French word «chef»"; languages.json's
+    # The words that start a credit row of supplied subtitles in the language ("Субтитры: Юрий Белов"), lower case,
+    # each the start of the row's label: the record's `credits` (ingest.credits).
+    credits: tuple[str, ...] = ()
     # The language's rules for supplied subtitles of it as the source (ingest.as_srt), where its module has them: None
     # until it does. shown: a line's text without what SDH adds that isn't said (speaker labels, readings), and the
     # names of what was taken out. noise: a cleaned line is only sounds a voice makes, no words.
@@ -182,6 +185,7 @@ def from_record(code: str, record: dict) -> dict:
     """The Lang fields a `spoken` record gives whatever the language's words are split by."""
     return {"code": code, "iso3": record["iso3"], "quote": tuple(record.get("quote", ('"', '"'))),
             "transcriber": record.get("transcriber", MAI),
+            "credits": tuple(w.casefold() for w in record.get("credits", ())),
             "aids": MappingProxyType({where: MappingProxyType(aid) for where, aid in record.get("aids", {}).items()})}
 
 
