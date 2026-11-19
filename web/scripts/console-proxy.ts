@@ -8,6 +8,7 @@ type Entry<K extends 'query' | 'mutation' | 'action'> = { kind: K; ref: Function
 // The only internal functions the local console may call, by `module.name`.
 export const ADMIN_FUNCTIONS = {
 	'console.spend': { kind: 'query', ref: internal.console.spend },
+	'console.films': { kind: 'query', ref: internal.console.films },
 	'settings.get': { kind: 'query', ref: internal.settings.get },
 	'settings.set': { kind: 'mutation', ref: internal.settings.set },
 	'settings.subscribe': { kind: 'mutation', ref: internal.settings.subscribe },

@@ -6,9 +6,9 @@
 
 	// Problem reports from the site (convex/reports.ts): newest first, open or resolved, and one at a time in full.
 	let resolved = $state(false), selected = $state<Id<'reports'> | null>(null), note = $state('');
-	const list = adminQuery<FunctionReturnType<typeof internal.reports.list>>('reports.list', () => ({ resolved }), 30_000);
-	// Polled rarely: its file links are signed, and change on every run.
-	const shown = adminQuery<FunctionReturnType<typeof internal.reports.get>>('reports.get', () => (selected ? { id: selected } : 'skip'), 600_000);
+	const list = adminQuery<FunctionReturnType<typeof internal.reports.list>>('reports.list', () => ({ resolved }));
+	// Polled at its budgeted interval, as the list is; its file links are signed, and change on every poll.
+	const shown = adminQuery<FunctionReturnType<typeof internal.reports.get>>('reports.get', () => (selected ? { id: selected } : 'skip'));
 	const when = (t: number) => new Date(t).toISOString().slice(0, 16).replace('T', ' ');
 	const fail = (e: unknown) => (note = e instanceof Error ? e.message : String(e));
 	async function act(fn: 'reports.resolve' | 'reports.remove', args: object) {

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { BudgetRefusal } from '../../../scripts/admin-budget';
 import { seal } from '../sealed';
 import { findUnopenable, requireOpenable, retirable, retireArgs, safeError, type ArchiveBackend, type InventoryEntry, type Unopenable } from './unopenable';
 
@@ -63,6 +64,17 @@ describe('finding unopenable entries', () => {
 		const a = archive([entries({ no: 1 })], await layered(1));
 		a.backend.layers = async () => { throw new Error('Library key secret is not configured.'); };
 		expect(await findUnopenable(a.backend, a.transport)).toEqual([{ no: 1, reason: 'unreadable' }]);
+	});
+	it('rethrows a budget refusal instead of naming the entry, and stops reading', async () => {
+		const a = archive([entries({ no: 1 }, { no: 2 }, { no: 3 }, { no: 4 })], { ...await layered(1), ...await layered(2), ...await layered(3), ...await layered(4) });
+		const asked: string[] = [];
+		a.backend.layers = async ({ entryId }) => { asked.push(entryId); throw new BudgetRefusal('upgrades.layers has no budget in scripts/admin-budget.ts.'); };
+		await expect(findUnopenable(a.backend, a.transport)).rejects.toBeInstanceOf(BudgetRefusal);
+		const release = requireOpenable(a.backend, a.transport);
+		await expect(release).rejects.toThrow('upgrades.layers has no budget');
+		await expect(release).rejects.not.toThrow(/can't be opened/);
+		// Each of the two readers asked once, in each run.
+		expect(asked).toEqual(['e1', 'e2', 'e1', 'e2']);
 	});
 	it('calls a layer of any format but the current one oldFormat, whatever else is wrong with the entry', async () => {
 		const a = archive([entries({ no: 1 }, { no: 2 }, { no: 3 }, { no: 4 }, { no: 5 })], {

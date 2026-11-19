@@ -39,7 +39,7 @@ describe('check', () => {
 describe('handle', () => {
 	it('allow-lists exactly the agreed functions', () => {
 		expect(Object.keys(ADMIN_FUNCTIONS).sort()).toEqual([
-			'console.spend', 'economy.calibrationRows', 'economy.consoleEconomy', 'economy.grant', 'economy.refitNow',
+			'console.films', 'console.spend', 'economy.calibrationRows', 'economy.consoleEconomy', 'economy.grant', 'economy.refitNow',
 			'library.applyIdentity', 'library.entryIdentity', 'library.setRomanization', 'library.unresolved',
 			'reports.get', 'reports.list', 'reports.remove', 'reports.resolve',
 			'settings.get', 'settings.set', 'settings.subscribe', 'settings.test', 'settings.unsubscribe'

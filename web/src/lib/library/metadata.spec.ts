@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, trimMetadata, type WorkMetadata } from './metadata';
+import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, shownTexts, type WorkMetadata } from './metadata';
 
 const film: WorkMetadata = { qid: 'Q1', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [], years: [2001], genres: [], countries: [], creators: [], runtimes: [{ amount: 125, unit: 'Q7727', seconds: 7500 }], fetchedAt: 1 };
 describe('media identity evidence', () => {
@@ -98,20 +98,21 @@ it('keeps names only in languages a viewer can have, and gives each viewer just 
 		{ language: 'en', text: 'China' }, { language: 'fr', text: 'Chine' }] };
 	const work: WorkMetadata = { ...film, aliases: [{ language: 'ace', text: 'Alias' }], titles: [...film.titles, { language: 'ace', text: 'Chihiro' }, { language: 'fr', text: 'Le Voyage de Chihiro' }],
 		descriptions: [{ language: 'ace', text: 'filem' }, { language: 'fr', text: 'film' }, { language: 'en', text: 'film by Miyazaki' }], countries: [china], genres: [china], creators: [] };
-	const kept = trimMetadata(work);
-	// The first stays, as the fallback; titles and aliases are searched, so all stay.
-	expect(kept.countries[0].labels.map((l) => l.language)).toEqual(['ab', 'zh-hant', 'en', 'fr']);
-	expect(kept.descriptions.map((d) => d.language)).toEqual(['ace', 'fr', 'en']);
-	expect([kept.titles, kept.aliases]).toEqual([work.titles, work.aliases]);
+	// As wikidata.ts keeps them: the first stays, as the fallback.
+	const labels = shownTexts(china.labels), descriptions = shownTexts(work.descriptions);
+	expect(labels.map((l) => l.language)).toEqual(['ab', 'zh-hant', 'en', 'fr']);
+	expect(descriptions.map((d) => d.language)).toEqual(['ace', 'fr', 'en']);
 	for (const language of ['zh', 'fr', 'en', 'ja', 'sq']) {
-		const seen = metadataIn(kept, language);
+		expect(entityLabel({ ...china, labels }, language)).toBe(entityLabel(china, language));
+		expect(inLanguage(descriptions, language)).toEqual(inLanguage(work.descriptions, language));
+		const seen = metadataIn(work, language);
 		expect(entityLabel(seen.countries[0], language)).toBe(entityLabel(china, language));
 		expect(inLanguage(seen.descriptions, language)).toEqual(inLanguage(work.descriptions, language));
 		expect(displayTitles(seen, language)).toEqual(displayTitles(work, language));
 		expect(seen.countries[0].labels.length).toBeLessThanOrEqual(2);
 	}
-	expect(metadataIn(kept, 'fr').aliases).toEqual([]);
-	expect(metadataIn(kept, 'fr', true)).toMatchObject({ titles: work.titles, aliases: work.aliases });
+	expect(metadataIn(work, 'fr').aliases).toEqual([]);
+	expect(metadataIn(work, 'fr', true)).toMatchObject({ titles: work.titles, aliases: work.aliases });
 });
 
 describe('otherTitles', () => {

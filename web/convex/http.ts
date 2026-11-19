@@ -90,6 +90,7 @@ http.route({
 });
 
 // The relay's report of a debugging run's spend: {grant: the grant's id, kind, usd, lock?} -> debug.spend's {go, usd, capUsd}.
+// A check (usd 0, no lock) is debug.allowed's answer, which writes nothing.
 http.route({
 	path: '/pipeline/debug',
 	method: 'POST',
@@ -99,6 +100,7 @@ http.route({
 		if (typeof grant !== 'string' || typeof kind !== 'string' || typeof usd !== 'number' || !(Number.isFinite(usd) && usd >= 0)
 			|| (lock !== undefined && typeof lock !== 'boolean') || (lock && usd > 0))
 			return new Response('bad request', { status: 400 });
+		if (usd === 0 && !lock) return Response.json(await ctx.runQuery(internal.debug.allowed, { grantId: grant, kind }));
 		return Response.json(await ctx.runMutation(internal.debug.spend, { grantId: grant, kind, usd, ...(lock === undefined ? {} : { lock }) }));
 	})
 });

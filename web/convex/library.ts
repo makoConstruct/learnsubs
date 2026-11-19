@@ -10,6 +10,7 @@ import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } fr
 import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
 import { sourceLevel, type Level } from '../src/lib/learnsub/level';
+import { setCounter } from './entries';
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
@@ -20,6 +21,9 @@ type Row = Omit<Doc<'libraryItems'>, '_id' | '_creationTime'>;
 type Genre = Infer<typeof named>;
 // What one sync reads of a group, and one listing page of the library rows: enough for the archive as it is.
 const GROUP_WORKS = 1000, WORK_ENTRIES = 1000, SCAN = 500, RECENT_MS = 91 * 86_400_000, HISTORY = 20;
+/** The entries a page of `unresolved` reads (the console's, with the deploy key): fewer than SCAN, since it also reads
+ * the work and series of each linked one, whose titles in every language make them several KB (scripts/admin-budget.ts). */
+export const UNRESOLVED_SCAN = 40;
 const languages = (entries: Doc<'entries'>[]) => [...new Set(entries.map((e) => e.lang))].sort();
 const fold = (texts: (string | undefined)[]) => [...new Set(texts.flatMap((t) => t ? [searchableTitle(t)] : []))].join(' ').slice(0, 4000);
 /** Rows with a provider-linked identity list first, so unverified guesses don't crowd out the real titles. */
@@ -231,24 +235,55 @@ export const history = query({ args: { after: v.optional(v.number()), display },
 	return { items, nextCursor: rows.length > HISTORY ? page.at(-1)!._creationTime : null };
 } });
 
-/** Brings every library row up to date, a page at a time, for a release that changes what a row holds. Idempotent. */
-export const rebuild = internalMutation({ args: { cursor: v.optional(v.string()) }, handler: async (ctx, { cursor }) => {
-	const page = await ctx.db.query('libraryItems').paginate({ cursor: cursor ?? null, numItems: 50 });
-	for (const row of page.page) await syncGroup(ctx.db, row.key);
-	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.library.rebuild, { cursor: page.continueCursor });
+/** The library pass's (rebuild's) version: raise it whenever syncGroup, or what it calls, would write other rows, facets or
+ * entry copies than before, so the next release runs the pass. library-version.spec.ts fails until it is raised. */
+export const LIBRARY_VERSION = 1;
+/** Brings the library rows, their facets, the entries' copies of their identity and the totals up to date with the
+ * entries and works, a page per transaction, syncing each group once: `rows` each existing row's (taking out those whose
+ * group is gone), then `entries` each group that has none, counting the entries and their first sources' words. Normal
+ * writes keep all this current; a release runs it when LIBRARY_VERSION changes (releaseRebuild), and
+ * `npx convex run library:rebuild` runs it by hand. Idempotent. */
+export const rebuild = internalMutation({ args: { phase: v.optional(v.union(v.literal('rows'), v.literal('entries'))), cursor: v.optional(v.union(v.string(), v.null())),
+	count: v.optional(v.number()), words: v.optional(v.number()) }, handler: async (ctx, a) => {
+	if (a.phase !== 'entries') {
+		const page = await ctx.db.query('libraryItems').paginate({ cursor: a.cursor ?? null, numItems: 50 });
+		for (const row of page.page) await syncGroup(ctx.db, row.key);
+		await ctx.scheduler.runAfter(0, internal.library.rebuild, page.isDone ? { phase: 'entries' } : { phase: 'rows', cursor: page.continueCursor });
+		return;
+	}
+	const page = await ctx.db.query('entries').paginate({ cursor: a.cursor ?? null, numItems: 100 });
+	const keys = new Set<string>();
+	for (const entry of page.page) keys.add(await groupKey(ctx.db, entry));
+	// A group with a row was synced in `rows`, or here on an earlier page.
+	for (const key of keys) if (!await ctx.db.query('libraryItems').withIndex('by_key', (q) => q.eq('key', key)).unique()) await syncGroup(ctx.db, key);
+	const sources = await Promise.all(page.page.map((e) => firstSource(ctx.db, e._id)));
+	const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + sources.reduce((n, s) => n + (s?.words ?? 0), 0);
+	if (!page.isDone) await ctx.scheduler.runAfter(0, internal.library.rebuild, { phase: 'entries', cursor: page.continueCursor, count, words });
+	else {
+		// Entries added meanwhile come after the cursor, so this last page has counted them too.
+		await setCounter(ctx.db, 'entries', () => count);
+		await setCounter(ctx.db, 'entry_words', () => words);
+		await setCounter(ctx.db, 'library_version', () => LIBRARY_VERSION);
+	}
 } });
-/** Entries without a provider-linked identity, by number. Like browse, each page reads at most SCAN entries. */
+/** The release's library pass: starts rebuild, and says so, unless it last finished with this LIBRARY_VERSION. */
+export const releaseRebuild = internalMutation({ args: {}, handler: async (ctx): Promise<boolean> => {
+	const done = await ctx.db.query('counters').withIndex('by_name', (q) => q.eq('name', 'library_version')).unique();
+	if (done?.value === LIBRARY_VERSION) return false;
+	await ctx.scheduler.runAfter(0, internal.library.rebuild, {});
+	return true;
+} });
+/** Entries without a provider-linked identity, by number. Each page reads at most UNRESOLVED_SCAN entries. */
 export const unresolved = internalQuery({ args: { cursor: v.optional(v.string()), limit: v.optional(v.number()) }, handler: async (ctx, { cursor, limit }) => {
 	const size = pageSize(limit, cursor), fromId = cursor ? ctx.db.normalizeId('entries', cursor) : null, from = fromId && await ctx.db.get(fromId);
 	if (cursor && !from) throw changed();
-	const rows = await ctx.db.query('entries').withIndex('by_no', (q) => from ? q.gt('no', from.no) : q).take(SCAN);
-	const verified = new Map<Id<'works'>, boolean>();
+	const rows = await ctx.db.query('entries').withIndex('by_no', (q) => from ? q.gt('no', from.no) : q).take(UNRESOLVED_SCAN);
+	// Each work and series is read once, however many entries or episodes name it.
+	const works = new Map<Id<'works'>, Promise<Doc<'works'> | null>>();
+	const work = (id: Id<'works'>) => works.get(id) ?? works.set(id, ctx.db.get(id)).get(id)!;
 	async function linked(workId: Id<'works'>) {
-		if (!verified.has(workId)) {
-			const work = await ctx.db.get(workId), root = work?.seriesId ? await ctx.db.get(work.seriesId) : work;
-			verified.set(workId, !!root?.wikidataId);
-		}
-		return verified.get(workId)!;
+		const w = await work(workId), root = w?.seriesId ? await work(w.seriesId) : w;
+		return !!root?.wikidataId;
 	}
 	const items: (Doc<'entries'> & { id: Id<'entries'> })[] = [];
 	let more = false;
@@ -257,7 +292,7 @@ export const unresolved = internalQuery({ args: { cursor: v.optional(v.string())
 		if (items.length === size) { more = true; break; }
 		items.push({ ...entry, id: entry._id });
 	}
-	return { items, nextCursor: more ? items.at(-1)!.id : rows.length === SCAN ? rows.at(-1)!._id : null };
+	return { items, nextCursor: more ? items.at(-1)!.id : rows.length === UNRESOLVED_SCAN ? rows.at(-1)!._id : null };
 } });
 /** Moves an entry to another identity, keeping both library rows in step. */
 async function relink(db: DatabaseWriter, entry: Doc<'entries'>, patch: Partial<Doc<'entries'>>) {

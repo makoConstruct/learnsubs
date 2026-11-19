@@ -271,7 +271,6 @@ it('resolves a many-request lookup in one run, reading each response once and as
 	expect(entities('claims').map(e => [e.labels, Object.keys(e.claims)])).toEqual([[undefined, ['P279']], [undefined, []]]);
 	for (const e of entities('labels|claims')) { expect(e.labels).toBeDefined(); expect(e.aliases ?? e.descriptions).toBeUndefined(); expect(Object.keys(e.claims).every(p => ['P279', 'P218', 'P220'].includes(p))).toBe(true); }
 	for (const e of entities('labels|aliases|descriptions|claims')) { expect(e).toMatchObject({ aliases: expect.any(Object), descriptions: { ja: expect.any(Object) } }); expect(Object.keys(e.claims).sort()).toEqual(['P136', 'P31']); }
-	expect(requests.every(r => r.data === undefined)).toBe(true);
 });
 it('never reads a payload to check, claim, coalesce or sweep requests', async () => {
 	const t = convexTest(schema, modules), { reads } = countReads();
@@ -289,12 +288,12 @@ it('never reads a payload to check, claim, coalesce or sweep requests', async ()
 	expect(await t.query(internal.metadataBroker.poll, { id })).toEqual({ status: 'done', attempts: 1, data: { search: [{ id: 'Q1' }] } });
 	expect(reads.metadataPayloads).toBe(1);
 });
-it('deletes a payload with its request, when swept or refreshed, and refreshes rows that kept their response inline', async () => {
+it('deletes a payload with its request, when swept or refreshed, and refreshes a done row without one', async () => {
 	const t = convexTest(schema, modules), now = Date.now();
 	const [swept, kept, stale, legacy] = await t.run(async ctx => {
 		const row = async (key: string, expiresAt: number) => ctx.db.insert('metadataRequests', { key, params: {}, ttl: 1000, status: 'done', attempts: 1, expiresAt, payloadId: await ctx.db.insert('metadataPayloads', { data: { key } }) });
 		return [await row('swept', now - 2 * 86400000), await row('kept', now + 1000), await row('stale', now - 1),
-			await ctx.db.insert('metadataRequests', { key: 'legacy', params: {}, ttl: 1000, status: 'done', attempts: 1, expiresAt: now + 86400000, data: { search: [] } })];
+			await ctx.db.insert('metadataRequests', { key: 'legacy', params: {}, ttl: 1000, status: 'done', attempts: 1, expiresAt: now + 86400000 })];
 	});
 	await t.mutation(internal.metadataBroker.sweep, {});
 	const payloads = async () => (await t.run(ctx => ctx.db.query('metadataPayloads').collect())).map(p => p.data.key).sort();
@@ -306,7 +305,6 @@ it('deletes a payload with its request, when swept or refreshed, and refreshes r
 	expect(await t.run(ctx => ctx.db.get(stale))).not.toHaveProperty('payloadId');
 	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'legacy', params: {}, ttl: 1000 })).toBe(legacy);
 	expect(await t.run(ctx => ctx.db.get(legacy))).toMatchObject({ status: 'pending' });
-	expect(await t.run(ctx => ctx.db.get(legacy))).not.toHaveProperty('data');
 	expect(await t.mutation(internal.metadataBroker.enqueue, { key: 'kept', params: {}, ttl: 1000 })).toBe(kept);
 	expect(await payloads()).toEqual(['kept']);
 });

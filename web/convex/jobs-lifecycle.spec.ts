@@ -577,11 +577,11 @@ describe('the browser that made a job', () => {
 	});
 	it('is shown the job without its fingerprint, storage keys or pipeline bookkeeping', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);
-		await t.run((ctx) => ctx.db.patch(jobId, { run: 'abc', seq: 3, dispatch: 'sent',
+		await t.run((ctx) => ctx.db.patch(jobId, { dispatch: 'sent',
 			streams, retained: ['jobs/x/src_subs'] }));
 		const shown = await t.query(api.jobs.get, { jobId });
 		expect(shown).toMatchObject({ status: 'running', audioTrack: 0 });
-		for (const field of ['fp', 'inputs', 'size', 'run', 'seq', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
+		for (const field of ['fp', 'inputs', 'size', 'dispatch', 'streams', 'retained']) expect(shown).not.toHaveProperty(field);
 		expect(JSON.stringify(shown)).not.toContain(input.fp);
 	});
 });
@@ -660,13 +660,17 @@ describe('spend', () => {
 		expect(await t.query(internal.settings.get, {})).toMatchObject({ lockAll: true });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
-	it('totals each job\'s spend in the console, over at most 90 days', async () => {
+	it('totals each job\'s spend in the console, over the window it shows', async () => {
 		const t = convexTest(schema, modules), old = await running(t);
 		await t.mutation(internal.jobs.report, { jobId: old, events: [spend(1)] });
 		vi.advanceTimersByTime(100 * 24 * HOUR);
 		const jobId = await running(t);
 		await t.mutation(internal.jobs.report, { jobId, events: [spend(0.25), { ...spend(0.5), generated: true }, { type: 'generated', sides: ['src'] }] });
-		const s = await t.query(internal.console.spend, { days: 1000 });
-		expect(s).toMatchObject({ total: 0.75, generated: 0.5, jobs: 1, films: [{ id: jobId, usd: 0.75 }], genJobs: [{ id: jobId, usd: 0.5 }] });
+		const fromDay = Math.floor(Date.now() / (24 * HOUR)) - 90 + 1;
+		expect(await t.query(internal.console.spend, { fromDay })).toMatchObject({ total: 0.75, generated: 0.5 });
+		// The old job is outside the window but still unfinished, so it's listed after the newer one and not counted.
+		expect(await t.query(internal.console.films, { since: fromDay * 24 * HOUR })).toMatchObject({
+			jobs: 1, more: false, films: [{ id: jobId, usd: 0.75 }, { id: old, usd: 1 }], genJobs: [{ id: jobId, usd: 0.5 }]
+		});
 	});
 });

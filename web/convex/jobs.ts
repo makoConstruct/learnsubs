@@ -13,6 +13,7 @@ import { isTranslationLanguage, languageName, normalizeLanguage } from '../src/l
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import { admit, costsOf, isAddition, jobQ, kindOf, settle } from './economy';
+import { recordSpend } from './spend';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -42,7 +43,7 @@ const STUCK_AFTER = 6.5 * 3600_000;
 const NEVER_TAKEN_AFTER = 20 * 60_000;
 const LOG_LIFETIME = 30 * 86_400_000;
 // An upload abandoned before its job started is kept this long (its page says why it ended), then deleted.
-export const ABANDONED_LIFETIME = 7 * 86_400_000;
+const ABANDONED_LIFETIME = 7 * 86_400_000;
 // A job that fails after starting keeps its subtitle uploads this long, for a problem report to copy (reports.ts).
 export const RETAIN_FAILED = 14 * 86_400_000;
 
@@ -234,7 +235,7 @@ async function abandonUpload(ctx: MutationCtx, job: Doc<'jobs'>, error: string, 
 	await ctx.scheduler.runAfter(ABANDONED_LIFETIME, internal.jobs.deleteAbandoned, { jobId: job._id });
 }
 /** A job that ended before it started: nothing was paid for it or made from it. */
-export const abandoned = (job: Doc<'jobs'>) => job.status === 'failed' && job.startedAt === undefined
+const abandoned = (job: Doc<'jobs'>) => job.status === 'failed' && job.startedAt === undefined
 	&& job.stages.find((s) => s.id === 'extract')?.state !== 'done';
 
 /** A week after an upload was abandoned, its job goes (abandonUpload). */
@@ -652,7 +653,7 @@ export const report = internalMutation({
 		for (const e of events) {
 			// Spend is real whenever it comes, even after the job ended. Nothing else is: the first ending wins.
 			if (e.type === 'spend') {
-				await ctx.db.insert('spend', { jobId, kind: e.kind, usd: e.usd, generated: e.generated ?? false });
+				await recordSpend(ctx, { jobId, kind: e.kind, usd: e.usd, generated: e.generated ?? false });
 				spent += e.usd;
 			} else if (status === 'done' || status === 'failed') {
 				continue;
@@ -768,19 +769,24 @@ export const deleteLog = internalMutation({
 	}
 });
 
-/** What a job has written so far, for scripts/watch-job.ts; the newest job's if none is named. Key material and
- * reference hashes only as being there or not. */
+/** What a job has written so far, for scripts/watch-job.ts; the newest job's if none is named. Of its log and spend,
+ * only the rows created after `logAfter` and `spendAfter`, with the newest of each's _creationTime (or the cursor given)
+ * to ask past next time: the script keeps the rest, so following a long job doesn't re-read it on every change. Key
+ * material and reference hashes only as being there or not. */
 export const watch = internalQuery({
-	args: { jobId: v.optional(v.id('jobs')) },
-	handler: async (ctx, { jobId }) => {
+	args: { jobId: v.optional(v.id('jobs')), logAfter: v.optional(v.number()), spendAfter: v.optional(v.number()) },
+	handler: async (ctx, { jobId, logAfter = 0, spendAfter = 0 }) => {
 		const job = jobId ? await ctx.db.get(jobId) : await ctx.db.query('jobs').order('desc').first();
 		if (!job) return null;
 		const id = job._id, entryId = job.entryId, entry = entryId ? await ctx.db.get(entryId) : null;
 		const files = entryId ? await ctx.db.query('files').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect() : [];
+		const log = await ctx.db.query('jobLog').withIndex('by_job', (q) => q.eq('jobId', id).gt('_creationTime', logAfter)).collect();
+		const spend = (await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', id).gt('_creationTime', spendAfter)).collect())
+			.map(({ _creationTime, kind, usd }) => ({ _creationTime, kind, usd }));
 		return {
-			job, entry,
-			log: await ctx.db.query('jobLog').withIndex('by_job', (q) => q.eq('jobId', id)).collect(),
-			spend: (await ctx.db.query('spend').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).map(({ kind, usd }) => ({ kind, usd })),
+			job, entry, log, spend,
+			logAfter: log.at(-1)?._creationTime ?? logAfter,
+			spendAfter: spend.at(-1)?._creationTime ?? spendAfter,
 			runs: (await ctx.db.query('jobRuns').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).map(({ run, seq }) => ({ run, seq })),
 			keys: (await ctx.db.query('jobKeys').withIndex('by_job', (q) => q.eq('jobId', id)).collect()).length,
 			media: !!await ctx.db.query('jobMedia').withIndex('by_job', (q) => q.eq('jobId', id)).first(),

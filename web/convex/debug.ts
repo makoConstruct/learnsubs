@@ -4,6 +4,7 @@ import { ConvexError, v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { checkSpend, getSettings } from './settings';
 import { kindOf } from './economy';
+import { recordSpend } from './spend';
 import { DEBUG_KEY } from './jobs';
 import { r2 } from './r2';
 
@@ -46,11 +47,29 @@ export const newGrant = internalMutation({
 	handler: (ctx, { capUsd, expires }) => ctx.db.insert('debugGrants', { capUsd, usd: 0, expires })
 });
 
-/** The relay's report of `usd` spent for a grant (0: only asking), recorded as spend with no job so the hourly cap and
- * its alerts count it. `go`: whether the grant may make another call (not for a transcription while transcription is
- * locked, as jobs.ts refuses one); `usd` is what it has spent. Spend is recorded whatever the grant's state, since it
- * was spent. `lock` (with no spend): the provider answered without saying what it cost, so the grant makes no more
- * calls; nothing is recorded as spent, since nothing is known to have been. */
+type Settings = Awaited<ReturnType<typeof getSettings>>;
+
+/** Whether grant `g` may make another call of `kind` with `spent` dollars spent: not once locked, expired, at its cap or
+ * while everything is locked, nor a transcription while transcription is locked, as jobs.ts refuses one. */
+const verdict = (g: Doc<'debugGrants'>, s: Settings, kind: string, spent: number) =>
+	!g.locked && Date.now() < g.expires && spent < g.capUsd && !s.lockAll && !(kind === 'transcribe' && s.lockTranscribe);
+
+/** The relay's check before a call (debug.spend with no spend and no lock), read-only so it can't collide with the
+ * grant's paid reports. */
+export const allowed = internalQuery({
+	args: { grantId: v.string(), kind: v.string() },
+	handler: async (ctx, { grantId, kind }) => {
+		const id = ctx.db.normalizeId('debugGrants', grantId), g = id && (await ctx.db.get(id));
+		if (!g) return { go: false, usd: 0, capUsd: 0 };
+		return { go: verdict(g, await getSettings(ctx.db), kind, g.usd), usd: g.usd, capUsd: g.capUsd };
+	}
+});
+
+/** The relay's report of `usd` spent for a grant (0: only asking, as `allowed` answers), recorded as spend with no job so
+ * the hourly cap and its alerts count it. `go`: whether the grant may make another call (`verdict`); `usd` is what it
+ * has spent. Spend is recorded whatever the grant's state, since it was spent. `lock` (with no spend): the provider
+ * answered without saying what it cost, so the grant makes no more calls; nothing is recorded as spent, since nothing is
+ * known to have been. */
 export const spend = internalMutation({
 	args: { grantId: v.string(), kind: v.string(), usd: v.number(), lock: v.optional(v.boolean()) },
 	handler: async (ctx, { grantId, kind, usd, lock }) => {
@@ -62,14 +81,13 @@ export const spend = internalMutation({
 			return { go: false, usd: g?.usd ?? 0, capUsd: g?.capUsd ?? 0 };
 		}
 		if (usd > 0) {
-			await ctx.db.insert('spend', { kind, usd, generated: false });
+			await recordSpend(ctx, { kind, usd, generated: false });
 			await checkSpend(ctx, usd);
 			if (g) await ctx.db.patch(g._id, { usd: g.usd + usd });
 		}
 		if (!g) return { go: false, usd: 0, capUsd: 0 };
-		const spent = g.usd + usd, s = await getSettings(ctx.db);
-		const go = !g.locked && Date.now() < g.expires && spent < g.capUsd && !s.lockAll && !(kind === 'transcribe' && s.lockTranscribe);
-		return { go, usd: spent, capUsd: g.capUsd };
+		const spent = g.usd + usd;
+		return { go: verdict(g, await getSettings(ctx.db), kind, spent), usd: spent, capUsd: g.capUsd };
 	}
 });
 

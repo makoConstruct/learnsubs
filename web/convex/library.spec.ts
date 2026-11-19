@@ -4,6 +4,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import schema from './schema';
 import { entryAdded } from './entries';
+import { UNRESOLVED_SCAN } from './library';
 import { r2 } from './r2';
 import { layered, deliver, DONE, entryEvents, gloss, asDispatched, objectOf, source, subtitles } from './jobs.fixture';
 
@@ -201,11 +202,11 @@ describe('removing a layer', () => {
 			expect((await t.query(api.library.work, { id: workId }))!.entries.map(e => e.words)).toEqual([7, 10]);
 			expect(await t.query(api.library.browse, {})).toEqual(listed);
 			expect(await scheduled(t)).toEqual([['layers/1/source.lse', 'layers/gloss.lse']]);
-			await t.mutation(internal.entries.backfill, {});
+			await t.mutation(internal.library.rebuild, {});
 			await t.finishAllScheduledFunctions(() => {});
 			expect(await t.query(api.entries.totals, {})).toEqual({ count: 2, words: 17 });
 		});
-		it("doesn't start the totals before backfill has counted them", async () => {
+		it("doesn't start the totals before the library pass has counted them", async () => {
 			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
 			await addSource(t, entryId, 'next');
 			await t.run(async ctx => { for (const row of await ctx.db.query('counters').collect()) await ctx.db.delete(row._id); });
@@ -346,6 +347,18 @@ describe('simple archive library', () => {
 		expect(first.items.map(i => i.id)).toEqual([linked, unverified]);
 		expect((await t.query(api.library.browse, { limit: 2, cursor: first.nextCursor! })).items.map(i => i.id)).toEqual([none]);
 	});
+	it('reads at most UNRESOLVED_SCAN entries a page of unresolved ones', async () => {
+		const t = convexTest(schema, modules);
+		const linked = await t.run((ctx) => ctx.db.insert('works', { kind: 'movie', title: 'Linked', search: 'linked', wikidataId: 'Q1', updatedAt: 1 }));
+		await t.run(async (ctx) => {
+			for (let no = 1; no <= UNRESOLVED_SCAN; no++) await ctx.db.insert('entries', { no, title: `Linked ${no}`, lang: 'ja', minutes: 90, workId: linked });
+		});
+		await entry(t, UNRESOLVED_SCAN + 1);
+		const first = await t.query(internal.library.unresolved, { limit: 5 });
+		expect(first.items).toEqual([]);
+		expect(first.nextCursor).not.toBeNull();
+		expect((await t.query(internal.library.unresolved, { limit: 5, cursor: first.nextCursor! })).items.map(e => e.no)).toEqual([UNRESOLVED_SCAN + 1]);
+	});
 	it('keeps admin correction authenticated and preserves entry numbers and editions', async () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Corrected title' });
@@ -450,8 +463,8 @@ describe('library rows and totals', () => {
 		// As after deploying them to an archive that has entries already.
 		await t.run(async ctx => { for (const table of ['counters', 'libraryItems', 'libraryFacets'] as const) for (const row of await ctx.db.query(table).collect()) await ctx.db.delete(row._id); });
 		await entry(t, 4);
-		expect(await t.query(api.entries.totals, {})).toBeNull(); // not the first entry: backfill counts it
-		await t.mutation(internal.entries.backfill, {});
+		expect(await t.query(api.entries.totals, {})).toBeNull(); // not the first entry: the library pass counts it
+		await t.mutation(internal.library.rebuild, {});
 		await t.finishAllScheduledFunctions(() => {});
 		expect(await t.query(api.entries.totals, {})).toEqual({ count: 4, words: 40 });
 		expect((await t.query(api.library.browse, {})).items).toEqual([...listed.items, expect.objectContaining({ href: '/entry/4' })]);

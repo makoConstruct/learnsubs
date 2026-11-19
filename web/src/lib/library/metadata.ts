@@ -60,11 +60,6 @@ export const isShown = (language: string) => SHOWN.has(primary(language));
 /** The texts of a name or description that any viewer can be shown, and the first, which stands in when none is.
  * Wikidata gives names in ~300 languages. */
 export const shownTexts = <T extends { language: string }>(texts: readonly T[]) => texts.filter((t, i) => i === 0 || isShown(t.language));
-const shownNamed = (list: NamedEntity[]) => list.map((e) => ({ ...e, labels: shownTexts(e.labels) }));
-/** Metadata as it's kept: its names and descriptions only in languages a viewer can have. Titles and aliases stay
- * whole, as they are searched and matched in any language. */
-export const trimMetadata = (m: WorkMetadata): WorkMetadata =>
-	({ ...m, descriptions: shownTexts(m.descriptions), genres: shownNamed(m.genres), countries: shownNamed(m.countries), creators: shownNamed(m.creators) });
 /** Only the texts `pick` picks, and the first, in their order: inLanguage and entityLabel then give the same answer. */
 const only = <T>(texts: readonly T[], ...pick: (T | undefined)[]) => texts.filter((t, i) => i === 0 || pick.includes(t));
 /** Metadata as a viewer in `language` sees it (displayTitles, entityLabel, inLanguage with that language give what

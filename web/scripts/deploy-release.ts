@@ -80,11 +80,9 @@ async function main() {
 		},
 		preflight: () => requireOpenable(backend),
 		cleanup: async () => {
-			// Rebuild the library rows and totals (idempotent; it pages through the entries in the background).
-			await client.mutation(internal.entries.backfill, {});
-			// And clear out what the database kept from before (cleanup.ts; also in the background).
-			await client.mutation(internal.cleanup.run, {});
-			await client.mutation(internal.library.rebuild, {});
+			// The library pass, only when what it computes has changed (it pages through the rows and entries in the background).
+			if (await client.mutation(internal.library.releaseRebuild, {})) console.log('Rebuilding the library rows: LIBRARY_VERSION changed.');
+			else console.log('Library rows are current.');
 		},
 		pipeline: async () => {
 			const { stdout } = await capture('uv', ['export', '--frozen', '--format', 'requirements-txt', '--no-hashes'], { cwd: root });

@@ -16,7 +16,13 @@
 	onDestroy(() => void convex.close());
 	const fail = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	let days = $state(30);
-	const spend = adminQuery<FunctionReturnType<typeof internal.console.spend>>('console.spend', () => ({ days }));
+	// The window's first UTC day, `days - 1` days before today's. Worked out when `days` changes, not on each poll, so a poll
+	// repeats the same args and Convex answers it from its cache until the data changes; past midnight it keeps
+	// yesterday's window until `days` changes or a reload.
+	const DAY = 86_400_000;
+	const fromDay = () => Math.floor(Date.now() / DAY) - days + 1;
+	const spend = adminQuery<FunctionReturnType<typeof internal.console.spend>>('console.spend', () => ({ fromDay: fromDay() }));
+	const films = adminQuery<FunctionReturnType<typeof internal.console.films>>('console.films', () => ({ since: fromDay() * DAY }));
 	const settings = adminQuery<FunctionReturnType<typeof internal.settings.get>>('settings.get');
 	let switchNote = $state('');
 	// Saves a switch; false when it was rejected (the note says why).
@@ -134,7 +140,7 @@
 	<dl class="facts section" style="margin-top:20px">
 		<dt>Total</dt><dd>{usd(s.total)}</dd>
 		<dt>Generated text</dt><dd>{usd(s.generated)} · {Math.round(s.share * 100)}%</dd>
-		<dt>Jobs</dt><dd>{s.jobs}, {s.genJobs.length} with generated text</dd>
+		{#if films.data}<dt>Jobs</dt><dd>{films.data.jobs}{films.data.more ? '+' : ''}, {films.data.genJobs.length} with generated text</dd>{/if}
 	</dl>
 
 	{#if settings.data}
@@ -226,13 +232,16 @@
 		</section>
 	{/if}
 
+	{#if films.error && !films.data}<p class="error small" role="alert">{films.error.message}</p>{/if}
+	{#if films.data}
+	{@const f = films.data}
 	<section class="section">
 		<h3>Films</h3>
-		<p class="dim small measure">Every job in this window, the ones still being processed first.</p>
+		<p class="dim small measure">The newest 50 jobs in this window, and any still being processed, those first.</p>
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>When</th><th>Film</th><th class="num">Minutes</th><th>Status</th><th class="num">Spend</th></tr></thead>
 			<tbody>
-				{#each s.films as j (j.id)}
+				{#each f.films as j (j.id)}
 					<tr>
 						<td class="mono small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td>
 						<td><a href="/job/{j.id}">{j.title}</a>{#if j.year} <span class="dim">({j.year})</span>{/if}</td>
@@ -244,6 +253,7 @@
 			</tbody>
 		</table></div>
 	</section>
+	{/if}
 
 	<section class="section">
 		<h3>By kind</h3>
@@ -257,18 +267,20 @@
 		</table></div>
 	</section>
 
+	{#if films.data}
 	<section class="section">
 		<h3>Generations</h3>
 		<p class="dim small measure">Jobs whose text we generated.</p>
 		<div class="tablewrap"><table class="list">
 			<thead><tr><th>When</th><th>Film</th><th>Generated</th><th class="num">Spend</th></tr></thead>
 			<tbody>
-				{#each s.genJobs as j (j.id)}
+				{#each films.data.genJobs as j (j.id)}
 					<tr><td class="mono small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td><td>{j.title}</td><td>{j.sides.map((x) => (x === 'src' ? 'transcript' : 'translation')).join(', ')}</td><td class="num">{usd(j.usd)}</td></tr>
 				{:else}<tr><td colspan="4" class="dim">None yet.</td></tr>{/each}
 			</tbody>
 		</table></div>
 	</section>
+	{/if}
 {:else}
 	<p class="dim">Loading…</p>
 {/if}

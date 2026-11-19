@@ -1,4 +1,5 @@
 /** Opening the archive as viewers do, to find what can't be: a release's check, and what `library:retire` lists. */
+import { BudgetRefusal } from '../../../scripts/admin-budget';
 import { unsealLayer } from '../sealed';
 import { assembleTimings, type SourceLayer, type TranslationLayer } from './layers';
 import { LAYERS_VERSION, validateTimings } from './versions';
@@ -49,7 +50,7 @@ async function openStored({ key, sources }: StoredLayers, transport: typeof fetc
 }
 
 /** The entries that can't be opened with the retained key, as viewers read them. Every page of the archive, two at once;
- * writes nothing. */
+ * writes nothing. A call the admin budget refused (BudgetRefusal) says nothing about its entry, so it ends the check. */
 export async function findUnopenable(backend: ArchiveBackend, transport: typeof fetch = fetch) {
 	const found: Unopenable[] = [];
 	let cursor: string | undefined;
@@ -62,7 +63,11 @@ export async function findUnopenable(backend: ArchiveBackend, transport: typeof 
 				if (!entry.layers) { found.push({ no: entry.no, reason: 'noLayers' }); continue; }
 				if (!entry.retainedKey) { found.push({ no: entry.no, reason: 'noKey' }); continue; }
 				try { await openStored(await backend.layers({ entryId: entry.id }), transport); }
-				catch (error) { found.push({ no: entry.no, reason: error instanceof MissingText ? 'noText' : error instanceof OldFormat ? 'oldFormat' : 'unreadable' }); }
+				catch (error) {
+					// The other reader stops at its next entry.
+					if (error instanceof BudgetRefusal) { index = page.entries.length; throw error; }
+					found.push({ no: entry.no, reason: error instanceof MissingText ? 'noText' : error instanceof OldFormat ? 'oldFormat' : 'unreadable' });
+				}
 			}
 		}));
 		cursor = page.cursor ?? undefined;

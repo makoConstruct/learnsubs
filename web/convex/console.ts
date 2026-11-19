@@ -1,50 +1,60 @@
 import { internalQuery } from './_generated/server';
 import { v } from 'convex/values';
+import type { Doc } from './_generated/dataModel';
 
-const DAY = 86_400_000;
-const MAX_DAYS = 90;
+// The local console's spend view (deploy key only). Neither query calls Date.now(), so Convex's query cache answers a
+// repeat poll for free until what it read changes; the console works the window's start out from the days it shows.
 
-/** Spend over the last `days` (at most 90), for the local console (deploy key only). */
+/** At most 91 days' totals (90 days from a day before midnight's) of at most 16 kinds. */
+const MAX_DAY_ROWS = 91 * 16;
+/** The newest jobs listed. */
+const NEWEST = 50;
+/** The unfinished jobs of each unfinished status listed, however old. */
+const UNFINISHED = 10;
+
+/** Spend from UTC day `fromDay` on, from the days' running totals (spend.ts). */
 export const spend = internalQuery({
-	args: { days: v.number() },
-	handler: async (ctx, { days }) => {
-		const since = Date.now() - (Number.isFinite(days) ? Math.min(Math.max(days, 1), MAX_DAYS) : MAX_DAYS) * DAY;
-		const rows = await ctx.db
-			.query('spend')
-			.withIndex('by_creation_time', (q) => q.gt('_creationTime', since))
-			.collect();
+	args: { fromDay: v.number() },
+	handler: async (ctx, { fromDay }) => {
+		const rows = await ctx.db.query('spendDays').withIndex('by_day', (q) => q.gte('day', fromDay)).take(MAX_DAY_ROWS);
 		const byKind: Record<string, { usd: number; generated: number; n: number }> = {};
+		let total = 0, generated = 0;
 		for (const r of rows) {
 			const k = (byKind[r.kind] ??= { usd: 0, generated: 0, n: 0 });
 			k.usd += r.usd;
-			k.n++;
-			if (r.generated) k.generated += r.usd;
+			k.generated += r.generated;
+			k.n += r.n;
+			total += r.usd;
+			generated += r.generated;
 		}
-		const total = rows.reduce((a, r) => a + r.usd, 0);
-		const generated = rows.reduce((a, r) => a + (r.generated ? r.usd : 0), 0);
-		const jobs = await ctx.db
+		return { total, generated, share: total ? generated / total : 0, byKind };
+	}
+});
+
+/** The newest 50 jobs made after `since` (`more` when there are others), and the unfinished ones, with their spend. */
+export const films = internalQuery({
+	args: { since: v.number() },
+	handler: async (ctx, { since }) => {
+		const newest = await ctx.db
 			.query('jobs')
 			.withIndex('by_creation_time', (q) => q.gt('_creationTime', since))
-			.collect();
-		// Each job's spend, from the window's rows: it all comes after the job was made, so inside the window.
-		const spends = new Map(jobs.map((j) => [j._id, { usd: 0, generated: 0 }]));
-		for (const r of rows) {
-			const own = r.jobId && spends.get(r.jobId);
-			if (!own) continue;
-			own.usd += r.usd;
-			if (r.generated) own.generated += r.usd;
-		}
-		const genJobs = jobs
+			.order('desc')
+			.take(NEWEST + 1);
+		const more = newest.length > NEWEST;
+		const shown = newest.slice(0, NEWEST);
+		const unfinished = (
+			await Promise.all(
+				(['uploading', 'queued', 'running'] as const).map((status) =>
+					ctx.db.query('jobs').withIndex('by_status', (q) => q.eq('status', status)).order('desc').take(UNFINISHED)
+				)
+			)
+		).flat();
+		const byId = new Map<string, Doc<'jobs'>>([...shown, ...unfinished].map((j) => [j._id, j]));
+		const genJobs = shown
 			.filter((j) => j.generated?.length)
-			.map((j) => ({
-				id: j._id,
-				at: j._creationTime,
-				title: j.title,
-				sides: j.generated!,
-				usd: spends.get(j._id)!.generated
-			}));
-		// Every job in the window, unfinished ones first, so the console shows what's being processed right now.
-		const films = jobs
+			.map((j) => ({ id: j._id, at: j._creationTime, title: j.title, sides: j.generated!, usd: j.spentGenerated ?? 0 }));
+		// Unfinished ones first, so the console shows what's being processed right now.
+		const films = [...byId.values()]
 			.map((j) => ({
 				id: j._id,
 				at: j._creationTime,
@@ -56,17 +66,9 @@ export const spend = internalQuery({
 				stage: j.stages.find((st) => st.state === 'active')?.name,
 				error: j.error,
 				dispatch: j.dispatch,
-				usd: spends.get(j._id)!.usd
+				usd: j.spentUsd ?? 0
 			}))
 			.sort((a, b) => Number(b.active) - Number(a.active) || b.at - a.at);
-		return {
-			total,
-			generated,
-			share: total ? generated / total : 0,
-			byKind,
-			jobs: jobs.length,
-			films,
-			genJobs
-		};
+		return { jobs: shown.length, more, films, genJobs };
 	}
 });

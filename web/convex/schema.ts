@@ -129,11 +129,9 @@ export default defineSchema({
 	metadataEntities: defineTable({ qid: v.string(), data: metadataValue }).index('by_qid', ['qid']).index('by_fetched', ['data.fetchedAt']),
 	// One cached Wikidata request (metadataBroker.ts). Kept small: queue and status checks read whole rows, so the
 	// response lives in metadataPayloads (`payloadId`, set once done) and is read only by the lookup that needs it.
-	// `data` is where responses were kept before 2026-10-24: never written or read now. Drop it once cleanup.ts has run.
 	metadataRequests: defineTable({ key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(),
 		status: v.union(v.literal('pending'), v.literal('running'), v.literal('done'), v.literal('failed')),
-		attempts: v.number(), expiresAt: v.number(), payloadId: v.optional(v.id('metadataPayloads')), error: v.optional(v.string()),
-		data: v.optional(v.any())
+		attempts: v.number(), expiresAt: v.number(), payloadId: v.optional(v.id('metadataPayloads')), error: v.optional(v.string())
 	}).index('by_key', ['key']).index('by_status', ['status']).index('by_expiry', ['expiresAt']),
 	// A done request's (compacted) Wikidata response, deleted with its request.
 	metadataPayloads: defineTable({ data: v.any() }),
@@ -242,9 +240,6 @@ export default defineSchema({
 		finishedAt: v.optional(v.number()),
 		// Whether the pipeline acknowledged the job: 'uncertain' when its answer was an error or never came (it may run anyway).
 		dispatch: v.optional(v.union(v.literal('sent'), v.literal('uncertain'))),
-		// Where jobs kept jobRuns' run and seq before 2026-10-25: never written now. Drop once cleanup.ts has run.
-		run: v.optional(v.string()),
-		seq: v.optional(v.number()),
 		// Code points of the subtitles the browser uploaded, per side: the pipeline fails the job if its count runs over.
 		srcChars: v.optional(v.number()),
 		trChars: v.optional(v.number()),
@@ -257,7 +252,11 @@ export default defineSchema({
 		margin: v.optional(v.number()),
 		costs: v.optional(perKind), // spend by kind, summed when it ends
 		cost: v.optional(v.number()),
-		charged: v.optional(v.number())
+		charged: v.optional(v.number()),
+		// Running totals of its spend rows, in dollars, all of them and those spent generating text (spend.ts recordSpend);
+		// missing is 0.
+		spentUsd: v.optional(v.number()),
+		spentGenerated: v.optional(v.number())
 	})
 		.index('by_status', ['status'])
 		.index('by_entry', ['entryId'])
@@ -290,6 +289,11 @@ export default defineSchema({
 	// Spend per minute (`minute`: ms since 1970 / 60,000), for the spend cap and alerts (settings.ts checkSpend), which
 	// add up the last hour of these rather than every spend row in it. Minutes past the hour are deleted.
 	spendMinutes: defineTable({ minute: v.number(), usd: v.number() }).index('by_minute', ['minute']),
+	// Spend per UTC day (`day`: ms since 1970 / 86,400,000, of the rows' _creationTime) and kind, kept as spend is recorded
+	// (spend.ts recordSpend) so the console reads these rather than the rows: dollars, of them those spent generating
+	// text, and the number of rows. spend:rebuild sets them from the rows.
+	spendDays: defineTable({ day: v.number(), kind: v.string(), usd: v.number(), generated: v.number(), n: v.number() })
+		.index('by_day', ['day', 'kind']),
 	// A local debugging run's allowance to spend through the relay (debug.ts): `usd` spent of `capUsd`, until `expires`.
 	// locked: the relay saw an answer without its cost, so the grant makes no more calls (debug.spend).
 	debugGrants: defineTable({ capUsd: v.number(), usd: v.number(), expires: v.number(), locked: v.optional(v.boolean()) }),
@@ -302,10 +306,6 @@ export default defineSchema({
 		notifyOnReport: v.optional(v.boolean()), // a push for each problem report; missing is on
 		spendCapUsd: v.optional(v.number()), // lockAll switches itself on when spend over the last hour reaches this; unset, settings.ts DEFAULT_SPEND_CAP_USD
 		milestoneAt: v.array(v.object({ usd: v.number(), at: v.number() })), // last push per hourly-spend milestone
-		// Where the free pools were kept before 2026-10-25 (now `counters`, settings.ts freePools): never written now.
-		// Drop once cleanup.ts has run.
-		freeAnon: v.optional(v.number()),
-		freeAccount: v.optional(v.number()),
 		// Economy knobs (economyKnobs has the defaults): how many free generations anyone gets a day, how many an account
 		// gets, and the margin on paid ones.
 		dailyAllowance: v.optional(v.number()),

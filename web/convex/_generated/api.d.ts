@@ -9,7 +9,6 @@
  */
 
 import type * as auth from "../auth.js";
-import type * as cleanup from "../cleanup.js";
 import type * as compatibility from "../compatibility.js";
 import type * as compatibilityModel from "../compatibilityModel.js";
 import type * as console from "../console.js";
@@ -38,6 +37,7 @@ import type * as relays from "../relays.js";
 import type * as reports from "../reports.js";
 import type * as settings from "../settings.js";
 import type * as signins from "../signins.js";
+import type * as spend from "../spend.js";
 import type * as stripe from "../stripe.js";
 import type * as supports from "../supports.js";
 import type * as upgrades from "../upgrades.js";
@@ -51,7 +51,6 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
-  cleanup: typeof cleanup;
   compatibility: typeof compatibility;
   compatibilityModel: typeof compatibilityModel;
   console: typeof console;
@@ -80,6 +79,7 @@ declare const fullApi: ApiFromModules<{
   reports: typeof reports;
   settings: typeof settings;
   signins: typeof signins;
+  spend: typeof spend;
   stripe: typeof stripe;
   supports: typeof supports;
   upgrades: typeof upgrades;

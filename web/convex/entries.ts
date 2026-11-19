@@ -8,14 +8,16 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { firstSource, groupKey, madeBy, subtitlesFirst, syncGroup } from './library';
 import { sourceLevel } from '../src/lib/learnsub/level';
 
-// The archive totals, kept in two `counters` rows by entryAdded and backfill.
-const counter = (db: DatabaseReader, name: 'entries' | 'entry_words') => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
-async function setCounter(db: DatabaseWriter, name: 'entries' | 'entry_words', value: (old: number) => number) {
+// The archive totals, kept in two `counters` rows by entryAdded and the library pass (library.ts rebuild), which also
+// keeps the LIBRARY_VERSION it last finished with in a third.
+type Counter = 'entries' | 'entry_words' | 'library_version';
+const counter = (db: DatabaseReader, name: Counter) => db.query('counters').withIndex('by_name', (q) => q.eq('name', name)).unique();
+export async function setCounter(db: DatabaseWriter, name: Counter, value: (old: number) => number) {
 	const row = await counter(db, name);
 	if (row) await db.patch(row._id, { value: value(row.value) }); else await db.insert('counters', { name, value: value(0) });
 }
 
-/** Null until backfill has counted the entries from before the totals were kept. */
+/** Null until the library pass has counted the entries from before the totals were kept. */
 export const totals = query({
 	args: {},
 	handler: async (ctx) => {
@@ -29,7 +31,7 @@ export const totals = query({
 export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
 	const entry = await db.get(entryId);
 	if (!entry) return;
-	// Before backfill has run, only the archive's very first entry may start the totals; backfill counts the rest.
+	// Before the library pass has run, only the archive's very first entry may start the totals; the pass counts the rest.
 	if (await counter(db, 'entries') || (await db.query('entries').take(2)).length === 1) {
 		await setCounter(db, 'entries', (n) => n + 1);
 		const words = (await firstSource(db, entryId))?.words ?? 0;
@@ -37,26 +39,6 @@ export async function entryAdded(db: DatabaseWriter, entryId: Id<'entries'>) {
 	}
 	await syncGroup(db, await groupKey(db, entry));
 }
-
-/** Rebuilds the totals and the library rows from every entry, a page per transaction:
- * Each release runs it (scripts/deploy-release.ts); `npx convex run entries:backfill` rebuilds them by hand. */
-export const backfill = internalMutation({
-	args: { cursor: v.optional(v.union(v.string(), v.null())), count: v.optional(v.number()), words: v.optional(v.number()) },
-	handler: async (ctx, a) => {
-		const page = await ctx.db.query('entries').paginate({ cursor: a.cursor ?? null, numItems: 100 });
-		const keys = new Set<string>();
-		for (const entry of page.page) keys.add(await groupKey(ctx.db, entry));
-		for (const key of keys) await syncGroup(ctx.db, key);
-		const sources = await Promise.all(page.page.map((e) => firstSource(ctx.db, e._id)));
-		const count = (a.count ?? 0) + page.page.length, words = (a.words ?? 0) + sources.reduce((n, s) => n + (s?.words ?? 0), 0);
-		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.entries.backfill, { cursor: page.continueCursor, count, words });
-		else {
-			// Entries added meanwhile come after the cursor, so this last page has counted them too.
-			await setCounter(ctx.db, 'entries', () => count);
-			await setCounter(ctx.db, 'entry_words', () => words);
-		}
-	}
-});
 
 async function numbered(db: DatabaseReader, no: number) {
 	const entry = await db.query('entries').withIndex('by_no', (q) => q.eq('no', no)).unique();

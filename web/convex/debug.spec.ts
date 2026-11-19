@@ -35,7 +35,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 type T = TestConvex<typeof schema>;
 const fromB64url = (s: string) => Buffer.from(s, 'base64url').toString('utf8');
 const hmac = (secret: string, body: string) => createHmac('sha256', secret).update(body).digest('hex');
-const rows = <N extends 'spend' | 'spendMinutes' | 'debugGrants'>(t: T, table: N) => t.run((ctx) => ctx.db.query(table).collect());
+const rows = <N extends 'spend' | 'spendMinutes' | 'spendDays' | 'debugGrants'>(t: T, table: N) => t.run((ctx) => ctx.db.query(table).collect());
 const grantRow = async (t: T, id: string) => (await t.run((ctx) => ctx.db.get(id as Id<'debugGrants'>))) as Doc<'debugGrants'>;
 const lockAll = (t: T) => t.run(async (ctx) => (await ctx.db.query('settings').first())?.lockAll ?? false);
 /** A grant, and its id as the token carries it. */
@@ -182,6 +182,34 @@ describe('debug.spend', () => {
 	});
 });
 
+describe('debug.allowed', () => {
+	it('answers as a check does', async () => {
+		const t = convexTest(schema, modules);
+		const both = async (grantId: string) => {
+			const asked = await t.query(internal.debug.allowed, { grantId, kind: 'gloss' });
+			expect(asked).toEqual(await t.mutation(internal.debug.spend, { grantId, kind: 'gloss', usd: 0 }));
+			return asked;
+		};
+		const fresh = await granted(t);
+		expect(await both(fresh.id)).toEqual({ go: true, usd: 0, capUsd: 5 });
+		const spentOut = await granted(t, { capUsd: 1 });
+		await t.mutation(internal.debug.spend, { grantId: spentOut.id, kind: 'gloss', usd: 1 });
+		expect(await both(spentOut.id)).toEqual({ go: false, usd: 1, capUsd: 1 });
+		expect(await both('not-an-id')).toEqual({ go: false, usd: 0, capUsd: 0 });
+		const expiring = await granted(t, { minutes: 10 });
+		vi.advanceTimersByTime(10 * MINUTE);
+		expect(await both(expiring.id)).toEqual({ go: false, usd: 0, capUsd: 5 });
+		const live = await granted(t);
+		await t.run(async (ctx) => {
+			const s = await ctx.db.query('settings').first();
+			if (s) await ctx.db.patch(s._id, { lockAll: true });
+			else await ctx.db.insert('settings', { lockAll: true, lockTranscribe: false, notifyOnUse: false, milestoneAt: [] });
+		});
+		expect(await lockAll(t)).toBe(true);
+		expect(await both(live.id)).toEqual({ go: false, usd: 0, capUsd: 5 });
+	});
+});
+
 describe('the /pipeline/debug endpoint', () => {
 	const post = (t: T, body: unknown, secret = SECRET) =>
 		t.fetch('/pipeline/debug', { method: 'POST', headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify(body) });
@@ -195,6 +223,19 @@ describe('the /pipeline/debug endpoint', () => {
 		const answer = await post(t, { grant: id, kind: 'gloss', usd: 0.2 });
 		expect(answer.status).toBe(200);
 		expect(await answer.json()).toEqual({ go: true, usd: 0.2, capUsd: 5 });
+	});
+
+	it('a check through the route writes nothing', async () => {
+		const t = convexTest(schema, modules);
+		const { id } = await granted(t);
+		const before = await grantRow(t, id);
+		const answer = await post(t, { grant: id, kind: 'gloss', usd: 0 });
+		expect(answer.status).toBe(200);
+		expect(await answer.json()).toEqual({ go: true, usd: 0, capUsd: 5 });
+		expect(await rows(t, 'spend')).toEqual([]);
+		expect(await rows(t, 'spendMinutes')).toEqual([]);
+		expect(await rows(t, 'spendDays')).toEqual([]);
+		expect(await grantRow(t, id)).toEqual(before);
 	});
 
 	it('passes a lock through, with no spend only', async () => {

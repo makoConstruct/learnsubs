@@ -1,9 +1,12 @@
-// What changed between two readings of a job (jobs.watch), as lines for scripts/watch-job.ts.
+// What changed between two readings of a job (jobs.watch), as lines for scripts/watch-job.ts. A reading holds only the
+// log and spend rows created after its cursors; merge puts them after the ones already shown.
 
 export type Watched = {
 	job: Record<string, unknown> & { _id: string; stages?: Stage[] };
-	log: { _id: string; t: number; stage: string; kind: string; text: string }[];
-	spend: { kind: string; usd: number }[];
+	log: { _id: string; _creationTime: number; t: number; stage: string; kind: string; text: string }[];
+	spend: { _creationTime: number; kind: string; usd: number }[];
+	logAfter: number; // the newest log row's _creationTime, or the cursor the reading was asked past
+	spendAfter: number;
 	runs: { run: string; seq: number }[];
 	keys: number;
 	media: boolean;
@@ -44,3 +47,21 @@ export function changes(was: Watched | null, now: Watched): string[] {
 	if ((prior?.entryMedia ?? false) !== now.entryMedia) out.push(`entryMedia: ${now.entryMedia ? 'there' : 'gone'}`);
 	return out;
 }
+
+/** `now`, with its log and spend after `was`'s when it reads the same job (rows `was` already holds aren't taken again),
+ * or as it is when it reads another. */
+export function merge(was: Watched | null, now: Watched): Watched {
+	if (was?.job._id !== now.job._id) return now;
+	return {
+		...now,
+		log: [...was.log, ...now.log.filter((l) => l._creationTime > was.logAfter)],
+		spend: [...was.spend, ...now.spend.filter((s) => s._creationTime > was.spendAfter)],
+		logAfter: Math.max(was.logAfter, now.logAfter),
+		spendAfter: Math.max(was.spendAfter, now.spendAfter)
+	};
+}
+
+/** Whether `now`, read past `was`'s cursors, is another job's: following the newest job, it switched, and the cursors,
+ * being the last job's, may have left out rows of this one. */
+export const stale = (was: Watched | null, now: Watched) =>
+	!!was && was.job._id !== now.job._id && (was.logAfter > 0 || was.spendAfter > 0);

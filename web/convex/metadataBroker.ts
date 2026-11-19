@@ -23,7 +23,7 @@ async function dropPayload(db: DatabaseWriter, id: Id<'metadataPayloads'> | unde
  * missing) refreshes a done row as if it had expired. */
 export const enqueue = internalMutation({ args: { key: v.string(), params: v.record(v.string(), v.string()), ttl: v.number(), stale: v.optional(v.boolean()) }, handler: async (ctx, { stale, ...a }) => {
 	const old = await ctx.db.query('metadataRequests').withIndex('by_key', q => q.eq('key', a.key)).unique();
-	// A done row without a payload predates metadataPayloads: refresh it like an expired one.
+	// A done row without a payload, or one a caller found stale, is refreshed like an expired one.
 	const cached = old && old.expiresAt > Date.now() && (old.status === 'failed' || old.payloadId && !stale);
 	if (old && (old.status === 'pending' || old.status === 'running' || cached)) return old._id;
 	const pending = await ctx.db.query('metadataRequests').withIndex('by_status', q => q.eq('status', 'pending')).take(25);
@@ -32,7 +32,7 @@ export const enqueue = internalMutation({ args: { key: v.string(), params: v.rec
 	const fields = { ...a, status: 'pending' as const, attempts: 0, expiresAt: Date.now() + 300_000 };
 	const id = old?._id ?? await ctx.db.insert('metadataRequests', fields);
 	await dropPayload(ctx.db, old?.payloadId);
-	if (old) await ctx.db.patch(id, { ...fields, payloadId: undefined, data: undefined, error: undefined });
+	if (old) await ctx.db.patch(id, { ...fields, payloadId: undefined, error: undefined });
 	await ctx.scheduler.runAfter(0, internal.metadataBroker.pump, {});
 	return id;
 } });

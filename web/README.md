@@ -210,7 +210,8 @@ CI and `../deploy` use the same ordered release runner (`src/lib/learnsub/releas
 2. **Functions**: deploy Convex and the build.
 3. **Opening the archive**: every entry from its layers, with its retained key, each layer in the current format. An entry
    that can't be opened stops the release here (below), so nothing else is published.
-4. **Cleanup**: start `entries:backfill` and `cleanup:run` in the background.
+4. **Cleanup**: start the library pass (`library:rebuild`) in the background, only when `LIBRARY_VERSION` (`convex/library.ts`)
+   has changed since it last finished. `npx convex run library:rebuild` runs it by hand.
 5. **Pipeline**, then **web**, then checking the configured site serves the new build.
 
 A pipeline-only release runs only 1 and the pipeline: Convex and the archive stay as they are.

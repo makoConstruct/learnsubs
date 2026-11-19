@@ -1133,3 +1133,23 @@ describe('the film\'s signs', () => {
 			audio: `https://objects/jobs/${jobId}/audio`, src_subs: `https://objects/jobs/${jobId}/src_subs`, signs: `https://objects/jobs/${jobId}/signs` });
 	});
 });
+
+describe('watching a job', () => {
+	it('watch returns only rows after its cursors', async () => {
+		const t = convexTest(schema, modules);
+		const jobId = await t.run((ctx) => ctx.db.insert('jobs', { ...jobInput, kind: 'entry', status: 'running', stages: [], inputs: [] }));
+		const lines = await t.run(async (ctx) => {
+			const ids = [];
+			for (const text of ['one', 'two', 'three']) ids.push(await ctx.db.insert('jobLog', { jobId, t: 1, stage: 'fetch', text, kind: '' }));
+			for (const usd of [0.1, 0.2]) await ctx.db.insert('spend', { jobId, kind: 'gloss', usd, generated: true });
+			return Promise.all(ids.map(async (id) => (await ctx.db.get(id))!));
+		});
+		const seen = (await t.query(internal.jobs.watch, { jobId, logAfter: lines[1]._creationTime }))!;
+		expect(seen.log.map((l) => l.text)).toEqual(['three']);
+		expect(seen.spend.map((s) => s.usd)).toEqual([0.1, 0.2]);
+		expect(seen.logAfter).toBe(lines[2]._creationTime);
+		expect(seen.spendAfter).toBe(seen.spend[1]._creationTime);
+		const again = (await t.query(internal.jobs.watch, { jobId, logAfter: seen.logAfter, spendAfter: seen.spendAfter }))!;
+		expect([again.log, again.spend, again.logAfter, again.spendAfter]).toEqual([[], [], seen.logAfter, seen.spendAfter]);
+	});
+});
