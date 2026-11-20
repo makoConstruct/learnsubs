@@ -41,6 +41,14 @@ main.wrap > :last-child,main.wrap > :last-child > :last-child{margin-bottom:0} /
 a{color:inherit;text-decoration-thickness:var(--line);text-decoration-color:var(--rule);text-underline-offset:5px}
 a:hover{text-decoration-color:var(--ink)}
 img{max-width:100%}
+/* A checkbox is a square drawn in ink, filled when ticked with the tick cut out of it, so the tick shows what is behind.
+   It is a little taller than a capital, so a ticked box and an empty one differ even out of the corner of the eye. Its line is the 3px minimum: --line would leave no room inside. */
+input[type=checkbox]{appearance:none;flex:none;width:1.15em;height:1.15em;margin:0 .25em 0 0;vertical-align:-.1em;border:3px solid var(--ink);background:none;cursor:pointer}
+input[type=checkbox]:checked{background:var(--ink);mask:linear-gradient(#000 0 0),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23000' stroke-width='2.4'/%3E%3C/svg%3E") center/100% no-repeat;mask-composite:exclude}
+input[type=checkbox]:disabled{opacity:.4;cursor:not-allowed}
+/* the mask would cut a ticked box's focus ring away, so the ring goes round its label */
+input[type=checkbox]:focus-visible{outline:none}
+label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
 [hidden]{display:none!important}
 :focus-visible{outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
 
