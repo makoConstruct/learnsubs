@@ -4,7 +4,7 @@
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
-	import { LANGUAGES, SPOKEN, displayLocaleNow, isSpoken } from '#lib/languages.ts';
+	import { displayLocaleNow, isSpoken } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
@@ -24,9 +24,8 @@
 <div class="mast row">
 	<p class="intro">{t('site.home.intro1')}</p>
 	<p class="aside">{t('site.home.aside')}</p>
-	<p class="intro">{t('site.home.intro2')}</p>
+	<p class="intro">{t('site.home.machine')}</p>
 	<p class="intro">{t('site.home.intro3')}</p>
-	<p class="intro">{t('site.home.intro4', { spoken: SPOKEN.length, targets: LANGUAGES.length - 1 })}</p>
 </div>
 
 <div class="mast row">
