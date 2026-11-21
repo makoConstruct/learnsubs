@@ -23,6 +23,7 @@
 
 <div class="mast row">
 	<p class="intro">{t('site.home.intro1')}</p>
+	<p class="intro">{t('site.home.intro2')}</p>
 	<p class="aside">{t('site.home.aside')}</p>
 	<p class="intro">{t('site.home.machine')}</p>
 	<p class="intro">{t('site.home.intro3')}</p>

@@ -8,7 +8,7 @@ import { generatedLook, type Look } from '../src/lib/cowatch/look';
 // Credit for generating: whoever started a job (jobs.userId) may have its layers credited to them where they're listed,
 // by their name, mark and bio as they set them (people.ts profile), the rest made up from their id as cowatch makes it.
 // They choose it as they make it (users.credit, copied to the job: jobs.ts) and can hide or show it after (setShown).
-// Only they see a credit they hid, as `hidden`.
+// Only they see a credit they hid, as `hidden`. A job the free pools paid for (jobs.free) is credited to no one.
 
 export type Credit = Look & { mine?: true; hidden?: true };
 
@@ -38,7 +38,7 @@ export function credits(db: DatabaseReader, viewer: Id<'users'> | null) {
 	return {
 		async of(jobId: Id<'jobs'> | undefined): Promise<Credit | undefined> {
 			const j = jobId && await job(jobId);
-			if (!j?.userId || !j.credit && j.userId !== viewer) return undefined;
+			if (!j?.userId || j.free || !j.credit && j.userId !== viewer) return undefined;
 			credited.set(j._id, j);
 			return credit(j.userId, !j.credit);
 		},
@@ -64,7 +64,7 @@ export const setCredited = mutation({
 });
 
 /** Shows or hides the caller's credit for the jobs that made these layers (sources' or translations' ids). Layers made by
- * someone else are left as they are. */
+ * someone else, or free, are left as they are. */
 export const setShown = mutation({
 	args: { layers: v.array(v.string()), shown: v.boolean() },
 	handler: async (ctx, { layers, shown }) => {
@@ -74,7 +74,7 @@ export const setShown = mutation({
 		for (const raw of new Set(layers)) {
 			const id = ctx.db.normalizeId('sources', raw) ?? ctx.db.normalizeId('translations', raw);
 			const layer = id && await ctx.db.get(id), job = layer?.jobId && await ctx.db.get(layer.jobId);
-			if (job?.userId === userId) await ctx.db.patch(job._id, { credit: shown });
+			if (job?.userId === userId && !job.free) await ctx.db.patch(job._id, { credit: shown });
 		}
 	}
 });

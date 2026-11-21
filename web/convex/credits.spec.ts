@@ -16,7 +16,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 type T = TestConvex<typeof schema>;
 const as = (t: T, userId: Id<'users'>) => t.withIdentity({ subject: `${userId}|session` });
 
-/** A film with one recording: a version by Ana (credited, paid), another by Cy (credited, free), and a translation of
+/** A film with one recording: a version by Ana (credited, paid), another by Cy (credited, unpaid), and a translation of
  * Ana's by Bo (from before credits). */
 async function film(t: T) {
 	const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Archive film' });
@@ -63,6 +63,17 @@ describe('credits on a title page', () => {
 		expect(page!.entries[0].sources[0].translations[0].by?.name).toBe('Bo');
 		expect(names(page!.thanks)).toEqual([page!.entries[0].sources[1].by!.name, 'Bo']);
 		await expect(t.mutation(api.credits.setShown, { layers: [f.translation], shown: false })).rejects.toThrow();
+	});
+	it('credits no one for a free job, not even to its maker, who can\'t show it', async () => {
+		const t = convexTest(schema, modules);
+		const f = await film(t);
+		await t.run(async (ctx) => { const s = await ctx.db.get(f.second); await ctx.db.patch(s!.jobId!, { free: 'daily' }); });
+		await as(t, f.cy).mutation(api.credits.setShown, { layers: [f.second], shown: true });
+		for (const viewer of [t, as(t, f.cy)]) {
+			const page = await viewer.query(api.library.work, { id: f.workId });
+			expect(page!.entries[0].sources[1].by).toBeUndefined();
+			expect(names(page!.thanks)).toEqual(['Ana']);
+		}
 	});
 	it('credits a new job unless its maker chose otherwise on their account', async () => {
 		const t = convexTest(schema, modules);
