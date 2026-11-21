@@ -770,7 +770,7 @@
 			<!-- Short of credit: the top-up Make makes first, just above it (Checkout, without a saved card, opens beside this
 			     page, so the choices above stay). -->
 			{#if offer.data?.kind === 'credit' && !subsPending && lang}<div style="margin-top:20px"><ShortCredit need={offer.data.need} bind:choice={topUpChoice} /></div>{/if}
-			{#if profile.data}<p class="small" style="margin-top:20px"><label><input type="checkbox" checked={!!profile.data.credited} onchange={(e) => client.mutation(api.credits.setCredited, { on: e.currentTarget.checked })} /> {t('make.get.credit')}</label></p>{/if}
+			{#if profile.data}<p class="small" style="margin-top:20px"><label><input type="checkbox" checked={profile.data.credited !== false} onchange={(e) => client.mutation(api.credits.setCredited, { on: e.currentTarget.checked })} /> {t('make.get.credit')}</label></p>{/if}
 			<div class="actions" style="margin-top:{offer.data?.kind === 'credit' && topUpChoice ? 8 : 20}px">
 				<button class="btn" type="submit">{t('make.get.make')}{#if !subsPending && lang && (offer.data?.kind === 'paid' || offer.data?.kind === 'credit')}<Price low={offer.data.low} high={offer.data.high} />{/if} <PointingHand /></button>
 				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={cancelMaking}>{t('site.picker.cancel')}</button>{/if}

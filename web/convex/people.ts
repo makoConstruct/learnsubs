@@ -68,7 +68,7 @@ export const merge = mutation({
 });
 
 /** How the caller's account looks, as far as they've set it, and the seed the rest is made up from
- * (src/lib/cowatch/look.ts): its id; and whether what they make is credited to them (credits.ts). Null unless signed in. */
+ * (src/lib/cowatch/look.ts): its id; and `credited: false` when what they make isn't credited to them (credits.ts). Null unless signed in. */
 export const profile = query({
 	args: {},
 	handler: async (ctx) => {
@@ -77,7 +77,7 @@ export const profile = query({
 		return { seed: user._id as Id<'users'>, ...(user.name !== undefined && { name: user.name }),
 			...(user.hue !== undefined && { hue: user.hue }), ...(user.angle !== undefined && { angle: user.angle }),
 			...(user.sat !== undefined && { sat: user.sat }), ...(user.shift !== undefined && { shift: user.shift }), ...(user.info !== undefined && { info: user.info }),
-			...(user.credit && { credited: true }) };
+			...(user.credit === false && { credited: false }) };
 	}
 });
 

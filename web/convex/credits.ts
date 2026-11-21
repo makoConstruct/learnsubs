@@ -1,6 +1,7 @@
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
-import { mutation, type DatabaseReader, type QueryCtx } from './_generated/server';
+import { internalMutation, mutation, type DatabaseReader, type QueryCtx } from './_generated/server';
+import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { generatedLook, type Look } from '../src/lib/cowatch/look';
 
@@ -14,7 +15,7 @@ export type Credit = Look & { mine?: true; hidden?: true };
 /** Whether a job the caller makes now is credited to them. */
 export async function creditNow(ctx: QueryCtx) {
 	const userId = await getAuthUserId(ctx), user = userId && await ctx.db.get(userId);
-	return user?.credit ? { credit: true } : {};
+	return user && user.credit !== false ? { credit: true } : {};
 }
 
 const lookOf = (user: Doc<'users'>): Look => {
@@ -58,7 +59,7 @@ export const setCredited = mutation({
 	args: { on: v.boolean() },
 	handler: async (ctx, { on }) => {
 		const userId = await getAuthUserId(ctx);
-		if (userId) await ctx.db.patch(userId, { credit: on || undefined });
+		if (userId) await ctx.db.patch(userId, { credit: on ? undefined : false });
 	}
 });
 
@@ -75,5 +76,17 @@ export const setShown = mutation({
 			const layer = id && await ctx.db.get(id), job = layer?.jobId && await ctx.db.get(layer.jobId);
 			if (job?.userId === userId) await ctx.db.patch(job._id, { credit: shown });
 		}
+	}
+});
+
+/** Credits every job someone started that has no choice recorded: those from before credits, whose makers agreed to it
+ * (2026-11-21). Run once by hand: `npx convex run --prod credits:creditAll`; it goes on by itself a page at a time. */
+export const creditAll = internalMutation({
+	args: { cursor: v.optional(v.union(v.string(), v.null())), credited: v.optional(v.number()) },
+	handler: async (ctx, { cursor = null, credited = 0 }): Promise<void> => {
+		const page = await ctx.db.query('jobs').paginate({ numItems: 200, cursor });
+		for (const job of page.page) if (job.userId && job.credit === undefined) { await ctx.db.patch(job._id, { credit: true }); credited++; }
+		if (!page.isDone) await ctx.scheduler.runAfter(0, internal.credits.creditAll, { cursor: page.continueCursor, credited });
+		else console.log(`credits:creditAll credited ${credited} jobs`);
 	}
 });

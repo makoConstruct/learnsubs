@@ -64,15 +64,25 @@ describe('credits on a title page', () => {
 		expect(names(page!.thanks)).toEqual([page!.entries[0].sources[1].by!.name, 'Bo']);
 		await expect(t.mutation(api.credits.setShown, { layers: [f.translation], shown: false })).rejects.toThrow();
 	});
-	it('credits a new job as its maker chose on their account', async () => {
+	it('credits a new job unless its maker chose otherwise on their account', async () => {
 		const t = convexTest(schema, modules);
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Another film' });
 		const ana = await t.run((ctx) => ctx.db.insert('users', { name: 'Ana' }));
 		const make = (fp: string) => as(t, ana).mutation(api.jobs.create, { fp, size: 1, lang: 'ja', title: 'Film', minutes: 90, audioTrack: 0, key: 'a'.repeat(64), workId, ...layered });
 		const before = await make('fp1-a');
-		await as(t, ana).mutation(api.credits.setCredited, { on: true });
-		expect((await as(t, ana).query(api.people.profile, {}))?.credited).toBe(true);
+		await as(t, ana).mutation(api.credits.setCredited, { on: false });
+		expect((await as(t, ana).query(api.people.profile, {}))?.credited).toBe(false);
 		const after = await make('fp1-b');
-		expect(await t.run(async (ctx) => [(await ctx.db.get(before))?.credit ?? null, (await ctx.db.get(after))?.credit ?? null])).toEqual([null, true]);
+		expect(await t.run(async (ctx) => [(await ctx.db.get(before))?.credit ?? null, (await ctx.db.get(after))?.credit ?? null])).toEqual([true, null]);
+	});
+	it('credits every job from before credits that someone started, once, and leaves a choice made alone', async () => {
+		const t = convexTest(schema, modules);
+		const f = await film(t);
+		const anon = await t.run((ctx) => ctx.db.insert('jobs', { kind: 'entry', fp: 'fp1-y', size: 1, lang: 'ja', title: 'Film', minutes: 90, status: 'done', stages: [], inputs: [] }));
+		await as(t, f.ana).mutation(api.credits.setShown, { layers: [f.first], shown: false });
+		await t.mutation(internal.credits.creditAll, {});
+		const jobs = await t.run((ctx) => ctx.db.query('jobs').collect());
+		expect(jobs.map((j) => [j.userId ? 'someone' : 'anon', j.credit ?? null])).toEqual([['someone', false], ['someone', true], ['someone', true], ['anon', null]]);
+		expect(anon).toBeDefined();
 	});
 });
