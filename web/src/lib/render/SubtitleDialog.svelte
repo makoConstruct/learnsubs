@@ -39,6 +39,6 @@
 	small { display: block; color: var(--dim); margin-top: 4px; }
 	.unsupported { color: var(--dim); cursor: default; }
 	.offset { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 16px; border-top: var(--line) solid var(--soft); cursor: default; }
-	.offset input { width: 6em; margin: 0; font: 13px var(--mono); padding: 4px 6px; border: var(--line) solid var(--soft); background: var(--bg); color: var(--ink); }
+	.offset input { width: 6em; margin: 0; font: 13px var(--sans); padding: 4px 6px; border: var(--line) solid var(--soft); background: var(--bg); color: var(--ink); }
 	.report { margin-top: 12px; color: var(--dim); }
 </style>

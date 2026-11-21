@@ -704,7 +704,7 @@
 	.active-dot { position: absolute; bottom: 3px; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 	.divider { height: 16px; width: 1px; background: #ffffff18; margin: 0 6px; flex-shrink: 0; }
 	.volume-controls { display: flex; align-items: center; gap: 4px; }
-	.clock { margin-left: 12px; white-space: nowrap; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #eae5e3; }
+	.clock { margin-left: 12px; white-space: nowrap; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #eae5e3; }
 	.duration { color: #a69992; }
 	.spacer { flex: 1; }
 	.speed-control { position: relative; display: flex; align-items: center; }
@@ -740,7 +740,7 @@
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
 	/* The time under the pointer on the timeline, and a picture of the film there: above the timeline, over the foot of
 	   the picture; where the controls are at the screen's top, under them. */
-	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
+	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
 	.scrub-preview.scrubbing { visibility: visible; }
 	.scrub-preview.pictured:not(.in-picture) { padding: 4px 4px 3px; }
 	.scrub-preview canvas { display: none; border-radius: 3px; }

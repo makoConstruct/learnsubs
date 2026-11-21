@@ -52,8 +52,8 @@
 	.chip > :global(label:has(select:focus-visible)) { outline: 2px solid var(--ink); outline-offset: -2px; }
 	/* A place nothing is shown in. */
 	.chip > :global(button[aria-pressed="false"]) { color: var(--dim); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
-	.chip > .step { gap: 0; padding: 0; font: 12px var(--mono); font-variant-numeric: tabular-nums; }
-	.step button { width: 26px; height: 100%; padding: 0; font: 15px var(--mono); color: var(--dim); background: none; border: 0; cursor: pointer; }
+	.chip > .step { gap: 0; padding: 0; font: 12px var(--sans); font-variant-numeric: tabular-nums; }
+	.step button { width: 26px; height: 100%; padding: 0; font: 15px var(--sans); color: var(--dim); background: none; border: 0; cursor: pointer; }
 	.step button:last-child { border-start-end-radius: 5px; border-end-end-radius: 5px; }
 	.step button:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
 	.step button:disabled { opacity: .35; cursor: default; }

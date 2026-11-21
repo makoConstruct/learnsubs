@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { hueColor } from './Disc.svelte';
+	import { hueColor, shadeColor } from './Disc.svelte';
 	import type { Session } from './session.svelte';
 	import { mapView } from './map-open.svelte';
 	import { ARROW, CAPTION, MAP_W, captionBox, cardArrowX, cardLineY, cardOf, cardTextX, glide, heading, hiddenOf, lanesOf, laneSpeed, mapBox, meshLayout, natLine, pairKey, pointOn,
@@ -171,8 +171,8 @@
 					<circle r={RING} fill={GROUND} stroke="#ffffff12" stroke-width="3" />
 					{#if n.share !== undefined}<circle r={RING} fill="none" stroke={n.known ? '#ddd4cf' : '#786f6b'} stroke-width="3" stroke-dasharray="{AROUND * n.share} {AROUND}" transform="rotate(-90)" />{/if}
 					{#if n.known}
-						<circle r={DISC} fill="currentColor" fill-opacity="0.45" />
-						<path d="M0 {-DISC}A{DISC} {DISC} 0 0 1 0 {DISC}Z" fill={hueColor(n.hue)} transform="rotate({-n.angle})" />
+						<circle r={DISC} style:fill={shadeColor(n.hue, n.sat, n.shift)} />
+						<g transform="rotate({-n.angle})"><circle class="mark-coloured" r={DISC} style:fill={hueColor(n.hue)} /></g>
 					{:else}
 						<circle r={DISC} fill="#221d1a" stroke="#8e837d" stroke-width="1.5" stroke-dasharray="2 3" />
 					{/if}
@@ -190,7 +190,7 @@
 	.map { margin-top: 16px; background: #140f0d; border: 1px solid #ffffff10; border-radius: 8px; color: #eeebe9; scroll-margin: 16px; overflow-x: auto; }
 	svg { display: block; width: 100%; height: auto; } /* min-width (720 at the first zoom): narrower, its text would be too small to read */
 	/* The halo (HALO in swarm-map.ts): the ground's colour round the letters, under their fill. */
-	text { fill: #d4cdc9; font: 11px var(--mono); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #140f0d; stroke-width: 4px; stroke-linejoin: round; }
+	text { fill: #d4cdc9; font: 11px var(--sans); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: #140f0d; stroke-width: 4px; stroke-linejoin: round; }
 	.rate { font-size: 10px; }
 	.name { font: 600 12px var(--sans); fill: #f2efee; }
 	.dim { fill: #8e837d; }

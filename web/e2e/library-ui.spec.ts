@@ -183,9 +183,10 @@ test('Apply filters keeps a kind from the URL', async ({ page }) => {
 	await expect(page).toHaveURL(`${base}listings?q=Moon&lang=ja&kind=movie`);
 	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toMatchObject({ q: 'Moon', kind: 'movie', lang: 'ja' });
 });
-test('the archive page is called Archive, once', async ({ page }) => {
+test('the archive page doesn’t repeat its name: the navigation marks it', async ({ page }) => {
 	await page.goto(`${base}listings`);
-	await expect(page.getByRole('heading', { name: 'Archive', exact: true })).toBeVisible();
+	await expect(page.getByText(/learnsubs, grouped by film and series/)).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Archive', exact: true })).toHaveCount(0);
 	await expect(page.locator('.mast .kicker')).toHaveCount(0);
 });
 test('an entry that fails to load says why, not that there is none', async ({ page }) => {

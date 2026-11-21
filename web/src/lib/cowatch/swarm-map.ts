@@ -7,7 +7,7 @@ import type { Reach } from './webrtc';
 
 /** A room peer. `known`: this browser has a link to them, holds their card, or is them; `nat`, `ip`, `buffer` as the
  * compact panel shows them (this browser's own value first, the card's second); `share`: how much of the film they have. */
-export type MapNode = { id: string; name: string; hue: number; angle: number; me: boolean; known: boolean; nat?: string; ip?: Reach; share?: number; buffer?: number };
+export type MapNode = { id: string; name: string; hue: number; angle: number; sat: number; shift: number; me: boolean; known: boolean; nat?: string; ip?: Reach; share?: number; buffer?: number };
 export type MapLane = { rate: number }; // bits per second, one direction
 /** One linked pair, `a < b`; `ab`: the lane a→b, `ba`: b→a, each absent without data. */
 export type MapEdge = { a: string; b: string; rtt?: number; relayed: boolean; ab?: MapLane; ba?: MapLane };
@@ -49,7 +49,7 @@ export function swarmGraph(o: { me: string; peers: readonly PeerRow[]; snap: Tel
 		const id = p._id, mine = id === me, link = links.get(id), card = cards.get(id), share = o.progress(p);
 		const nat = mine ? snap?.nat : (snap?.nats[id] ?? card?.nat ?? card?.mapping);
 		const ip = mine ? o.reach : (link?.ip ?? card?.ip), buffer = mine ? snap?.buffer : (link?.buffer ?? card?.buffer);
-		return { id, name: p.name, hue: p.hue, angle: p.angle, me: mine, known: mine || !!link || !!card,
+		return { id, name: p.name, hue: p.hue, angle: p.angle, sat: p.sat, shift: p.shift, me: mine, known: mine || !!link || !!card,
 			...(nat !== undefined && { nat }), ...(ip !== undefined && { ip }), ...(share !== undefined && { share }), ...(buffer !== undefined && { buffer }) };
 	});
 	return { nodes, edges, fastest };
@@ -172,7 +172,7 @@ export function rateText(bits: number, format?: (n: number) => string): string {
 export const rttText = (rtt: number, format?: (n: number) => string) => `${format ? format(rtt) : rtt} ms`;
 /** A label's halo (SwarmMap.svelte): a stroke of the ground round its letters, half of it outside them. */
 export const HALO = 4;
-/** A line of the mono font's width at `size` in the map's units, from its advance (0.6 em), its halo included. */
+/** A line's width in the sans font at `size` in the map's units, its halo included: 0.6 em a character, so it errs wide. */
 export const textWidth = (text: string, size: number) => text.length * size * 0.6 + HALO;
 /** A name's width in the sans font at `size`, its halo included: 0.6 em a letter, a whole em for the wide (Chinese,
  * Japanese, Korean, emoji), so it errs wide. */

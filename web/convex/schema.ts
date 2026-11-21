@@ -65,9 +65,10 @@ export default defineSchema({
 	users: defineTable({
 		name: v.optional(v.string()), image: v.optional(v.string()), email: v.optional(v.string()), emailVerificationTime: v.optional(v.number()),
 		phone: v.optional(v.string()), phoneVerificationTime: v.optional(v.number()), isAnonymous: v.optional(v.boolean()),
-		// How they look in cowatch sessions, as they set it: `name` (above), a hue, and where their disc's coloured half
-		// points. Unset ones are made up in the browser, from their id (src/lib/cowatch/look.ts).
-		hue: v.optional(v.number()), angle: v.optional(v.number()),
+		// How they look in cowatch sessions, as they set it: `name` (above) and their mark (cowatchRules.ts): its hue,
+		// where its coloured part points, and its shade's strength and hue shift. Unset ones are made up in the browser, from
+		// their id (src/lib/cowatch/look.ts). `info`: their bio, shown to whoever clicks their name or mark (cleanInfo).
+		hue: v.optional(v.number()), angle: v.optional(v.number()), sat: v.optional(v.number()), shift: v.optional(v.number()), info: v.optional(v.string()),
 		balance: v.optional(v.number()), // the sum of their ledger deltas; missing is 0
 		// Kept by economy.ts admit and settle, so deciding who pays reads no jobs: their signed-in free generations that
 		// didn't fail, and the estimate highs of their paid ones still running. Missing is 0.

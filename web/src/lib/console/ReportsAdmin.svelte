@@ -34,10 +34,10 @@
 		<tbody>
 			{#each list.data ?? [] as r (r._id)}
 				<tr class:sel={selected === r._id} onclick={() => (selected = selected === r._id ? null : r._id)}>
-					<td class="mono small">{when(r.at)}</td>
+					<td class="small">{when(r.at)}</td>
 					<td>{r.category}{#if r.about}{' · '}<span class="dim">{r.about}</span>{/if}</td>
 					<td>{r.message || '—'}</td>
-					<td class="mono small">{r.page}</td>
+					<td class="small">{r.page}</td>
 					<td>{#if r.jobId}<a href="/job/{r.jobId}" onclick={(e) => e.stopPropagation()}>job</a>{/if}{#if r.entryNo} #{r.entryNo}{/if}</td>
 					<td class="num">{r.files}{#if r.filesSkipped} <span class="error" title="The storage budget was full">!</span>{/if}</td>
 					<td>{r.contact ?? (r.signedIn ? 'account' : '')}</td>
@@ -53,7 +53,7 @@
 			<dl class="facts">
 				<dt>When</dt><dd>{when(r._creationTime)}{#if r.resolvedAt}{' · '}resolved {when(r.resolvedAt)}{/if}</dd>
 				<dt>About</dt><dd>{r.category}{#if r.about}{' · '}{r.about}{/if}</dd>
-				<dt>Page</dt><dd class="mono small">{r.page}</dd>
+				<dt>Page</dt><dd class="small">{r.page}</dd>
 				<dt>Contact</dt><dd>{#if r.contact}<a href="mailto:{r.contact}">{r.contact}</a>{/if}{#if r.email} <span class="dim">(account: {r.email})</span>{/if}{#if !r.contact && !r.email}<span class="dim">none</span>{/if}</dd>
 				{#if r.jobNow}<dt>Job now</dt><dd><a href="/job/{r.jobId}">{r.jobNow.title}</a> · {r.jobNow.status}{#if r.jobNow.error}{' · '}<span class="error">{r.jobNow.error}</span>{/if}{#if r.jobNow.retained}{' · '}{r.jobNow.retained} subtitle files kept{/if}</dd>{/if}
 			</dl>
@@ -63,7 +63,7 @@
 			{:else if r.filesSkipped}<p class="small error">Files were left out: the storage budget was full.</p>{/if}
 			{#if then?.stages}
 				<h4>Stages when reported</h4>
-				<p class="small mono">{then.stages.map((s) => `${s.id} ${s.state} ${s.done}/${s.total}`).join(' · ')}</p>
+				<p class="small">{then.stages.map((s) => `${s.id} ${s.state} ${s.done}/${s.total}`).join(' · ')}</p>
 			{/if}
 			{#if then?.log?.length}
 				<h4>Job log when reported</h4>
@@ -86,5 +86,5 @@
 	.message { white-space: pre-wrap; overflow-wrap: anywhere; }
 	h4 { margin: 8px 0 0; }
 	.cli { height: auto; max-height: 320px; overflow: auto; }
-	pre { max-height: 420px; overflow: auto; font: 12px/1.4 var(--mono); background: var(--soft); padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+	pre { max-height: 420px; overflow: auto; font: 12px/1.4 var(--sans); background: var(--soft); padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

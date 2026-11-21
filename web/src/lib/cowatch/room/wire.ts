@@ -5,7 +5,7 @@ export type Key = string;
 export type Body =
 	| { kind: 'chat'; film?: string; t?: number; text: string } // film: filmRef(id)
 	| { kind: 'status'; lag: number; joining: boolean; unreachable: boolean; relay: boolean; leaving: boolean; wait?: number | null; film?: string; neighbours: Key[] }
-	| { kind: 'look'; name: string; hue: number; angle: number }
+	| { kind: 'look'; name: string; hue: number; angle: number; sat: number; shift: number; info: string } // angle: degrees, to a tenth
 	| { kind: 'film'; id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key; paused: boolean; pos: number; rate: number }
 	| { kind: 'playback'; paused: boolean; pos: number; rate: number; seek: boolean; speed?: true; start: number } // speed: a change of speed alone
 	| { kind: 'grant'; subject: Key | null; on: boolean } // subject null: `everyone`
@@ -19,8 +19,8 @@ const SYNC = KINDS.length + 1;
 const FULL = 0x80; // on the type byte: the author's full key follows, and takes the next index
 // In characters, as Convex cut them (cowatch.ts, cowatchRules.ts). Pack refuses more; unpack drops it.
 export const TEXT = 500;
-const NAME = 40, TITLE = 200, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
-const NEIGHBOURS = 64, DEGREES = 360;
+const NAME = 40, INFO = 500, TITLE = 200, FILM_ID = 64, FILM_TYPE = 140, FP = 200, SIGNAL = 64_000;
+const NEIGHBOURS = 64, DEGREES = 360, SHIFT = 20;
 
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
@@ -118,6 +118,8 @@ class Reader {
 	}
 }
 
+/** A number of tenths as a count of them; another number isn't one. */
+const tenths = (v: number) => (Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? Math.round(v * 10) : NaN);
 const bits = (...on: unknown[]) => on.reduce<number>((f, x, i) => (x ? f | (1 << i) : f), 0);
 
 /** `key` writes a key: for a link, as its index; for a signature, in full. */
@@ -140,7 +142,10 @@ function writeBody(w: Writer, body: Body, at: number, key: (k: Key) => void) {
 		case 'look':
 			w.str(body.name, NAME);
 			w.uint(body.hue, DEGREES - 1);
-			w.uint(body.angle, DEGREES - 1);
+			w.uint(tenths(body.angle), DEGREES * 10 - 1);
+			w.uint(body.sat, 100);
+			w.uint(body.shift + SHIFT, 2 * SHIFT);
+			w.str(body.info, INFO);
 			break;
 		case 'film':
 			w.byte(bits(body.paused));
@@ -187,7 +192,7 @@ function readBody(r: Reader, kind: Body['kind'], at: number, key: () => Key): Bo
 			return { kind, lag, joining: !!(f & 1), unreachable: !!(f & 2), relay: !!(f & 4), leaving: !!(f & 8), ...(wait !== undefined && { wait }), ...(film !== undefined && { film }), neighbours };
 		}
 		case 'look':
-			return { kind, name: r.str(NAME), hue: r.uint(DEGREES - 1), angle: r.uint(DEGREES - 1) };
+			return { kind, name: r.str(NAME), hue: r.uint(DEGREES - 1), angle: r.uint(DEGREES * 10 - 1) / 10, sat: r.uint(100), shift: r.uint(2 * SHIFT) - SHIFT, info: r.str(INFO) };
 		case 'film': {
 			const f = r.flags(1);
 			const id = r.str(FILM_ID), title = r.str(TITLE), size = r.uint(), type = r.str(FILM_TYPE), fp = r.str(FP);

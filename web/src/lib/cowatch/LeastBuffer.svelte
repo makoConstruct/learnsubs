@@ -23,6 +23,6 @@
 <span class="least" class:met={least !== undefined && least >= session.bufferGoal} aria-hidden="true">{least === undefined ? '—' : number.format(Math.floor(least))} s</span>
 
 <style>
-	.least { flex-shrink: 0; padding: 0 6px; font: 12px var(--mono); font-variant-numeric: tabular-nums; color: #ff8c00; }
+	.least { flex-shrink: 0; padding: 0 6px; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #ff8c00; }
 	.met { color: #1f9d55; }
 </style>

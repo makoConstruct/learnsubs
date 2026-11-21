@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap } from 'svelte/reactivity';
 	import { fromTail, place, refit, type Cycle, type Placed } from './cycle';
 	import Disc from './Disc.svelte';
+	import PersonCard, { type Person as Mark } from '../PersonCard.svelte';
 	import { mapView } from './map-open.svelte';
 	import Telemetry from './Telemetry.svelte';
 	import type { PeerRow, Session } from './session.svelte';
@@ -169,13 +170,9 @@
 
 	const filmOn = $derived(session.film ? filmRef(session.film.id) : undefined);
 	const peers = $derived(session.room?.peers ?? []);
-	// People show as their disc and name; a click on the disc hides their name (wherever they appear here), and another
-	// shows it again.
-	const unnamed = new SvelteSet<string>();
-	function reveal(peer: string) {
-		if (!unnamed.delete(peer)) unnamed.add(peer);
-		tick().then(() => restart()); // names change heights: lay out afresh
-	}
+	// People show as their disc and name; a click on either opens their card: their mark, name and bio.
+	let card: PersonCard;
+	const open = (peer: string, from: HTMLElement) => { const l = looks.get(peer); if (l) card.show(l, from); };
 	// How everyone who's said something looks now, here or gone: a message shows its sender as they are, not as they were.
 	const looks = $derived(new Map([...(session.room?.gone ?? []), ...peers].map((p) => [p._id as string, p])));
 
@@ -208,11 +205,14 @@
 	}
 </script>
 
-{#snippet disc(peer: string, name: string, hue: number, angle: number)}
-	<button class="who" type="button" data-peer={peer} aria-label={name} aria-pressed={!unnamed.has(peer)} onclick={() => reveal(peer)}><Disc {hue} {angle} /></button>
+{#snippet disc(peer: string, l: Mark)}
+	<button class="who" type="button" data-peer={peer} aria-label={l.name} aria-haspopup="dialog" onclick={(e) => open(peer, e.currentTarget)}><Disc hue={l.hue} angle={l.angle} sat={l.sat} shift={l.shift} /></button>
 {/snippet}
-{#snippet who(peer: string, name: string, hue: number, angle: number)}
-	{@render disc(peer, name, hue, angle)}{#if !unnamed.has(peer)}<b>{name}</b>{/if}
+{#snippet named(peer: string, name: string)}
+	<button class="name" type="button" aria-haspopup="dialog" onclick={(e) => open(peer, e.currentTarget)}>{name}</button>
+{/snippet}
+{#snippet who(peer: string, l: Mark)}
+	{@render disc(peer, l)}{@render named(peer, l.name)}
 {/snippet}
 <!-- Someone in the list: their disc, ringed by how much of what's left of the film they have; orange while they're behind. -->
 {#snippet ringed(p: PeerRow)}
@@ -222,7 +222,7 @@
 			<circle class="track" r="8.5" />
 			{#if ahead}<circle r="8.5" pathLength="100" stroke-dasharray="{ahead * 100} 100" transform="rotate(-90)" />{/if}
 		</svg>
-		{@render disc(p._id, p.name, p.hue, p.angle)}
+		{@render disc(p._id, p)}
 	</span>
 {/snippet}
 
@@ -258,7 +258,7 @@
 			</li>
 			{#each peers as p (p._id)}
 				<li class:behind={p.lag >= 3 && !p.joining} data-seed={filmOn && p.film === filmOn && session.seed(p) ? 'true' : undefined}>
-					{@render ringed(p)}{#if !unnamed.has(p._id)}<b>{p.name}</b>{/if}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
+					{@render ringed(p)}{@render named(p._id, p.name)}{#if p._id === session.me}<span class="t">{t('cowatch.chat.you')}</span>{/if}
 					<span class="where">{peerStatus(p, session.film, now, session.progress(p), session.seed(p))}</span>
 					<button class="ctl" type="button" aria-pressed={p.control} disabled={!session.canControl || everyone || p._id === session.me}
 						aria-label={p.control ? t('cowatch.chat.canAria', { name: p.name }) : t('cowatch.chat.cannotAria', { name: p.name })}
@@ -285,12 +285,12 @@
 				{:else if m.act === 'seek'}<path d="M4.5 6.5 11 12l-6.5 5.5ZM12.5 6.5 19 12l-6.5 5.5Z" />
 				{:else}<path class="line" d="M4.5 16.5a7.5 7.5 0 1 1 15 0M12 16.5l3.5-4.5" />{/if}
 			</svg>
-			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if}
+			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look)}{/if}
 			{#if m.act === 'speed'}<span class="t">{rateFormat.format(m.rate)}×</span>
 			{:else}<span class="t" class:other={m.earlier} title={m.earlier ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.pos)}</span>{/if}
 		{:else}
 			{#if m.t !== undefined}<span class="t" class:other={m.film !== filmOn} title={m.film !== filmOn ? t('cowatch.chat.earlierFilm') : t('cowatch.chat.filmPosition')}>{filmTime(m.t)}</span>{/if}
-			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look.name, look.hue, look.angle)}{/if} {m.text}
+			{#if looks.get(m.peer)}{@const look = looks.get(m.peer)!}{@render who(m.peer, look)}{/if} {m.text}
 		{/if}
 	{/snippet}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex: scrollable with the keyboard -->
@@ -324,6 +324,7 @@
 			}}></textarea>
 	</form>
 </section>
+<PersonCard bind:this={card} />
 
 <style>
 	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #eeebe9; }
@@ -335,19 +336,20 @@
 	/* What a controller did: smaller and dimmer than what anyone said, an icon of it indented past
 	   where a message has its time, so the discs of acts line up and stand apart from those of messages. */
 	.msg.act { display: flex; align-items: center; gap: 0; font-size: 12px; color: #9c918c; }
-	.act b { font-weight: 600; color: #d4cdc9; }
+	.act .name { font-weight: 600; color: #d4cdc9; }
 	.act .t { margin: 0; }
-	.act .icon { font: 11px var(--mono); width: 12px; height: 12px; margin-inline: calc(4ch + 24px) 10px; fill: currentColor; flex: none; } /* indented well past where a message has its time */
+	.act .icon { font: 11px var(--sans); width: 12px; height: 12px; margin-inline: calc(4ch + 24px) 10px; fill: currentColor; flex: none; } /* indented well past where a message has its time */
 	.act .icon .line { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-	b { font-weight: 600; margin-inline-end: 6px; }
-	.t { font: 11px var(--mono); color: #9c918c; margin-inline-end: 6px; }
+	.name { font: inherit; font-weight: 600; margin-inline-end: 6px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+	.name:hover { text-decoration: underline; }
+	.t { font: 11px var(--sans); font-variant-numeric: tabular-nums; color: #9c918c; margin-inline-end: 6px; }
 	.t.other { opacity: .5; }
 	.who { display: inline-grid; place-items: center; padding: 2px; margin: -2px 4px -2px -2px; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; vertical-align: -0.15em; }
 	.who:hover { background: #ffffff18; }
 	.cursor { position: absolute; inset-inline: 0; top: 0; height: 3px; background: #ffffff1f; }
 	.empty { color: #9c918c; margin: 12px 0; }
 	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
-	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--mono); color: #9c918c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
+	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--sans); color: #9c918c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover { color: #eeebe9; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
@@ -385,7 +387,7 @@
 	.overlay .t, .overlay .people, .overlay .empty, .overlay .roster .where, .overlay .hint button, .overlay :global(.telemetry .dim) { color: var(--dim); }
 	.overlay .t.other { opacity: .75; }
 	.overlay .msg.act { font-size: 13.5px; color: var(--dim); }
-	.overlay .act b { color: inherit; }
+	.overlay .act .name { color: inherit; }
 	.overlay .act .icon { font-size: 12.5px; }
 	.overlay .act .icon { filter: drop-shadow(1px 0 var(--rim)) drop-shadow(-1px 0 var(--rim)) drop-shadow(0 1px var(--rim)) drop-shadow(0 -1px var(--rim)); }
 	.overlay .notice, .overlay .roster .behind .where, .overlay :global(.telemetry .turn) { color: var(--warn); }

@@ -637,7 +637,7 @@
 {:else if view === 'lookup'}
 	<section class="measure">
 		<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('make.get.reading')}</p>
-		<p class="dim mono small" style="margin-top:8px">{picked.file?.name}</p>
+		<p class="dim small" style="margin-top:8px">{picked.file?.name}</p>
 	</section>
 {:else if view === 'found' && found}
 	<dl class="facts">
@@ -787,7 +787,7 @@
 		margin-top: 32px;
 	}
 	.form .dt {
-		font: 500 12px/1.9 var(--mono);
+		font: 500 12px/1.9 var(--sans);
 		color: var(--dim);
 	}
 	.form .dd {

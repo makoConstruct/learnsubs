@@ -300,7 +300,7 @@
 	.tweaks {
 		position: fixed; top: 12px; right: 12px; z-index: 10000; width: min(420px, calc(100vw - 24px));
 		max-height: calc(100dvh - 24px); display: flex; flex-direction: column; background: #1f1c1b; color: #e8e8e6;
-		font: 12px/1.4 ui-monospace, monospace; border-radius: 8px; box-shadow: 0 6px 30px #0006; letter-spacing: 0;
+		font: 12px/1.4 var(--sans); border-radius: 8px; box-shadow: 0 6px 30px #0006; letter-spacing: 0;
 	}
 	header, .tools { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 	header { padding-bottom: 4px; }

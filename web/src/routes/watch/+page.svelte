@@ -592,7 +592,7 @@
 {:else}
 
 <div class="mast measure">
-	<div class="kicker">{t('watch.player')}{#if entry.data} / <a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a>{/if}</div>
+	{#if entry.data}<div class="kicker"><a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a></div>{/if}
 	<h1 id="watch-heading">{entry.data?.title ?? t('watch.watchAVideo')}</h1>
 	{#if entry.data?.media}<OtherTitles block metadata={entry.data.media} shown={entry.data.title} />{/if}
 	<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
@@ -654,7 +654,7 @@
 				<b>{t('watch.chooseVideo')}</b><span>{t('watch.orDrop')}</span>
 			</DropZone>
 		{:else}
-			<p>{t('watch.videoLabel')} <span class="mono small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
+			<p>{t('watch.videoLabel')} <span class="small">{picked.file.name}</span> · <button class="linkbtn" onclick={changeVideo}>{t('watch.change')}</button></p>
 		{/if}
 
 		{#if !plain && !timings && error && sources.length > 1}

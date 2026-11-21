@@ -167,7 +167,7 @@
 			<section class="section">
 				<h3>{season.seasonNumber === 0 ? t('site.work.specials') : t('site.work.season', { n: season.seasonNumber })}</h3>
 				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th></th><th>{t('site.entry.spoken')}</th><th>{languageName(gloss ?? nativeLanguage.code)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
-					<tbody>{#each season.episodes as episode (episode.id)}<tr><td class="mono">{episode.episodeNumber}</td><td><a href={withGloss(episode.href, gloss)}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td class="level">{#if episode.level}<LevelMark level={episode.level} />{/if}</td><td><SpokenList codes={episode.languages} {originals} /></td><td><TranslationCell pairs={episode.pairs} language={gloss ?? nativeLanguage.code} href={episode.href} {originals} /></td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
+					<tbody>{#each season.episodes as episode (episode.id)}<tr><td>{episode.episodeNumber}</td><td><a href={withGloss(episode.href, gloss)}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td class="level">{#if episode.level}<LevelMark level={episode.level} />{/if}</td><td><SpokenList codes={episode.languages} {originals} /></td><td><TranslationCell pairs={episode.pairs} language={gloss ?? nativeLanguage.code} href={episode.href} {originals} /></td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
 				</table></div>
 			</section>
 		{/each}
@@ -242,7 +242,7 @@
 	.yours .actions { margin: 0; }
 	.can-add, .yours .report { margin-top: 14px; }
 	.can-add.labelled { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-	.can-add .dt { font: 500 12px/1.9 var(--mono); color: var(--dim); }
+	.can-add .dt { font: 500 12px/1.9 var(--sans); color: var(--dim); }
 	.version-rows { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.copy { margin-bottom: 0; }
 </style>

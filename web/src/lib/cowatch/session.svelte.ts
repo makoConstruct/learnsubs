@@ -3,7 +3,7 @@ import { ConvexError } from 'convex/values';
 import { PUBLIC_CONVEX_URL } from '$app/env/public';
 import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
-import { cleanAngle, cleanHue, cleanName, filmType, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
+import { cleanAngle, cleanHue, cleanInfo, cleanName, cleanSat, cleanShift, filmType, JOIN_BUFFER, KEY_TAKEN, lag, MAX_FILM, position, START_DELAY } from '../../../convex/cowatchRules';
 import { isMediaRecovering } from '../render/media-recovery';
 import type { HeldFilm } from '../render/scrub-preview';
 import { recallFilm, rememberFilm } from '../saveas';
@@ -29,7 +29,7 @@ import { userError } from '../../../convex/errors';
 import { bringerKey } from './bringers';
 import { account } from '../auth.svelte';
 import { actAs, localIdentity } from '../local-identity';
-import { ANGLES, generatedLook, keepLook, keptLook, randomHue, type KeptLook, type Look } from './look';
+import { generatedLook, keepLook, keptLook, type KeptLook, type Look } from './look';
 import { ROOM_CHANNEL, RoomLinks, type RoomLinksHost } from './room/links';
 import { CHAT_GAP, RoomState, STATEMENT_GAP, type ChatMsg, type LogEntry, type RoomView } from './room/state';
 import { holdTab, keyFree, KEEP_ROWS, KEEP_SESSIONS, keysFor, loadState, nextSeq, saveState, stashState, takeStash } from './room/store';
@@ -84,7 +84,6 @@ function keepMine(token: string, mine: Mine) {
 	const kept = Object.entries(all).slice(-(KEEP_SESSIONS - 1));
 	store('cowatch-peers', Object.fromEntries([...kept, [token, rows]]));
 }
-export { ANGLES, randomHue };
 /** Who this browser is in chat, in every session it joins. Signed in to an account: how the account looks
  * (convex/people.ts profile); else how its local identity looks, kept in this browser (look.ts keptLook). Where that
  * isn't set, how it looks made up from the identity (look.ts generatedLook). `generated` is the made-up
@@ -92,7 +91,7 @@ export { ANGLES, randomHue };
  * account has something set, so new sessions use this without asking again. */
 type Identity = Look & { generated: string; chosen: boolean };
 let made = generatedLook(String(Math.random())); // until loadIdentity
-const fromKept = (k: KeptLook) => ({ name: k.name ?? '', hue: k.hue ?? made.hue, angle: k.angle ?? made.angle, generated: k.generated ?? made.name, chosen: k.chosen ?? false });
+const fromKept = (k: KeptLook) => ({ name: k.name ?? '', hue: k.hue ?? made.hue, angle: k.angle ?? made.angle, sat: k.sat ?? made.sat, shift: k.shift ?? made.shift, info: k.info ?? '', generated: k.generated ?? made.name, chosen: k.chosen ?? false });
 export const identity: Identity = $state(fromKept(keptLook()));
 /** Fills in `identity` for the account this browser is signed in to, or its local identity. */
 export async function loadIdentity(client: ConvexClient) {
@@ -100,8 +99,8 @@ export async function loadIdentity(client: ConvexClient) {
 	const profile = account.signedIn ? await client.query(api.people.profile, {}).catch(() => null) : null;
 	if (profile) {
 		made = generatedLook(profile.seed);
-		const set = [profile.name, profile.hue, profile.angle].some((f) => f !== undefined);
-		Object.assign(identity, { name: profile.name ?? '', hue: profile.hue ?? made.hue, angle: profile.angle ?? made.angle, generated: made.name,
+		const set = [profile.name, profile.hue, profile.angle, profile.sat, profile.shift, profile.info].some((f) => f !== undefined);
+		Object.assign(identity, { name: profile.name ?? '', hue: profile.hue ?? made.hue, angle: profile.angle ?? made.angle, sat: profile.sat ?? made.sat, shift: profile.shift ?? made.shift, info: profile.info ?? '', generated: made.name,
 			chosen: identity.chosen || !!kept.chosen || set });
 		return;
 	}
@@ -112,18 +111,20 @@ export async function loadIdentity(client: ConvexClient) {
  * as it was made up is kept unset, so it's made up again. */
 export async function keepIdentity(client: ConvexClient) {
 	identity.chosen = true;
-	const { name, hue, angle, generated } = identity;
-	const look = { name: name.trim() || undefined, hue: hue === made.hue ? undefined : hue, angle: angle === made.angle ? undefined : angle };
+	const { name, hue, angle, sat, shift, info, generated } = identity;
+	const look = { name: name.trim() || undefined, hue: hue === made.hue ? undefined : hue, angle: angle === made.angle ? undefined : angle,
+		sat: sat === made.sat ? undefined : sat, shift: shift === made.shift ? undefined : shift, info: cleanInfo(info) || undefined };
 	if (!account.signedIn) return keepLook({ ...look, ...(generated !== made.name && { generated }), chosen: true });
 	keepLook({ ...keptLook(), chosen: true });
-	await client.mutation(api.people.setProfile, { name: look.name ?? null, hue: look.hue ?? null, angle: look.angle ?? null })
+	await client.mutation(api.people.setProfile, { name: look.name ?? null, hue: look.hue ?? null, angle: look.angle ?? null, sat: look.sat ?? null,
+		shift: look.shift ?? null, info: look.info ?? null })
 		.catch(() => { /* kept for this page */ });
 }
-const look = () => ({ name: identity.name.trim() || identity.generated, hue: identity.hue, angle: identity.angle });
+const look = () => ({ name: identity.name.trim() || identity.generated, hue: identity.hue, angle: identity.angle, sat: identity.sat, shift: identity.shift, info: identity.info });
 /** As it's signed: as the room shows it. */
 const lookRecord = () => {
-	const { name, hue, angle } = look();
-	return { kind: 'look' as const, name: cleanName(name), hue: cleanHue(hue), angle: cleanAngle(angle) };
+	const { name, hue, angle, sat, shift, info } = look();
+	return { kind: 'look' as const, name: cleanName(name), hue: cleanHue(hue), angle: cleanAngle(angle), sat: cleanSat(sat), shift: cleanShift(shift), info: cleanInfo(info) };
 };
 
 /** The session this tab is in. Starting or opening another one leaves it. */

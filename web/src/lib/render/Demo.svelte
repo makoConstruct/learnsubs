@@ -76,7 +76,7 @@
 		position: absolute;
 		top: 5px;
 		left: 7px;
-		font: 500 8px/1 var(--mono);
+		font: 500 8px/1 var(--sans);
 		letter-spacing: 0.04em;
 		color: #000;
 	}
