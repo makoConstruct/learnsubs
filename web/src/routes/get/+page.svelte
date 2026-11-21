@@ -1,6 +1,7 @@
 <script lang="ts">
 	import PointingHand from '#lib/PointingHand.svelte';
 	import SignIn from '#lib/SignIn.svelte';
+	import { account } from '#lib/auth.svelte.ts';
 	import { keepOpen } from '#lib/keep-open.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
@@ -58,6 +59,8 @@
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
 
 	const client = useConvexClient();
+	// Whether what they make is credited to them on its title's page (convex/credits.ts): kept on the account, for every job.
+	const profile = useQuery(api.people.profile, () => (account.signedIn ? {} : 'skip'));
 	const seriesId = $derived(page.url.searchParams.get('series'));
 	const seriesResult = useQuery(api.library.work, () => seriesId ? { id: seriesId as Id<'works'>, display: nativeLanguage.code } : 'skip');
 	const series = $derived(seriesResult.data?.kind === 'series' ? seriesResult.data : null);
@@ -767,6 +770,7 @@
 			<!-- Short of credit: the top-up Make makes first, just above it (Checkout, without a saved card, opens beside this
 			     page, so the choices above stay). -->
 			{#if offer.data?.kind === 'credit' && !subsPending && lang}<div style="margin-top:20px"><ShortCredit need={offer.data.need} bind:choice={topUpChoice} /></div>{/if}
+			{#if profile.data}<p class="small" style="margin-top:20px"><label><input type="checkbox" checked={!!profile.data.credited} onchange={(e) => client.mutation(api.credits.setCredited, { on: e.currentTarget.checked })} /> {t('make.get.credit')}</label></p>{/if}
 			<div class="actions" style="margin-top:{offer.data?.kind === 'credit' && topUpChoice ? 8 : 20}px">
 				<button class="btn" type="submit">{t('make.get.make')}{#if !subsPending && lang && (offer.data?.kind === 'paid' || offer.data?.kind === 'credit')}<Price low={offer.data.low} high={offer.data.high} />{/if} <PointingHand /></button>
 				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={cancelMaking}>{t('site.picker.cancel')}</button>{/if}

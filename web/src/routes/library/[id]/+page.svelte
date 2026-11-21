@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { useQuery } from 'convex-svelte';
+	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { api } from '../../../../convex/_generated/api';
 	import type { Id } from '../../../../convex/_generated/dataModel';
@@ -35,8 +35,19 @@
 	import { learningLanguage } from '#lib/native-language.svelte.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { untrack } from 'svelte';
+	import PersonCard from '#lib/PersonCard.svelte';
+	import Disc from '#lib/cowatch/Disc.svelte';
+	import type { Credit } from '../../../../convex/credits';
 	const result = useQuery(api.library.work, () => ({ id: page.params.id as Id<'works'>, display: nativeLanguage.code }));
 	let work = $derived(result.data);
+	// Whom the versions and translations are credited to (convex/credits.ts). A click on one opens their card, and on one's
+	// own, shows or hides it: from a row, for the generation that made it; from the thanks, for all of theirs here.
+	const client = useConvexClient();
+	let card: PersonCard;
+	const ownLayers = $derived((work?.entries ?? []).flatMap((e) => e.sources.flatMap((s) => [...(s.by?.mine ? [s._id] : []), ...s.translations.filter((x) => x.by?.mine).map((x) => x._id)])));
+	function openCredit(by: Credit, layers: string[], from: HTMLElement) {
+		card.show(by, from, by.mine ? { label: t(by.hidden ? 'site.work.showCredit' : 'site.work.hideCredit'), run: () => void client.mutation(api.credits.setShown, { layers, shown: !!by.hidden }) } : undefined);
+	}
 	// A recording's versions together, then in the order they were made.
 	const originals = $derived(originalLanguagesOf(work?.metadata?.titles));
 	const recordings = $derived(originalFirst([...(work?.entries ?? [])].sort((a, b) => a.lang.localeCompare(b.lang) || a.no - b.no), (e) => e.lang, originals));
@@ -133,6 +144,10 @@
 		void goto('/get');
 	}
 </script>
+{#snippet credit(by: Credit, layers: string[], named = false)}
+	<button type="button" class="credit" class:named class:hidden={by.hidden} aria-label={named ? undefined : by.name} onclick={(e) => openCredit(by, layers, e.currentTarget)}><Disc hue={by.hue} angle={by.angle} sat={by.sat} shift={by.shift} />{#if named}<bdi>{by.name}</bdi>{#if by.hidden}{' '}{t('site.work.hidden')}{/if}{/if}</button>
+{/snippet}
+<PersonCard bind:this={card} />
 <svelte:head><title>{t('site.work.pageTitle', { title: work?.title ?? t('site.work.titleFallback') })}</title></svelte:head>
 {#if result.error}
 	<div class="mast measure"><h1>{t('site.work.unavailable')}</h1><p class="error intro" role="alert">{t('site.work.loadError')}</p><p><a href="/listings">{t('site.work.browse')}</a></p></div>
@@ -151,6 +166,7 @@
 			{#if work.kind === 'episode' && work.seriesId}<p><a href="/library/{work.seriesId}">{t('site.work.viewSeries')}</a> · {t('site.work.seasonEpisode', { season: work.seasonNumber ?? 0, episode: work.episodeNumber ?? 0 })}</p>{/if}
 			<dl class="facts">
 				<dt>{t('site.work.learnsubs')}</dt><dd>{t('site.work.versions', { n: work.entryCount })} · <SpokenList codes={work.languages} {originals} /></dd>
+				{#if work.thanks.length}<dt>{t('site.work.thanks')}</dt><dd class="thanks">{#each work.thanks as by, i (i)}{@render credit(by, ownLayers, true)}{/each}</dd>{/if}
 				{#if work.metadata}
 					{#if work.metadata.years.length}<dt>{t('site.work.year')}</dt><dd>{work.metadata.years.join(', ')}</dd>{/if}
 					{#if work.metadata.countries.length}<dt>{t('site.work.origin')}</dt><dd>{work.metadata.countries.map(c => entityLabel(c, nativeLanguage.code)).join(', ')}</dd>{/if}
@@ -208,8 +224,8 @@
 			<div class="tablewrap"><table class="list recordings"><thead><tr><th>{t('site.work.colNo')}</th><th>{t('site.work.colLang')}</th><th></th><th>{t('make.job.translation')}</th><th class="num">{t('site.work.colMinutes')}</th><th class="num">{t('site.work.colWords')}</th></tr></thead>
 				<tbody>{#each recordings as entry (entry._id)}{@const mine = yours(entry)}{@const rows = entry.sources.length || 1}{#each entry.sources.length ? entry.sources : [null] as source, i (source?._id ?? entry._id)}<tr id={i === 0 ? `entry-${entry.no}` : undefined} data-entry={entry.no} class:more={i > 0} class:inner={i < rows - 1} class:held={!!mine}>
 					{#if i === 0}<td class="n" rowspan={rows}>{entryNo(entry.no)}</td><td rowspan={rows}><LanguageName code={entry.lang} {originals} /></td>{/if}
-					<td class="version">{#if source}<LevelMark level={source.level} />{versionLabel(source)}{/if}</td>
-					<td class="translations">{#if source}{source.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}{/if}</td>
+					<td class="version">{#if source}<LevelMark level={source.level} />{versionLabel(source)}{#if source.by}{@render credit(source.by, [source._id])}{/if}{/if}</td>
+					<td class="translations">{#if source}{#each source.translations as x, j (x._id)}{j ? ', ' : ''}{t('translation.label', { kind: x.kind, language: languageName(x.language) })}{#if x.by}{@render credit(x.by, [x._id])}{/if}{/each}{/if}</td>
 					{#if i === 0}<td class="num" rowspan={rows}>{entry.minutes}</td><td class="num" rowspan={rows}>{fmtN(entry.words)}</td>{/if}
 				</tr>{/each}
 				<!-- The viewer's copy fits this recording: Watch, and what the file can add a version from, as /get's Found
@@ -245,4 +261,10 @@
 	.can-add .dt { font: 500 12px/1.9 var(--sans); color: var(--dim); }
 	.version-rows { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.copy { margin-bottom: 0; }
+	/* A credit: their mark, and in the thanks their name too. One only its maker sees, hidden from everyone else, is faded. */
+	.credit { display: inline-flex; align-items: center; gap: 6px; padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline; }
+	.credit.named { display: inline; padding: 0; text-align: start; }
+	.credit.named :global(.disc) { margin-inline-end: 6px; }
+	.credit.hidden { opacity: .45; }
+	.thanks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 </style>

@@ -139,6 +139,7 @@
 	"make.get.offerCredit": "This could cost up to {high}, and you have {balance}.",
 	"make.get.creditLow": "Credit is too low. Top up by",
 	"make.get.make": "Make the learnsub",
+	"make.get.credit": "Publicly credit me for having created this learnsub",
 	"make.get.makeAnother": "Make another version",
 	"make.get.betterVersion": "Your video has {language} subtitles. A version made from them would be more accurate than the transcribed one.",
 	"make.get.makeFromSubtitles": "Make a version from the subtitles",

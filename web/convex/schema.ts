@@ -87,7 +87,8 @@ export default defineSchema({
 		cardMonth: v.optional(v.object({ month: v.string(), paid: v.number() })),
 		// The TURN relay they bring to cowatch sessions they control (relays.ts); its password never goes back to a page.
 		relay: v.optional(v.object({ urls: v.array(v.string()), username: v.string(), credential: v.string() })),
-		cowatchEveryone: v.optional(v.boolean()) // the cowatch sessions they start let everyone control playback
+		cowatchEveryone: v.optional(v.boolean()), // the cowatch sessions they start let everyone control playback
+		credit: v.optional(v.boolean()) // the jobs they make are credited to them, by name and mark, where their layers are listed (credits.ts)
 	}).index('email', ['email']).index('phone', ['phone']),
 	// Every movement of value to or from a user. `key` says what caused it, so posting the same thing twice is a no-op.
 	// A gift's line has the other account's email (economy.ts gift); a card payment's key is its PaymentIntent (stripe.ts).
@@ -246,6 +247,9 @@ export default defineSchema({
 		trChars: v.optional(v.number()),
 		// Economy (economy.ts admit and settle), in µUSD. Paid iff `margin` is set: jobs from before have neither it nor `free`.
 		userId: v.optional(v.id('users')), // who started it, when signed in
+		// Its layers are credited to userId where they're listed (credits.ts): set from users.credit when it's made, and by
+		// them after. Missing (all jobs from before) isn't.
+		credit: v.optional(v.boolean()),
 		payer: v.optional(v.id('users')), supportId: v.optional(v.id('supports')), // who pays for it, when someone supports userId
 		free: v.optional(v.union(v.literal('daily'), v.literal('anon'), v.literal('account'))), // the pool that paid for it
 		q: v.optional(qValue), // what it was estimated on

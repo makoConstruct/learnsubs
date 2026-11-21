@@ -11,6 +11,8 @@ import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, 
 import type { Pairs } from '../src/lib/library/library';
 import { sourceLevel, type Level } from '../src/lib/learnsub/level';
 import { setCounter } from './entries';
+import { credits, type Credit } from './credits';
+type Credits = ReturnType<typeof credits>;
 
 export type LibraryItem = {
 	id: Id<'works'> | Id<'entries'>; kind: 'movie' | 'other' | 'series' | 'episode' | 'unresolved';
@@ -71,15 +73,17 @@ export const madeBy = async (db: DatabaseReader, jobId: Id<'jobs'> | undefined, 
 	!!userId && !!jobId && (await db.get(jobId))?.userId === userId;
 
 /** An entry's sources, oldest first, and their current translations, as the title page lists them: public kinds, dates,
- * levels and languages, and whether the caller made each. */
-async function entrySources(db: DatabaseReader, entryId: Id<'entries'>, userId: Id<'users'> | null) {
+ * levels and languages, whether the caller made each, and whom each is credited to (credits.ts). */
+async function entrySources(db: DatabaseReader, entryId: Id<'entries'>, userId: Id<'users'> | null, credit: Credits) {
 	const translations = subtitlesFirst(await current(db, entryId));
-	return Promise.all((await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => listedSource(db, s, translations, userId)));
+	return Promise.all((await db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId)).collect()).map((s) => listedSource(db, s, translations, userId, credit)));
 }
-/** A source as versions are listed, with those of `translations` (current, in listing order) that are of it. */
-const listedSource = async (db: DatabaseReader, s: Doc<'sources'>, translations: Doc<'translations'>[], userId: Id<'users'> | null) => ({ _id: s._id, kind: s.kind,
-	createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId),
-	translations: translations.filter((x) => x.sourceId === s._id).map(({ kind, language }) => ({ kind, language })) });
+/** A source as versions are listed, with those of `translations` (current, in listing order) that are of it, and with
+ * `credit`, whom it and they are credited to. */
+const listedSource = async (db: DatabaseReader, s: Doc<'sources'>, translations: Doc<'translations'>[], userId: Id<'users'> | null, credit?: Credits) => ({ _id: s._id, kind: s.kind,
+	createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId), ...creditField(await credit?.of(s.jobId)),
+	translations: await Promise.all(translations.filter((x) => x.sourceId === s._id).map(async ({ _id, kind, language, jobId }) => ({ _id, kind, language, ...creditField(await credit?.of(jobId)) }))) });
+const creditField = (by: Credit | undefined) => by ? { by } : {};
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */
 export async function groupKey(db: DatabaseReader, entry: Doc<'entries'>): Promise<string> {
@@ -198,7 +202,9 @@ export const work = query({ args: { id: v.string(), display }, handler: async (c
 	}
 	if (!entries.length && !seasons.length) return null;
 	const parent = metadata.seriesId ? await ctx.db.get(metadata.seriesId) : null, userId = await getAuthUserId(ctx);
-	return { ...await item(ctx.db, metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0, sources: await entrySources(ctx.db, e._id, userId) }))), seasons };
+	const credit = credits(ctx.db, userId);
+	const listed = await Promise.all(entries.sort((a, b) => a.no - b.no).map(async (e) => ({ ...e, words: (await firstSource(ctx.db, e._id))?.words ?? 0, sources: await entrySources(ctx.db, e._id, userId, credit) })));
+	return { ...await item(ctx.db, metadata, entries.length ? entries : seasons.flatMap((s) => s.episodes.flatMap((e) => e.entries)), shown, parent), seriesId: metadata.seriesId, seasonNumber: metadata.seasonNumber, episodeNumber: metadata.episodeNumber, entries: listed, thanks: await credit.thanks(), seasons };
 } });
 async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entries'>[], shown: (m: WorkMetadata) => WorkMetadata, parent?: Doc<'works'> | null): Promise<LibraryItem> {
 	const whole = parent?.metadata ?? work.metadata, metadata = whole && shown(whole);

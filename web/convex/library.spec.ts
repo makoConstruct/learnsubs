@@ -423,7 +423,7 @@ describe('simple archive library', () => {
 		expect((await listed())[0].pairs).toEqual([{ spoken: 'ja', works: 1, translations: [{ language: 'en', subtitles: 0, gloss: 1, any: 1 }] }]);
 		await deliver(t, jobId, [subtitles(jobId, 'es'), DONE]);
 		expect((await listed())[0].pairs![0].translations.map((x) => x.language)).toEqual(['en', 'es']);
-		expect(await sources()).toEqual([[[{ kind: 'subtitles', language: 'es' }, { kind: 'gloss', language: 'en' }]]]);
+		expect(await sources()).toEqual([[[{ _id: expect.anything(), kind: 'subtitles', language: 'es' }, { _id: expect.anything(), kind: 'gloss', language: 'en' }]]]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('propagates the confirmed episode identity through job completion', async () => {
@@ -533,7 +533,7 @@ describe('what a library row says about translations', () => {
 		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
 		await translate(t, await entry(t, 1, workId), 'gloss', 'de');
 		const work = await t.query(api.library.work, { id: workId });
-		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), level: 2, mine: false, translations: [{ kind: 'gloss', language: 'de' }] }]);
+		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), level: 2, mine: false, translations: [{ _id: expect.anything(), kind: 'gloss', language: 'de' }] }]);
 	});
 	it('offers the newest entries for the home page, in the language being learned', async () => {
 		const t = convexTest(schema, modules);
