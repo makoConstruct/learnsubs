@@ -137,6 +137,14 @@ function recordChannels() {
 	RTCPeerConnection.prototype.createDataChannel = function (label: string, options?: RTCDataChannelInit) { w.channels.push(label); return open.call(this, label, options); };
 }
 const channels = (page: Page) => page.evaluate(() => (window as unknown as { channels: string[] }).channels);
+/** Turns a knob (Knob.svelte) by keyboard to a value from its minimum of 0, ten at a time. */
+async function turnTo(page: Page, name: string, value: number) {
+	const knob = page.getByRole('slider', { name, exact: true });
+	await knob.focus();
+	await knob.press('Home');
+	for (let i = 0; i < value / 10; i++) await knob.press('PageUp');
+	await expect(knob).toHaveAttribute('aria-valuenow', String(value));
+}
 const rosterRow = (page: Page, name: string) => page.locator('.roster li', { has: page.getByRole('button', { name, exact: true }) });
 const giveControl = (page: Page, name: string) => page.getByRole('button', { name: `${name} can’t control playback` }).click();
 const filmArrives = (page: Page) =>
@@ -457,7 +465,6 @@ test('a rename shows on everyone, and on past messages', async ({ browser }) => 
 	await said(ana, 'before');
 	await bo.getByRole('button', { name: 'Change your name or mark' }).click();
 	await bo.getByLabel('Your name').fill('Bob');
-	await bo.getByRole('button', { name: 'Save' }).click();
 	for (const page of [ana, bo]) {
 		await expect(rosterRow(page, 'Bob')).toHaveCount(1);
 		await expect(messages(page).last()).toHaveText(/^\s*Bob\s*before\s*$/);
@@ -1602,6 +1609,27 @@ test('a fully cached viewer survives source departure and reload, then supplies 
 	await expect(cy.getByText('Whoever put this film on has left: it plays on as far as it’s buffered')).toHaveCount(0);
 });
 
+test('a bio shows, its web addresses links, to whoever clicks its author’s name or mark', async ({ browser }) => {
+	test.setTimeout(120_000);
+	const { page: ana, link } = await start(browser, 'Ana');
+	const bo = await (await browser.newContext()).newPage();
+	await bo.goto(link);
+	await bo.getByLabel('Your name').fill('Bo');
+	await bo.getByLabel('Bio').fill('Films and tea.\nMore at https://example.org/bo. javascript:alert(1)');
+	await bo.getByRole('button', { name: 'Join' }).click();
+	await rosterRow(ana, 'Bo').locator('.name').click();
+	const card = ana.getByRole('dialog', { name: 'Bo' });
+	await expect(card).toContainText('Films and tea.');
+	await expect(card.getByRole('link')).toHaveCount(1);
+	await expect(card.getByRole('link')).toHaveAttribute('href', 'https://example.org/bo');
+	await expect(card.getByRole('link')).toHaveAttribute('rel', 'nofollow ugc noopener noreferrer');
+	await ana.screenshot({ path: 'test-results/bio-card.png' });
+	await card.getByRole('button', { name: 'Close' }).click();
+	await expect(card).toHaveCount(0);
+	await rosterRow(ana, 'Bo').locator('.who').click();
+	await expect(ana.getByRole('dialog', { name: 'Bo' })).toContainText('Films and tea.');
+});
+
 test('a name and mark chosen once are kept in the browser and used in the next session without asking', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana, link } = await start(browser, 'Ana');
@@ -1609,23 +1637,25 @@ test('a name and mark chosen once are kept in the browser and used in the next s
 	const bo = await context.newPage();
 	await bo.goto(link);
 	await bo.getByLabel('Your name').fill('Bo');
-	await bo.locator('input[type=range]').fill('200');
-	await bo.getByRole('radio', { name: 'leftwards' }).click();
+	await turnTo(bo, 'Colour', 200);
+	const aim = bo.getByRole('slider', { name: 'Which way the colour faces' }), box = (await aim.boundingBox())!;
+	await aim.click({ position: { x: 2, y: box.height / 2 + 0.5 } }); // a click just off leftwards holds to it
+	await turnTo(bo, 'Second colour strength', 80);
 	await bo.getByRole('button', { name: 'Join' }).click();
 	const boRow = rosterRow(ana, 'Bo');
-	await expect(boRow.locator('.who path')).toHaveAttribute('fill', 'oklch(0.72 0.12 200)');
-	await expect(boRow.locator('.who path')).toHaveAttribute('transform', 'rotate(-180)');
+	await expect(boRow.locator('.who .mark-coloured')).toHaveAttribute('style', /var\(--mark-chroma\) 200\)/);
+	await expect(boRow.locator('.who g')).toHaveAttribute('transform', 'rotate(-180)');
+	await expect(boRow.locator('.who .mark-shade')).toHaveAttribute('style', /var\(--mark-shade-chroma\) 200\) 80%/);
 	// A second session, in a new tab of the same browser: straight in, as Bo, with the same mark.
 	const { page: cy, link: other } = await start(browser, 'Cy');
 	const again = await context.newPage();
 	await again.goto(other);
 	await expect(again.getByLabel('Your name')).toHaveCount(0);
 	const row = rosterRow(cy, 'Bo');
-	await expect(row.locator('.who path')).toHaveAttribute('transform', 'rotate(-180)');
+	await expect(row.locator('.who g')).toHaveAttribute('transform', 'rotate(-180)');
 	// Changing it in a session shows everyone.
 	await again.getByRole('button', { name: 'Change your name or mark' }).click();
 	await again.getByLabel('Your name').fill('Bob');
-	await again.getByRole('button', { name: 'Save' }).click();
 	await expect(rosterRow(cy, 'Bob')).toHaveCount(1);
 });
 

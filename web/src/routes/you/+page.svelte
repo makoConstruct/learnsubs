@@ -16,6 +16,8 @@
 	import GiftIcon from '#lib/GiftIcon.svelte';
 	import TopUp from '#lib/TopUp.svelte';
 	import { account } from '#lib/auth.svelte.ts';
+	import Identity from '#lib/cowatch/Identity.svelte';
+	import { cowatch, loadIdentity } from '#lib/cowatch/session.svelte.ts';
 	import { usd } from '#lib/money.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
@@ -46,6 +48,10 @@
 		if (!(await account.finishLink(code))) enterError = t('site.you.linkExpired');
 		entering = false;
 	});
+	// How others see you (cowatch/look.ts): on your account when signed in, else in this browser. The form shows once
+	// that's loaded, so it keeps only what's changed in it.
+	let loaded = $state(false);
+	$effect(() => { void account.signedIn; loaded = false; void loadIdentity(client).then(() => (loaded = true)); });
 	// The TURN relay saved on your account (relays.ts), shown without its password; a blank password keeps it.
 	const client = useConvexClient();
 	const relay = useQuery(api.relays.mine, () => (account.signedIn ? {} : 'skip'));
@@ -122,7 +128,6 @@
 <svelte:head><title>{t('site.you.title')}</title></svelte:head>
 
 <div class="mast measure">
-	<div class="kicker">{t('site.you.kicker')}</div>
 	<h1>{t('nav.you')}</h1>
 	<p>{t('site.you.intro')}</p>
 </div>
@@ -185,6 +190,11 @@
 	{:else}
 		<SignIn busy={entering} error={enterError} />
 	{/if}
+</section>
+
+<section class="section measure">
+	<h3>{t('site.you.kicker')}</h3>
+	{#if loaded}<Identity onkept={() => void cowatch.session?.rename()} />{/if}
 </section>
 
 <section class="section measure">
@@ -251,7 +261,7 @@
 		<form class="enter" style="margin-top:10px" onsubmit={(e) => { e.preventDefault(); relayDo(true); }}>
 			<label class="dim small" for="relay-urls">{t('site.you.relayUrls')}</label>
 			<!-- An example of the format: machine syntax, with a neutral host, so it needs no translation and names no provider. -->
-			<textarea id="relay-urls" class="mono" rows="3" spellcheck="false" autocomplete="off" placeholder={'turn:relay.example.com:3478\nturn:relay.example.com:3478?transport=tcp'} bind:value={relayUrls}></textarea>
+			<textarea id="relay-urls" rows="3" spellcheck="false" autocomplete="off" placeholder={'turn:relay.example.com:3478\nturn:relay.example.com:3478?transport=tcp'} bind:value={relayUrls}></textarea>
 			<p class="dim small hint">{t('site.you.relayUrlsHint')}</p>
 			<input autocomplete="off" placeholder={t('site.you.relayUsername')} aria-label={t('site.you.relayUsername')} bind:value={relayUser} />
 			<input type="password" autocomplete="new-password" placeholder={t(relay.data ? 'site.you.relayPasswordSaved' : 'site.you.relayPassword')} aria-label={t('site.you.relayPassword')} bind:value={relayPass} />
@@ -280,7 +290,7 @@
 	.cards { margin-top:16px; }
 	.supporting .row { display:flex; gap:8px 12px; flex-wrap:wrap; align-items:center; margin-top:4px; }
 	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }
-	.enter textarea.mono { font:13px var(--mono); resize:vertical; }
+	#relay-urls { resize:vertical; }
 	.enter label, .enter .hint { margin:0; }
 	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 </style>

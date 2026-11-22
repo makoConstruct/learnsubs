@@ -37,14 +37,14 @@
 	<h3>{t('cowatch.title')}</h3>
 	<About />
 	<div class="link">
-		<input class="mono small" readonly value={session.url} onfocus={(e) => e.currentTarget.select()} aria-label={t('cowatch.bar.link')} />
+		<input class="small" readonly value={session.url} onfocus={(e) => e.currentTarget.select()} aria-label={t('cowatch.bar.link')} />
 		<button class="btn small alt" type="button" onclick={copy}>{copied ? t('cowatch.bar.copied') : t('cowatch.bar.copy')}</button>
 	</div>
 	<p class="actions small">
-		<button class="linkbtn" type="button" onclick={() => (editing = !editing)}><Disc hue={identity.hue} angle={identity.angle} /> {t('cowatch.bar.change')}</button>
+		<button class="linkbtn" type="button" onclick={() => (editing = !editing)}><Disc hue={identity.hue} angle={identity.angle} sat={identity.sat} shift={identity.shift} /> {t('cowatch.bar.change')}</button>
 		<button class="linkbtn" type="button" onclick={leave}>{t('cowatch.bar.leave')}</button>
 	</p>
-	{#if editing}<Identity action={t('cowatch.bar.save')} onsubmit={() => { editing = false; session.rename(); }} />{/if}
+	{#if editing}<Identity onkept={() => session.rename()} />{/if}
 	{#if canBring}
 		<p class="small"><label><input type="checkbox" checked={brings} disabled={bringing} onchange={(e) => bring(e.currentTarget)} /> {t('cowatch.bar.bring')}</label>
 			<span class="dim">{t('cowatch.bar.bringHint')}</span></p>

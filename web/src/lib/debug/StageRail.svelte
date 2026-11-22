@@ -109,7 +109,7 @@
 	.lines .at { color: var(--dim); font-variant-numeric: tabular-nums; }
 	.lines .inferred { opacity: .55; font-style: italic; }
 	.lines .warn, .lines .error { color: var(--warn); }
-	.lines .stderr { font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; }
+	.lines .stderr { font: 11px/1.35 var(--sans); white-space: pre-wrap; }
 	.lines .printed { color: var(--dim); }
 	.code { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 8px; margin: 4px 0; font-size: 12px; }
 	.code dt { color: var(--dim); }

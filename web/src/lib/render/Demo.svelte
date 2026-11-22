@@ -10,7 +10,7 @@
 	import clip from './demo/tange_sazen.learnsub.json';
 	import poster from './demo/tange_sazen.poster.jpg?inline';
 
-	const LENGTH = 118.869; // the clip's length (s)
+	const LENGTH = 95.762; // the clip's length (s)
 	const blocks = plan(parseLearnsub(clip).units, DEFAULT_THEME, 'en');
 	let time = $state(0), video: HTMLVideoElement | undefined = $state(), shown = $state(false);
 	$effect(() => {
@@ -76,7 +76,7 @@
 		position: absolute;
 		top: 5px;
 		left: 7px;
-		font: 500 8px/1 var(--mono);
+		font: 500 8px/1 var(--sans);
 		letter-spacing: 0.04em;
 		color: #000;
 	}

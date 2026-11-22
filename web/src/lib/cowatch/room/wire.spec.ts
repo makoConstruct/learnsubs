@@ -13,7 +13,7 @@ const bodies: Body[] = [
 	{ kind: 'status', lag: 0.25, joining: true, unreachable: false, relay: true, leaving: false, neighbours: [other.key, third.key] },
 	{ kind: 'status', lag: -1.5, joining: false, unreachable: true, relay: false, leaving: true, wait: null, film: 'abcdefgh', neighbours: [] },
 	{ kind: 'status', lag: 1 / 3, joining: false, unreachable: false, relay: false, leaving: false, wait: AT + 90_000, neighbours: [keys.key, other.key, other.key] },
-	{ kind: 'look', name: 'Quiet Heron', hue: 359, angle: 315 },
+	{ kind: 'look', name: 'Quiet Heron', hue: 359, angle: 123.4, sat: 60, shift: -20, info: 'Films and tea.\nhttps://example.org/me' },
 	{ kind: 'film', id: 'film-id', title: 'A Film', size: 256 * 2 ** 30, type: 'video/mp4', fp: 'fingerprint', duration: 5400.25, source: other.key, paused: true, pos: 12.5, rate: 1 },
 	{ kind: 'film', id: 'film-id', title: '', size: 1, type: 'audio/ogg', fp: '', duration: 1 / 3, source: keys.key, paused: false, pos: 0, rate: 1.25 },
 	{ kind: 'playback', paused: false, pos: 3600.125, rate: 1, seek: true, start: AT + 250 },
@@ -106,10 +106,14 @@ describe('Packer', () => {
 		const a = new Packer(), b = new Packer();
 		const refused: Body[] = [
 			chat('x'.repeat(501)),
-			{ kind: 'look', name: 'x'.repeat(41), hue: 0, angle: 0 },
-			{ kind: 'look', name: 'x', hue: 360, angle: 0 },
-			{ kind: 'look', name: 'x', hue: 0, angle: 360 },
-			{ kind: 'look', name: 'x', hue: 0.5, angle: 0 },
+			{ kind: 'look', name: 'x'.repeat(41), hue: 0, angle: 0, sat: 0, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 360, angle: 0, sat: 0, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 0, angle: 360, sat: 0, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 0, angle: 0.05, sat: 0, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 0, angle: 0, sat: 101, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 0, angle: 0, sat: 0, shift: 21, info: '' },
+			{ kind: 'look', name: 'x', hue: 0.5, angle: 0, sat: 0, shift: 0, info: '' },
+			{ kind: 'look', name: 'x', hue: 0, angle: 0, sat: 0, shift: 0, info: 'x'.repeat(501) },
 			{ kind: 'playback', paused: false, pos: NaN, rate: 1, seek: false, start: AT },
 			{ kind: 'playback', paused: false, pos: 0, rate: Infinity, seek: false, start: AT },
 			{ kind: 'film', id: 'x', title: 'x', size: -1, type: 'video/mp4', fp: 'x', duration: 1, source: other.key, paused: false, pos: 0, rate: 1 },
@@ -277,12 +281,15 @@ describe('unpack returns null, never throws', () => {
 	});
 
 	it('other fields over their limits', async () => {
-		const look = new Packer().pack(await signed({ kind: 'look', name: 'x'.repeat(40), hue: 1, angle: 45 }));
-		const at = PAST_AT; // name: length, characters; hue; angle
+		const look = new Packer().pack(await signed({ kind: 'look', name: 'x'.repeat(40), hue: 1, angle: 45, sat: 0, shift: 0, info: '' }));
+		const at = PAST_AT; // name: length, characters; hue; angle in tenths (two bytes); shade strength; shift, plus 20
 		expect(look[at]).toBe(40);
+		expect([...look.slice(at + 42, at + 46)]).toEqual([0xc2, 0x03, 0, 20]);
 		expect(new Packer().unpack(splice(look, at, 1, 41, 0x78))).toBeNull();
 		expect(new Packer().unpack(splice(look, at + 41, 1, 0xe8, 0x02))).toBeNull(); // hue 360
-		expect(new Packer().unpack(splice(look, at + 42, 1, 0xe8, 0x02))).toBeNull(); // angle 360
+		expect(new Packer().unpack(splice(look, at + 42, 2, 0x90, 0x1c))).toBeNull(); // angle 360
+		expect(new Packer().unpack(splice(look, at + 44, 1, 101))).toBeNull(); // strength 101
+		expect(new Packer().unpack(splice(look, at + 45, 1, 41))).toBeNull(); // shift 21
 		const status = new Packer().pack(await signed({ kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false, neighbours: [] }));
 		expect(status[at + 2]).toBe(0); // flags, lag, then how many neighbours
 		expect(new Packer().unpack(splice(status, at + 2, 1, 65))).toBeNull();

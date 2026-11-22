@@ -1,10 +1,10 @@
 // A session's room state: what signed records say, merged so that every browser comes to the same answer. Pure and
 // synchronous: signatures are checked before `apply` (links.ts). Timestamps are the records' own, on the Convex clock.
-import { CHAT_SHOWN, cleanAngle, cleanHue, cleanName, FUTURE_MS, MAX_FILM, MEDIA_TYPE, STALE_MS } from '../../../../convex/cowatchRules';
+import { CHAT_SHOWN, cleanAngle, cleanHue, cleanInfo, cleanName, cleanSat, cleanShift, FUTURE_MS, MAX_FILM, MEDIA_TYPE, STALE_MS } from '../../../../convex/cowatchRules';
 import type { Body, Key, Rec, Sync } from './wire';
 
-export type PeerView = { _id: Key; name: string; hue: number; angle: number; control: boolean; film?: string; unreachable: boolean; joining: boolean; lag: number; readyAt?: number | null; relay?: true };
-export type RoomView = { film?: { id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key }; paused: boolean; pos: number; at: number; rate: number; epoch: number; ctrlTs: number; acted?: { peer: Key; at: number }; everyone?: boolean; peers: PeerView[]; gone: { _id: Key; name: string; hue: number; angle: number }[] };
+export type PeerView = { _id: Key; name: string; hue: number; angle: number; sat: number; shift: number; info: string; control: boolean; film?: string; unreachable: boolean; joining: boolean; lag: number; readyAt?: number | null; relay?: true };
+export type RoomView = { film?: { id: string; title: string; size: number; type: string; fp: string; duration: number; source: Key }; paused: boolean; pos: number; at: number; rate: number; epoch: number; ctrlTs: number; acted?: { peer: Key; at: number }; everyone?: boolean; peers: PeerView[]; gone: { _id: Key; name: string; hue: number; angle: number; sat: number; shift: number; info: string }[] };
 export type ChatMsg = { _id: string; at: number; peer: Key; text: string; film?: string; t?: number };
 /** What a controller did to playback: `pos` where the film was put (seconds), `rate` its speed after; `earlier`: before
  * the film now on was put on. A run of seeks is one, its `_id` the first's. */
@@ -29,7 +29,7 @@ export const CHAT_GAP = 500;
 export const ACTS_KEPT = 100; // the latest plays, pauses, seeks and speed changes shown in the chat, apart from its messages
 export const SEEK_RUN = 2000; // a seek this soon after its author's last act, also a seek, takes its place: a drag along the bar is one
 export const STATEMENT_GAP = SECOND; // a statement this soon after its author's last that counted doesn't count
-const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0 };
+const NO_LOOK = { name: '', hue: cleanHue(NaN), angle: 0, sat: 0, shift: 0, info: '' };
 
 const is = <K extends Body['kind']>(r: Rec, kind: K): r is Of<K> => r.body.kind === kind;
 /** Any fixed order does, so long as each key has one spelling (wire.ts). Whatever must agree on an order of keys uses this. */
@@ -377,6 +377,6 @@ export class RoomState {
 
 	private lookOf(k: Key) {
 		const b = this.looks.get(k)?.r.body ?? NO_LOOK;
-		return { name: cleanName(b.name), hue: cleanHue(b.hue), angle: cleanAngle(b.angle) };
+		return { name: cleanName(b.name), hue: cleanHue(b.hue), angle: cleanAngle(b.angle), sat: cleanSat(b.sat), shift: cleanShift(b.shift), info: cleanInfo(b.info) };
 	}
 }

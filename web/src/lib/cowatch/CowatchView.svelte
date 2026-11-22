@@ -102,7 +102,7 @@
 </script>
 
 <div class="mast measure">
-	<div class="kicker">{t('cowatch.view.kicker')}</div>
+	<div class="kicker">{t('cowatch.title')}</div>
 	<h1>{shownFilm?.title ?? t('cowatch.title')}</h1>
 	{#if filmMedia}<OtherTitles block metadata={filmMedia} shown={shownFilm?.title} />{/if}
 </div>
@@ -124,7 +124,7 @@
 		<p class="measure">{t('cowatch.view.nothing')}</p>
 	{:else if reopening}
 		<section class="measure" style="display:grid;gap:16px">
-			<p>{#if filmName}{@const [before, after] = tAround('cowatch.view.reopenNamed', 'file')}{before}<span class="mono small">{filmName}</span>{after}{:else}{t('cowatch.view.reopenUnnamed')}{/if}</p>
+			<p>{#if filmName}{@const [before, after] = tAround('cowatch.view.reopenNamed', 'file')}{before}<span class="small">{filmName}</span>{after}{:else}{t('cowatch.view.reopenUnnamed')}{/if}</p>
 			{#if remembered}
 				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>{t('cowatch.view.open', { name: remembered.name })} <PointingHand /></button></div>
 			{/if}

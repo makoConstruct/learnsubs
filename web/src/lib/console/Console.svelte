@@ -122,7 +122,7 @@
 <svelte:head><title>Console · The Learnsubs Archive</title></svelte:head>
 
 <div class="mast measure">
-	<div class="kicker">Console · <span class="mono">{deployment}</span></div>
+	<div class="kicker">Console · <span>{deployment}</span></div>
 	<h1>Spend</h1>
 </div>
 
@@ -243,7 +243,7 @@
 			<tbody>
 				{#each f.films as j (j.id)}
 					<tr>
-						<td class="mono small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td>
+						<td class="small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td>
 						<td><a href="/job/{j.id}">{j.title}</a>{#if j.year} <span class="dim">({j.year})</span>{/if}</td>
 						<td class="num">{j.minutes}</td>
 						<td class:error={j.status === 'failed'} title={j.error}>{j.status}{#if j.stage && (j.status === 'queued' || j.status === 'running')} · {j.stage}{/if}{#if j.active && j.dispatch === 'uncertain'} · <span title="The pipeline didn't confirm it got this job. It may still run; if not, it fails 6.5 hours after it started.">unconfirmed</span>{/if}</td>
@@ -275,7 +275,7 @@
 			<thead><tr><th>When</th><th>Film</th><th>Generated</th><th class="num">Spend</th></tr></thead>
 			<tbody>
 				{#each films.data.genJobs as j (j.id)}
-					<tr><td class="mono small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td><td>{j.title}</td><td>{j.sides.map((x) => (x === 'src' ? 'transcript' : 'translation')).join(', ')}</td><td class="num">{usd(j.usd)}</td></tr>
+					<tr><td class="small">{new Date(j.at).toISOString().slice(0, 16).replace('T', ' ')}</td><td>{j.title}</td><td>{j.sides.map((x) => (x === 'src' ? 'transcript' : 'translation')).join(', ')}</td><td class="num">{usd(j.usd)}</td></tr>
 				{:else}<tr><td colspan="4" class="dim">None yet.</td></tr>{/each}
 			</tbody>
 		</table></div>

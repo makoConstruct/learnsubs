@@ -144,7 +144,7 @@
 	{#if picked}
 		{@const p = picked}
 		<div class="prompt notice" aria-busy={busy}>
-			<p class="status mono small name">{#if busy}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}{p.file.name}</p>
+			<p class="status small name">{#if busy}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}{p.file.name}</p>
 			<!-- No audio is checked until the exact-copy and title lookups are done. -->
 			{#if search}<p class="status small" role="status">{#if progress > 0}{t('site.match.checking', { progress })}{:else}<span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>{/if}</p>
 			{:else if noMatch}<p class="small">{t('cowatch.view.noMatch')}{#if !page}{' '}<a href="/get">{t('nav.get')}</a>{/if}</p>{/if}

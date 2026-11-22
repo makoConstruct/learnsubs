@@ -2,7 +2,7 @@ import { getAuthUserId } from '@convex-dev/auth/server';
 import { ConvexError, v } from 'convex/values';
 import { mutation, query, type DatabaseWriter, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
-import { cleanAngle, cleanHue, cleanName } from './cowatchRules';
+import { cleanAngle, cleanHue, cleanInfo, cleanName, cleanSat, cleanShift } from './cowatchRules';
 import { actMessage, ACT_WINDOW_MS, fresh, mergeMessage, MERGE_WINDOW_MS, verify } from '../src/lib/local-key';
 
 // Who someone is (docs/superpowers/specs/2026-10-30-local-Identity-merge-design.md): a person. An account is custodial,
@@ -46,7 +46,8 @@ const account = async (ctx: QueryCtx) => {
 	const id = await getAuthUserId(ctx);
 	return id && (await ctx.db.get(id));
 };
-const lookArgs = { name: v.optional(v.string()), hue: v.optional(v.number()), angle: v.optional(v.number()) };
+const lookArgs = { name: v.optional(v.string()), hue: v.optional(v.number()), angle: v.optional(v.number()), sat: v.optional(v.number()), shift: v.optional(v.number()),
+	info: v.optional(v.string()) };
 
 /** Merges this browser's local identity into the caller's account: `look`, how it looks as the browser kept it, fills
  * what the account hasn't set; `used`, its key signing this for the account, is given only if the identity was used,
@@ -58,35 +59,42 @@ export const merge = mutation({
 		if (!into) throw new ConvexError('Merge into an account you are signed in to.');
 		if (used && (!fresh(used.at, MERGE_WINDOW_MS) || !(await verify(used.key, mergeMessage(used.key, into._id, used.at), used.signature))))
 			throw new ConvexError('Bad merge signature.');
-		const name = look.name !== undefined && cleanName(look.name);
-		await ctx.db.patch(into._id, { ...(into.name === undefined && name && { name }), ...(into.hue === undefined && look.hue !== undefined && { hue: cleanHue(look.hue) }),
-			...(into.angle === undefined && look.angle !== undefined && { angle: cleanAngle(look.angle) }) });
+		const name = look.name !== undefined && cleanName(look.name), info = look.info !== undefined && cleanInfo(look.info);
+		await ctx.db.patch(into._id, { ...(into.name === undefined && name && { name }), ...(into.info === undefined && info && { info }), ...(into.hue === undefined && look.hue !== undefined && { hue: cleanHue(look.hue) }),
+			...(into.angle === undefined && look.angle !== undefined && { angle: cleanAngle(look.angle) }),
+			...(into.sat === undefined && look.sat !== undefined && { sat: cleanSat(look.sat) }), ...(into.shift === undefined && look.shift !== undefined && { shift: cleanShift(look.shift) }) });
 		if (used) await rekey(ctx.db, used.key, into._id);
 	}
 });
 
 /** How the caller's account looks, as far as they've set it, and the seed the rest is made up from
- * (src/lib/cowatch/look.ts): its id. Null unless signed in. */
+ * (src/lib/cowatch/look.ts): its id; and `credited: false` when what they make isn't credited to them (credits.ts). Null unless signed in. */
 export const profile = query({
 	args: {},
 	handler: async (ctx) => {
 		const user = await account(ctx);
 		if (!user) return null;
 		return { seed: user._id as Id<'users'>, ...(user.name !== undefined && { name: user.name }),
-			...(user.hue !== undefined && { hue: user.hue }), ...(user.angle !== undefined && { angle: user.angle }) };
+			...(user.hue !== undefined && { hue: user.hue }), ...(user.angle !== undefined && { angle: user.angle }),
+			...(user.sat !== undefined && { sat: user.sat }), ...(user.shift !== undefined && { shift: user.shift }), ...(user.info !== undefined && { info: user.info }),
+			...(user.credit === false && { credited: false }) };
 	}
 });
 
-/** Sets how the caller's account looks: null (or a blank name) unsets a field, so it's made up again; a field left out
+/** Sets how the caller's account looks: null (or a blank name or bio) unsets a field, so it's made up again; a field left out
  * stays. */
 export const setProfile = mutation({
-	args: { name: v.optional(v.union(v.string(), v.null())), hue: v.optional(v.union(v.number(), v.null())), angle: v.optional(v.union(v.number(), v.null())) },
+	args: { name: v.optional(v.union(v.string(), v.null())), hue: v.optional(v.union(v.number(), v.null())), angle: v.optional(v.union(v.number(), v.null())),
+		sat: v.optional(v.union(v.number(), v.null())), shift: v.optional(v.union(v.number(), v.null())), info: v.optional(v.union(v.string(), v.null())) },
 	handler: async (ctx, a) => {
 		const user = await account(ctx);
 		if (!user) throw new ConvexError('Sign in to an account to keep how you look on it.');
 		const name = a.name === undefined ? {} : { name: (a.name !== null && cleanName(a.name)) || undefined };
 		const hue = a.hue === undefined ? {} : { hue: a.hue === null ? undefined : cleanHue(a.hue) };
 		const angle = a.angle === undefined ? {} : { angle: a.angle === null ? undefined : cleanAngle(a.angle) };
-		await ctx.db.patch(user._id, { ...name, ...hue, ...angle });
+		const info = a.info === undefined ? {} : { info: (a.info !== null && cleanInfo(a.info)) || undefined };
+		const sat = a.sat === undefined ? {} : { sat: a.sat === null ? undefined : cleanSat(a.sat) };
+		const shift = a.shift === undefined ? {} : { shift: a.shift === null ? undefined : cleanShift(a.shift) };
+		await ctx.db.patch(user._id, { ...name, ...hue, ...angle, ...sat, ...shift, ...info });
 	}
 });

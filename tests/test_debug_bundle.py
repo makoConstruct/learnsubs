@@ -438,10 +438,12 @@ class FailingGlossTest(Temp):
         lines = (d / "events.jsonl").read_text().splitlines(keepends=True)
         upto = next(k for k, line in enumerate(lines) if '"id": "pair"' in line)
         (d / "events.jsonl").write_text("".join(lines[:upto + 1]) + lines[upto + 1][:20])  # a line half written
-        at = json.loads(lines[upto])["at"]
+        # The trace cut at the same point: its note of the pair starting (not by time: both run in whole ms, on clocks
+        # of their own, so a stubbed run's later notes can share the event's time)
         notes = (d / "trace.jsonl").read_text().splitlines(keepends=True)
-        kept = [line for line in notes if json.loads(line)["at"] <= at]
-        (d / "trace.jsonl").write_text("".join(kept) + notes[len(kept)][:30])
+        cut_at = next(k for k, line in enumerate(notes)
+                      if (r := json.loads(line)).get("kind") == "stage" and r.get("id") == "pair")
+        (d / "trace.jsonl").write_text("".join(notes[:cut_at + 1]) + notes[cut_at + 1][:30])
         b = bundle.build(cut, 1, state="running")
         manifest = load(b / "manifest.json")
         self.assertEqual(manifest["state"], "running")

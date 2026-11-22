@@ -48,7 +48,7 @@
 			{@const has = session.progress(p)}
 			<li>
 				<div class="line">
-					<Disc hue={p.hue} angle={p.angle} /><b>{p.name}</b>
+					<Disc hue={p.hue} angle={p.angle} sat={p.sat} shift={p.shift} /><b>{p.name}</b>
 					<span>{me ? t('cowatch.chat.you') : link ? t('cowatch.telemetry.neighbour') + (link.lanes > 1 ? ` ×${link.lanes}` : '') : t('cowatch.telemetry.none')}</span>
 					<span class="dim">NAT {nat ?? '—'}{me ? ` · ${session.mapping}` : ''} · {(me ? session.reach : (link?.ip ?? card?.ip)) ?? '—'}</span>
 					{#if me}<span class="dim">TURN ×{brought}</span>{/if}
@@ -68,7 +68,7 @@
 </div>
 
 <style>
-	.telemetry { flex: 0 0 auto; max-height: 14em; overflow-y: auto; padding: 2px 12px 8px; font: 11px var(--mono); border-bottom: 3px solid #ffffff10; }
+	.telemetry { flex: 0 0 auto; max-height: 14em; overflow-y: auto; padding: 2px 12px 8px; font: 11px var(--sans); font-variant-numeric: tabular-nums; border-bottom: 3px solid #ffffff10; }
 	.turn { color: #f0b26a; }
 	ul { list-style: none; margin: 0; padding: 0; }
 	li { padding: 3px 0; }

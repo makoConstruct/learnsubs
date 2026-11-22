@@ -17,12 +17,20 @@ colour meanings
   --acc:#8fb0ff; --warn:#a3360f; --caution:hsl(30.2 90.5% 43.8%);
   --head-bg:hsl(31 11.5% 87.2%); --head-pad-top:26px; --head-pad-bottom:19px;
   --head-pattern-scale:0.66;
+  /* Marks (src/lib/cowatch/Disc.svelte): how much of one's width, along where it faces, is its colour; its colour's OKLCH
+     lightness and chroma (past sRGB at some hues, which browsers bring back in); its shade's, at full strength, and how
+     much of the text colour it is at none; within how many degrees of a compass direction it holds
+     there when aimed (look.ts facing); and its size where it's set (Identity.svelte) and on someone's card. */
+  --mark-coloured:0.62; --mark-lightness:0.77; --mark-chroma:0.15; --mark-shade-lightness:0.72; --mark-shade-chroma:0.16;
+  --mark-ink:31.5%; --mark-hold:2.31; --mark-edit-size:42px; --mark-card-size:28px;
+  /* The mark's knobs (src/lib/cowatch/Knob.svelte): their size, the space between them and between them and the mark, and the length of the dash at their value; how far a bounded one turns from end to end (degrees); how far
+     from its centre a drag must go before it turns; how many degrees of drag turn the hue knob one; the tap's slider. */
+  --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
   --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; /* the home page's clip and the player: dark in both themes */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
   --line:6px;
   --thick-line:7px;
   --sans:"IBM Plex Sans",system-ui,sans-serif;
-  --mono:"IBM Plex Mono",ui-monospace,monospace;
   --jp:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
   --zh:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
   --ko:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
@@ -32,6 +40,8 @@ colour meanings
   :root:not([data-theme="light"]){color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
 }
 :root[data-theme="dark"]{color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
+/* A mark's coloured part (Disc.svelte): its disc, cut straight across --mark-coloured of the way back from where it faces. */
+.mark-coloured{clip-path:inset(0 0 0 calc((1 - var(--mark-coloured)) * 100%))}
 
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:var(--head-compact,84px)} /* the fixed header's compact height, once measured */
@@ -116,11 +126,10 @@ p{margin:0 0 14px}
 .mast > *{grid-column:1}
 .mast > .aside{grid-column:2;grid-row:2 / span 2;margin-top:18px}
 @media (max-width:900px){.mast{row-gap:0}.mast > .aside{grid-column:1;grid-row:auto}}
-.kicker{font:500 12px var(--mono);color:var(--dim);margin-bottom:14px;letter-spacing:.02em}
+.kicker{font:500 12px var(--sans);color:var(--dim);margin-bottom:14px;letter-spacing:.02em}
 .intro{font-size:clamp(17px,1.8vw,19px);line-height:1.55;margin:18px 0 0}
 .sub{font-size:clamp(18px,2vw,21px);color:var(--dim);margin:12px 0 0}
 .dim{color:var(--dim)}
-.mono{font-family:var(--mono)}
 :lang(ja){font-family:var(--jp)}
 :lang(zh){font-family:var(--zh)}
 :lang(ko){font-family:var(--ko)}
@@ -143,13 +152,13 @@ p{margin:0 0 14px}
 
 /* facts: label and value, one per line */
 .facts{display:grid;grid-template-columns:11em minmax(0,1fr);gap:8px 16px;margin-inline:0;margin-bottom:0;max-width:700px}
-.facts dt{font:500 12px/1.9 var(--mono);color:var(--dim)}
+.facts dt{font:500 12px/1.9 var(--sans);color:var(--dim)}
 .facts dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 
 /* a real sequence, so numbered */
 .steps{list-style:none;margin:0;padding:0;display:grid;gap:18px;max-width:700px}
 .steps li{display:grid;grid-template-columns:3em minmax(0,1fr)}
-.steps li::before{content:attr(data-n);font:500 12px/1.9 var(--mono);color:var(--dim)}
+.steps li::before{content:attr(data-n);font:500 12px/1.9 var(--sans);color:var(--dim)}
 .steps b{display:block;font-weight:600}
 .steps p{margin:2px 0 0;color:var(--dim)}
 
@@ -175,13 +184,13 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 /* stage rows */
 .stages{display:grid;gap:16px}
 .sb{display:grid;grid-template-columns:2.2em 7em 7.5em minmax(0,1fr) 3.4em;column-gap:12px;align-items:baseline}
-.sb-n{font:500 11px var(--mono);color:var(--dim)}
-.sb-where{font:12px var(--mono);color:var(--dim)}
+.sb-n{font:500 11px var(--sans);color:var(--dim)}
+.sb-where{font:12px var(--sans);color:var(--dim)}
 .sb-bar{position:relative;height:10px;background:var(--soft);align-self:center;overflow:hidden}
 .sb-bar i{position:absolute;inset:0 auto 0 0;width:calc(var(--p,0)*100%);background:var(--ink)}
-.sb-pct{font:500 13px var(--mono);text-align:end;font-variant-numeric:tabular-nums}
+.sb-pct{font:500 13px var(--sans);text-align:end;font-variant-numeric:tabular-nums}
 .sb-desc{grid-column:2/-1;color:var(--dim);font-size:13.5px}
-.sb-count{grid-column:2/-1;font:12px var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}
+.sb-count{grid-column:2/-1;font:12px var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
 .sb[data-state=active] .sb-bar i{background:var(--acc)}
 .sb[data-state=active] .sb-name{font-weight:600}
 .sb[data-state=todo] .sb-name{color:var(--dim)}
@@ -194,7 +203,7 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 
 /* log */
 .log{background:var(--soft);padding:12px 14px}
-.cli{height:min(340px,60vh);overflow:auto;font:12px/1.65 var(--mono);color:var(--ink)}
+.cli{height:min(340px,60vh);overflow:auto;font:12px/1.65 var(--sans);color:var(--ink)}
 .cli .ln{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;white-space:pre-wrap;overflow-wrap:anywhere}
 .cli .ln.cmd{display:block}
 .cli .ln.cmd::before{content:"$ ";color:var(--dim)}
@@ -219,9 +228,9 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 /* listings table */
 .tablewrap{overflow-x:auto}
 table.list{width:100%;border-collapse:collapse;min-width:640px;font-size:15px}
-.list th{font:500 11px var(--mono);color:var(--dim);text-align:start;padding-block:8px;padding-inline:0 12px;border-bottom:var(--line) solid var(--ink);letter-spacing:.03em}
+.list th{font:500 11px var(--sans);color:var(--dim);text-align:start;padding-block:8px;padding-inline:0 12px;border-bottom:var(--line) solid var(--ink);letter-spacing:.03em}
 .list td{padding:12px 12px 12px 0;border-bottom:var(--line) solid var(--soft);vertical-align:baseline}
-.list td.n{font:500 12px var(--mono);color:var(--dim);width:4.5em}
+.list td.n{font:500 12px var(--sans);color:var(--dim);width:4.5em;font-variant-numeric:tabular-nums}
 .list td.n a{color:var(--ink)}
 .list .num{font-variant-numeric:tabular-nums;text-align:end}
 .list a{text-decoration:none;font-weight:500}

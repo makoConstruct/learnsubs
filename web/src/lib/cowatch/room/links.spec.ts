@@ -195,7 +195,7 @@ describe('flooding', () => {
 	it('a link opening sends snapshot and vector; the other side fills the gap in chat', async () => {
 		const [a, b] = await net.peers(2);
 		await a.links.publish(say('from a'));
-		await a.links.publish({ kind: 'look', name: 'Alice', hue: 10, angle: 90 });
+		await a.links.publish({ kind: 'look', name: 'Alice', hue: 10, angle: 90, sat: 0, shift: 0, info: '' });
 		await pass(600);
 		await a.links.publish(say('from a again'));
 		await b.links.publish(say('from b'));
@@ -1050,7 +1050,7 @@ describe('status', () => {
 		const [a, b, c] = await net.peers(3);
 		await net.link(a, b);
 		await c.links.publish(say('kept'));
-		await c.links.publish({ kind: 'look', name: 'Cy', hue: 1, angle: 2 });
+		await c.links.publish({ kind: 'look', name: 'Cy', hue: 1, angle: 2, sat: 0, shift: 0, info: '' });
 		const saved = c.state.records();
 		const changed = a.host.changed as ReturnType<typeof vi.fn>;
 		changed.mockClear();

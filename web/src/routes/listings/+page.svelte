@@ -36,7 +36,6 @@
 
 <svelte:head><title>{t('site.listings.title')}</title></svelte:head>
 <div class="mast">
-	<h3>{t('site.listings.heading')}</h3>
 	<p class="sub">{t('site.listings.count', { count: totals.data ? fmtN(totals.data.count) : '…' })}</p>
 </div>
 <div class="row">

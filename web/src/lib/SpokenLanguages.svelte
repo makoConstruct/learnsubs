@@ -78,7 +78,7 @@
 	.langs li { display:flex; }
 	.langs button { display:inline-flex; align-items:baseline; gap:6px; font:14.5px/1.3 var(--sans); background:none; color:var(--ink); border:0; padding:8px; cursor:pointer; }
 	.langs button:hover { text-decoration:underline; text-decoration-thickness:var(--line); }
-	.tag { font:500 11px var(--mono); color:var(--dim); }
+	.tag { font:500 11px var(--sans); color:var(--dim); }
 	dialog { position:absolute; margin:0; max-width:none; width:min(420px, calc(100vw - 32px)); box-sizing:border-box; padding:24px; border:var(--line) solid var(--rule); background:var(--bg); color:var(--ink); box-shadow:0 8px 28px rgb(0 0 0 / .18); }
 	dialog::backdrop { background:none; }
 	dialog h2 { margin:0; }

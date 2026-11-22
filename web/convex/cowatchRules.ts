@@ -21,11 +21,21 @@ export const MAX_META = 64 * 2 ** 20; // bytes: the largest learnsub and details
 export const MEDIA_TYPE = /^(?:video|audio)\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
 export const filmType = (t: string) => (MEDIA_TYPE.test(t) ? t.toLowerCase() : 'video/mp4');
 
-/** How someone looks in a session: a name of at most 40 characters ('' for none), a hue and a facing that is a
- * multiple of 45 degrees. */
+/** How someone looks in a session: a name of at most 40 characters ('' for none); their mark (src/lib/cowatch/Disc.svelte):
+ * a hue, a facing in tenths of a degree, and its shade's strength (a percentage) and its hue's shift from the mark's
+ * (at most SHIFT degrees either way); and their bio (cleanInfo). */
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 40);
 export const cleanHue = (hue: number) => (Number.isFinite(hue) ? ((Math.round(hue) % 360) + 360) % 360 : 220);
-export const cleanAngle = (angle: number) => (Number.isInteger(angle / 45) ? ((angle % 360) + 360) % 360 : 0);
+export const cleanAngle = (angle: number) => (Number.isFinite(angle) ? (((Math.round(angle * 10) % 3600) + 3600) % 3600) / 10 : 0);
+export const SHIFT = 20;
+export const cleanSat = (sat: number) => (Number.isFinite(sat) ? Math.min(100, Math.max(0, Math.round(sat))) : 0);
+export const cleanShift = (shift: number) => (Number.isFinite(shift) ? Math.min(SHIFT, Math.max(-SHIFT, Math.round(shift))) : 0);
+/** What someone says about themselves, shown when someone clicks their name or mark: plain text of at most INFO
+ * characters, its http(s) URLs links (src/lib/linkify.ts). Lines are kept, at most one of them blank in a row. */
+export const INFO = 500;
+// eslint-disable-next-line no-control-regex
+export const cleanInfo = (info: string) => info.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+	.split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, INFO).replace(/[\ud800-\udbff]$/, '').trim();
 
 export type Playback = { paused: boolean; pos: number; at: number; rate: number };
 

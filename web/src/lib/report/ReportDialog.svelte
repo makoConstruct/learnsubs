@@ -102,6 +102,6 @@
 	textarea { resize:vertical; }
 	input[type=file] { font:14px var(--sans); }
 	summary { cursor:pointer; font-size:15px; }
-	pre { max-height:260px; overflow:auto; font:12px/1.4 var(--mono); background:var(--soft); padding:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+	pre { max-height:260px; overflow:auto; font:12px/1.4 var(--sans); background:var(--soft); padding:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
 	.row { display:flex; gap:8px; flex-wrap:wrap; }
 </style>

@@ -14,6 +14,7 @@ import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import { admit, costsOf, isAddition, jobQ, kindOf, settle } from './economy';
 import { recordSpend } from './spend';
+import { creditNow } from './credits';
 import type { Doc, Id } from './_generated/dataModel';
 import type { DatabaseReader, DatabaseWriter, MutationCtx } from './_generated/server';
 
@@ -136,7 +137,7 @@ export const create = mutation({
 			}
 			media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		}
-		const jobId = await ctx.db.insert('jobs', { ...a, kind: a.entryId ? 'source' : 'entry', ...(media ? { media } : {}), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
+		const jobId = await ctx.db.insert('jobs', { ...a, kind: a.entryId ? 'source' : 'entry', ...(media ? { media } : {}), ...await creditNow(ctx), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
@@ -183,7 +184,7 @@ export const addTranslation = mutation({
 		const job = {
 			kind, fp, size, lang: entry.lang, title: entry.title, year: entry.year, minutes: entry.minutes,
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
-			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, ...(srcChars !== undefined && { srcChars }), inputs: []
+			formatVersion: LAYERS_VERSION, target, entryId: entry._id, sourceId, ...(srcChars !== undefined && { srcChars }), ...await creditNow(ctx), inputs: []
 		};
 		if (subtitles) {
 			const jobId = await ctx.db.insert('jobs', { ...job, trLanguage: target, trChars, status: 'uploading', stages: ADD_SUBTITLE_STAGES });

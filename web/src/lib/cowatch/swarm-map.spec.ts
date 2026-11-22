@@ -4,7 +4,7 @@ import type { PeerRow } from './session.svelte';
 import { ARROW_ROOM, HALO, MAP_W, MARGIN, captionBox, cardLineY, cardOf, hiddenOf, mapBox, mapZoom, pairKey, easeOut, glide, laneSpeed, lanesOf, laneWidth, mapHeight, meshLayout, nameWidth, pointOn, rateText, ringBox, rttColour, shifted, sidesOf, SPOTS, spotsOf, swarmGraph, type MapEdge, type MapGraph, type MapNode, type Placed } from './swarm-map';
 import type { LinkTelemetry, Rate, Telemetry } from './telemetry';
 
-const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30 }) as unknown as PeerRow;
+const peer = (id: string) => ({ _id: id, name: id.toUpperCase(), hue: id.charCodeAt(0), angle: 30, sat: 0, shift: 0 }) as unknown as PeerRow;
 const card = (id: string, at: number, links: Partial<CardLink>[] = [], about: Partial<Card> = {}): Card =>
 	({ id, at, ...about, links: links.map((l) => ({ peer: 'x', relayed: false, down: 0, up: 0, lanes: 1, ...l })) });
 const link = (p: string, path?: LinkTelemetry['path']): LinkTelemetry => ({ peer: p, lanes: 1, bytesIn: 0, bytesOut: 0, ...(path && { path }) });
@@ -49,14 +49,14 @@ describe('swarmGraph', () => {
 		expect(g.edges).toEqual([]);
 		expect(g.fastest).toBe(0);
 		expect(g.nodes.map((n) => [n.id, n.me, n.known])).toEqual([['a', true, true], ['b', false, false], ['c', false, false]]);
-		expect(g.nodes[0]).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, me: true, known: true, ip: 'v4+v6' });
+		expect(g.nodes[0]).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, sat: 0, shift: 0, me: true, known: true, ip: 'v4+v6' });
 	});
 	it('fills a node from this browser first and the card second', () => {
 		const g = graph({ snap: snap({ nat: 'open', buffer: 30, nats: { b: 'cone' },
 			cards: [card('b', 1, [], { nat: 'symmetric', mapping: 'stable', ip: 'v4', buffer: 12 }), card('c', 1, [], { mapping: 'varies' })] }) });
 		const [a, b, c] = g.nodes;
-		expect(a).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, me: true, known: true, nat: 'open', ip: 'v4+v6', buffer: 30 });
-		expect(b).toEqual({ id: 'b', name: 'B', hue: 98, angle: 30, me: false, known: true, nat: 'cone', ip: 'v4', buffer: 12, share: 0.5 });
+		expect(a).toEqual({ id: 'a', name: 'A', hue: 97, angle: 30, sat: 0, shift: 0, me: true, known: true, nat: 'open', ip: 'v4+v6', buffer: 30 });
+		expect(b).toEqual({ id: 'b', name: 'B', hue: 98, angle: 30, sat: 0, shift: 0, me: false, known: true, nat: 'cone', ip: 'v4', buffer: 12, share: 0.5 });
 		expect(c).toMatchObject({ known: true, nat: 'varies' });
 		const linked = graph({ snap: snap({ links: [{ ...link('b'), ip: 'v6', buffer: 4 }], cards: [card('b', 1, [], { ip: 'v4', buffer: 12 })] }) });
 		expect(linked.nodes[1]).toMatchObject({ known: true, ip: 'v6', buffer: 4 });
@@ -64,7 +64,7 @@ describe('swarmGraph', () => {
 	});
 });
 
-const node = (id: string, me = false): MapNode => ({ id, name: id, hue: 0, angle: 0, me, known: true });
+const node = (id: string, me = false): MapNode => ({ id, name: id, hue: 0, angle: 0, sat: 0, shift: 0, me, known: true });
 /** A graph of `ids` (the first is this browser) with an edge for each `a-b` pair. */
 const mapOf = (ids: string[], pairs: string[] = []): MapGraph =>
 	({ nodes: ids.map((id, i) => node(id, i === 0)), edges: pairs.map((p) => { const [a, b] = p.split('-').sort(); return { a, b, relayed: false }; }), fastest: 0 });
@@ -237,7 +237,7 @@ describe('drawing', () => {
 });
 
 describe('spotsOf', () => {
-	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, me: false, known: true })), edges, fastest: 0 });
+	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, sat: 0, shift: 0, me: false, known: true })), edges, fastest: 0 });
 	const box = (e: MapEdge, at: Placed, t: number) => { const p = pointOn(e, at, t)!, c = cardOf(e, at, 15)!; return { x0: p.x - c.w / 2, x1: p.x + c.w / 2, y0: p.y - c.h / 2, y1: p.y + c.h / 2 }; };
 	const overlap = (p: { x0: number; x1: number; y0: number; y1: number }, q: typeof p) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
 	it('moves the cards of two crossing edges off the crossing and off each other', () => {
@@ -281,7 +281,7 @@ describe('spotsOf', () => {
 		expect(clashes(crowd, at, spots)).toBe(0);
 	});
 	it('labels as many edges of a full mesh of four as any choice of spots could, clear of each other and the nodes', () => {
-		const four = ids(4), diamond: MapGraph = { nodes: four.map((id, i): MapNode => ({ id, name: `Person${i}`, hue: 0, angle: 0, me: i === 0, known: true, nat: 'cone', ip: 'v4', share: 0.42, buffer: 30 })),
+		const four = ids(4), diamond: MapGraph = { nodes: four.map((id, i): MapNode => ({ id, name: `Person${i}`, hue: 0, angle: 0, sat: 0, shift: 0, me: i === 0, known: true, nat: 'cone', ip: 'v4', share: 0.42, buffer: 30 })),
 			edges: four.flatMap((a, i) => four.slice(i + 1).map((b): MapEdge => ({ a, b, rtt: 23, relayed: false, ab: { rate: 2_000_000 }, ba: { rate: 400_000 } }))), fastest: 2_000_000 };
 		const at = meshLayout(diamond, mapBox(diamond), new Map()), spots = spotsOf(diamond, at, 15);
 		const nodes = people(diamond, at);
@@ -362,7 +362,7 @@ describe('hiddenOf', () => {
 });
 
 describe('sidesOf', () => {
-	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, me: false, known: true })), edges, fastest: 0 });
+	const g = (nodes: string[], edges: MapEdge[]): MapGraph => ({ nodes: nodes.map((id) => ({ id, name: id.toUpperCase(), hue: 0, angle: 0, sat: 0, shift: 0, me: false, known: true })), edges, fastest: 0 });
 	const down: MapEdge = { a: 'a', b: 'b', relayed: false };
 	const at: Placed = new Map([['a', { x: 500, y: 100 }], ['b', { x: 500, y: 300 }]]);
 	it('keeps a caption below its node while that is clear', () => {

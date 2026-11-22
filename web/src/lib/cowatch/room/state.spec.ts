@@ -13,7 +13,7 @@ const rec = (author: Key, at: number, body: Body, s = ++seq): Rec => ({ author, 
 const say = (author: Key, at: number, text = 'hi', s?: number) => rec(author, at, { kind: 'chat', text }, s);
 const status = (author: Key, at: number, more: Partial<Extract<Body, { kind: 'status' }>> = {}) =>
 	rec(author, at, { kind: 'status', lag: 0, joining: false, unreachable: false, relay: false, leaving: false, neighbours: [], ...more });
-const look = (author: Key, at: number, name = author) => rec(author, at, { kind: 'look', name, hue: 10, angle: 90 });
+const look = (author: Key, at: number, name = author) => rec(author, at, { kind: 'look', name, hue: 10, angle: 90, sat: 0, shift: 0, info: '' });
 const grant = (author: Key, at: number, subject: Key | null, on = true) => rec(author, at, { kind: 'grant', subject, on });
 const rootGrant = (subject: Key, at = AT - 60_000) => grant(ROOT, at, subject);
 const pause = (author: Key, at: number, pos = 5) => rec(author, at, { kind: 'playback', paused: true, pos, rate: 1, seek: false, start: at });
@@ -144,14 +144,14 @@ describe('status and look', () => {
 		expect(s.apply(status(A, AT, { lag: 2, joining: true, unreachable: true, relay: true, film: 'abcdefgh', wait: AT + 90_000 }))).toBe(true);
 		expect(s.apply(status(A, AT - 1000, { lag: 3 }))).toBe(false);
 		expect(s.view().peers).toEqual([{
-			_id: A, name: 'New', hue: 10, angle: 90, control: true, film: 'abcdefgh', unreachable: true, joining: true, lag: 2, readyAt: AT + 90_000, relay: true
+			_id: A, name: 'New', hue: 10, angle: 90, sat: 0, shift: 0, info: '', control: true, film: 'abcdefgh', unreachable: true, joining: true, lag: 2, readyAt: AT + 90_000, relay: true
 		}]);
 	});
 
 	it('shows a peer whose look hasn\'t come yet', () => {
 		const s = room();
 		s.apply(status(A, AT, { wait: null }));
-		expect(s.view().peers).toEqual([{ _id: A, name: '', hue: 220, angle: 0, control: false, unreachable: false, joining: false, lag: 0, readyAt: null }]);
+		expect(s.view().peers).toEqual([{ _id: A, name: '', hue: 220, angle: 0, sat: 0, shift: 0, info: '', control: false, unreachable: false, joining: false, lag: 0, readyAt: null }]);
 	});
 
 	it('takes at most one status a second from an author', () => {
@@ -181,7 +181,7 @@ describe('status and look', () => {
 		expect(s.expire()).toEqual([A]);
 		const v = s.view();
 		expect(v.peers).toEqual([]);
-		expect(v.gone).toEqual([{ _id: A, name: A, hue: 10, angle: 90 }]);
+		expect(v.gone).toEqual([{ _id: A, name: A, hue: 10, angle: 90, sat: 0, shift: 0, info: '' }]);
 		now += 200_000;
 		for (const r of [...said(B, 150, now), ...said(C, 150, now)]) s.apply(r);
 		expect(s.view().gone).toEqual([]);
@@ -923,8 +923,8 @@ describe('what no honest peer sends', () => {
 	it('cleans a look as it shows it', () => {
 		const x = room();
 		x.apply(status(A, AT));
-		x.apply(rec(A, AT, { kind: 'look', name: '  a\n\n name ', hue: 10, angle: 7 }));
-		expect(x.view().peers[0]).toMatchObject({ name: 'a name', angle: 0 });
+		x.apply(rec(A, AT, { kind: 'look', name: '  a\n\n name ', hue: 10, angle: 367.04, sat: 150, shift: -30, info: ' one\r\n\n\n\n two\t three \n' }));
+		expect(x.view().peers[0]).toMatchObject({ name: 'a name', angle: 7, sat: 100, shift: -20, info: 'one\n\ntwo three' });
 	});
 });
 

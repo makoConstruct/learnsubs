@@ -16,12 +16,18 @@ const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', tex
 const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
 const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
-	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ kind: 'gloss', language: 'en' }, { kind: 'subtitles', language: 'de' }] }] };
+	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ _id: 'translation-1', kind: 'gloss', language: 'en' }, { _id: 'translation-2', kind: 'subtitles', language: 'de' }] }] };
 const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', level: 3, entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
 	sources: [{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, mine: true }, { ...recording.sources[0], _id: 'source-3', kind: 'subtitles', level: 1, mine: false, createdAt: 1793600000000 }] }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, level: 2, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
 const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
-const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm, 'film-recordings': { ...film, id: 'film-recordings', href: '/library/film-recordings', entries: [{ ...recording, workId: 'film-recordings' }], seasons: [] } }, nativeFilm, adminEntry, metadata };
+// Credited makers (convex/credits.ts): Ana on the first version, Bo (the viewer, hidden) on its gloss, Cy on the second.
+const ana = { name: 'Ana Lima', hue: 20, angle: 45, sat: 0, shift: 0, info: 'Learning Japanese.' }, bo = { name: 'Quiet Fox', hue: 200, angle: 180, sat: 0, shift: 0, info: '', mine: true, hidden: true };
+const cy = { name: 'Cy', hue: 120, angle: 270, sat: 60, shift: 10, info: '' };
+const credited = { ...film, id: 'film-credits', href: '/library/film-credits', seasons: [], thanks: [ana, cy, bo], entries: [{ ...recording, workId: 'film-credits',
+	sources: [{ ...recording.sources[0], by: ana, translations: [{ _id: 'translation-1', kind: 'gloss', language: 'en', by: bo }, { _id: 'translation-2', kind: 'subtitles', language: 'de' }] },
+		{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, by: cy, translations: [] }] }] };
+const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm, 'film-credits': credited, 'film-recordings': { ...film, id: 'film-recordings', href: '/library/film-recordings', entries: [{ ...recording, workId: 'film-recordings' }], seasons: [] } }, nativeFilm, adminEntry, metadata };
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-library-ui-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
@@ -55,7 +61,7 @@ export const useQuery=(reference,args)=>({get data(){const name=getFunctionName(
  if(name==='identity:playable')return null;
  if(name==='metadata:results')return {status:'done',candidates:[fixtures.metadata]};
  throw new Error('Unexpected query '+name);},isLoading:false,get error(){return window.failing?.includes(getFunctionName(reference))?new Error('The server is down.'):undefined;}});
-export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';throw new Error('Unexpected mutation '+name);},
+export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=getFunctionName(reference);window.mutations??=[];window.mutations.push({name,args});if(name==='metadata:request')return 'lookup';if(name==='credits:setShown')return null;throw new Error('Unexpected mutation '+name);},
  action:async(reference,args)=>{const name=getFunctionName(reference);(window.actions??=[]).push({name,args});const verdict=window.verdicts?.[args.entryId];if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action '+name);if(verdict.rows)live.fileRows=verdict.rows;return verdict;}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
@@ -183,9 +189,10 @@ test('Apply filters keeps a kind from the URL', async ({ page }) => {
 	await expect(page).toHaveURL(`${base}listings?q=Moon&lang=ja&kind=movie`);
 	expect(await page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:browse').at(-1).args)).toMatchObject({ q: 'Moon', kind: 'movie', lang: 'ja' });
 });
-test('the archive page is called Archive, once', async ({ page }) => {
+test('the archive page doesn’t repeat its name: the navigation marks it', async ({ page }) => {
 	await page.goto(`${base}listings`);
-	await expect(page.getByRole('heading', { name: 'Archive', exact: true })).toBeVisible();
+	await expect(page.getByText(/learnsubs, grouped by film and series/)).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Archive', exact: true })).toHaveCount(0);
 	await expect(page.locator('.mast .kicker')).toHaveCount(0);
 });
 test('an entry that fails to load says why, not that there is none', async ({ page }) => {
@@ -242,6 +249,20 @@ const shots = async (page: import('@playwright/test').Page, name: string) => {
 };
 const asked = (page: import('@playwright/test').Page, name: string) => page.evaluate((name) => (window as any).queries.filter((q: any) => q.name === name && q.args !== 'skip').length, name);
 
+test('a title page thanks its credited makers, and lets the viewer show their own hidden credit', async ({ page }) => {
+	await page.goto(`${base}library/film-credits`);
+	await expect(page.locator('dd.thanks')).toHaveText(/Ana Lima\s*Cy\s*Quiet Fox\s*\(hidden\)/);
+	await shots(page, 'credits');
+	await page.locator('dd.thanks button', { hasText: 'Ana Lima' }).click();
+	await expect(page.getByRole('dialog')).toContainText('Learning Japanese.');
+	await expect(page.getByRole('dialog').getByRole('button', { name: /my credit/ })).toHaveCount(0); // not theirs to change
+	await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+	await page.locator('td.translations button[aria-label="Quiet Fox"]').click();
+	if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/credits-card.png` });
+	await page.getByRole('dialog').getByRole('button', { name: 'Show my credit' }).click();
+	expect(await page.evaluate(() => (window as any).mutations)).toEqual([{ name: 'credits:setShown', args: { layers: ['translation-1'], shown: true } }]);
+	expect(pageErrors).toEqual([]);
+});
 test('a title page asks for your copy above its versions, and reads nothing until it has one', async ({ page }) => {
 	await withCopy(page, { rows: [known(42, 1)] });
 	await page.goto(`${base}library/episode-1`);
