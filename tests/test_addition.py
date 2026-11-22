@@ -12,7 +12,7 @@ from unittest.mock import patch
 import numpy as np
 import pysubs2
 
-from learnsubs import addition, gloss, influence, ingest, job, langs, report, serve
+from learnsubs import addition, gloss, influence, ingest, job, langs, report, serve, wordgloss
 from learnsubs.layers import source_layer, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
@@ -280,15 +280,20 @@ class RebuildSourceTest(unittest.TestCase):
 
 class AddedTranslationTest(unittest.TestCase):
     def run_job(self, key=KEY, target="de", stored=None, tamper=None, tr_subs=None, scoring=None,
-                published=None, **more):
+                published=None, groups=None, glosses=None, glossing=None, **more):
         """A job of kind "gloss", or "subtitles" with tr_subs, on base() or `stored`: the layers it uploaded, by role, and
         its events. tamper: what is done to the units before they are scored; scoring: the exception scoring raises;
+        groups: each unit's groups, which scoring writes beside the matrices (default: no groups file);
+        glosses: the gloss of every spoken word of each unit, which the influence stage's word glosses give
+        (wordgloss.gloss_units, which answers here; default: none); glossing: what stands for gloss_units instead
+        (wordgloss.gloss_units itself, to run it); self.glossing: the units, spoken language and translation's language
+        it was given;
         published: what the callback says the job has published (default: nothing), self.asked the times it was asked.
         self.uploaded and self.events are there also when the job fails."""
         self.glossed, self.scored, self.spent, events, uploaded = [], [], [], [], {}
         self.fetched, self.logs, self.events, self.uploaded, self.stages = [], [], events, uploaded, []
         self.tracebacks = []  # the exceptions whose traceback went to the container's log
-        self.asked = 0
+        self.asked, self.glossing = 0, []
 
         def asked():
             self.asked += 1
@@ -318,6 +323,14 @@ class AddedTranslationTest(unittest.TestCase):
             (directory / "units_merged.json").write_text(json.dumps(units))
             (directory / f"influence_jev_{influence.DEFAULT_MODE}.json").write_text(json.dumps(
                 {str(u["id"]): [[0.9] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
+            if groups is not None:
+                (directory / f"groups_jev_{influence.DEFAULT_MODE}.json").write_text(json.dumps(
+                    {str(u["id"]): groups for u in units}))
+
+        async def gloss_units(units, lang, tr, spend=lambda usd: None):
+            self.glossing.append((units, lang.code, tr.code))
+            made = {str(u["id"]): [glosses] * len(u["src_words"]) for u in units} if glosses is not None else {}
+            return made, 0.0, 0
 
         def upload(url, *, content, **kwargs):
             uploaded[url] = unseal(content, KEY)
@@ -336,6 +349,7 @@ class AddedTranslationTest(unittest.TestCase):
         the_job = {k: v for k, v in (the_job | more).items() if v is not None}  # None: the job doesn't say it
         with patch.object(job, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
                 patch.object(influence, "run_section", influences), patch("httpx.put", upload), \
+                patch.object(wordgloss, "gloss_units", glossing or gloss_units), \
                 patch.object(job.traceback, "print_exception", lambda e, *args, **kwargs: self.tracebacks.append(e)):
             job.run(the_job, rep)
         return uploaded, events
@@ -357,7 +371,7 @@ class AddedTranslationTest(unittest.TestCase):
             {"type": "generated", "sides": ["gloss"]},
             {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de",
              "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
-                        "influence": serve.ENGINES["influence"]},
+                        "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"},
              "cues": 1, "units": 1},
             {"type": "done"}])
 
@@ -372,8 +386,60 @@ class AddedTranslationTest(unittest.TestCase):
         self.assertEqual(layer["units"][0]["src"], list(range(len(base()["words"]))))
         self.assertEqual(events, [  # no `generated`: nothing of its text is ours
             {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "de",
-             "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1},
+             "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"}, "cues": 1, "units": 1},
             {"type": "done"}])
+
+    def test_a_unit_has_the_groups_scoring_wrote_and_none_when_it_wrote_none(self):
+        uploaded, _ = self.run_job(groups=[[[0], [0, 1]]])
+        self.assertEqual(uploaded["gloss"]["units"][0]["groups"], [[[0], [0, 1]]])
+        uploaded, _ = self.run_job()
+        self.assertNotIn("groups", uploaded["gloss"]["units"][0])
+
+    def test_a_unit_has_the_glosses_made_for_it_and_none_without(self):
+        uploaded, _ = self.run_job(glosses="Hallo")
+        self.assertEqual(uploaded["gloss"]["units"][0]["glosses"], ["Hallo"] * len(base()["words"]))
+        [(units, spoken, target)] = self.glossing  # the merged units, once scored
+        self.assertEqual(([u["src_text"] for u in units], spoken, target), (["Bonjour"], "fr", "de"))
+        uploaded, _ = self.run_job()
+        self.assertNotIn("glosses", uploaded["gloss"]["units"][0])
+
+    def test_word_glosses_are_paid_for_as_influence_and_a_line_without_them_is_a_warning(self):
+        async def some(units, lang, tr, spend=lambda usd: None):
+            spend(0.003)
+            return {}, 0.003, 1
+        uploaded, events = self.run_job(glossing=some)
+        self.assertEqual(self.spent, [("gloss", 0.01), ("influence", 0.003)])
+        self.assertIn(("influence", "gloss (de): 1 of 1 lines without word glosses", "warn"), self.logs)
+        self.assertNotIn("glosses", uploaded["gloss"]["units"][0])
+        self.assertEqual([e["kind"] for e in events if e["type"] == "translation"], ["gloss"])
+
+    def test_a_translation_is_published_without_glosses_when_every_request_fails(self):
+        async def refuse(client, sem, body, what):
+            raise RuntimeError(f"{what}: 400 refused")
+        with patch.object(wordgloss, "post", refuse), \
+                patch.object(wordgloss, "provider", return_value=("https://provider.invalid", "t")):
+            uploaded, events = self.run_job(glossing=wordgloss.gloss_units)
+        self.assertNotIn("glosses", uploaded["gloss"]["units"][0])
+        self.assertEqual([e["kind"] for e in events if e["type"] == "translation"], ["gloss"])
+        self.assertEqual(events[-1], {"type": "done"})
+        self.assertIn(("influence", "gloss (de): 1 of 1 lines without word glosses", "warn"), self.logs)
+
+    def test_the_trace_counts_the_units_word_glosses_were_asked_for_and_none_for_a_translation_not_glossed(self):
+        for trLanguage, units, words in (("de", 1, len(base()["words"])), ("und", 0, 0)):
+            with self.subTest(trLanguage=trLanguage):
+                notes = []
+                with patch.object(job.trace, "note", lambda kind, **data: notes.append((kind, data))):
+                    self.run_job(tr_subs=full_track(), trLanguage=trLanguage)
+                [written] = [data for kind, data in notes if kind == "wordgloss.written"]
+                self.assertEqual((written["units"], written["words"]), (units, words))
+
+    def test_a_translation_is_published_without_glosses_when_making_them_raises(self):
+        async def broken(units, lang, tr, spend=lambda usd: None):
+            raise KeyError("src_words")
+        uploaded, events = self.run_job(glossing=broken)
+        self.assertNotIn("glosses", uploaded["gloss"]["units"][0])
+        self.assertEqual([e["kind"] for e in events if e["type"] == "translation"], ["gloss"])
+        self.assertIn(("influence", "gloss (de): no word glosses: KeyError: 'src_words'", "warn"), self.logs)
 
     def test_an_added_translation_reports_only_the_stages_it_runs(self):
         self.run_job()

@@ -28,10 +28,11 @@ EN = [(1000, 3500, "Nice weather today."), (5000, 7500, "Where are you going?"),
 # What the transcriber hears in each clip: two segments, each split into words at these places.
 HEARD = [["今日", "は", "いい", "天気", "です", "ね", "。"], ["どこ", "へ", "行き", "ます", "か", "？"]]
 GLOSS = "word1 word2"
+WORD_GLOSS = "word"  # each spoken word's gloss, in Latin letters as an English, German... gloss is
 
 
 class Calls(SimpleNamespace):
-    """How many requests each provider was sent: transcribe, gloss, readings, vocab, jev."""
+    """How many requests each provider was sent: transcribe, gloss, readings, vocab, wordgloss, jev."""
 
     def total(self) -> int:
         return sum(vars(self).values())
@@ -69,6 +70,12 @@ def readings_answer(body: dict) -> dict:
     return chat({"lines": [[[w, "a"] if pair else w for w in words] for words in lines]})
 
 
+def wordgloss_answer(body: dict) -> dict:
+    """WORD_GLOSS for each word listed under each line."""
+    lines = [json.loads(m) for m in re.findall(r"^\s+words: (\[.*\])$", body["messages"][0]["content"], re.M)]
+    return chat({"lines": [[WORD_GLOSS] * len(words) for words in lines]})
+
+
 def vocab_answer(body: dict) -> dict:
     """No names of the film's, and every word the tokenizer guessed one word (vocab.py's two questions)."""
     prompt = body["messages"][0]["content"]
@@ -93,14 +100,36 @@ def _place(ref: str, text: str) -> float:
 def jev_answer(body: dict, crossed=()) -> dict:
     """No crossing (noul 0) but between two neighbours whose source lines are a pair in `crossed` ((first line's text,
     second's)), which cross (noul 1); a score question's top score where its words are on the unit's diagonal, its
-    lowest elsewhere. On the diagonal: the middles of the two words are at about the same place in proportion, each in
-    its own line (the state's first text is the source's, its second the translation's)."""
+    lowest elsewhere; a choice question's whole probability on the option nearest the asked word on the diagonal, or
+    on its no-word option ("none") when no option is on it. On the diagonal: the middles of the two words are at
+    about the same place in proportion, each in its own line (the state's first text is the source's, its second the
+    translation's; a choice question keyed en<i> asks a translated word, one keyed s<k> a spoken word). A host
+    question (its state one line) has its whole probability on the option nearest the asked word in that line."""
     state = list(body["state"].values())
+    if len(state) == 1:
+        line, answers = state[0], {}
+        for key, q in body["questions"].items():
+            asked = re.search(r", the .+? word (.+) belongs to a phrase\.", q["instructions"]).group(1)
+            near = {k: abs(_place(ref, line) - _place(asked, line)) for k, ref in q["criteria"].items() if k != "none"}
+            choice = min(near, key=near.get) if near else "none"
+            answers[key] = {"choice": choice, "probabilities": {k: float(k == choice) for k in q["criteria"]},
+                            "confidence": 1.0}
+        return {"answers": answers, "usage": {"cost": 0.0001, "input_tokens": 10}}
     src_text, tr_text = state[:2]
     answers = {}
     for key, q in body["questions"].items():
         if q["type"] == "noul":
             answers[key] = {"noul": 1.0 if (state[0], state[2]) in crossed else 0.0}
+            continue
+        if q["type"] == "choice":
+            asked = re.search(r" is the .+? word (.+) aligned with\?$", q["instructions"]).group(1)
+            own, other = (tr_text, src_text) if key.startswith("en") else (src_text, tr_text)
+            at = _place(asked, own)
+            near = {k: abs(_place(ref, other) - at) for k, ref in q["criteria"].items() if k != "none"}
+            near = {k: d for k, d in near.items() if d < 0.2}
+            choice = min(near, key=near.get) if near else "none"
+            answers[key] = {"choice": choice, "probabilities": {k: float(k == choice) for k in q["criteria"]},
+                            "confidence": 1.0}
             continue
         top = len(q["criteria"]) - 1
         m = re.search(r" word (.+) aligned with the .+? word (.+)\?$", q["instructions"]) or \
@@ -116,15 +145,15 @@ def jev_answer(body: dict, crossed=()) -> dict:
 
 @contextlib.contextmanager
 def stubbed_providers(failing=(), crossed=()):
-    """Every provider answered here, offline: the transcriber (transcribe_clip's client), the gloss, the reading aids
-    and a film's own words (their `post`) and Jev (Jev._post), with provider() naming a host that doesn't resolve.
-    Yields a Calls counting the requests each was sent. failing: the providers ("transcribe", "gloss", "readings",
-    "vocab", "jev") whose requests raise
+    """Every provider answered here, offline: the transcriber (transcribe_clip's client), the gloss, the reading aids,
+    a film's own words and the word glosses (their `post`) and Jev (Jev._post), with provider() naming a host that
+    doesn't resolve. Yields a Calls counting the requests each was sent. failing: the providers ("transcribe", "gloss",
+    "readings", "vocab", "wordgloss", "jev") whose requests raise
     RuntimeError. crossed: pairs of neighbouring source lines (their texts) whose translations Jev says cross, so
     influence merges their units (jev_answer)."""
-    from learnsubs import gloss, jev, readings, transcribe, vocab
+    from learnsubs import gloss, jev, readings, transcribe, vocab, wordgloss
 
-    calls = Calls(transcribe=0, gloss=0, readings=0, vocab=0, jev=0)
+    calls = Calls(transcribe=0, gloss=0, readings=0, vocab=0, wordgloss=0, jev=0)
 
     def asked(name):
         setattr(calls, name, getattr(calls, name) + 1)
@@ -164,9 +193,10 @@ def stubbed_providers(failing=(), crossed=()):
                         patch.object(gloss, "post", chat_post("gloss", gloss_answer)),
                         patch.object(readings, "post", chat_post("readings", readings_answer)),
                         patch.object(vocab, "post", chat_post("vocab", vocab_answer)),
+                        patch.object(wordgloss, "post", chat_post("wordgloss", wordgloss_answer)),
                         patch.object(jev.Jev, "_post", jev_post),
                         *(patch.object(m, "provider", return_value=offline)
-                          for m in (transcribe, gloss, readings, vocab, jev))):
+                          for m in (transcribe, gloss, readings, vocab, wordgloss, jev))):
             stack.enter_context(patcher)
         yield calls
 

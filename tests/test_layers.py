@@ -162,6 +162,30 @@ class TranslationLayerTest(unittest.TestCase):
             "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
             "units": [{"start": 1, "end": 2, "src": [1, 0], "tr": [[0, [0, 3]]], "influence": [[1, 0]]}]})
 
+    def test_a_unit_s_groups_are_in_the_layer_and_a_unit_without_any_is_as_before(self):
+        plain = unit([CAT, DESU], read=TWO["read"], influence=[[1, 0]])
+        grouped = self.layer([{**plain, "groups": [[[0, 1], [0]]]}])
+        self.assertEqual(grouped["units"][0]["groups"], [[[0, 1], [0]]])
+        layer = self.layer([plain])
+        self.assertEqual(json.dumps(layer), json.dumps({
+            "format": "learnsub-translation", "version": 5, "kind": "gloss", "language": "de",
+            "cues": [[1000, 2000, "b"]], "texts": ["Cat"],
+            "units": [{"start": 1, "end": 2, "tr": [[0, [0, 3]]], "influence": [[1, 0]], "src": [0, 1]}]}))
+        del grouped["units"][0]["groups"]
+        self.assertEqual(json.dumps(grouped), json.dumps(layer))
+
+    def test_a_unit_s_glosses_are_in_the_layer_beside_its_groups_and_a_unit_without_any_is_as_before(self):
+        plain = unit([CAT, DESU], read=TWO["read"], influence=[[1, 0]])
+        both = self.layer([{**plain, "groups": [[[0, 1], [0]]], "glosses": ["cat", "[polite]"]}])
+        self.assertEqual((both["units"][0]["groups"], both["units"][0]["glosses"]), ([[[0, 1], [0]]], ["cat", "[polite]"]))
+        unscored = self.layer([unit([CAT, DESU], read=TWO["read"], glosses=["cat", ""])])
+        self.assertEqual(unscored["units"][0]["glosses"], ["cat", ""])
+        layer = self.layer([plain])
+        self.assertNotIn("glosses", layer["units"][0])
+        for k in ("groups", "glosses"):
+            del both["units"][0][k]
+        self.assertEqual(json.dumps(both), json.dumps(layer))
+
     def test_a_translation_layer_has_no_provenance(self):
         for provenance in ("generated", "provided"):
             exported = timings(translation([unit([CAT], read=[["ねこ", "neko"]])], provenance=provenance))
@@ -264,8 +288,24 @@ class SecondScriptTest(unittest.TestCase):
         self.assertEqual({k: v for k, v in layer.items() if k != "scripts"}, {**plain, "language": "sr"})
         self.assertEqual(layer["texts"], SERBIAN)
 
+    def test_a_unit_s_glosses_are_converted_as_its_lines_are_and_a_unit_without_any_has_none(self):
+        learnsub = serbian()
+        learnsub["translations"][0]["units"][0]["glosses"] = ["Љубав је"]
+        latin = translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]
+        self.assertEqual(list(latin), ["texts", "tr", "glosses"])
+        self.assertEqual(latin["glosses"], [["Ljubav je"], None])
+        learnsub["translations"][0]["units"][1]["glosses"] = ["Џон"]
+        self.assertEqual(translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]["glosses"],
+                         [["Ljubav je"], ["Džon"]])
+
+    def test_a_second_script_without_glosses_has_its_lines_and_places_alone(self):
+        self.assertEqual(list(translation_layer(self.SOURCE, serbian())["scripts"]["Latn"]), ["texts", "tr"])
+
     def test_serbian_already_in_latin_letters_has_one_rendering(self):
         self.assertNotIn("scripts", translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou i Džon"])))
+        glossed = serbian(["Ljubav je ovde.", "Batou i Džon"])
+        glossed["translations"][0]["units"][0]["glosses"] = ["Љубав"]
+        self.assertNotIn("scripts", translation_layer(self.SOURCE, glossed))
 
     def test_one_cyrillic_line_among_latin_ones_is_enough(self):
         layer = translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou и Џон"]))

@@ -1,8 +1,13 @@
-"""render.py: translation lines join and wrap by language, and each side's style has a font for its script."""
+"""render.py: translation lines join and wrap by language, each side's style has a font for its script, a section's
+export gets the groups of the theme's method and the section's glosses, and its .ass is the same with or without the
+groups."""
 import json
 import re
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from learnsubs import render
 from learnsubs.width import cols
@@ -96,6 +101,59 @@ class StylesTest(unittest.TestCase):
         self.assertEqual(self.style(render.ass_header(THEME, "zh", "en"), "SRC")[1], "Noto Sans CJK SC")
         self.assertEqual(self.style(render.ass_header(THEME, "ur", "th"), "SRC")[1], "Noto Nastaliq Urdu")
         self.assertEqual(self.style(render.ass_header(dict(THEME, font="Arial"), "ja", "ar"), "TR")[1], "Arial")
+
+
+class RenderSectionTest(unittest.TestCase):
+    def render(self, groups, units, infl, glosses=None):
+        """The keyword arguments render_section passes export and the .ass text it writes, for a section of these units
+        and influences whose influence stage wrote these groups and glosses (None: no such file)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        d, calls = Path(tmp.name), []
+        (d / "units_merged.json").write_text(json.dumps(units))
+        (d / f"influence_{THEME['method']}.json").write_text(json.dumps(infl))
+        if groups is not None:
+            (d / f"groups_{THEME['method']}.json").write_text(json.dumps(groups))
+        if glosses is not None:
+            (d / "glosses.json").write_text(json.dumps(glosses))
+        (d / "groups_jev_ctx.json").write_text(json.dumps({"1": [[[0], [0, 1]]]}))  # another method's
+
+        def export(*args, **kwargs):
+            calls.append(kwargs)
+            return {}, []
+
+        with patch.object(render, "OUT", d / "out"), patch.object(render, "export", export), \
+                patch.object(render.subprocess, "run", lambda *args, **kwargs: None), \
+                patch("builtins.print"):
+            render.render_section(d, "s", SimpleNamespace(code="fr", iso3="fra", word_gap=" "), THEME)
+        [kwargs] = calls
+        return kwargs, (d / "out" / "s.ass").read_text()
+
+    def exported_with(self, groups):
+        """What render_section passes export as `groups` for a section whose influence stage wrote these groups."""
+        return self.render(groups, [unit(["Hello"])], {"0": [[1.0]]})[0].get("groups")
+
+    def test_the_groups_of_the_theme_s_method_are_passed_to_the_export(self):
+        groups = {"0": [[[0], [0, 1]]]}
+        self.assertEqual(self.exported_with(groups), groups)
+
+    def test_without_a_groups_file_none_are_passed(self):
+        self.assertIsNone(self.exported_with(None))
+
+    def test_the_glosses_of_the_section_are_passed_to_the_export_and_none_without_the_file(self):
+        glosses = {"0": ["hello"]}
+        self.assertEqual(self.render(None, [unit(["Hello"])], {"0": [[1.0]]}, glosses)[0].get("glosses"), glosses)
+        self.assertIsNone(self.render(None, [unit(["Hello"])], {"0": [[1.0]]})[0].get("glosses"))
+
+    def test_a_unit_s_events_are_the_same_with_and_without_its_groups(self):
+        """Three spoken words each linked to its translation, with a group of the first and third spoken words and the
+        third translated word: no group is drawn while the film plays."""
+        units = [unit(["one", "two", "three"], (("un", 1.0, 1.4), ("deux", 1.6, 2.0), ("trois", 2.2, 2.6)))]
+        infl = {"0": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}
+        _, grouped = self.render({"0": [[[0, 2], [2]]]}, units, infl)
+        _, ungrouped = self.render(None, units, infl)
+        self.assertIn("Dialogue:", grouped)
+        self.assertEqual(grouped, ungrouped)
 
 
 if __name__ == "__main__":

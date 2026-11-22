@@ -326,11 +326,15 @@ def render_section(d: Path, name: str, lang, th: dict, generated=(), tr_code="en
     """tr_code: the language of the translation (tr.srt), sections.json "tr_lang"."""
     units = json.loads((d / "units_merged.json").read_text())
     infl = json.loads((d / f"influence_{th['method']}.json").read_text())
+    grouped = d / f"groups_{th['method']}.json"  # only a claims mode writes it
+    groups = json.loads(grouped.read_text()) if grouped.exists() else None
+    glossed = d / "glosses.json"
+    glosses = json.loads(glossed.read_text()) if glossed.exists() else None
     text, blocks = ass_text(units, infl, th, lang, tr_code)
     OUT.mkdir(exist_ok=True)
     ass = OUT / f"{name}.ass"
     ass.write_text(text)
-    timings, misses = export(d, lang, units, infl, language=tr_code)
+    timings, misses = export(d, lang, units, infl, language=tr_code, groups=groups, glosses=glosses)
     (OUT / f"{name}.timings.json").write_text(json.dumps(timings, ensure_ascii=False, separators=(",", ":")))
     if misses:
         print(f"  {len(misses)} words not found in their cue's text, left empty")

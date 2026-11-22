@@ -3,9 +3,13 @@ any langs.TrLang, English by default; units call its side "tr": tr_words, tr_tex
 
 1. merge_crossed: adjacent units whose translated lines borrow from each other's src lines get merged (never a
    gloss's, made line by line, nor a line that opens by repeating the one before it).
-2. For every translated word, ask (one request, one Score question per src word) how much of its
-   meaning comes from each src word; and for every src word, how much it contributes to
-   each translated word. influence[en][src] = mean of the two directions, in 0..1.
+2. Each spoken translated word is asked which src word it is aligned with, and each src word which translated word
+   (one choice question a word, the other side's allowed words and then the no-word option offered, two requests a
+   unit: directions); the pairs the answers claim are kept, scored from both answers in 0..1 (claims.matrix). The
+   pair modes, still selectable, ask a Score question for each translated×src word pair instead (unit_influence).
+3. In the claims mode, each word the kept pairs leave out is given a host, a word of its own line it serves: by its
+   language's rule (Lang.host) or by one choice question a word (hosts); the hosts kept join their words to the pairs'
+   words, and each set of three words or more with a word on each side is a group (groups.py).
 
 Questions name the translation's language as {T}; for English they are word for word what they were before
 translations had other languages, so Jev's cache and scores for English are unchanged.
@@ -23,7 +27,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from . import langs, trace
+from . import claims, groups, langs, trace
 from .extract import WORK, load_config, section_lang
 from .jev import Jev, score01
 
@@ -316,37 +320,195 @@ async def _influence(jev: Jev, unit: dict, lang, mode: str, short=False, directi
     return [[round((rows[i][j] + cols[j][i]) / 2, 3) for j in range(len(src))] for i in range(len(en))]
 
 
-# src->translation questions only (as good as both directions at half the cost), phrased as word alignment: unlike
-# "how much does X contribute", it makes Jev pick the right occurrence of a repeated word.
-DEFAULT_MODE = "ctx_srconly_aligned"
+# The claims mode's two choice questions (directions), each word asked for its counterpart, with the no-word option
+# offered last. These texts are exact: the evaluation was run on them, and Jev's answers move with the wording of the
+# no-word option. Jev's cache finds an answer by the hash of the whole request, so one changed letter asks anew.
+WHICH_SRC = "In a word-by-word alignment of this translation, which {L} word is the {T} word {w} aligned with?"
+NO_SRC = "none: it aligns with no {L} word (the translator added it, or it is grammar the {L} does not say)"
+WHICH_TR = "In a word-by-word alignment of this translation, which {T} word is the {L} word {w} aligned with?"
+NO_TR = "none: no {T} word translates it (the translation leaves it out, or it is grammar the {T} does not say)"
+# The host question (hosts): which word of its own line a word that shows no cell serves, the other words of that side
+# offered and then the no-word option. {L} names the word's side. Exact too: the groups were measured with them.
+WHICH_HOST = ("In this {L} line, the {L} word {w} belongs to a phrase. Which word is the head of that phrase: the "
+              "content word it serves? (For a particle, preposition or article: the noun it marks. For an auxiliary, "
+              "copula or subject pronoun: the main verb or predicate word. For a conjunction: the main word of what it "
+              "introduces.)")
+NO_HOST = "none: it stands alone (an interjection, a filler, or a word that serves no other word of the line)"
+
+
+async def directions(jev: Jev, unit: dict, lang, mode: str, masked=True, tr=None):
+    """(a, b, offered), the three matrices claims.matrix takes, [translated word][spoken word] over the whole unit:
+    a[i][k] the probability translated word i's question gave spoken word k, b[i][k] the probability spoken word k's
+    gave translated word i (0 where not asked), offered[i][k] 1 for each pair put in a question. Two requests, sent
+    together: one question for each spoken translated word, and one for each spoken word, each offering the other
+    side's words it is allowed (masked: unit["allowed"]; else every pair). Translated words that aren't spoken (empty
+    core) are named in no question and offered to none, so their rows are 0; a side with no question isn't asked."""
+    lang, tr = labels(lang, tr)
+    L, T = lang.name, tr.name
+    src, en = _cores(unit)
+    src_ref, en_ref = word_refs(src, lang, mode), word_refs(en, tr, mode)
+    state = {_key(L): unit["src_text"], _key(T): unit["tr_text"]}
+    said = [i for i, w in enumerate(unit["tr_words"]) if w["core"]]
+    ok = unit.get("allowed") if masked else None
+    offered = [[0] * len(src) for _ in en]
+    for i in said:
+        for k in range(len(src)):
+            offered[i][k] = 1 if not ok or ok[i][k] else 0
+    to_src = {f"en{i}": {"type": "choice", "instructions": WHICH_SRC.format(L=L, T=T, w=en_ref[i]),
+                         "criteria": {**{f"j{k}": src_ref[k] for k in ks}, "none": NO_SRC.format(L=L, T=T)}}
+              for i in said if (ks := [k for k in range(len(src)) if offered[i][k]])}
+    to_tr = {f"s{k}": {"type": "choice", "instructions": WHICH_TR.format(L=L, T=T, w=src_ref[k]),
+                       "criteria": {**{f"e{i}": en_ref[i] for i in is_}, "none": NO_TR.format(L=L, T=T)}}
+             for k in range(len(src)) if (is_ := [i for i in said if offered[i][k]])}
+
+    async def ask(questions):
+        return await jev.ask(state, questions) if questions else {}
+
+    tr_said, src_said = await together([ask(to_src), ask(to_tr)])  # the answers, by question key
+    a = [[tr_said[f"en{i}"]["probabilities"].get(f"j{k}", 0.0) if offered[i][k] else 0.0 for k in range(len(src))]
+         for i in range(len(en))]
+    b = [[src_said[f"s{k}"]["probabilities"].get(f"e{i}", 0.0) if offered[i][k] else 0.0 for k in range(len(src))]
+         for i in range(len(en))]
+    return a, b, offered
+
+
+async def _hosted(jev: Jev, unit: dict, lang, mode: str, m, tr=None) -> dict:
+    """hosts' entries, each with how its host was found: {side: {word: (host, p, how)}}, how "rule", "question" or
+    "none" (nothing was asked), each side's words in order."""
+    rule = lang.host
+    unknown = tr is not None and tr.code == langs.UNDETERMINED
+    lang, tr = labels(lang, tr)
+    src, en = _cores(unit)
+    said = [i for i, w in enumerate(unit["tr_words"]) if w["core"]]
+    lit_tr = {i for i, row in enumerate(m) if any(v > 0 for v in row)}
+    lit_src = {k for row in m for k, v in enumerate(row) if v > 0}
+    found, requests = {}, []
+    for side, named, words, pool, lit, text in (("src", lang, src, range(len(src)), lit_src, unit["src_text"]),
+                                                ("tr", tr, en, said, lit_tr, unit["tr_text"])):
+        refs = word_refs(words, named, mode)
+        entries, questions = {}, {}
+        for w in (w for w in pool if w not in lit):
+            if not lit or len(pool) < 2 or (side == "tr" and unknown):
+                entries[w] = (None, None, "none")
+            elif side == "src" and rule and (h := rule(words, w)) != langs.ASK:
+                entries[w] = (h, None, "rule")
+            else:
+                entries[w] = None  # from its answer, below
+                questions[f"w{w}"] = {"type": "choice", "instructions": WHICH_HOST.format(L=named.name, w=refs[w]),
+                                      "criteria": {**{f"j{x}": refs[x] for x in pool if x != w}, "none": NO_HOST}}
+        found[side] = entries
+        requests.append(({_key(named.name): text}, questions))
+
+    async def ask(state, questions):
+        return await jev.ask(state, questions) if questions else {}
+
+    # A question left unanswered, or answered with an option it didn't offer, is answered none with no probability.
+    for side, (_, questions), answers in zip(found, requests, await together(ask(*r) for r in requests)):
+        for key, q in questions.items():
+            a = answers.get(key) or {}
+            if (c := a.get("choice")) not in q["criteria"]:
+                a, c = {"probabilities": {}}, "none"
+            found[side][int(key[1:])] = (None if c == "none" else int(c[1:]), a["probabilities"].get(c, 0.0),
+                                         "question")
+    return found
+
+
+async def hosts(jev: Jev, unit: dict, lang, mode: str, m, tr=None) -> dict:
+    """The hosts of the words of a unit that show no cell of its matrix m ([translated word][spoken word]), as
+    groups.joined takes them: {"tr": {i: (host, p)}, "src": {k: (host, p)}}, of translated words the spoken ones. A host
+    is a word of the same side, or None; p is the probability of the answer that gave it, None where none did.
+    A spoken word is hosted by its language's rule where it has one (Lang.host) and the rule doesn't leave it to a
+    question (ASK); every other word is asked, in one choice question a word, which word of its line it serves, the
+    other words of its side offered (a translated word's: the other spoken translated words) and then the no-word
+    option: one request a side, the side's line its state, the two sent together. Nothing is asked about a side of
+    fewer than two words, about a translation of unknown language (langs.UNDETERMINED), nor in a unit where no word
+    shows a cell, where no word could join one: those words have no host, (None, None). mode: the reference mode, as
+    directions'; tr: the translation's langs.TrLang (None: English)."""
+    found = await _hosted(jev, unit, lang, mode, m, tr=tr)
+    return {side: {w: (host, p) for w, (host, p, _) in entries.items()} for side, entries in found.items()}
+
+
+# Each word asked once for its counterpart, from both sides, and the pairs the answers claim kept (directions,
+# claims.matrix). Over the unseen parts of the hand-annotated evaluation sets (eval/), as the player shows them, it
+# lights 8.9% of the translated words that have no source where the pair questions lit 38.9% (ctx_srconly_aligned: a
+# Score question for each pair, src->translation only, phrased as word alignment), and 94.7% of the sure links where
+# they lit 97.8% (docs/superpowers/specs/2026-11-21-influence-claims-design.md). The words it leaves with no pair are
+# given hosts, and the hosts it is sure of make the unit's groups, which the player shows when paused or in its
+# Advanced view (hosts, groups.py; over the same parts a word with a sure link has one in its group 98 to 99% of the
+# time: docs/superpowers/specs/2026-11-22-influence-groups-design.md).
+# With the host questions it costs a little over half what the pair questions do (56% over the twelve sets' units,
+# 61% on a whole film; the two directions alone 46% and 51%). The pair modes stay selectable (--modes) and make no
+# groups; the stored jobs hold ctx_srconly_aligned's scores. Going back is the mode here, themes/default.json's method
+# (jev_<mode>: render.py reads the scores and groups files it names), serve.ENGINES["influence"], and
+# tests/events.json written again (EVENTS=write); new learnsubs then carry no groups.
+DEFAULT_MODE = "ctx_claims"
 EXPERIMENTS = ("ctx", "num", "num_nomask", "prefix", "num_short", "num_enonly", "num_srconly")
+# The parts a mode is made of: a reference mode, then any of the flags score_units reads, joined by "_".
+REFS = ("ctx", "num", "prefix")
+FLAGS = ("short", "enonly", "srconly", "nomask", "note", "claims", *PHRASINGS)
 
 
 async def score_units(jev: Jev, units, lang, mode, tr=None, scored=lambda unit: None, trace_dir=None):
-    """scored: called with each unit as its scores come back. trace_dir: as merge_crossed."""
+    """Each unit's matrix, [translated word][spoken word]. scored: called with each unit as its scores come back.
+    trace_dir: as merge_crossed. A mode with the claims flag asks each word for its counterpart (directions) and keeps
+    the pairs claims.matrix does; the trace's influence.directions has both sides' answers, before the unit's
+    influence.raw. No host is asked for: score_units_grouped's groups need them."""
+    return (await _scored(jev, units, lang, mode, tr, scored, trace_dir, grouping=False))[0]
+
+
+async def score_units_grouped(jev: Jev, units, lang, mode, tr=None, scored=lambda unit: None, trace_dir=None):
+    """(score_units' matrices, {unit id: its groups} for the units that have any), the groups as groups.groups gives
+    them: in a mode with the claims flag, each unit's words that show no cell are given hosts (hosts), and the trace's
+    influence.hosts, after the unit's influence.raw, has each such word (its side, how its host was found, the host,
+    the answer's probability, the word it reached and whether it was kept) and the groups. A pair mode makes none."""
+    return await _scored(jev, units, lang, mode, tr, scored, trace_dir, grouping=True)
+
+
+async def _scored(jev: Jev, units, lang, mode, tr, scored, trace_dir, grouping: bool):
+    """score_units_grouped's two, the groups only where grouping (and the mode is a claims mode's)."""
     ref_mode, *flags = mode.split("_")
     direction = "en" if "enonly" in flags else "src" if "srconly" in flags else "both"
+    made = {}
 
     async def one(u):
-        m = await unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags, direction=direction,
-                                 masked="nomask" not in flags, repeat_note="note" in flags,
-                                 phrasing=next((f for f in flags if f in PHRASINGS), None))
+        if "claims" in flags:
+            a, b, offered = await directions(jev, u, lang, ref_mode, masked="nomask" not in flags, tr=tr)
+            trace.note("influence.directions", dir=trace_dir, unit=u["id"], a=a, b=b)
+            m = claims.matrix(a, b, offered)
+        else:
+            m = await unit_influence(jev, u, lang, ref_mode, tr=tr, short="short" in flags, direction=direction,
+                                     masked="nomask" not in flags, repeat_note="note" in flags,
+                                     phrasing=next((f for f in flags if f in PHRASINGS), None))
         trace.note("influence.raw", dir=trace_dir, unit=u["id"], scores=m)
+        if grouping and "claims" in flags:
+            found = await _hosted(jev, u, lang, ref_mode, m, tr=tr)
+            joined = groups.joined(m, claims.scores(a, b, offered),
+                                   {side: {w: e[:2] for w, e in entries.items()} for side, entries in found.items()})
+            made[u["id"]] = groups.groups(m, [(side, w, r) for (side, w), (r, kept) in joined.items() if kept])
+            trace.note("influence.hosts", dir=trace_dir, unit=u["id"],
+                       words=[{"side": side, "word": w, "how": how, "host": host, "p": p,
+                               "reached": joined[(side, w)][0], "kept": joined[(side, w)][1]}
+                              for side, entries in found.items() for w, (host, p, how) in entries.items()],
+                       groups=made[u["id"]])
         scored(u)
         return m
 
-    return await asyncio.gather(*map(one, units))
+    mats = await asyncio.gather(*map(one, units))
+    return mats, {u["id"]: made[u["id"]] for u in units if made.get(u["id"])}
 
 
 async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambda usd: None, max_questions=None,
                       progress=lambda done, total: None):
-    """modes: <ref mode>[_short|_enonly|_srconly]; each writes influence_jev_<mode>.json (and its .cost.json:
-    what its answers cost, cached ones included, for comparing modes).
+    """modes: <ref mode>[_claims|_short|_enonly|_srconly|_<phrasing>|_nomask|_note]; each writes
+    influence_jev_<mode>.json (and its .cost.json: what its answers cost, cached ones included, host questions too,
+    for comparing modes). claims: each word asked for its counterpart (directions), and the mode also writes
+    groups_jev_<mode>.json, {unit id: groups} for the units that have any (score_units_grouped); the others shape the
+    pair questions, and nomask the claims questions too.
     tr: the language of the translation (tr.srt) as a langs.TrLang; None: English.
     spend: called with each new request's cost as it is paid, merging included.
     max_questions: ValueError before scoring if the units' word pairs are more than this.
-    progress: called with (word pairs scored, of how many: those of the merged units, in each mode), once before
-    scoring and then as each unit's scores come back.
+    progress: called with (word pairs scored, of how many: those of the merged units, in each mode; host questions
+    are not counted), once before scoring and then as each unit's scores and groups come back.
     What it prints starts with the directory's name: a job scores its translations together."""
     jev = Jev(spend=spend)
     try:
@@ -373,9 +535,11 @@ async def run_section(d: Path, lang, modes=(DEFAULT_MODE,), tr=None, spend=lambd
 
         for mode in modes:
             before = jev.cost_all
-            mats = await score_units(jev, todo, lang, mode, tr=tr, scored=scored, trace_dir=d.name)
+            mats, grouped = await score_units_grouped(jev, todo, lang, mode, tr=tr, scored=scored, trace_dir=d.name)
             out = {u["id"]: m for u, m in zip(todo, mats)}
             (d / f"influence_jev_{mode}.json").write_text(json.dumps(out))
+            if "claims" in mode.split("_"):
+                (d / f"groups_jev_{mode}.json").write_text(json.dumps(grouped))
             cost = jev.cost_all - before
             (d / f"influence_jev_{mode}.cost.json").write_text(json.dumps({"cost": cost}))
             print(f"  {d.name}: jev/{mode}: {len(todo)} units, cost ${cost:.4f}")

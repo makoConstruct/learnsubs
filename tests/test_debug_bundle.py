@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from learnsubs.debug import bundle, inputs, pages, run, tracks
+from learnsubs.influence import DEFAULT_MODE
 
 from debug_stubs import EN, HAS_FFMPEG, FakeAligner, make_film, make_run, quiet, srt, stubbed_providers
 
@@ -222,8 +223,30 @@ class BothSourcesTest(Temp):
         raw = next(r for r in trace if r["kind"] == "influence.raw" and r["dir"] == "gloss-en")
         m = influence["matchings"][raw["unit"]]
         self.assertEqual(m["matrices"]["raw"], raw["scores"])
+        # the stubbed job scores in the default mode, and only a claims mode asks the two sides' questions
+        if "claims" in DEFAULT_MODE.split("_"):
+            said = next(r for r in trace if r["kind"] == "influence.directions" and r["dir"] == "gloss-en"
+                        and r["unit"] == raw["unit"])
+            self.assertEqual((m["matrices"]["tr answers"], m["matrices"]["src answers"]), (said["a"], said["b"]))
         self.assertEqual(len(m["matrices"]["allowed"]), len(m["cols"]))
         self.assertTrue(all(len(col) == len(m["rows"]) for col in m["matrices"]["allowed"]))
+
+    def test_a_units_matching_carries_its_groups(self):
+        """Each unit the claims mode scored has its groups in its matching, as its influence.hosts note gives them; the
+        stubbed run's Japanese words are hosted by the word before them, so some units have a group."""
+        if "claims" not in DEFAULT_MODE.split("_"):
+            self.skipTest("only a claims mode makes groups")
+        files, groups = stage_files(self.bundle), 0
+        for v in ("subtitles", "transcript"):
+            trace = [json.loads(line) for line in (self.run_dir / f"job.1/{v}/trace.jsonl").read_text().splitlines()]
+            for t in ("subtitles", "gloss"):
+                matchings = {m["id"]: m for m in files[("influence", v, t)]["matchings"]}
+                hosted = [r for r in trace if r["kind"] == "influence.hosts" and r["dir"] == f"{t}-en"]
+                self.assertTrue(hosted, (v, t))
+                for r in hosted:
+                    self.assertEqual(matchings[f"{v}.{t}.unit.{r['unit']}"]["attrs"]["groups"], r["groups"])
+                groups += sum(len(r["groups"]) for r in hosted)
+        self.assertGreater(groups, 0)
 
     def test_validate_names_a_broken_reference(self):
         broken = self.temp() / "bundle"

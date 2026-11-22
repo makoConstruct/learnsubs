@@ -83,13 +83,21 @@ ENGINES = {
     # 8 lines before a batch and 3 after it. script-1: a Chinese batch with more characters only its other script writes
     # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json)
     "gloss": "prompt-2 turns-1 script-1",
+    # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
+    # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
+    # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
+    # language has them written (langs/noted.py)
+    "glosses": "words-2",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)
     "pair": "overlap-3 credits-1",
     # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
-    # lines, nor a line that opens by repeating the one before it)
-    "influence": "jev-latest ctx_srconly_aligned merge-3",
+    # lines, nor a line that opens by repeating the one before it). claims: each word is asked which word of the other
+    # side it is aligned with, both ways, and the pairs the answers claim are kept (influence.directions, claims.py).
+    # hosts: each word that shows no pair is given a word of its own side it serves, by its language's rule or a
+    # question, and the hosts it is sure of join words into the unit's groups (influence.hosts, groups.py)
+    "influence": "jev-latest ctx_claims hosts merge-3",
 }
 
 # uv.lock's versions (tests/test_pins.py); fastapi isn't in the lock: only the endpoint uses it. certifi is pinned so
@@ -147,10 +155,11 @@ def source_engine(lang, transcribed: bool) -> dict:
 
 
 def translation_engine(kind: str) -> dict:
-    """What made a translation layer, by stage: supplied subtitles have no gloss stage."""
+    """What made a translation layer, by stage: supplied subtitles have no gloss stage; either kind's words are
+    glossed."""
     from .gloss import MODEL
     return {**({"gloss": f"{MODEL} {ENGINES['gloss']}"} if kind == "gloss" else {}),
-            "pair": ENGINES["pair"], "influence": ENGINES["influence"]}
+            "pair": ENGINES["pair"], "influence": ENGINES["influence"], "glosses": f"{MODEL} {ENGINES['glosses']}"}
 
 
 @app.function(image=image, secrets=[secret], timeout=6 * 3600, cpu=4, memory=8192, max_containers=MAX_JOBS)

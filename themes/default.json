@@ -15,6 +15,7 @@
   "max_overlap_cut": 1.0,
   "idle_color": "#d0d0d0",
   "active_color": "#FFFFFF",
+  "pause_colors": ["#FFC857", "#6FD3FF", "#8EE38E", "#FF9EC4", "#B9A2FF", "#FF8A5B", "#F2E86D", "#7BE0C3"],
   "idle_opacity": 1.0,
   "active_opacity": 1.0,
   "tr_only_opacity": 0.9,
@@ -31,5 +32,5 @@
   "lead_in": 0.3,
   "lead_out": 0.4,
   "src_word_gap": null,
-  "method": "jev_ctx_srconly_aligned"
+  "method": "jev_ctx_claims"
 }

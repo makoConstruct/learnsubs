@@ -118,7 +118,8 @@ def with_signs(layer: dict, signs: dict[str, list[list]]) -> dict:
 def _second_script(layer: dict) -> dict:
     """The translation `layer` in its language's second script (languages.json `second`), as the layer's `scripts`
     field: every line converted, and for each unit its `tr` references with their runs placed in the converted
-    line. Times, source words and influences are the layer's own and aren't repeated. Nothing where the language
+    line; where some unit has glosses, each unit's glosses converted as the lines are (`glosses`, None for a unit
+    without). Times, source words and influences are the layer's own and aren't repeated. Nothing where the language
     has one script, or where converting changes no line (Serbian already in Latin letters)."""
     second = langs.second(layer["language"])
     if not second:
@@ -133,5 +134,9 @@ def _second_script(layer: dict) -> dict:
             _invalid(f"a translated word outside line {line}")
         return [line, [at[r] for r in runs]]
 
-    return {"scripts": {second["script"]: {"texts": [text for text, _ in converted],
-                                           "tr": [[placed(line, runs) for line, runs in u["tr"]] for u in layer["units"]]}}}
+    entry = {"texts": [text for text, _ in converted],
+             "tr": [[placed(line, runs) for line, runs in u["tr"]] for u in layer["units"]]}
+    if any("glosses" in u for u in layer["units"]):
+        entry["glosses"] = [[scripts.convert(second["by"], g)[0] for g in u["glosses"]] if "glosses" in u else None
+                            for u in layer["units"]]
+    return {"scripts": {second["script"]: entry}}

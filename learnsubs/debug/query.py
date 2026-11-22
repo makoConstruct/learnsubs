@@ -459,8 +459,9 @@ def _checks(r: Reading, v: str | None) -> list[dict]:
 KNOWN = {"stage", "check", "ingest.read", "sync.fit", "sync.map", "transcribe.marked", "transcribe.dropped",
          "transcribe.sound", "transcribe.boundary", "transcribe.declined", "transcribe.cuts", "transcribe.untranslated",
          "transcribe.joined", "align.said", "align.offsets", "align.guard", "align.written", "align.estimate",
-         "source.frames", "pair.units", "pair.placement", "influence.merge", "influence.raw", "hybrid.code",
-         "vocab.offset", "vocab.names", "vocab.respelt", "vocab.words"}
+         "source.frames", "pair.units", "pair.placement", "influence.merge", "influence.directions", "influence.raw",
+         "influence.hosts", "wordgloss.written", "hybrid.code", "vocab.offset", "vocab.names", "vocab.respelt",
+         "vocab.words"}
 
 
 def _other(r: Reading, v: str) -> list[dict]:

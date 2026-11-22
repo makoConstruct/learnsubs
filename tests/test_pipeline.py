@@ -12,12 +12,13 @@ import traceback
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import numpy as np
 
-from learnsubs import addition, gloss, influence, ingest, job, langs, layers, readings, report, serve, sync, transcribe, vocab
+from learnsubs import (addition, gloss, influence, ingest, job, langs, layers, readings, report, serve, sync,
+                       transcribe, vocab, wordgloss)
 from learnsubs.sealed import seal, unseal
 from learnsubs.text import Cue, _core, clean_tr, load_cues
 from learnsubs.timings import crc
@@ -320,6 +321,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 patch.object(readings, "_annotate", reading_aids), \
                 patch.object(job.subprocess, "run", command), patch.object(job.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
+                patch.object(wordgloss, "gloss_units", AsyncMock(return_value=({}, 0.0, 0))), \
                 patch("httpx.put", upload), patch.object(job, "as_srt", as_srt), \
                 patch.object(job.traceback, "print_exception", lambda e, *args, **kwargs: self.tracebacks.append((e, args, kwargs))), \
                 patch.object(sync, "activity", lambda wav: np.zeros(1200) if activity is None else activity):
@@ -713,10 +715,10 @@ class PipelineTranslationsTest(unittest.TestCase):
             {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles",
              "engine": {"align": serve.align_engine(LANG)}, "cues": 1, "words": 1},
             {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "es",
-             "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1},
+             "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"}, "cues": 1, "units": 1},
             {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de",
              "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
-                        "influence": serve.ENGINES["influence"]}, "cues": 1, "units": 1},
+                        "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"}, "cues": 1, "units": 1},
             {"type": "done"}])
         self.assertEqual(self.events[-1], {"type": "done"})
 

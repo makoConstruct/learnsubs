@@ -53,7 +53,9 @@ line of a transcript). A line is shown at its own times plus its shift, and its 
 shift: that is where its words are, not the file's cue or the transcriber's segment, which aren't stored ("A source line
 is framed by its words", below). A translation layer keeps its text, its units and their influences, and refers to the source's words by
 their place; one in a language with a second script also keeps its lines and its words' places in that script
-(`scripts`, an optional field: "Languages", below). The shift is stored so that a translation made later is paired as one made with the source was: until
+(`scripts`, an optional field: "Languages", below). A unit may keep which of its words go together (`groups`, an
+optional field): lists of its spoken and translated words. A unit may also keep a short gloss of each of its spoken
+words, in the translation's language (`glosses`, an optional field), which a second script keeps too. The shift is stored so that a translation made later is paired as one made with the source was: until
 format 5 a job used the shifts while it ran and dropped them, so a translation added afterwards paired without them. The
 browser makes no use of the shifts: the player and the `.ass` export draw from word and unit times. The loader
 assembles a source and its translations into one in-memory learnsub (`web/src/lib/learnsub/layers.ts`), which the

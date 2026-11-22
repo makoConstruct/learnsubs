@@ -81,10 +81,11 @@ def bare(s: str) -> str:
 
 
 def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
-           language="en"):
+           language="en", groups=None, glosses=None):
     """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
     the archive's sealed copy. Its one translation is tr.srt, of `kind` ("subtitles": supplied; "gloss": ours)
-    in `language`."""
+    in `language`. groups: {unit id: groups} (groups_jev_<mode>.json); a unit with any has them as `groups`.
+    glosses: {unit id: [gloss a spoken word]} (glosses.json); a unit with one that isn't "" has them as `glosses`."""
     if kind not in KINDS:
         raise ValueError(f"Unknown translation kind: {kind}")
     cues = {"src": load_cues(d / "src.srt", lang.clean),
@@ -112,6 +113,10 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             "tr": [ref("tr", w) for w in u["tr_words"]],
             "influence": infl.get(str(u["id"])),
         })
+        if groups and groups.get(str(u["id"])):
+            out_units[-1]["groups"] = groups[str(u["id"])]
+        if glosses and any(glosses.get(str(u["id"])) or ()):
+            out_units[-1]["glosses"] = glosses[str(u["id"])]
         if with_text and any(w.get("above") or w.get("below") for w in u["src_words"]):
             out_units[-1]["read"] = [[w.get("above", ""), w.get("below", "")] for w in u["src_words"]]
     tracks = {side: {"cues": [[c.start, c.end, crc(t)] for c, t in zip(cs, texts[side])]} for side, cs in cues.items()}
@@ -138,6 +143,8 @@ def validate_v3(data):
     translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss: the order of a new
     job's own list. Subtitles added to a source later list after its gloss, by when they were made, and aren't checked here.
     signs: optional, as signs_fit.
+    A unit's groups: optional, as grouped; never on a unit without influence.
+    A unit's glosses: optional, one string a spoken word, not all "", with or without influence.
     """
     def require(ok, label):
         if not ok:
@@ -177,6 +184,24 @@ def validate_v3(data):
                         and (a is None or b is None or a <= b), "word timing")
         return len(words)
 
+    def grouped(groups, counts):
+        """A unit's groups: a non-empty list of [src, tr], each side a non-empty, ascending list of indices in range
+        of its side's count, no word in two groups, three words or more in each."""
+        if not (isinstance(groups, list) and groups):
+            return False
+        taken = (set(), set())
+        for group in groups:
+            if not (isinstance(group, list) and len(group) == 2):
+                return False
+            for side, count, seen in zip(group, counts, taken):
+                if not (isinstance(side, list) and side and all(type(i) is int and 0 <= i < count for i in side)
+                        and all(a < b for a, b in zip(side, side[1:])) and seen.isdisjoint(side)):
+                    return False
+                seen.update(side)
+            if len(group[0]) + len(group[1]) < 3:
+                return False
+        return True
+
     def translation(value):
         """A translation's track, provenance and units."""
         track(value)
@@ -191,6 +216,12 @@ def validate_v3(data):
             require(matrix is None or isinstance(matrix, list) and len(matrix) == ne and all(
                 isinstance(row, list) and len(row) == ns and all(finite(v) and 0 <= v <= 1 for v in row)
                 for row in matrix), "influence dimensions or score")
+            if "groups" in unit:
+                require(matrix is not None and grouped(unit["groups"], (ns, ne)), "groups")
+            if "glosses" in unit:
+                glosses = unit["glosses"]
+                require(isinstance(glosses, list) and len(glosses) == ns and all(isinstance(g, str) for g in glosses)
+                        and any(glosses), "glosses")
             if "read" in unit:
                 require(isinstance(unit["read"], list) and len(unit["read"]) == ns and all(
                     isinstance(reading, list) and len(reading) == 2 and all(isinstance(v, str) for v in reading)

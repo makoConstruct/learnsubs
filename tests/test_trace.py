@@ -248,11 +248,12 @@ class InfluenceTraceTest(unittest.TestCase):
         (d / "units.json").write_text(json.dumps(units))
         self.crossing = {("Are you coming", "tomorrow?")}
         with contextlib.redirect_stdout(io.StringIO()), trace.recording(d):
-            asyncio.run(influence.run_section(d, test_influence.FR, max_questions=100))
+            asyncio.run(influence.run_section(d, test_influence.FR, modes=("ctx_claims",), max_questions=100))
         made = [r for r in records(d) if r["kind"] != "check" or r["name"] == "questions"]
         self.assertEqual([(r["kind"], r.get("why")) for r in made],
                          [("influence.merge", "gap"), ("influence.merge", "crossed"), ("check", None),
-                          ("influence.raw", None), ("influence.raw", None)])
+                          ("influence.directions", None), ("influence.raw", None), ("influence.directions", None),
+                          ("influence.raw", None), ("influence.hosts", None), ("influence.hosts", None)])
         self.assertEqual({r["dir"] for r in made}, {"gloss-de"})
         self.assertEqual((made[1]["into"], made[1]["from"]), (0, [0, 1]))
 

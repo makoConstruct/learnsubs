@@ -27,7 +27,8 @@ class TopOneTest(unittest.TestCase):
     def test_scores_every_direction_with_a_jev(self):
         class Jev:
             async def ask(self, state, questions):
-                return {k: {"score": 0} for k in questions}
+                return {k: {"probabilities": {"none": 1.0}} if q["type"] == "choice" else {"score": 0}
+                        for k, q in questions.items()}
         results = asyncio.run(et.run(Jev(), et.load()[:1]))
         self.assertEqual([(r["lang"], r["tr"], r["words"]) for r in results][0][:2], ("ja", "de"))
         self.assertGreater(results[0]["words"], 20)

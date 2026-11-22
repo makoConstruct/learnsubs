@@ -172,7 +172,7 @@
     "matrices": {"type": "object", "additionalProperties": {
      "type": "array", "items": {"type": "array", "items": {"type": ["number", "null"]}}}},
     "attrs": {"type": "object",
-              "description": "a unit matching's: units (the units it was merged from); and, once its pages are placed, not_shown: {rows, cols}, the places of the words the site's player doesn't show (no text: rebuild drops them; sharp is 0 for them)"}
+              "description": "a unit matching's: units (the units it was merged from); in the claims mode groups (the unit's groups, each [its spoken words' places, its translated words' places]); and, once its pages are placed, not_shown: {rows, cols}, the places of the words the site's player doesn't show (no text: rebuild drops them; sharp is 0 for them)"}
    }
   },
   "cell": {

@@ -508,7 +508,9 @@ class Variant:
 
     def influence(self, c: dict, t: str) -> None:
         """The units after merging those whose translations cross, each from the units it was made of, why each starts
-        where it does, and each unit's word matching: which pairs may be scored (allowed) and the raw scores."""
+        where it does, and each unit's word matching: which pairs may be scored (allowed), the raw scores, and in the
+        claims mode the two sides' answers they were kept from (tr answers, src answers) and the unit's groups (its
+        attrs' groups), where the run noted them."""
         td = self.job.dir(t)
         merged = load_json(td / "units_merged.json") if td else None
         units = load_json(td / "units.json") if td else None
@@ -521,6 +523,8 @@ class Variant:
         answers = {**{("b", r["b"]): r["answers"] for r in records if "b" in r and "answers" in r},
                    **{("into", r["into"]): r["answers"] for r in records if "into" in r and "answers" in r}}
         raw = {r["unit"]: r["scores"] for r in self.records(kind="influence.raw") if r.get("dir") == td.name}
+        said = {r["unit"]: r for r in self.records(kind="influence.directions") if r.get("dir") == td.name}
+        hosted = {r["unit"]: r for r in self.records(kind="influence.hosts") if r.get("dir") == td.name}
         line_words, ids = self.line_words(), self.tr_word_ids.get(t, {})
         items, points, at = [], [], 0
         for u in merged:
@@ -545,8 +549,12 @@ class Variant:
                 matrices["allowed"] = u["allowed"]
             if u["id"] in raw:
                 matrices["raw"] = raw[u["id"]]
+            if u["id"] in said:
+                matrices["tr answers"], matrices["src answers"] = said[u["id"]]["a"], said[u["id"]]["b"]
             c["matchings"].append({"id": f"{self.v}.{t}.unit.{u['id']}", "kind": "unit", "t0": t0, "t1": t1,
-                                   "rows": rows, "cols": cols, "matrices": matrices, "attrs": {"units": parts}})
+                                   "rows": rows, "cols": cols, "matrices": matrices,
+                                   "attrs": {"units": parts, **({"groups": hosted[u["id"]]["groups"]}
+                                                                if u["id"] in hosted else {})}})
         self.add(c, f"{self.v}.{t}.merged", "interval", items)
         self.add(c, f"{self.v}.{t}.boundaries.merged", "point", points)
         if records:

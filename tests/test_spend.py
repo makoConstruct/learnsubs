@@ -107,8 +107,18 @@ class JevTest(unittest.TestCase):
             if self.answer:
                 return httpx.Response(200, json=self.answer(body))
             noul = any(q["type"] == "noul" for q in body["questions"].values())
+
+            def answer(q):
+                if q["type"] == "noul":
+                    return {"noul": 0.0}
+                if q["type"] == "choice":  # the first option
+                    keys = list(q["criteria"])
+                    return {"choice": keys[0], "probabilities": {k: float(k == keys[0]) for k in keys},
+                            "confidence": 1.0}
+                return {"score": 3}
+
             return httpx.Response(200, json={
-                "answers": {k: {"noul": 0.0} if noul else {"score": 3} for k in body["questions"]},
+                "answers": {k: answer(q) for k, q in body["questions"].items()},
                 "usage": {"cost": 0.001 if noul else 0.002}})
 
         self.enterContext(patch.object(jev, "CACHE", self.temp / "cache"))
@@ -154,12 +164,16 @@ class JevTest(unittest.TestCase):
             (self.temp / name).mkdir()
             (self.temp / name / "units.json").write_text(json.dumps(units))
         spent = []
-        asyncio.run(influence.run_section(self.temp / "first", langs.get("fr"), spend=spent.append))
-        self.assertEqual(sorted(spent), [0.001, 0.002, 0.002])  # the merge question, then a score per word
+        asyncio.run(influence.run_section(self.temp / "first", langs.get("fr"), modes=("ctx_claims",),
+                                          spend=spent.append))
+        # the claims mode's: the merge question, then two requests a unit (each word asked for its counterpart, from
+        # either side)
+        self.assertEqual(sorted(spent), [0.001, 0.002, 0.002, 0.002, 0.002])
         again = []
-        asyncio.run(influence.run_section(self.temp / "again", langs.get("fr"), spend=again.append))
+        asyncio.run(influence.run_section(self.temp / "again", langs.get("fr"), modes=("ctx_claims",),
+                                          spend=again.append))
         self.assertEqual(again, [])
-        self.assertEqual(len(self.requests), 3)
+        self.assertEqual(len(self.requests), 5)
 
 
 @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("torchaudio"), "needs torch")

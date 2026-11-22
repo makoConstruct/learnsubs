@@ -69,10 +69,11 @@ def job_caches(d: Path, paid: Path | None = None):
     """The paid answer caches, the LLMs' (work/cache/... otherwise) and the transcriber's (otherwise none), in the job's
     directory, deleted with it: on a warm container they would otherwise keep every job's answers. Under `paid` instead
     when given (the local debugger's, kept across its runs)."""
-    from . import gloss, jev, readings, transcribe, vocab
+    from . import gloss, jev, readings, transcribe, vocab, wordgloss
     root = d / "cache" if paid is None else paid
     saved = {name: (m, m.CACHE) for name, m in
-             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe), ("vocab", vocab))}
+             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe), ("vocab", vocab),
+              ("wordgloss", wordgloss))}
     try:
         for name, (m, _) in saved.items():
             m.CACHE = root / name
@@ -597,13 +598,14 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     subtitles (d/tr.subs, fetched if step 1 didn't) are read, synced to the source's line starts
     (ingest.sync_translation) and checked against the source, and the gloss is written; each is paired with the
     source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
-    its spoken lines: pair.choose_placement); their influences are scored together; each layer is written, the
-    subtitles' with the signs of their file moved as their lines were, then uploaded and reported.
+    its spoken lines: pair.choose_placement); their influences are scored together, and once a translation's are, its
+    word glosses are made (word_glosses); each layer is written, the subtitles' with the signs of their file moved as
+    their lines were, then uploaded and reported.
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
     the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
     exception is raised, and the job fails with it."""
-    from . import langs
+    from . import langs, wordgloss
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
     from .layers import translation_layer, with_signs
@@ -717,17 +719,40 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 shown[0] = percent
                 rep.stage("influence", done=done, total=total)
 
+        async def word_glosses(kind, tr):
+            """glosses.json in the translation's directory: its merged units' word glosses (wordgloss.gloss_units),
+            paid for as influence, {} when none were made. Best effort: units left without are a warning, and so is
+            anything raised here, with {} written; never raised, but for the job being stopped."""
+            td = dirs[kind]
+            try:
+                units = json.loads((td / "units_merged.json").read_text())
+                made, usd, missed = await wordgloss.gloss_units(units, lang, tr,
+                                                                spend=lambda usd: rep.spend("influence", usd))
+                (td / "glosses.json").write_text(json.dumps(made, ensure_ascii=False))
+                asked = [u for u in units if u["src_words"]] if wordgloss.asked(lang, tr) else []
+                trace.note("wordgloss.written", dir=td.name, units=len(asked),
+                           words=sum(len(u["src_words"]) for u in asked),
+                           glossed=sum(bool(g) for gs in made.values() for g in gs), cost=usd)
+                if missed:
+                    rep.log("influence", f"{name(kind)}: {missed} of {len(asked)} lines without word glosses", "warn")
+            except Exception as e:
+                traceback.print_exception(e)
+                rep.log("influence", f"{name(kind)}: no word glosses: {error_text(e)}", "warn")
+                with contextlib.suppress(Exception):
+                    (td / "glosses.json").write_text("{}")
+
         async def score(kind):
             """None, or the Exception that skips it. Any other error (the job was stopped) is raised, and stops the
-            others' scoring (influence.together)."""
+            others' scoring (influence.together). Once scored, its word glosses are made, which never skip it."""
             try:
-                await run_section(dirs[kind], lang, tr=langs.translation(language[kind], allow_und=True),
-                                  spend=lambda usd: rep.spend("influence", usd),
+                tr = langs.translation(language[kind], allow_und=True)
+                await run_section(dirs[kind], lang, tr=tr, spend=lambda usd: rep.spend("influence", usd),
                                   max_questions=question_limit(dirs[kind], free),
                                   progress=lambda done, total: report(kind, done, total))
             except Exception as e:
                 progress.setdefault(kind, (0, 0))  # the sums stop waiting for its total; what it scored stays counted
                 return e
+            await word_glosses(kind, tr)
 
         print(f"influences for {' and '.join(map(name, going))}")
         scored = dict(zip(going, asyncio.run(together(map(score, going)))))
@@ -740,8 +765,13 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             td = dirs[kind]
             units = json.loads((td / "units_merged.json").read_text())
             infl = json.loads((td / f"influence_jev_{DEFAULT_MODE}.json").read_text())
+            grouped = td / f"groups_jev_{DEFAULT_MODE}.json"  # only a claims mode writes it
+            groups = json.loads(grouped.read_text()) if grouped.exists() else None
+            glossed = td / "glosses.json"
+            glosses = json.loads(glossed.read_text()) if glossed.exists() else None
             questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
-            exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language[kind])
+            exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language[kind],
+                                      groups=groups, glosses=glosses)
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
             layers[kind] = translation_layer(source, exported)

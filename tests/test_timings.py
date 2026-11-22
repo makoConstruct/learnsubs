@@ -115,6 +115,55 @@ class AudioTrackTimingsTest(unittest.TestCase):
         self.assertEqual(misses, [])
         self.assertEqual(timings["translations"][0]["units"][0]["src"][0][1], [1, 4])
 
+    def test_a_unit_s_groups_are_on_it_and_a_learnsub_without_any_is_as_before(self) -> None:
+        (self.directory / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nBonjour Marie\n")
+        self.units[0]["src_words"] = [{"cue": 0, "surface": "Bonjour", "start": 1, "end": 1.5},
+                                      {"cue": 0, "surface": "Marie", "start": 1.5, "end": 2}]
+        infl = {"0": [[1, 0.5]]}
+        plain, _ = export(self.directory, self.lang, self.units, infl, with_text=True)
+        self.assertNotIn("groups", plain["translations"][0]["units"][0])
+        for groups in ({}, {"0": []}, {"1": [[[0, 1], [0]]]}):  # none, an empty list, another unit's
+            with self.subTest(groups=groups):
+                timings, _ = export(self.directory, self.lang, self.units, infl, with_text=True, groups=groups)
+                self.assertEqual(json.dumps(timings), json.dumps(plain))
+        timings, misses = export(self.directory, self.lang, self.units, infl, with_text=True,
+                                 groups={"0": [[[0, 1], [0]]]})
+        self.assertEqual(misses, [])
+        [unit] = timings["translations"][0]["units"]
+        self.assertEqual(unit["groups"], [[[0, 1], [0]]])
+        self.assertEqual({k: v for k, v in unit.items() if k != "groups"}, plain["translations"][0]["units"][0])
+
+    def test_groups_on_a_unit_without_influence_are_refused(self) -> None:
+        (self.directory / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nBonjour Marie\n")
+        self.units[0]["src_words"] = [{"cue": 0, "surface": "Bonjour", "start": 1, "end": 1.5},
+                                      {"cue": 0, "surface": "Marie", "start": 1.5, "end": 2}]
+        with self.assertRaisesRegex(ValueError, "groups"):
+            export(self.directory, self.lang, self.units, {}, groups={"0": [[[0, 1], [0]]]})
+
+    def test_a_unit_s_glosses_are_on_it_and_a_learnsub_without_any_is_as_before(self) -> None:
+        (self.directory / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nBonjour Marie\n")
+        self.units[0]["src_words"] = [{"cue": 0, "surface": "Bonjour", "start": 1, "end": 1.5},
+                                      {"cue": 0, "surface": "Marie", "start": 1.5, "end": 2}]
+        infl = {"0": [[1, 0.5]]}
+        plain, _ = export(self.directory, self.lang, self.units, infl, with_text=True)
+        self.assertNotIn("glosses", plain["translations"][0]["units"][0])
+        for glosses in ({}, {"0": ["", ""]}, {"1": ["hello", "Marie"]}):  # none, every one empty, another unit's
+            with self.subTest(glosses=glosses):
+                timings, _ = export(self.directory, self.lang, self.units, infl, with_text=True, glosses=glosses)
+                self.assertEqual(json.dumps(timings), json.dumps(plain))
+        timings, misses = export(self.directory, self.lang, self.units, infl, with_text=True,
+                                 glosses={"0": ["hello", ""]})
+        self.assertEqual(misses, [])
+        [unit] = timings["translations"][0]["units"]
+        self.assertEqual(unit["glosses"], ["hello", ""])
+        self.assertEqual({k: v for k, v in unit.items() if k != "glosses"}, plain["translations"][0]["units"][0])
+
+    def test_a_unit_without_influence_has_its_glosses(self) -> None:
+        timings, _ = export(self.directory, self.lang, self.units, {}, with_text=True, glosses={"0": ["hello"]})
+        [unit] = timings["translations"][0]["units"]
+        self.assertIsNone(unit["influence"])
+        self.assertEqual(unit["glosses"], ["hello"])
+
     def test_older_callers_do_not_get_invented_audio_metadata(self) -> None:
         for with_text in (False, True):
             with self.subTest(with_text=with_text):
@@ -203,6 +252,86 @@ class V3ValidationTest(unittest.TestCase):
                       {"en": [[1000, 2000, "Mom", 1]]}, {"en": "Mom"}, [[1000, 2000, "Mom"]], None):
             with self.subTest(signs=signs), self.assertRaisesRegex(ValueError, "signs"):
                 contract.validate_v3({**data, "signs": signs})
+
+    @staticmethod
+    def grouped(groups):
+        """A learnsub of one unit of four spoken and three translated words, with these groups."""
+        unit = {"start": 1, "end": 2, "src": [[0, [i, i + 1], 1, 2] for i in range(0, 8, 2)],
+                "tr": [[0, [i, i + 1]] for i in range(0, 6, 2)], "influence": [[0.5] * 4] * 3, "groups": groups}
+        return {"format": "learnsub-timings", "version": 3, "lang": "fr",
+                "source": {"cues": [[1000, 2000, "a"]], "texts": ["a b c d"]},
+                "translations": [{"kind": "subtitles", "language": "en", "cues": [[1000, 2000, "b"]],
+                                  "texts": ["e f g"], "provenance": "provided", "units": [unit]}]}
+
+    def test_groups_of_a_unit_s_spoken_and_translated_words(self):
+        contract.validate_v3(self.grouped([[[0, 1], [0]], [[3], [1, 2]]]))
+        contract.validate_v3(self.grouped([[[0, 1, 2, 3], [0, 1, 2]]]))
+
+    def test_rejects_malformed_groups(self):
+        cases = {
+            "not a list": {"src": [0, 1], "tr": [0]},
+            "an empty list": [],
+            "a group not a list": [7],
+            "a group of three lists": [[[0, 1], [0], [1]]],
+            "a group of one list": [[[0, 1, 2]]],
+            "a side not a list": [[[0, 1], 0]],
+            "an index not an integer": [[[0, 1.0], [0]]],
+            "an index a boolean": [[[0, True], [0]]],
+            "a negative index": [[[-1, 0], [0]]],
+            "a spoken index out of range": [[[0, 4], [0]]],
+            "a translated index out of range": [[[0, 1], [3]]],
+            "a side out of order": [[[1, 0], [0]]],
+            "a word twice in a side": [[[0, 0], [1]]],
+            "a spoken word in two groups": [[[0, 1], [0]], [[1, 2], [2]]],
+            "a translated word in two groups": [[[0, 1], [0]], [[2, 3], [0]]],
+            "an empty spoken side": [[[], [0, 1, 2]]],
+            "an empty translated side": [[[0, 1, 2], []]],
+            "fewer than three words": [[[0], [0]]],
+        }
+        for case, groups in cases.items():
+            with self.subTest(case), self.assertRaisesRegex(ValueError, "groups"):
+                contract.validate_v3(self.grouped(groups))
+
+    def test_rejects_groups_on_a_unit_without_influence(self):
+        data = self.grouped([[[0, 1], [0]]])
+        data["translations"][0]["units"][0]["influence"] = None
+        with self.assertRaisesRegex(ValueError, "groups"):
+            contract.validate_v3(data)
+
+    def glossed(self, glosses, influence=None):
+        """grouped()'s learnsub of four spoken words without groups, its unit with these glosses and influence."""
+        data = self.grouped(None)
+        unit = data["translations"][0]["units"][0]
+        del unit["groups"]
+        unit |= {"influence": influence, "glosses": glosses}
+        return data
+
+    def test_glosses_of_a_unit_s_spoken_words_with_or_without_influence(self):
+        for influence in (None, [[0.5] * 4] * 3):
+            with self.subTest(influence=influence):
+                contract.validate_v3(self.glossed(["love", "", "[topic]", "here"], influence))
+                contract.validate_v3(self.glossed(["", "", "", "here"], influence))
+
+    def test_rejects_glosses_not_a_list(self):
+        with self.assertRaisesRegex(ValueError, "glosses"):
+            contract.validate_v3(self.glossed("love"))  # as long as the four spoken words: only its type is wrong
+
+    def test_rejects_glosses_with_one_not_a_string(self):
+        for gloss in (None, 1, ["love"]):
+            with self.subTest(gloss=gloss), self.assertRaisesRegex(ValueError, "glosses"):
+                contract.validate_v3(self.glossed(["love", gloss, "[topic]", "here"]))
+
+    def test_rejects_fewer_glosses_than_spoken_words(self):
+        with self.assertRaisesRegex(ValueError, "glosses"):
+            contract.validate_v3(self.glossed(["love", "", "[topic]"]))
+
+    def test_rejects_more_glosses_than_spoken_words(self):
+        with self.assertRaisesRegex(ValueError, "glosses"):
+            contract.validate_v3(self.glossed(["love", "", "[topic]", "here", "now"]))
+
+    def test_rejects_glosses_all_empty(self):
+        with self.assertRaisesRegex(ValueError, "glosses"):
+            contract.validate_v3(self.glossed(["", "", "", ""]))
 
     def test_rejects_gloss_before_subtitles(self):
         data = fixture(3)
