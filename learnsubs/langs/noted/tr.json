@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[niteleyici]",
+     "kendinden sonraki ismi niteleyen bir sıfattan, bir miktardan, bir söz öbeğinden ya da bir yan cümleden sonra (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[iyelik]",
+     "yalnızca kendinden sonraki ismin sahibi olan bir isim ya da zamirden sonra (他的杯子, 面的味道)"
+    ],
+    [
+     "[adlaştırıcı]",
+     "arkasında isim olmadan, kastedilen şeyin ya da kişinin yerini tutarak (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[kesinlik]",
+     "bir bildirme cümlesini kapatırken, çoğu zaman 是 ya da 会 ile birlikte (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[tamamlanmış]",
+     "bir fiil ile yan cümlesinde ondan sonra gelen öğe arasında, gerçekleşmiş bir eylem için (哭了一晚, 做了什么)"
+    ],
+    [
+     "[yeni durum]",
+     "bir cümlenin ya da yan cümlenin son sözcüğü olarak, şimdiki durum için: bir değişiklik, yeni anlaşılan ya da kararlaştırılan bir şey, geçmiş bir süre, 别 ya da 不 ile artık değil, 太 ile fazla (知道了, 懂了, 好多年了, 别吃了, 太贵了), ancak satır yalnızca bir eylemin yapıldığını bildiriyorsa bu [tamamlanmış] olur (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[öneri]",
+     "bir öneriyi, bir ricayı ya da yumuşak bir emri kapatırken (走吧, 快吃吧)"
+    ],
+    [
+     "[tahmin]",
+     "konuşanın doğru çıkmasını beklediği bir tahmini kapatırken (是你吧, 好多年了吧)"
+    ],
+    [
+     "[kabullenme]",
+     "isteksiz bir onayı kapatırken (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[soru]",
+     "bir soruyu kapatırken ya da aynı şeyi başka birine sorarken (怎么办呢, 你呢)"
+    ],
+    [
+     "[süreklilik]",
+     "o an süren bir şeyi bildiren cümleyi kapatırken, çoğu zaman 在, 正 ya da 着 ile birlikte (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[vurgu]",
+     "birini düzelten bir cümleyi kapatırken (还早呢)"
+    ],
+    [
+     "[duraklama]",
+     "cümle ortasında bir konu öğesinden sonra"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "o zaman",
+     "bir koşuldan ya da bir nedenden çıkan sonuç için (你去我就去, 那就走吧)"
+    ],
+    [
+     "hemen",
+     "hemen yapılan ya da başka bir şeyin hemen ardından yapılan bir şey için (这就来, 吃完就走)"
+    ],
+    [
+     "sadece",
+     "sınırlama için (就这些, 就一个)"
+    ],
+    [
+     "tam",
+     "bir yeri, bir zamanı ya da bir şeyi kesin olarak belirtirken (就在这儿, 就是他)"
+    ],
+    [
+     "çoktan",
+     "beklenenden erken olan için (三岁就会)"
+    ],
+    [
+     "[vurgu]",
+     "vurgulanan bir tutum için, diğerlerinin hiçbiri uymadığında (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "ancak",
+     "beklenenden geç olan ya da yalnızca bir koşulla gerçekleşen için (到家才发)"
+    ],
+    [
+     "sadece",
+     "küçük bir miktar için (才三岁)"
+    ],
+    [
+     "yeni",
+     "kısa süre önce olan için (才来)"
+    ],
+    [
+     "[vurgu]",
+     "sert bir karşılıkta ya da bir inkârda (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "hepsi",
+     "kendinden önce adı geçen kişilerin ya da şeylerin tümünü toplayarak (我们都去, 这些都是)"
+    ],
+    [
+     "her",
+     "bir soru sözcüğünden sonra, olabilecek her biri için (什么都吃, 谁都知道)"
+    ],
+    [
+     "hiç",
+     "bir soru sözcüğünden sonra ve olumsuz bir fiilden önce, hiçbiri anlamında (什么都没有, 谁都不信)"
+    ],
+    [
+     "bile",
+     "连 ile ya da uç bir durumla (连他都知道)"
+    ],
+    [
+     "bile",
+     "一 ve bir ölçü sözcüğüyle, olumsuz bir fiilden önce (一点都没有, 一个都不要)"
+    ],
+    [
+     "çoktan",
+     "yan cümleyi kapatan 了 ile (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "hâlâ",
+     "süren bir şey için (还在, 还是)"
+    ],
+    [
+     "henüz",
+     "没 ya da 不 ile, şimdiye kadar olmamış olan için (还没, 还不知道)"
+    ],
+    [
+     "ayrıca",
+     "ekleme için (还有, 还要)"
+    ],
+    [
+     "daha da",
+     "bir karşılaştırmada (比他还高)"
+    ],
+    [
+     "[vurgu]",
+     "şaşkınlık ya da sitem için (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[iyelik]",
+     "iki isim arasında, birincisi ikincinin sahibi olarak (私の本, 彼女の声)"
+    ],
+    [
+     "[niteleyici]",
+     "iki isim arasında, birincisi ikincinin ne türden, neyin, nerede ya da ne zaman olduğunu belirterek (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[özne]",
+     "bir ismi niteleyen yan cümlenin içinde, yan cümlenin söylediğini yapan ya da o olan için (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[adlaştırıcı]",
+     "bir fiil ya da sıfattan sonra ve は, が, を, に, で ya da も öncesinde, yan cümlesini adlaştırarak (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[zamir]",
+     "bir ismin yerini tutarak (赤いの, そんなの)"
+    ],
+    [
+     "[açıklama]",
+     "bir bildirme cümlesinin son sözcüğü olarak ya da だ, です, よ ve ね öncesinde (好きなの, 行くのだ)"
+    ],
+    [
+     "[soru]",
+     "bir sorunun son sözcüğü olarak ya da か öncesinde (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[varış yeri]",
+     "bir şeyin gittiği yer için (学校に行く)"
+    ],
+    [
+     "[alıcı]",
+     "kendisine bir şey verilen, söylenen ya da gösterilen kişi için (彼に言う)"
+    ],
+    [
+     "[kaynak]",
+     "もらう, 借りる ya da 習う ile, bir şeyin kendisinden alındığı kişi için (彼にもらう)"
+    ],
+    [
+     "[sonuç]",
+     "なる ve する ile, bir şeyin dönüştüğü ya da getirildiği şey için (医者になる, 気分になる)"
+    ],
+    [
+     "[hedef]",
+     "会う, 乗る, 似る, 気をつける ve benzerleriyle, fiilin yöneldiği şey için (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[konum]",
+     "bir şeyin bulunduğu yer için (東京にいる)"
+    ],
+    [
+     "[zaman]",
+     "bir şeyin olduğu zaman için (三時に)"
+    ],
+    [
+     "[eyleyen]",
+     "edilgen ya da ettirgen yapıda eylemi yapan için (犬に噛まれた)"
+    ],
+    [
+     "[zaman sınırı]",
+     "まで sonrasında, bir zaman sınırı için (までに)"
+    ],
+    [
+     "[amaç]",
+     "bir şeyin ne için yapıldığını belirtirken (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[zarf]",
+     "bir sıfat kökünden sonra, onu zarfa çevirerek (本当に, 静かに)"
+    ],
+    [
+     "rağmen",
+     "bir yan cümleyi kapatan の sonrasında (ないのに)"
+    ],
+    [
+     "[pişmanlık]",
+     "bir cümlenin son sözcüğü olarak の sonrasında, olması gerekmiş olan için (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[özne]",
+     "yapan ya da olan kişi veya şey için"
+    ],
+    [
+     "[nesne]",
+     "sevmenin, istemenin, yapabilmenin ya da anlamanın nesnesi (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "ama",
+     "bir yan cümleden sonra, ardından gelenle bir karşıtlık için (行くが)"
+    ],
+    [
+     "[giriş]",
+     "yalnızca ardından geleceğe giriş yapan bir yan cümleden sonra ya da cümlenin sonunda askıda kalarak (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ve",
+     "isimleri bağlarken (犬と猫)"
+    ],
+    [
+     "[birliktelik]",
+     "bir şeyin kiminle birlikte yapıldığı için (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[karşılaştırma]",
+     "bir şeyin neyle aynı ya da neden farklı olduğu için (彼と同じ, 前と違う)"
+    ],
+    [
+     "[alıntı]",
+     "söyleme, düşünme ya da adlandırma öncesinde (と言う, と思う, という)"
+    ],
+    [
+     "-se",
+     "yalın biçimdeki bir fiil ya da だ sonrasında, bir koşul için (行くと, だと)"
+    ],
+    [
+     "-ince",
+     "yalın biçimdeki bir fiilden sonra, başka bir şey olunca gerçekleşen için (開けると)"
+    ],
+    [
+     "[gereklilik]",
+     "bir cümlenin son sözcüğü olarak ない sonrasında, yapılması gereken için (行かないと)"
+    ],
+    [
+     "[biçim]",
+     "bir ses ya da tarz bildiren sözcükten sonra (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[eylem yeri]",
+     "bir şeyin yapıldığı yer için (公園で遊ぶ)"
+    ],
+    [
+     "[araç]",
+     "bir taşıt, bir alet, bir dil ya da kullanılan şey için (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[malzeme]",
+     "bir şeyin neyden yapıldığı için (木で作る)"
+    ],
+    [
+     "[miktar]",
+     "gereken süre, fiyat ya da kişi sayısı için (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[neden]",
+     "bir neden için (病気で)"
+    ],
+    [
+     "ve",
+     "だ ek-fiilinin bağlama biçimi olarak (子供で, 静かで)"
+    ],
+    [
+     "peki",
+     "bir cümlenin ilk sözcüğü olarak tek başına"
+    ],
+    [
+     "o zaman",
+     "では içinde, bir cümlenin ilk sözcükleri olarak"
+    ],
+    [
+     "ama",
+     "でも içinde, bir cümlenin ilk sözcükleri olarak"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "de",
+     "ekleme için (私も, 犬も猫も)"
+    ],
+    [
+     "bile",
+     "uç bir durumla (子供でも)"
+    ],
+    [
+     "bile",
+     "bir sayı ya da miktar ve olumsuz bir fiille (一つも)"
+    ],
+    [
+     "hiç",
+     "bir soru sözcüğünden sonra, olumsuz bir fiille (誰も来ない, 何もない)"
+    ],
+    [
+     "-se bile",
+     "bir fiilin て biçiminden sonra (行っても)"
+    ],
+    [
+     "[vurgu]",
+     "kalıplaşmış bir sözcükte (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[soru]",
+     "bir soruyu kapatırken (行くか)"
+    ],
+    [
+     "veya",
+     "seçenekler arasında (犬か猫, とか)"
+    ],
+    [
+     "bir",
+     "bir soru sözcüğünden sonra (誰か, 何か)"
+    ],
+    [
+     "mi",
+     "cümle içindeki bir soruyu kapatırken (行くか分からない)"
+    ],
+    [
+     "belki",
+     "も öncesinde (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

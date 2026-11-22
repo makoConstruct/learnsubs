@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[修飾]",
+     "喺形容詞、數量、詞組或者子句後面，形容後面嘅名詞 (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[所屬]",
+     "淨係喺名詞或者代詞後面，表示後面嘅名詞屬於佢 (他的杯子, 面的味道)"
+    ],
+    [
+     "[名詞化]",
+     "後面冇名詞，代表所指嘅嘢或者人 (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[肯定]",
+     "用喺陳述句句尾，通常喺是或者会後面 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[完成]",
+     "喺動詞同子句入面跟住佢嘅成分之間，表示做咗嘅動作 (哭了一晚, 做了什么)"
+    ],
+    [
+     "[新情況]",
+     "做句子或者子句最後一個字，表示而家嘅狀況：一個變化、啱啱明白或者決定咗嘅事、過咗嘅時間、同别或者不一齊表示唔再、同太一齊表示過頭 (知道了, 懂了, 好多年了, 别吃了, 太贵了)，除非句子淨係講某個動作做咗，噉就係[完成] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[建議]",
+     "用喺提議、請求或者溫和命令嘅句尾 (走吧, 快吃吧)"
+    ],
+    [
+     "[推測]",
+     "用喺講嘢嘅人估計啱嘅猜測嘅句尾 (是你吧, 好多年了吧)"
+    ],
+    [
+     "[讓步]",
+     "用喺勉強答應嘅句尾 (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[疑問]",
+     "用喺問句句尾，或者向其他人問返同一樣嘢 (怎么办呢, 你呢)"
+    ],
+    [
+     "[進行]",
+     "用喺講緊發生緊乜嘢嘅陳述句句尾，通常同在、正或者着一齊用 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[強調]",
+     "用喺糾正人哋嘅陳述句句尾 (还早呢)"
+    ],
+    [
+     "[停頓]",
+     "喺句子中間嘅話題後面"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "就",
+     "表示由條件或者原因引出嘅結果 (你去我就去, 那就走吧)"
+    ],
+    [
+     "即刻",
+     "表示即刻做嘅事，或者緊接住另一件事之後做嘅事 (这就来, 吃完就走)"
+    ],
+    [
+     "淨係",
+     "表示限定 (就这些, 就一个)"
+    ],
+    [
+     "正正",
+     "確指一個地方、時間或者事物 (就在这儿, 就是他)"
+    ],
+    [
+     "已經",
+     "表示比預期早 (三岁就会)"
+    ],
+    [
+     "[強調]",
+     "強調某種態度，其他用法都唔啱嘅時候用 (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "先",
+     "表示比預期遲，或者要有某個條件先會發生 (到家才发)"
+    ],
+    [
+     "得",
+     "表示數量少 (才三岁)"
+    ],
+    [
+     "啱啱",
+     "表示啱啱發生，過咗唔耐 (才来)"
+    ],
+    [
+     "[強調]",
+     "用喺反駁或者否認 (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "全部",
+     "總括前面講到嘅人或者事物 (我们都去, 这些都是)"
+    ],
+    [
+     "全部",
+     "喺疑問詞後面，表示可能有嘅每一個 (什么都吃, 谁都知道)"
+    ],
+    [
+     "任何",
+     "喺否定詞前面嘅疑問詞後面，表示完全冇 (什么都没有, 谁都不信)"
+    ],
+    [
+     "連",
+     "同连一齊用，或者講極端情況 (连他都知道)"
+    ],
+    [
+     "連",
+     "同一加量詞一齊用，喺否定詞前面 (一点都没有, 一个都不要)"
+    ],
+    [
+     "已經",
+     "子句以了收尾嘅時候 (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "仲",
+     "表示仲持續緊嘅事 (还在, 还是)"
+    ],
+    [
+     "仲",
+     "同没或者不一齊用，表示到而家都未發生嘅事 (还没, 还不知道)"
+    ],
+    [
+     "仲",
+     "表示補充 (还有, 还要)"
+    ],
+    [
+     "更加",
+     "用喺比較 (比他还高)"
+    ],
+    [
+     "[強調]",
+     "表示驚訝或者責怪 (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[所屬]",
+     "喺兩個名詞之間，前一個擁有後一個 (私の本, 彼女の声)"
+    ],
+    [
+     "[修飾]",
+     "喺兩個名詞之間，前一個講後一個係乜嘢種類、乜嘢做嘅、喺邊度或者幾時 (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[主語]",
+     "喺形容名詞嘅子句入面，表示做子句所講嘅動作或者處於子句所講狀態嘅人或者事物 (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[名詞化]",
+     "喺動詞或者形容詞之後，は、が、を、に、で或者も之前，將佢個子句變成一樣嘢 (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[代詞]",
+     "代替一個名詞 (赤いの, そんなの)"
+    ],
+    [
+     "[解釋]",
+     "做陳述句最後一個字，或者喺だ、です、よ同ね前面 (好きなの, 行くのだ)"
+    ],
+    [
+     "[疑問]",
+     "做問句最後一個字，或者喺か前面 (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[目的地]",
+     "表示去到嘅地方 (学校に行く)"
+    ],
+    [
+     "[接受者]",
+     "表示畀嘢、講嘢或者畀嘢睇嘅對象 (彼に言う)"
+    ],
+    [
+     "[來源]",
+     "同もらう、借りる或者習う一齊用，表示由邊個嗰度攞到嘢 (彼にもらう)"
+    ],
+    [
+     "[結果]",
+     "同なる同する一齊用，表示變成或者整成嘅嘢 (医者になる, 気分になる)"
+    ],
+    [
+     "[指向]",
+     "表示動詞指向嘅對象，用喺会う、乗る、似る、気をつける呢類動詞 (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[所在]",
+     "表示嘢喺邊度 (東京にいる)"
+    ],
+    [
+     "[時間]",
+     "表示幾時 (三時に)"
+    ],
+    [
+     "[施事]",
+     "喺被動句或者使役句入面表示做動作嘅人 (犬に噛まれた)"
+    ],
+    [
+     "[期限]",
+     "喺まで後面，表示時間嘅期限 (までに)"
+    ],
+    [
+     "[目的]",
+     "表示做嘢嘅目的 (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[副詞]",
+     "喺形容詞詞幹後面，將佢變成副詞 (本当に, 静かに)"
+    ],
+    [
+     "雖然",
+     "喺收尾一個子句嘅の後面 (ないのに)"
+    ],
+    [
+     "[遺憾]",
+     "喺做句子最後一個字嘅の後面，表示本應該發生嘅事 (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[主語]",
+     "表示做某件事或者處於某種狀態嘅人或者事物"
+    ],
+    [
+     "[對象]",
+     "表示喜歡、想要、能夠或者明白嘅對象 (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "但係",
+     "喺子句後面，表示同後面嘅內容對比 (行くが)"
+    ],
+    [
+     "[鋪墊]",
+     "喺淨係引出後面內容嘅子句後面，或者拖喺句尾 (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "同埋",
+     "連接名詞 (犬と猫)"
+    ],
+    [
+     "[同伴]",
+     "表示同邊個一齊做嘢 (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[比較]",
+     "表示同乜嘢一樣或者唔同 (彼と同じ, 前と違う)"
+    ],
+    [
+     "[引用]",
+     "喺講、諗或者叫做之前 (と言う, と思う, という)"
+    ],
+    [
+     "如果",
+     "喺動詞或者だ嘅普通形後面，表示條件 (行くと, だと)"
+    ],
+    [
+     "嗰陣",
+     "喺動詞嘅普通形後面，表示另一件事一發生就跟住發生嘅事 (開けると)"
+    ],
+    [
+     "[必須]",
+     "喺做句子最後一個字嘅ない後面，表示一定要做嘅事 (行かないと)"
+    ],
+    [
+     "[狀態]",
+     "喺表示聲音或者樣子嘅詞後面 (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[動作地點]",
+     "表示做某件事嘅地方 (公園で遊ぶ)"
+    ],
+    [
+     "[手段]",
+     "表示交通工具、工具、語言或者所用嘅嘢 (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[材料]",
+     "表示嘢用乜嘢整成 (木で作る)"
+    ],
+    [
+     "[數量]",
+     "表示所需嘅時間、價錢或者人數 (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[原因]",
+     "表示原因 (病気で)"
+    ],
+    [
+     "又",
+     "作為だ嘅連接形 (子供で, 静かで)"
+    ],
+    [
+     "所以",
+     "單獨做句子第一個字"
+    ],
+    [
+     "噉",
+     "以では嘅形式做句子開頭"
+    ],
+    [
+     "但係",
+     "以でも嘅形式做句子開頭"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "都",
+     "表示添加 (私も, 犬も猫も)"
+    ],
+    [
+     "連",
+     "同極端情況一齊用 (子供でも)"
+    ],
+    [
+     "都",
+     "同數字或者數量加否定一齊用 (一つも)"
+    ],
+    [
+     "都",
+     "喺疑問詞後面，同否定一齊用 (誰も来ない, 何もない)"
+    ],
+    [
+     "就算",
+     "喺動詞嘅て形後面 (行っても)"
+    ],
+    [
+     "[強調]",
+     "喺固定詞語入面 (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[疑問]",
+     "用喺問句句尾 (行くか)"
+    ],
+    [
+     "或者",
+     "喺選項之間 (犬か猫, とか)"
+    ],
+    [
+     "某-",
+     "喺疑問詞後面 (誰か, 何か)"
+    ],
+    [
+     "係咪",
+     "用喺句子入面嘅間接問句句尾 (行くか分からない)"
+    ],
+    [
+     "可能",
+     "喺も前面 (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

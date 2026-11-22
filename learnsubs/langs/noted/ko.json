@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[관형어]",
+     "형용사, 수량, 구 또는 절 뒤에서 뒤의 명사를 꾸밀 때 (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[소유]",
+     "뒤의 명사를 소유하는 명사나 대명사 바로 뒤에서만 (他的杯子, 面的味道)"
+    ],
+    [
+     "[명사화]",
+     "뒤에 명사 없이 그 사물이나 사람을 가리킬 때 (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[단정]",
+     "평서문을 맺을 때, 흔히 是나 会 뒤에서 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[완료]",
+     "동사와 같은 절에서 그 뒤에 오는 말 사이에서, 이루어진 동작을 나타낼 때 (哭了一晚, 做了什么)"
+    ],
+    [
+     "[변화]",
+     "문장이나 절의 마지막 말로 지금의 상황을 나타낼 때: 변화, 방금 깨닫거나 정한 것, 지나간 시간, 别나 不와 함께 더 이상 하지 않음, 太와 함께 지나침 (知道了, 懂了, 好多年了, 别吃了, 太贵了), 다만 동작을 했다는 것만 알리는 문장이면 [완료] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[제안]",
+     "제안, 요청 또는 가벼운 명령을 맺을 때 (走吧, 快吃吧)"
+    ],
+    [
+     "[추측]",
+     "말하는 이가 맞으리라 여기는 추측을 맺을 때 (是你吧, 好多年了吧)"
+    ],
+    [
+     "[수긍]",
+     "마지못한 승낙을 맺을 때 (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[의문]",
+     "의문문을 맺거나, 같은 것을 다른 사람에게 되물을 때 (怎么办呢, 你呢)"
+    ],
+    [
+     "[진행]",
+     "지금 벌어지고 있는 일을 말하는 평서문을 맺을 때, 흔히 在, 正 또는 着와 함께 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[강조]",
+     "상대의 생각을 바로잡는 평서문을 맺을 때 (还早呢)"
+    ],
+    [
+     "[쉼]",
+     "문장 중간에서 화제 뒤에"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "그러면",
+     "조건이나 이유에서 뒤따르는 일에 (你去我就去, 那就走吧)"
+    ],
+    [
+     "곧바로",
+     "지체 없이 하는 일, 또는 다른 일에 잇따라 하는 일에 (这就来, 吃完就走)"
+    ],
+    [
+     "단지",
+     "범위를 한정할 때 (就这些, 就一个)"
+    ],
+    [
+     "바로",
+     "장소, 때 또는 대상을 꼭 집어 말할 때 (就在这儿, 就是他)"
+    ],
+    [
+     "벌써",
+     "예상보다 이를 때 (三岁就会)"
+    ],
+    [
+     "[강조]",
+     "다른 어느 뜻도 맞지 않고 태도를 힘주어 말할 때 (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "비로소",
+     "예상보다 늦거나 어떤 조건에서만 일어날 때 (到家才发)"
+    ],
+    [
+     "겨우",
+     "적은 양에 (才三岁)"
+    ],
+    [
+     "방금",
+     "조금 전에 일어난 일에 (才来)"
+    ],
+    [
+     "[강조]",
+     "반박이나 부정에서 (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "모두",
+     "앞에 나온 사람이나 사물을 아울러 말할 때 (我们都去, 这些都是)"
+    ],
+    [
+     "-든지",
+     "의문사 뒤에서, 있을 수 있는 모든 것을 가리킬 때 (什么都吃, 谁都知道)"
+    ],
+    [
+     "-도",
+     "부정어 앞의 의문사 뒤에서, 하나도 없음을 나타낼 때 (什么都没有, 谁都不信)"
+    ],
+    [
+     "-조차",
+     "连 또는 극단적인 경우와 함께 (连他都知道)"
+    ],
+    [
+     "-도",
+     "一와 양사 뒤, 부정어 앞에서 (一点都没有, 一个都不要)"
+    ],
+    [
+     "벌써",
+     "절을 맺는 了와 함께 (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "아직",
+     "계속되고 있는 일에 (还在, 还是)"
+    ],
+    [
+     "아직",
+     "没나 不와 함께, 지금까지 일어나지 않은 일에 (还没, 还不知道)"
+    ],
+    [
+     "또",
+     "덧붙일 때 (还有, 还要)"
+    ],
+    [
+     "더",
+     "비교에서 (比他还高)"
+    ],
+    [
+     "[강조]",
+     "놀라움이나 나무람에 (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[소유]",
+     "두 명사 사이에서, 앞 명사가 뒤 명사를 소유할 때 (私の本, 彼女の声)"
+    ],
+    [
+     "[관형어]",
+     "두 명사 사이에서, 앞 명사가 뒤 명사의 종류, 재료, 장소 또는 때를 말할 때 (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[주격]",
+     "명사를 꾸미는 절 안에서, 그 절이 말하는 동작이나 상태의 주체에 (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[명사화]",
+     "동사나 형용사 뒤, は, が, を, に, で 또는 も 앞에서 그 절을 하나의 사물로 만들 때 (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[명사 대용]",
+     "명사를 대신할 때 (赤いの, そんなの)"
+    ],
+    [
+     "[설명]",
+     "평서문의 마지막 말로, 또는 だ, です, よ, ね 앞에서 (好きなの, 行くのだ)"
+    ],
+    [
+     "[의문]",
+     "의문문의 마지막 말로, 또는 か 앞에서 (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[도착점]",
+     "무엇이 가는 곳에 (学校に行く)"
+    ],
+    [
+     "[상대]",
+     "무엇을 받거나 듣거나 보는 사람에 (彼に言う)"
+    ],
+    [
+     "[출처]",
+     "もらう, 借りる 또는 習う와 함께, 무엇을 얻어 오는 사람에 (彼にもらう)"
+    ],
+    [
+     "[변화 결과]",
+     "なる와 する와 함께, 무엇이 되거나 무엇으로 만들어지는 결과에 (医者になる, 気分になる)"
+    ],
+    [
+     "[대상]",
+     "会う, 乗る, 似る, 気をつける 같은 동사의 동작이 향하는 대상에 (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[존재 장소]",
+     "무엇이 있는 곳에 (東京にいる)"
+    ],
+    [
+     "[시간]",
+     "어떤 일이 일어나는 때에 (三時に)"
+    ],
+    [
+     "[행위자]",
+     "수동문이나 사역문에서 동작을 하는 사람에 (犬に噛まれた)"
+    ],
+    [
+     "[기한]",
+     "まで 뒤에서, 시간의 기한에 (までに)"
+    ],
+    [
+     "[목적]",
+     "무엇을 하는 목적에 (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[부사형]",
+     "형용사 어간 뒤에서 부사로 만들 때 (本当に, 静かに)"
+    ],
+    [
+     "-는데도",
+     "절을 맺는 の 뒤에서 (ないのに)"
+    ],
+    [
+     "[유감]",
+     "문장의 마지막 말인 の 뒤에서, 그랬어야 했던 일에 (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[주격]",
+     "동작이나 상태의 주체에"
+    ],
+    [
+     "[목적어]",
+     "좋아함, 바람, 할 수 있음 또는 앎의 대상에 (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "-지만",
+     "절 뒤에서, 뒤에 오는 말과 대조할 때 (行くが)"
+    ],
+    [
+     "[서두]",
+     "뒤에 올 말로 이어 주기만 하는 절 뒤에서, 또는 문장 끝에 덧붙어 (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "-와",
+     "명사를 이을 때 (犬と猫)"
+    ],
+    [
+     "[공동]",
+     "무엇을 함께하는 상대에 (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[비교]",
+     "무엇과 같거나 다른지 견주는 기준에 (彼と同じ, 前と違う)"
+    ],
+    [
+     "[인용]",
+     "말하기, 생각하기 또는 이름 붙이기 앞에서 (と言う, と思う, という)"
+    ],
+    [
+     "-면",
+     "동사나 だ의 기본형 뒤에서 조건을 나타낼 때 (行くと, だと)"
+    ],
+    [
+     "-니까",
+     "동사의 기본형 뒤에서, 다른 일이 일어나자 이어서 일어나는 일에 (開けると)"
+    ],
+    [
+     "[의무]",
+     "문장의 마지막 말인 ない 뒤에서, 해야 하는 일에 (行かないと)"
+    ],
+    [
+     "[양태]",
+     "소리나 모양을 나타내는 말 뒤에서 (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[동작 장소]",
+     "무엇을 하는 장소에 (公園で遊ぶ)"
+    ],
+    [
+     "[수단]",
+     "탈것, 도구, 언어 또는 쓰는 것에 (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[재료]",
+     "무엇을 만드는 재료에 (木で作る)"
+    ],
+    [
+     "[수량]",
+     "걸리는 시간, 드는 값 또는 사람 수에 (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[원인]",
+     "원인에 (病気で)"
+    ],
+    [
+     "-고",
+     "だ의 연결형으로 (子供で, 静かで)"
+    ],
+    [
+     "그래서",
+     "단독으로 문장의 첫 말로 쓰일 때"
+    ],
+    [
+     "그럼",
+     "では로 문장의 첫머리에 쓰일 때"
+    ],
+    [
+     "하지만",
+     "でも로 문장의 첫머리에 쓰일 때"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "-도",
+     "덧붙일 때 (私も, 犬も猫も)"
+    ],
+    [
+     "-라도",
+     "극단적인 경우와 함께 (子供でも)"
+    ],
+    [
+     "-도",
+     "수나 양, 그리고 부정과 함께 (一つも)"
+    ],
+    [
+     "-도",
+     "의문사 뒤에서, 부정과 함께 (誰も来ない, 何もない)"
+    ],
+    [
+     "-어도",
+     "동사의 て 뒤에서 (行っても)"
+    ],
+    [
+     "[강조]",
+     "관용 표현에서 (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[의문]",
+     "의문문을 맺을 때 (行くか)"
+    ],
+    [
+     "-나",
+     "선택지 사이에서 (犬か猫, とか)"
+    ],
+    [
+     "-ㄴ가",
+     "의문사 뒤에서 (誰か, 何か)"
+    ],
+    [
+     "-는지",
+     "문장 속 의문절을 맺을 때 (行くか分からない)"
+    ],
+    [
+     "-지도",
+     "も 앞에서 (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

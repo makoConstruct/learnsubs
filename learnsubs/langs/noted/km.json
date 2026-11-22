@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[ពាក្យកំណត់]",
+     "បន្ទាប់ពីគុណនាម, ចំនួន, ក្រុមពាក្យ ឬឃ្លា ដែលពិពណ៌នាអំពីនាមនៅពីក្រោយវា (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[កម្មសិទ្ធិ]",
+     "តែបន្ទាប់ពីនាម ឬសព្វនាម ដែលជាម្ចាស់នៃនាមនៅពីក្រោយវា (他的杯子, 面的味道)"
+    ],
+    [
+     "[ធ្វើជានាម]",
+     "គ្មាននាមនៅពីក្រោយវា ហើយតំណាងឲ្យវត្ថុ ឬមនុស្សដែលគេចង់សំដៅ (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[អះអាង]",
+     "នៅចុងប្រយោគបញ្ជាក់ ជាញឹកញាប់បន្ទាប់ពី 是 ឬ 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[រួចរាល់]",
+     "នៅចន្លោះកិរិយាសព្ទ និងពាក្យដែលនៅពីក្រោយវាក្នុងឃ្លាតែមួយ សម្រាប់សកម្មភាពដែលបានធ្វើរួច (哭了一晚, 做了什么)"
+    ],
+    [
+     "[ស្ថានភាពថ្មី]",
+     "ជាពាក្យចុងក្រោយនៃប្រយោគ ឬឃ្លា សម្រាប់ស្ថានភាពនៅពេលនេះ: ការផ្លាស់ប្តូរ, អ្វីដែលទើបយល់ ឬទើបសម្រេចចិត្ត, ពេលវេលាដែលបានកន្លងផុតទៅ, ជាមួយ 别 ឬ 不 មានន័យថាលែង, ជាមួយ 太 មានន័យថាពេក (知道了, 懂了, 好多年了, 别吃了, 太贵了), លើកលែងតែប្រយោគនោះគ្រាន់តែប្រាប់ថាសកម្មភាពមួយបានធ្វើរួច ដែលជា [រួចរាល់] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[សំណើ]",
+     "នៅចុងសំណើ, ការស្នើសុំ ឬបញ្ជាស្រាលៗ (走吧, 快吃吧)"
+    ],
+    [
+     "[សន្មត]",
+     "នៅចុងការស្មាន ដែលអ្នកនិយាយរំពឹងថាត្រូវ (是你吧, 好多年了吧)"
+    ],
+    [
+     "[យល់ព្រម]",
+     "នៅចុងការយល់ព្រមទាំងស្ទាក់ស្ទើរ (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[សំណួរ]",
+     "នៅចុងសំណួរ ឬសួរដូចគ្នាទៅកាន់អ្នកផ្សេង (怎么办呢, 你呢)"
+    ],
+    [
+     "[កំពុងបន្ត]",
+     "នៅចុងប្រយោគដែលប្រាប់ពីអ្វីដែលកំពុងកើតឡើង ជាញឹកញាប់ជាមួយ 在, 正 ឬ 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[សង្កត់ធ្ងន់]",
+     "នៅចុងប្រយោគដែលកែតម្រូវការយល់ខុសរបស់អ្នកដទៃ (还早呢)"
+    ],
+    [
+     "[ផ្អាក]",
+     "បន្ទាប់ពីប្រធានបទនៅកណ្តាលប្រយោគ"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "ក៏",
+     "សម្រាប់អ្វីដែលកើតចេញពីលក្ខខណ្ឌ ឬមូលហេតុ (你去我就去, 那就走吧)"
+    ],
+    [
+     "ភ្លាម",
+     "សម្រាប់អ្វីដែលធ្វើភ្លាមៗ ឬបន្តពីអ្វីមួយផ្សេងទៀតភ្លាម (这就来, 吃完就走)"
+    ],
+    [
+     "តែ",
+     "ដាក់កម្រិត (就这些, 就一个)"
+    ],
+    [
+     "ពិតប្រាកដ",
+     "បញ្ជាក់ឲ្យច្បាស់ពីទីកន្លែង, ពេលវេលា ឬវត្ថុ (就在这儿, 就是他)"
+    ],
+    [
+     "រួចហើយ",
+     "សម្រាប់អ្វីដែលកើតឡើងឆាប់ជាងការរំពឹងទុក (三岁就会)"
+    ],
+    [
+     "[សង្កត់ធ្ងន់]",
+     "សម្រាប់ជំហរដែលត្រូវបានសង្កត់ធ្ងន់ នៅពេលដែលន័យផ្សេងទៀតមិនត្រូវ (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "ទើប",
+     "សម្រាប់អ្វីដែលកើតឡើងយឺតជាងការរំពឹងទុក ឬតែនៅពេលមានលក្ខខណ្ឌ (到家才发)"
+    ],
+    [
+     "តែ",
+     "សម្រាប់ចំនួនតិច (才三岁)"
+    ],
+    [
+     "ទើបតែ",
+     "សម្រាប់ពេលខ្លីមុននេះ (才来)"
+    ],
+    [
+     "[សង្កត់ធ្ងន់]",
+     "ក្នុងការតបតវិញ ឬការបដិសេធ (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "ទាំងអស់",
+     "សរុបមនុស្ស ឬវត្ថុដែលបានរៀបរាប់នៅពីមុខវា (我们都去, 这些都是)"
+    ],
+    [
+     "ក៏",
+     "បន្ទាប់ពីពាក្យសួរ សម្រាប់គ្រប់មួយៗដែលអាចមាន (什么都吃, 谁都知道)"
+    ],
+    [
+     "ក៏",
+     "បន្ទាប់ពីពាក្យសួរ ហើយនៅពីមុខទម្រង់បដិសេធ សម្រាប់គ្មានសោះតែមួយ (什么都没有, 谁都不信)"
+    ],
+    [
+     "សូម្បី",
+     "ជាមួយ 连 ឬករណីខ្លាំងបំផុត (连他都知道)"
+    ],
+    [
+     "ក៏",
+     "ជាមួយ 一 និងពាក្យរង្វាស់ នៅពីមុខទម្រង់បដិសេធ (一点都没有, 一个都不要)"
+    ],
+    [
+     "រួចហើយ",
+     "ជាមួយ 了 នៅចុងឃ្លា (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "នៅតែ",
+     "សម្រាប់អ្វីដែលនៅតែបន្ត (还在, 还是)"
+    ],
+    [
+     "ទាន់",
+     "ជាមួយ 没 ឬ 不 សម្រាប់អ្វីដែលមិនទាន់កើតឡើងរហូតមកដល់ពេលនេះ (还没, 还不知道)"
+    ],
+    [
+     "ទៀត",
+     "បន្ថែម (还有, 还要)"
+    ],
+    [
+     "ជាងទៀត",
+     "ក្នុងការប្រៀបធៀប (比他还高)"
+    ],
+    [
+     "[សង្កត់ធ្ងន់]",
+     "សម្រាប់ការភ្ញាក់ផ្អើល ឬការបន្ទោស (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[កម្មសិទ្ធិ]",
+     "នៅចន្លោះនាមពីរ ដែលនាមទីមួយជាម្ចាស់នៃនាមទីពីរ (私の本, 彼女の声)"
+    ],
+    [
+     "[ពាក្យកំណត់]",
+     "នៅចន្លោះនាមពីរ ដែលនាមទីមួយប្រាប់ថានាមទីពីរជាប្រភេទណា, ធ្វើពីអ្វី, នៅទីណា ឬពេលណា (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[ប្រធាន]",
+     "នៅក្នុងឃ្លាដែលពិពណ៌នានាមមួយ សម្រាប់អ្នក ឬវត្ថុដែលធ្វើ ឬជាអ្វីដែលឃ្លានោះនិយាយ (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[ធ្វើជានាម]",
+     "បន្ទាប់ពីកិរិយាសព្ទ ឬគុណនាម ហើយនៅពីមុខ は, が, を, に, で ឬ も ធ្វើឲ្យឃ្លារបស់វាក្លាយជាវត្ថុមួយ (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[សព្វនាម]",
+     "តំណាងឲ្យនាម (赤いの, そんなの)"
+    ],
+    [
+     "[ពន្យល់]",
+     "ជាពាក្យចុងក្រោយនៃប្រយោគបញ្ជាក់ ឬនៅពីមុខ だ, です, よ និង ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[សំណួរ]",
+     "ជាពាក្យចុងក្រោយនៃសំណួរ ឬនៅពីមុខ か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[ទិសដៅ]",
+     "សម្រាប់ទីកន្លែងដែលអ្វីមួយធ្វើដំណើរទៅ (学校に行く)"
+    ],
+    [
+     "[អ្នកទទួល]",
+     "សម្រាប់អ្នកដែលគេឲ្យ, ប្រាប់ ឬបង្ហាញអ្វីមួយ (彼に言う)"
+    ],
+    [
+     "[ប្រភព]",
+     "សម្រាប់អ្នកដែលគេទទួលបានអ្វីមួយពី ជាមួយ もらう, 借りる ឬ 習う (彼にもらう)"
+    ],
+    [
+     "[លទ្ធផល]",
+     "សម្រាប់អ្វីដែលអ្វីមួយក្លាយជា ឬត្រូវបានធ្វើឲ្យទៅជា ជាមួយ なる និង する (医者になる, 気分になる)"
+    ],
+    [
+     "[គោលដៅ]",
+     "សម្រាប់អ្វីដែលកិរិយាសព្ទសំដៅទៅ ជាមួយ 会う, 乗る, 似る, 気をつける ជាដើម (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[ទីតាំង]",
+     "សម្រាប់ទីកន្លែងដែលអ្វីមួយស្ថិតនៅ (東京にいる)"
+    ],
+    [
+     "[ពេលវេលា]",
+     "សម្រាប់ពេលណា (三時に)"
+    ],
+    [
+     "[អ្នកធ្វើ]",
+     "សម្រាប់អ្នកធ្វើសកម្មភាព ជាមួយកម្មវាច្យ ឬទម្រង់បណ្តាលឲ្យធ្វើ (犬に噛まれた)"
+    ],
+    [
+     "[ពេលកំណត់]",
+     "បន្ទាប់ពី まで សម្រាប់ពេលផុតកំណត់ (までに)"
+    ],
+    [
+     "[គោលបំណង]",
+     "សម្រាប់អ្វីដែលគេធ្វើអ្វីមួយដើម្បី (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[គុណកិរិយា]",
+     "បន្ទាប់ពីឫសនៃគុណនាម ធ្វើឲ្យវាក្លាយជាគុណកិរិយា (本当に, 静かに)"
+    ],
+    [
+     "ទោះបី",
+     "បន្ទាប់ពី の នៅចុងឃ្លា (ないのに)"
+    ],
+    [
+     "[សោកស្តាយ]",
+     "បន្ទាប់ពី の ជាពាក្យចុងក្រោយនៃប្រយោគ សម្រាប់អ្វីដែលគួរតែបានកើតឡើង (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[ប្រធាន]",
+     "សម្រាប់អ្នក ឬវត្ថុដែលធ្វើសកម្មភាព ឬស្ថិតក្នុងស្ថានភាពណាមួយ"
+    ],
+    [
+     "[កម្មបទ]",
+     "នៃការចូលចិត្ត, ការចង់បាន, ការអាចធ្វើបាន ឬការយល់ (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "ប៉ុន្តែ",
+     "បន្ទាប់ពីឃ្លា សម្រាប់ការផ្ទុយគ្នាជាមួយអ្វីដែលមកបន្ទាប់ (行くが)"
+    ],
+    [
+     "[នាំសេចក្តី]",
+     "បន្ទាប់ពីឃ្លាដែលគ្រាន់តែនាំចូលទៅអ្វីដែលមកបន្ទាប់ ឬនៅខាងចុងប្រយោគ (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "និង",
+     "ភ្ជាប់នាម (犬と猫)"
+    ],
+    [
+     "[ដៃគូ]",
+     "សម្រាប់អ្នកដែលគេធ្វើអ្វីមួយជាមួយ (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[ប្រៀបធៀប]",
+     "សម្រាប់អ្វីដែលអ្វីមួយដូច ឬខុសពី (彼と同じ, 前と違う)"
+    ],
+    [
+     "[សម្រង់]",
+     "នៅពីមុខការនិយាយ, ការគិត ឬការដាក់ឈ្មោះ (と言う, と思う, という)"
+    ],
+    [
+     "បើ",
+     "បន្ទាប់ពីកិរិយាសព្ទ ឬ だ ក្នុងទម្រង់ធម្មតា សម្រាប់លក្ខខណ្ឌ (行くと, だと)"
+    ],
+    [
+     "ពេល",
+     "បន្ទាប់ពីកិរិយាសព្ទក្នុងទម្រង់ធម្មតា សម្រាប់អ្វីដែលកើតឡើងនៅពេលអ្វីមួយផ្សេងទៀតកើតឡើង (開けると)"
+    ],
+    [
+     "[កាតព្វកិច្ច]",
+     "បន្ទាប់ពី ない ជាពាក្យចុងក្រោយនៃប្រយោគ សម្រាប់អ្វីដែលត្រូវតែធ្វើ (行かないと)"
+    ],
+    [
+     "[របៀប]",
+     "បន្ទាប់ពីពាក្យសម្រាប់សំឡេង ឬរបៀប (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[ទីកន្លែងសកម្មភាព]",
+     "សម្រាប់ទីកន្លែងដែលគេធ្វើអ្វីមួយ (公園で遊ぶ)"
+    ],
+    [
+     "[មធ្យោបាយ]",
+     "សម្រាប់យានជំនិះ, ឧបករណ៍, ភាសា ឬអ្វីដែលគេប្រើ (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[វត្ថុធាតុ]",
+     "សម្រាប់អ្វីដែលគេយកមកធ្វើអ្វីមួយ (木で作る)"
+    ],
+    [
+     "[បរិមាណ]",
+     "សម្រាប់រយៈពេល, តម្លៃ ឬចំនួនមនុស្សដែលត្រូវការ (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[មូលហេតុ]",
+     "សម្រាប់មូលហេតុ (病気で)"
+    ],
+    [
+     "ហើយ",
+     "ជាទម្រង់ភ្ជាប់នៃ だ (子供で, 静かで)"
+    ],
+    [
+     "ដូច្នេះ",
+     "ឈរតែឯងជាពាក្យដំបូងនៃប្រយោគ"
+    ],
+    [
+     "បើដូច្នេះ",
+     "ក្នុង では ជាពាក្យដំបូងនៃប្រយោគ"
+    ],
+    [
+     "ប៉ុន្តែ",
+     "ក្នុង でも ជាពាក្យដំបូងនៃប្រយោគ"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "ដែរ",
+     "បន្ថែម (私も, 犬も猫も)"
+    ],
+    [
+     "សូម្បី",
+     "ជាមួយករណីខ្លាំងបំផុត (子供でも)"
+    ],
+    [
+     "ក៏",
+     "ជាមួយចំនួន ឬបរិមាណ និងទម្រង់បដិសេធ (一つも)"
+    ],
+    [
+     "ក៏",
+     "បន្ទាប់ពីពាក្យសួរ ជាមួយទម្រង់បដិសេធ (誰も来ない, 何もない)"
+    ],
+    [
+     "ទោះបី",
+     "បន្ទាប់ពី て នៃកិរិយាសព្ទ (行っても)"
+    ],
+    [
+     "[សង្កត់ធ្ងន់]",
+     "ក្នុងពាក្យថេរ (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[សំណួរ]",
+     "នៅចុងសំណួរ (行くか)"
+    ],
+    [
+     "ឬ",
+     "នៅចន្លោះជម្រើស (犬か猫, とか)"
+    ],
+    [
+     "-ណាមួយ",
+     "បន្ទាប់ពីពាក្យសួរ (誰か, 何か)"
+    ],
+    [
+     "ឬអត់",
+     "នៅចុងសំណួរដែលស្ថិតនៅក្នុងប្រយោគ (行くか分からない)"
+    ],
+    [
+     "ប្រហែល",
+     "នៅពីមុខ も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

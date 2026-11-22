@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[نعت]",
+     "بعد صفة أو كمية أو عبارة أو جملة تصف الاسم الذي يليه (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[ملكية]",
+     "فقط بعد اسم أو ضمير يملك الاسم الذي يليه (他的杯子, 面的味道)"
+    ],
+    [
+     "[تحويل اسمي]",
+     "دون اسم بعده، فينوب عن الشيء أو الشخص المقصود (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[إثبات]",
+     "في ختام جملة خبرية، وغالبًا بعد 是 أو 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[اكتمال]",
+     "بين الفعل وما يليه في جملته، لفعل تمّ إنجازه (哭了一晚, 做了什么)"
+    ],
+    [
+     "[وضع جديد]",
+     "كآخر كلمة في جملة أو جملة فرعية، لما صارت إليه الأمور الآن: تغيّر، أو أمر فُهم أو تقرّر للتوّ، أو زمن مضى، ومع 别 أو 不 لم يعد، ومع 太 أكثر من اللازم (知道了, 懂了, 好多年了, 别吃了, 太贵了)، إلا إذا كان السطر يخبر فقط بأن فعلًا قد تمّ، فهو عندئذٍ [اكتمال] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[اقتراح]",
+     "في ختام اقتراح أو طلب أو أمر لطيف (走吧, 快吃吧)"
+    ],
+    [
+     "[افتراض]",
+     "في ختام تخمين يتوقع المتكلم صحّته (是你吧, 好多年了吧)"
+    ],
+    [
+     "[تسليم]",
+     "في ختام موافقة على مضض (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[استفهام]",
+     "في ختام سؤال، أو لطرح السؤال نفسه على شخص آخر (怎么办呢, 你呢)"
+    ],
+    [
+     "[استمرار]",
+     "في ختام جملة خبرية عمّا يجري الآن، وغالبًا مع 在 أو 正 أو 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[تأكيد]",
+     "في ختام جملة خبرية تصحّح ما يظنه أحدهم (还早呢)"
+    ],
+    [
+     "[وقفة]",
+     "بعد موضوع الكلام في وسط الجملة"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "فـ",
+     "لما يترتب على شرط أو سبب (你去我就去, 那就走吧)"
+    ],
+    [
+     "فورًا",
+     "لما يُفعل في الحال، أو مباشرةً بعد أمر آخر (这就来, 吃完就走)"
+    ],
+    [
+     "فقط",
+     "للحصر (就这些, 就一个)"
+    ],
+    [
+     "بالضبط",
+     "لتحديد مكان أو زمان أو شيء بعينه (就在这儿, 就是他)"
+    ],
+    [
+     "مبكرًا",
+     "لما يحدث أبكر من المتوقع (三岁就会)"
+    ],
+    [
+     "[تأكيد]",
+     "لتشديد موقف ما، حين لا يناسب أيّ من المعاني الأخرى (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "عندها فقط",
+     "لما يحدث متأخرًا عن المتوقع أو بشرط فقط (到家才发)"
+    ],
+    [
+     "فقط",
+     "لكمية قليلة (才三岁)"
+    ],
+    [
+     "للتوّ",
+     "لما حدث قبل وقت قصير (才来)"
+    ],
+    [
+     "[تأكيد]",
+     "في ردّ حادّ أو إنكار (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "جميعًا",
+     "إجمالًا للأشخاص أو الأشياء المذكورة قبله (我们都去, 这些都是)"
+    ],
+    [
+     "كلّ",
+     "بعد أداة استفهام، لكلّ ما يمكن أن يكون (什么都吃, 谁都知道)"
+    ],
+    [
+     "أيّ",
+     "بعد أداة استفهام وقبل النفي، لانتفاء الجميع دون استثناء (什么都没有, 谁都不信)"
+    ],
+    [
+     "حتى",
+     "مع 连 أو مع حالة قصوى (连他都知道)"
+    ],
+    [
+     "ولا حتى",
+     "مع 一 وكلمة عدّ قبل النفي (一点都没有, 一个都不要)"
+    ],
+    [
+     "بالفعل",
+     "مع 了 في ختام الجملة (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "ما زال",
+     "لما يستمر (还在, 还是)"
+    ],
+    [
+     "بعدُ",
+     "مع 没 أو 不، لما لم يحدث حتى الآن (还没, 还不知道)"
+    ],
+    [
+     "أيضًا",
+     "للإضافة (还有, 还要)"
+    ],
+    [
+     "أكثر حتى",
+     "في المقارنة (比他还高)"
+    ],
+    [
+     "[تأكيد]",
+     "للتعبير عن الدهشة أو العتاب (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[ملكية]",
+     "بين اسمين، يملك الأول الثاني (私の本, 彼女の声)"
+    ],
+    [
+     "[نعت]",
+     "بين اسمين، يبيّن الأول نوع الثاني أو ممّ هو أو مكانه أو زمانه (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[فاعل]",
+     "داخل جملة تصف اسمًا، لمن يقوم بما تقوله الجملة أو يتّصف به (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[تحويل اسمي]",
+     "بعد فعل أو صفة وقبل は أو が أو を أو に أو で أو も، فيجعل جملته اسمًا (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[ضمير]",
+     "ينوب عن اسم (赤いの, そんなの)"
+    ],
+    [
+     "[توضيح]",
+     "كآخر كلمة في جملة خبرية، أو قبل だ أو です أو よ أو ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[استفهام]",
+     "كآخر كلمة في سؤال، أو قبل か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[وجهة]",
+     "لمكان يذهب إليه الشيء (学校に行く)"
+    ],
+    [
+     "[متلقٍّ]",
+     "لمن يُعطى شيئًا أو يُقال له أو يُعرض عليه (彼に言う)"
+    ],
+    [
+     "[مأخوذ منه]",
+     "لمن يُؤخذ منه الشيء، مع もらう أو 借りる أو 習う (彼にもらう)"
+    ],
+    [
+     "[صيرورة]",
+     "لما يصير إليه الشيء أو يُجعل، مع なる و する (医者になる, 気分になる)"
+    ],
+    [
+     "[هدف]",
+     "لما يتوجّه إليه الفعل، مع 会う و 乗る و 似る و 気をつける ونحوها (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[مكان]",
+     "لمكان وجود الشيء (東京にいる)"
+    ],
+    [
+     "[زمان]",
+     "لوقت حدوث الشيء (三時に)"
+    ],
+    [
+     "[فاعل معنوي]",
+     "للقائم بالفعل مع المبني للمجهول أو صيغة التسبيب (犬に噛まれた)"
+    ],
+    [
+     "[موعد نهائي]",
+     "بعد まで، لحدّ زمني أقصى (までに)"
+    ],
+    [
+     "[غرض]",
+     "لما يُفعل الشيء من أجله (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[ظرف]",
+     "بعد جذر الصفة، فيجعل منها ظرفًا (本当に, 静かに)"
+    ],
+    [
+     "رغم",
+     "بعد の في ختام جملة (ないのに)"
+    ],
+    [
+     "[تحسّر]",
+     "بعد の كآخر كلمة في الجملة، لما كان ينبغي أن يكون (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[فاعل]",
+     "لمن أو ما يقوم بالفعل أو يتّصف بالصفة"
+    ],
+    [
+     "[مفعول به]",
+     "لأفعال الإعجاب أو الرغبة أو القدرة أو الفهم (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "لكن",
+     "بعد جملة، لمقابلتها بما يليها (行くが)"
+    ],
+    [
+     "[تمهيد]",
+     "بعد جملة لا تفعل سوى التمهيد لما يليها، أو في آخر الجملة دون تكملة (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "و",
+     "يربط بين الأسماء (犬と猫)"
+    ],
+    [
+     "[مصاحبة]",
+     "لمن يُفعل الشيء معه (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[مقارَن به]",
+     "لما يكون الشيء مثله أو مختلفًا عنه (彼と同じ, 前と違う)"
+    ],
+    [
+     "[اقتباس]",
+     "قبل القول أو التفكير أو التسمية (と言う, と思う, という)"
+    ],
+    [
+     "إذا",
+     "بعد فعل أو だ في صيغته العادية، للشرط (行くと, だと)"
+    ],
+    [
+     "عندما",
+     "بعد فعل في صيغته العادية، لما يحدث حالما يحدث أمر آخر (開けると)"
+    ],
+    [
+     "[وجوب]",
+     "بعد ない كآخر كلمة في الجملة، لما يجب فعله (行かないと)"
+    ],
+    [
+     "[كيفية]",
+     "بعد كلمة تحاكي صوتًا أو تصف كيفية (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[مكان الفعل]",
+     "لمكان القيام بالفعل (公園で遊ぶ)"
+    ],
+    [
+     "[وسيلة]",
+     "لوسيلة النقل أو الأداة أو اللغة أو ما يُستعمل (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[مادّة]",
+     "للمادّة التي يُصنع منها الشيء (木で作る)"
+    ],
+    [
+     "[مقدار]",
+     "للوقت أو الثمن أو عدد الأشخاص الذي يستغرقه الأمر (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[سبب]",
+     "للسبب (病気で)"
+    ],
+    [
+     "و",
+     "صيغة الربط من だ (子供で, 静かで)"
+    ],
+    [
+     "إذن",
+     "وحدها كأول كلمة في الجملة"
+    ],
+    [
+     "إذن",
+     "ضمن では في أول الجملة"
+    ],
+    [
+     "لكن",
+     "ضمن でも في أول الجملة"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "أيضًا",
+     "للإضافة (私も, 犬も猫も)"
+    ],
+    [
+     "حتى",
+     "مع حالة قصوى (子供でも)"
+    ],
+    [
+     "ولا حتى",
+     "مع عدد أو كمية ونفي (一つも)"
+    ],
+    [
+     "أيّ",
+     "بعد أداة استفهام، مع النفي (誰も来ない, 何もない)"
+    ],
+    [
+     "حتى لو",
+     "بعد صيغة て من الفعل (行っても)"
+    ],
+    [
+     "[تأكيد]",
+     "في تعبير ثابت (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[استفهام]",
+     "في ختام سؤال (行くか)"
+    ],
+    [
+     "أو",
+     "بين بدائل (犬か猫, とか)"
+    ],
+    [
+     "ما",
+     "بعد أداة استفهام (誰か, 何か)"
+    ],
+    [
+     "ما إذا",
+     "في ختام سؤال داخل جملة (行くか分からない)"
+    ],
+    [
+     "ربما",
+     "قبل も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

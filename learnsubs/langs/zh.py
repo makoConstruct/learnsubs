@@ -23,6 +23,7 @@ from pypinyin import Style, load_phrases_dict, pinyin
 from pypinyin.contrib.tone_convert import to_normal
 from pypinyin.seg.mmseg import seg as _seg
 
+from . import ASK
 from ..text import Word, _core
 
 jieba.setLogLevel(logging.WARNING)
@@ -559,3 +560,72 @@ def same_word(a: dict, b: dict) -> bool:
     same characters once erhua and a particle's spelling are set aside (哪儿 哪, 么 吗; traditional and simplified are
     already one written form). Other characters for the same sound are a homophone (她 他, 程笑时 程小时)."""
     return a["lemma"] is not None and a["lemma"] == b["lemma"]
+
+
+# The words that serve the word before them (particles, aspect and structural marks) and those that serve the word after
+# them (prepositions, the passive and disposal marks, adverbs and negations), as the evaluation sets were measured with
+# (docs/superpowers/specs/2026-11-22-influence-groups-design.md).
+_SERVE_BEFORE = set("的 了 着 过 吧 吗 呢 啊 得 地 啦 嘛 呀 哦 哈 呗 的话 而已".split())
+_SERVE_AFTER = set("把 被 在 给 从 对 跟 向 让 都 也 就 还 才 又 再 很 太 不 没 别".split())
+
+
+def host(cores: list[str], k: int) -> int | None | str:
+    """Which word of a line word k serves (Lang.host): for one of _SERVE_BEFORE the word before it, none for the first
+    word; for one of _SERVE_AFTER the word after it, none for the last; any other word is left to a question (ASK).
+    A word is looked up as _analysis reads its line: in simplified characters, and in traditional text 著 as 着
+    outside zhù words."""
+    start = sum(map(len, cores[:k]))
+    core = _analysis("".join(cores))[start:start + len(cores[k])]
+    if core in _SERVE_BEFORE:
+        return k - 1 if k else None
+    if core in _SERVE_AFTER:
+        return k + 1 if k + 1 < len(cores) else None
+    return ASK
+
+
+# The words of grammar that play several roles, each with the roles a gloss of it chooses between (Lang.noted): the
+# ones the word glosses' model gave their commonest role whatever the line (README, Evaluation). Each role is the
+# gloss to write, a dash, and when the word plays it; a gloss in square brackets is a label. Keyed in simplified
+# characters.
+# docs/word-gloss-notes.md says how a note is written, and what must be done in the other languages when one changes.
+_NOTES = {
+    "的": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it "
+          "(最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after "
+          "it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, "
+          "她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)",
+    "了": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, "
+          "做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, "
+          "something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much "
+          "(知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is "
+          "[completed] (终于找到了)",
+    "吧": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a "
+          "guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)",
+    "呢": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a "
+          "statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement "
+          "that sets someone right (还早呢); [pause] — after a topic in mid-sentence",
+    "就": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done "
+          "at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — "
+          "pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); "
+          "[emphasis] — for a stance stressed, where none of the others fits (我就不去)",
+    "才": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); "
+          "just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)",
+    "都": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, "
+          "for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none "
+          "at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a "
+          "measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, "
+          "都忙一天了)",
+    "还": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); "
+          "also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach "
+          "(你还真去)",
+}
+
+
+def noted(cores: list[str]) -> dict[str, str]:
+    """The words of a line that have a note (Lang.noted), each as the line writes it with its note. A word is looked up
+    as _analysis reads its line, in simplified characters, as `host` looks its words up."""
+    a, out, start = _analysis("".join(cores)), {}, 0
+    for core in cores:
+        if (note := _NOTES.get(a[start:start + len(core)])) is not None:
+            out.setdefault(core, note)
+        start += len(core)
+    return out

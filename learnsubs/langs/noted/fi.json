@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[määrite]",
+     "adjektiivin, määrän, ilmauksen tai lauseen jälkeen, kun se kuvaa sitä seuraavaa substantiivia (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[omistus]",
+     "vain substantiivin tai pronominin jälkeen, kun se omistaa sitä seuraavan substantiivin (他的杯子, 面的味道)"
+    ],
+    [
+     "[nominalisointi]",
+     "ilman seuraavaa substantiivia, edustaen tarkoitettua asiaa tai henkilöä (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[vakuutus]",
+     "päättämässä toteamusta, usein sanan 是 tai 会 jälkeen (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[toteutunut]",
+     "verbin ja sitä samassa lauseessa seuraavan osan välissä, kun teko on tehty (哭了一晚, 做了什么)"
+    ],
+    [
+     "[uusi tilanne]",
+     "lauseen tai sivulauseen viimeisenä sanana kertomassa, miten asiat nyt ovat: muutos, juuri ymmärretty tai päätetty asia, kulunut aika, sanan 别 tai 不 kanssa ei enää, sanan 太 kanssa liikaa (知道了, 懂了, 好多年了, 别吃了, 太贵了), paitsi jos rivi vain kertoo, että teko tehtiin, jolloin se on [toteutunut] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[ehdotus]",
+     "päättämässä ehdotusta, pyyntöä tai lievää käskyä (走吧, 快吃吧)"
+    ],
+    [
+     "[oletus]",
+     "päättämässä arvausta, jota puhuja pitää oikeana (是你吧, 好多年了吧)"
+    ],
+    [
+     "[myönnytys]",
+     "päättämässä vastahakoista myöntymistä (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[kysymys]",
+     "päättämässä kysymystä tai kysymässä samaa joltakulta toiselta (怎么办呢, 你呢)"
+    ],
+    [
+     "[jatkuva]",
+     "päättämässä toteamusta siitä, mikä on käynnissä, usein sanan 在, 正 tai 着 kanssa (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[korostus]",
+     "päättämässä toteamusta, joka oikaisee jonkun käsitystä (还早呢)"
+    ],
+    [
+     "[tauko]",
+     "aiheen jälkeen kesken lauseen"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "niin",
+     "sille, mikä seuraa ehdosta tai syystä (你去我就去, 那就走吧)"
+    ],
+    [
+     "heti",
+     "sille, mikä tehdään saman tien tai heti jonkin muun jälkeen (这就来, 吃完就走)"
+    ],
+    [
+     "vain",
+     "rajaamassa (就这些, 就一个)"
+    ],
+    [
+     "juuri",
+     "täsmentämässä paikkaa, aikaa tai asiaa (就在这儿, 就是他)"
+    ],
+    [
+     "jo",
+     "kun jokin tapahtuu odotettua aiemmin (三岁就会)"
+    ],
+    [
+     "[korostus]",
+     "painokkaalle kannalle, kun mikään muista ei sovi (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "vasta sitten",
+     "kun jokin tapahtuu odotettua myöhemmin tai vain jollakin ehdolla (到家才发)"
+    ],
+    [
+     "vasta",
+     "pienelle määrälle (才三岁)"
+    ],
+    [
+     "juuri",
+     "hetki sitten tapahtuneelle (才来)"
+    ],
+    [
+     "[korostus]",
+     "vastaväitteessä tai kiellossa (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "kaikki",
+     "kokoamassa yhteen ennen sitä mainitut ihmiset tai asiat (我们都去, 这些都是)"
+    ],
+    [
+     "tahansa",
+     "kysymyssanan jälkeen, jokaiselle mahdolliselle (什么都吃, 谁都知道)"
+    ],
+    [
+     "-kaan/-kään",
+     "kysymyssanan jälkeen ennen kieltoa, kun ei ole ketään tai mitään (什么都没有, 谁都不信)"
+    ],
+    [
+     "jopa",
+     "sanan 连 tai äärimmäisen tapauksen kanssa (连他都知道)"
+    ],
+    [
+     "-kaan/-kään",
+     "sanan 一 ja mittasanan kanssa ennen kieltoa (一点都没有, 一个都不要)"
+    ],
+    [
+     "jo",
+     "kun 了 päättää lauseen (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "vielä",
+     "sille, mikä jatkuu (还在, 还是)"
+    ],
+    [
+     "vielä",
+     "sanan 没 tai 不 kanssa sille, mikä ei ole toistaiseksi tapahtunut (还没, 还不知道)"
+    ],
+    [
+     "myös",
+     "lisäämässä (还有, 还要)"
+    ],
+    [
+     "vieläkin",
+     "vertailussa (比他还高)"
+    ],
+    [
+     "[korostus]",
+     "hämmästykselle tai moitteelle (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[omistus]",
+     "kahden substantiivin välissä, kun ensimmäinen omistaa toisen (私の本, 彼女の声)"
+    ],
+    [
+     "[määrite]",
+     "kahden substantiivin välissä, kun ensimmäinen kertoo, millainen toinen on, mistä, missä tai milloin (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[subjekti]",
+     "substantiivia kuvaavan sivulauseen sisällä sille, joka tekee tai on sitä, mitä sivulause sanoo (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[nominalisointi]",
+     "verbin tai adjektiivin jälkeen ja ennen partikkelia は, が, を, に, で tai も, tehden sivulauseesta asian (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[pronomini]",
+     "edustamassa substantiivia (赤いの, そんなの)"
+    ],
+    [
+     "[selittävä]",
+     "toteamuksen viimeisenä sanana tai ennen sanaa だ, です, よ tai ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[kysymys]",
+     "kysymyksen viimeisenä sanana tai ennen sanaa か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[määränpää]",
+     "paikalle, johon jokin menee (学校に行く)"
+    ],
+    [
+     "[vastaanottaja]",
+     "sille, jolle jotakin annetaan, sanotaan tai näytetään (彼に言う)"
+    ],
+    [
+     "[lähde]",
+     "sille, jolta jotakin saadaan, verbien もらう, 借りる tai 習う kanssa (彼にもらう)"
+    ],
+    [
+     "[tulos]",
+     "sille, miksi jokin tulee tai tehdään, verbien なる ja する kanssa (医者になる, 気分になる)"
+    ],
+    [
+     "[kohde]",
+     "sille, johon verbi kohdistuu, verbien 会う, 乗る, 似る, 気をつける ja vastaavien kanssa (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[sijainti]",
+     "sille, missä jokin on (東京にいる)"
+    ],
+    [
+     "[ajankohta]",
+     "sille, milloin (三時に)"
+    ],
+    [
+     "[tekijä]",
+     "passiivin tai kausatiivin tekijälle (犬に噛まれた)"
+    ],
+    [
+     "[määräaika]",
+     "sanan まで jälkeen aikarajalle (までに)"
+    ],
+    [
+     "[tarkoitus]",
+     "sille, mitä varten jotakin tehdään (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[adverbi]",
+     "adjektiivin vartalon jälkeen, tehden siitä adverbin (本当に, 静かに)"
+    ],
+    [
+     "vaikka",
+     "sanan の jälkeen päättämässä sivulausetta (ないのに)"
+    ],
+    [
+     "[harmittelu]",
+     "sanan の jälkeen lauseen viimeisenä sanana sille, minkä olisi pitänyt tapahtua (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[subjekti]",
+     "sille, joka tekee jotakin tai on jotakin"
+    ],
+    [
+     "[objekti]",
+     "pitämisen, haluamisen, osaamisen tai ymmärtämisen kohteelle (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "mutta",
+     "sivulauseen jälkeen vastakohdalle sen kanssa, mikä seuraa (行くが)"
+    ],
+    [
+     "[pohjustus]",
+     "sivulauseen jälkeen, joka vain johdattaa siihen, mikä seuraa, tai jäämässä lauseen loppuun (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ja",
+     "yhdistämässä substantiiveja (犬と猫)"
+    ],
+    [
+     "[kumppani]",
+     "sille, jonka kanssa jotakin tehdään (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[vertailukohta]",
+     "sille, minkä kanssa jokin on sama tai josta se eroaa (彼と同じ, 前と違う)"
+    ],
+    [
+     "[lainaus]",
+     "ennen sanomista, ajattelemista tai nimeämistä (と言う, と思う, という)"
+    ],
+    [
+     "jos",
+     "perusmuodossa olevan verbin tai sanan だ jälkeen ehdolle (行くと, だと)"
+    ],
+    [
+     "kun",
+     "perusmuodossa olevan verbin jälkeen sille, mitä tapahtuu, kun jotakin muuta tapahtuu (開けると)"
+    ],
+    [
+     "[välttämättömyys]",
+     "sanan ない jälkeen lauseen viimeisenä sanana sille, mitä on pakko tehdä (行かないと)"
+    ],
+    [
+     "[tapa]",
+     "ääntä tai tapaa kuvaavan sanan jälkeen (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[toimintapaikka]",
+     "paikalle, jossa jotakin tehdään (公園で遊ぶ)"
+    ],
+    [
+     "[keino]",
+     "kulkuneuvolle, välineelle, kielelle tai sille, mitä käytetään (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[materiaali]",
+     "sille, mistä jokin tehdään (木で作る)"
+    ],
+    [
+     "[määrä]",
+     "ajalle, hinnalle tai ihmisten määrälle, joka johonkin tarvitaan (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[syy]",
+     "syylle (病気で)"
+    ],
+    [
+     "ja",
+     "sanan だ liittävänä muotona (子供で, 静かで)"
+    ],
+    [
+     "joten",
+     "yksinään lauseen ensimmäisenä sanana"
+    ],
+    [
+     "sitten",
+     "muodossa では lauseen ensimmäisinä sanoina"
+    ],
+    [
+     "mutta",
+     "muodossa でも lauseen ensimmäisinä sanoina"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "-kin",
+     "lisäämässä (私も, 犬も猫も)"
+    ],
+    [
+     "jopa",
+     "äärimmäisen tapauksen kanssa (子供でも)"
+    ],
+    [
+     "-kaan/-kään",
+     "luvun tai määrän ja kiellon kanssa (一つも)"
+    ],
+    [
+     "-kaan/-kään",
+     "kysymyssanan jälkeen kiellon kanssa (誰も来ない, 何もない)"
+    ],
+    [
+     "vaikka",
+     "verbin て-muodon jälkeen (行っても)"
+    ],
+    [
+     "[korostus]",
+     "vakiintuneessa ilmauksessa (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[kysymys]",
+     "päättämässä kysymystä (行くか)"
+    ],
+    [
+     "tai",
+     "vaihtoehtojen välissä (犬か猫, とか)"
+    ],
+    [
+     "jo-",
+     "kysymyssanan jälkeen (誰か, 何か)"
+    ],
+    [
+     "-ko/-kö",
+     "päättämässä lauseen sisällä olevaa kysymystä (行くか分からない)"
+    ],
+    [
+     "ehkä",
+     "ennen sanaa も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

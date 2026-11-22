@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[לוואי]",
+     "אחרי שם תואר, כמות, צירוף או פסוקית המתארים את שם העצם שאחריו (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[שייכות]",
+     "רק אחרי שם עצם או כינוי, כששם העצם שאחריו שייך לו (他的杯子, 面的味道)"
+    ],
+    [
+     "[שיום]",
+     "בלי שם עצם אחריו, במקום הדבר או האדם שמדובר בו (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[קביעה]",
+     "בסוף היגד, לעיתים קרובות אחרי 是 או 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[הושלם]",
+     "בין פועל לבין מה שבא אחריו באותה פסוקית, לפעולה שבוצעה (哭了一晚, 做了什么)"
+    ],
+    [
+     "[מצב חדש]",
+     "כמילה האחרונה של משפט או פסוקית, למצב הדברים עכשיו: שינוי, משהו שהובן או הוחלט זה עתה, זמן שעבר, עם 别 או 不 לא עוד, עם 太 יותר מדי (知道了, 懂了, 好多年了, 别吃了, 太贵了), אלא אם השורה רק מוסרת שפעולה בוצעה, ואז זה [הושלם] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[הצעה]",
+     "בסוף הצעה, בקשה או ציווי מתון (走吧, 快吃吧)"
+    ],
+    [
+     "[השערה]",
+     "בסוף ניחוש שהדובר מצפה שיתברר כנכון (是你吧, 好多年了吧)"
+    ],
+    [
+     "[ויתור]",
+     "בסוף הסכמה מסויגת, שניתנת בלית ברירה (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[שאלה]",
+     "בסוף שאלה, או כששואלים את אותו הדבר מישהו אחר (怎么办呢, 你呢)"
+    ],
+    [
+     "[מתמשך]",
+     "בסוף היגד על מה שמתרחש עכשיו, לעיתים קרובות עם 在, 正 או 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[הדגשה]",
+     "בסוף היגד שמתקן את מישהו (还早呢)"
+    ],
+    [
+     "[השהיה]",
+     "אחרי נושא הדברים באמצע משפט"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "אז",
+     "למה שנובע מתנאי או מסיבה (你去我就去, 那就走吧)"
+    ],
+    [
+     "מיד",
+     "למשהו שנעשה מיד, או מיד אחרי משהו אחר (这就来, 吃完就走)"
+    ],
+    [
+     "רק",
+     "להגבלה (就这些, 就一个)"
+    ],
+    [
+     "בדיוק",
+     "לציון מדויק של מקום, זמן או דבר (就在这儿, 就是他)"
+    ],
+    [
+     "כבר",
+     "למשהו שקרה מוקדם מהצפוי (三岁就会)"
+    ],
+    [
+     "[הדגשה]",
+     "להדגשת עמדה, כשאף אחד מהתפקידים האחרים אינו מתאים (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "רק אז",
+     "למשהו שקרה מאוחר מהצפוי, או רק בתנאי מסוים (到家才发)"
+    ],
+    [
+     "רק",
+     "לכמות קטנה (才三岁)"
+    ],
+    [
+     "זה עתה",
+     "למשהו שקרה לפני זמן קצר (才来)"
+    ],
+    [
+     "[הדגשה]",
+     "בתשובה עוקצנית או בהכחשה (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "כולם",
+     "מסכם את האנשים או הדברים שנזכרו לפניו (我们都去, 这些都是)"
+    ],
+    [
+     "כל",
+     "אחרי מילת שאלה, לכל אחד ואחד שיכול להיות (什么都吃, 谁都知道)"
+    ],
+    [
+     "שום",
+     "אחרי מילת שאלה ולפני שלילה, לאף לא אחד כלל (什么都没有, 谁都不信)"
+    ],
+    [
+     "אפילו",
+     "עם 连 או עם מקרה קיצוני (连他都知道)"
+    ],
+    [
+     "אף לא",
+     "עם 一 ומילת מידה לפני שלילה (一点都没有, 一个都不要)"
+    ],
+    [
+     "כבר",
+     "כאשר 了 סוגר את הפסוקית (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "עדיין",
+     "למה שנמשך (还在, 还是)"
+    ],
+    [
+     "עדיין",
+     "עם 没 או 不, למה שלא קרה עד עכשיו (还没, 还不知道)"
+    ],
+    [
+     "גם",
+     "להוספה (还有, 还要)"
+    ],
+    [
+     "עוד יותר",
+     "בהשוואה (比他还高)"
+    ],
+    [
+     "[הדגשה]",
+     "להבעת הפתעה או תוכחה (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[שייכות]",
+     "בין שני שמות עצם, כשהראשון הוא הבעלים של השני (私の本, 彼女の声)"
+    ],
+    [
+     "[לוואי]",
+     "בין שני שמות עצם, כשהראשון מציין מאיזה סוג הוא השני, ממה, היכן או מתי (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[נושא]",
+     "בתוך פסוקית המתארת שם עצם, למי שעושה את מה שהפסוקית אומרת או שעליו היא נאמרת (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[שיום]",
+     "אחרי פועל או שם תואר ולפני は, が, を, に, で או も, והופך את הפסוקית שלו לשם עצם (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[כינוי]",
+     "במקום שם עצם (赤いの, そんなの)"
+    ],
+    [
+     "[הסבר]",
+     "כמילה האחרונה של היגד, או לפני だ, です, よ או ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[שאלה]",
+     "כמילה האחרונה של שאלה, או לפני か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[יעד]",
+     "למקום שאליו משהו הולך (学校に行く)"
+    ],
+    [
+     "[נמען]",
+     "למי שנותנים לו, אומרים לו או מראים לו משהו (彼に言う)"
+    ],
+    [
+     "[מקור]",
+     "למי שממנו מקבלים משהו, עם もらう, 借りる או 習う (彼にもらう)"
+    ],
+    [
+     "[תוצאה]",
+     "למה שמשהו הופך להיות או נעשה, עם なる ועם する (医者になる, 気分になる)"
+    ],
+    [
+     "[מושא עקיף]",
+     "למה שהפועל מכוון אליו, עם 会う, 乗る, 似る, 気をつける ודומיהם (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[מקום]",
+     "למקום שבו משהו נמצא (東京にいる)"
+    ],
+    [
+     "[זמן]",
+     "למתי משהו קורה (三時に)"
+    ],
+    [
+     "[מבצע הפעולה]",
+     "לעושה הפעולה במבנה סביל או במבנה גרימה (犬に噛まれた)"
+    ],
+    [
+     "[מועד אחרון]",
+     "אחרי まで, לגבול זמן (までに)"
+    ],
+    [
+     "[תכלית]",
+     "למה שלשמו משהו נעשה (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[תואר פועל]",
+     "אחרי בסיס של שם תואר, והופך אותו לתואר פועל (本当に, 静かに)"
+    ],
+    [
+     "למרות ש-",
+     "אחרי の בסוף פסוקית (ないのに)"
+    ],
+    [
+     "[חרטה]",
+     "אחרי の כמילה האחרונה במשפט, למה שהיה צריך לקרות (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[נושא]",
+     "למי או למה שעושה את הפעולה, או שעליו נאמר משהו"
+    ],
+    [
+     "[מושא]",
+     "למושא של אהבה, רצון, יכולת או הבנה (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "אבל",
+     "אחרי פסוקית, לניגוד עם מה שבא אחריה (行くが)"
+    ],
+    [
+     "[הקדמה]",
+     "אחרי פסוקית שרק מובילה אל מה שבא אחריה, או בסוף משפט שנשאר פתוח (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ו-",
+     "מחבר שמות עצם (犬と猫)"
+    ],
+    [
+     "[שותף]",
+     "למי שעושים איתו משהו (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[השוואה]",
+     "למה שמשהו זהה לו או שונה ממנו (彼と同じ, 前と違う)"
+    ],
+    [
+     "[ציטוט]",
+     "לפני פועל של אמירה, מחשבה או קריאה בשם (と言う, と思う, という)"
+    ],
+    [
+     "אם",
+     "אחרי פועל או だ בצורה הפשוטה, לתנאי (行くと, だと)"
+    ],
+    [
+     "כש-",
+     "אחרי פועל בצורה הפשוטה, למה שקורה ברגע שמשהו אחר קורה (開けると)"
+    ],
+    [
+     "[חובה]",
+     "אחרי ない כמילה האחרונה במשפט, למה שצריך לעשות (行かないと)"
+    ],
+    [
+     "[אופן]",
+     "אחרי מילה של צליל או של אופן (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[מקום הפעולה]",
+     "למקום שבו משהו נעשה (公園で遊ぶ)"
+    ],
+    [
+     "[אמצעי]",
+     "לכלי תחבורה, לכלי, לשפה או למה שמשתמשים בו (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[חומר]",
+     "למה שממנו משהו עשוי (木で作る)"
+    ],
+    [
+     "[כמות]",
+     "לזמן, למחיר או למספר האנשים שמשהו דורש (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[סיבה]",
+     "לסיבה (病気で)"
+    ],
+    [
+     "ו-",
+     "כצורת החיבור של だ (子供で, 静かで)"
+    ],
+    [
+     "אז",
+     "לבדה, כמילה הראשונה במשפט"
+    ],
+    [
+     "אם כן",
+     "בצירוף では בתחילת משפט"
+    ],
+    [
+     "אבל",
+     "בצירוף でも בתחילת משפט"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "גם",
+     "להוספה (私も, 犬も猫も)"
+    ],
+    [
+     "אפילו",
+     "עם מקרה קיצוני (子供でも)"
+    ],
+    [
+     "אף לא",
+     "עם מספר או כמות ועם שלילה (一つも)"
+    ],
+    [
+     "שום",
+     "אחרי מילת שאלה, עם שלילה (誰も来ない, 何もない)"
+    ],
+    [
+     "גם אם",
+     "אחרי צורת て של פועל (行っても)"
+    ],
+    [
+     "[הדגשה]",
+     "בביטוי קבוע (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[שאלה]",
+     "בסוף שאלה (行くか)"
+    ],
+    [
+     "או",
+     "בין חלופות (犬か猫, とか)"
+    ],
+    [
+     "-שהו",
+     "אחרי מילת שאלה (誰か, 何か)"
+    ],
+    [
+     "האם",
+     "בסוף שאלה עקיפה בתוך משפט (行くか分からない)"
+    ],
+    [
+     "אולי",
+     "לפני も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

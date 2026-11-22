@@ -531,3 +531,62 @@ def same_word(a: dict, b: dict) -> bool:
     if not ka and not kb:  # にゃあ and にゃー are one word, わ and は two
         return a["sound"] != b["sound"] or delivered(a["written"]) == delivered(b["written"])
     return not ka or not kb or ka <= kb or kb <= ka
+
+
+def host(cores: list[str], k: int) -> int | None:
+    """Which word of a line word k serves (Lang.host): the word before it, as a particle, an auxiliary or an ending
+    follows the word it attaches to; none for the first word."""
+    return k - 1 if k else None
+
+
+# The particles that play several roles, each with the roles a gloss of it chooses between (Lang.noted). Each role is
+# the gloss to write, a dash, and when the word plays it. A role is one use of the word as a grammar of Japanese
+# gives its uses, and a particle that marks a case (に, で, の, the と of a partner, the が of a subject) is glossed
+# with a label for the use, in square brackets, not with a word of the translation's language: the line's translation
+# says what the line means, and the gloss of a particle says what the particle does there, which no preposition of
+# another language says the same way twice (に is "to", "at", "on", "in" or nothing in English alone). A role that is a
+# word of its own in any language (and, but, or, if, also) keeps a word.
+# docs/word-gloss-notes.md says how a note is written, and what must be done in the other languages when one changes.
+_NOTES = {
+    "の": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two "
+          "nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); "
+          "[subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, "
+          "背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause "
+          "a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as "
+          "the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word "
+          "of a question, or before か (行くの, 行くのか)",
+    "に": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown "
+          "something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); "
+          "[result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for "
+          "what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] "
+          "— for where "
+          "something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative "
+          "(犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for "
+          "(見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, "
+          "静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, "
+          "for what should have been (来ればよかったのに)",
+    "が": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding "
+          "(水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after "
+          "a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)",
+    "と": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] "
+          "— for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, "
+          "thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition "
+          "(行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); "
+          "[must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a "
+          "word for a sound or a manner (ゆっくりと)",
+    "で": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or "
+          "what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — "
+          "for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause "
+          "(病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — "
+          "in では as the first words of a sentence; but — in でも as the first words of a sentence",
+    "も": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount "
+          "and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after "
+          "a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)",
+    "か": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question "
+          "word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)",
+}
+
+
+def noted(cores: list[str]) -> dict[str, str]:
+    """The words of a line that have a note (Lang.noted), each with its note."""
+    return {core: _NOTES[core] for core in cores if core in _NOTES}

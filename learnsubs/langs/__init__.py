@@ -10,7 +10,9 @@ written with spaces between words needs nothing else: spaced.py splits, cleans a
 (Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
 for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang), for the debugger's comparison
 of two sources (`compare_words`, `same_word`) and for a film's own words, the names and slang no dictionary has
-(`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py). To add a spoken
+(`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py) and for the word a word serves
+(`host`: see Lang, and influence.hosts) and for the words of grammar that play several roles (`noted`: see Lang, and
+wordgloss.py). To add a spoken
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
@@ -30,6 +32,7 @@ from ..text import Word
 
 
 MAI = "microsoft/mai-transcribe-2"
+ASK = "ask"  # what a language's host rule gives for a word it leaves to a question (Lang.host)
 
 _JSON = json.loads((Path(__file__).parent / "languages.json").read_text())
 REGISTRY: dict[str, dict] = _JSON["languages"]
@@ -179,6 +182,17 @@ class Lang:
     guessed: Callable[..., list[str]] | None = None
     unglued: Callable[..., tuple[list[str], int]] | None = None
     knowing: Callable[[dict, dict], Callable[[str], list[Word]]] | None = None
+    # The word a word of a line serves, the head of its phrase, where its module has a rule (influence.hosts, for the
+    # spoken words that show no cell of the claims mode's matrix): None until it does, and each such word is asked
+    # about. host: the line's words' cores and a word's index -> the index of the word it serves, None for none, or
+    # ASK for a word the rule leaves to a question.
+    host: Callable[[list[str], int], int | None | str] | None = None
+    # The words of a line that play several roles (的, の), each with the roles a gloss of it chooses between, where
+    # its module has such notes (wordgloss.py, which tells the model a note only where its word is among the lines
+    # asked about): None until it does. noted: a line's words' cores -> {such a word, as the line writes it: its
+    # note}, in the line's order. The notes are in English; langs/noted.py has them in the languages of translations.
+    # A role of a note is one use of the word, not one English word: docs/word-gloss-notes.md, before adding any.
+    noted: Callable[[list[str]], dict[str, str]] | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -225,7 +239,8 @@ def get(code: str) -> Lang:
                 shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
                 given=getattr(module, "given", None), said=getattr(module, "said", None),
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
-                **{rule: getattr(module, rule, None) for rule in ("spelt", "nameable", "guessed", "unglued", "knowing")})
+                **{rule: getattr(module, rule, None)
+                   for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted")})
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names

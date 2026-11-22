@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[विशेषक]",
+     "पुढील नामाचे वर्णन करणाऱ्या विशेषण, प्रमाण, वाक्यांश किंवा उपवाक्यानंतर (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[संबंध]",
+     "केवळ पुढील नामाचा मालक असलेल्या नामानंतर किंवा सर्वनामानंतर (他的杯子, 面的味道)"
+    ],
+    [
+     "[नामीकरण]",
+     "पुढे नाम नसताना, अभिप्रेत वस्तू किंवा व्यक्तीच्या जागी (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[निश्चय]",
+     "विधानाच्या शेवटी, अनेकदा 是 किंवा 会 नंतर (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[पूर्ण]",
+     "क्रियापद आणि त्याच्या उपवाक्यात त्यानंतर येणारा भाग यांच्या दरम्यान, पार पडलेल्या क्रियेसाठी (哭了一晚, 做了什么)"
+    ],
+    [
+     "[नवी स्थिती]",
+     "वाक्याचा किंवा उपवाक्याचा शेवटचा शब्द म्हणून, आता परिस्थिती कशी आहे हे सांगण्यासाठी: बदल, नुकतीच समजलेली किंवा ठरलेली गोष्ट, उलटून गेलेला काळ, 别 किंवा 不 सोबत यापुढे नाही, 太 सोबत अति (知道了, 懂了, 好多年了, 别吃了, 太贵了), मात्र ओळ फक्त एखादी क्रिया केली गेली इतकेच सांगत असेल तर ते [पूर्ण] आहे (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[सूचना]",
+     "प्रस्ताव, विनंती किंवा सौम्य आज्ञेच्या शेवटी (走吧, 快吃吧)"
+    ],
+    [
+     "[अंदाज]",
+     "बोलणाऱ्याला खरा ठरेल असे वाटणाऱ्या अंदाजाच्या शेवटी (是你吧, 好多年了吧)"
+    ],
+    [
+     "[स्वीकार]",
+     "नाखुशीने दिलेल्या होकाराच्या शेवटी (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[प्रश्न]",
+     "प्रश्नाच्या शेवटी, किंवा तेच दुसऱ्या कोणाला विचारताना (怎么办呢, 你呢)"
+    ],
+    [
+     "[चालू]",
+     "जे चालू आहे त्याविषयीच्या विधानाच्या शेवटी, अनेकदा 在, 正 किंवा 着 सोबत (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[जोर]",
+     "एखाद्याची चूक सुधारणाऱ्या विधानाच्या शेवटी (还早呢)"
+    ],
+    [
+     "[विराम]",
+     "वाक्याच्या मध्ये एखाद्या विषयानंतर"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "मग",
+     "अट किंवा कारणातून पुढे येणाऱ्या गोष्टीसाठी (你去我就去, 那就走吧)"
+    ],
+    [
+     "लगेच",
+     "लगेच केलेल्या गोष्टीसाठी, किंवा दुसरी गोष्ट झाल्याबरोबर केलेल्या गोष्टीसाठी (这就来, 吃完就走)"
+    ],
+    [
+     "फक्त",
+     "मर्यादा घालताना (就这些, 就一个)"
+    ],
+    [
+     "-च",
+     "एखादी जागा, वेळ किंवा गोष्ट नेमकी सांगताना (就在这儿, 就是他)"
+    ],
+    [
+     "आधीच",
+     "अपेक्षेपेक्षा लवकर घडणाऱ्या गोष्टीसाठी (三岁就会)"
+    ],
+    [
+     "[जोर]",
+     "एखाद्या भूमिकेवर जोर देण्यासाठी, जेव्हा इतर कोणताही अर्थ बसत नाही (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "मगच",
+     "अपेक्षेपेक्षा उशिरा, किंवा केवळ एखाद्या अटीवर घडणाऱ्या गोष्टीसाठी (到家才发)"
+    ],
+    [
+     "केवळ",
+     "थोड्या प्रमाणासाठी (才三岁)"
+    ],
+    [
+     "नुकताच",
+     "थोड्याच वेळापूर्वी घडलेल्या गोष्टीसाठी (才来)"
+    ],
+    [
+     "[जोर]",
+     "प्रत्युत्तरात किंवा नकारात (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "सगळे",
+     "आधी नाव घेतलेल्या व्यक्ती किंवा गोष्टी एकत्रितपणे सांगताना (我们都去, 这些都是)"
+    ],
+    [
+     "-ही",
+     "प्रश्नवाचक शब्दानंतर, असू शकणाऱ्या प्रत्येकासाठी (什么都吃, 谁都知道)"
+    ],
+    [
+     "-ही",
+     "नकाराच्या आधी प्रश्नवाचक शब्दानंतर, कोणीच किंवा काहीच नाही हे सांगण्यासाठी (什么都没有, 谁都不信)"
+    ],
+    [
+     "-सुद्धा",
+     "连 सोबत किंवा एखाद्या टोकाच्या उदाहरणासोबत (连他都知道)"
+    ],
+    [
+     "-ही नाही",
+     "नकाराच्या आधी 一 आणि मापवाचक शब्दासोबत (一点都没有, 一个都不要)"
+    ],
+    [
+     "आधीच",
+     "उपवाक्याच्या शेवटी 了 असताना (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "अजून",
+     "जे चालू आहे त्यासाठी (还在, 还是)"
+    ],
+    [
+     "अजून",
+     "没 किंवा 不 सोबत, जे आतापर्यंत घडलेले नाही त्यासाठी (还没, 还不知道)"
+    ],
+    [
+     "शिवाय",
+     "भर घालताना (还有, 还要)"
+    ],
+    [
+     "आणखी",
+     "तुलनेत (比他还高)"
+    ],
+    [
+     "[जोर]",
+     "आश्चर्य किंवा ठपका व्यक्त करण्यासाठी (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[संबंध]",
+     "दोन नामांच्या दरम्यान, जिथे पहिले नाम दुसऱ्याचे मालक असते (私の本, 彼女の声)"
+    ],
+    [
+     "[विशेषक]",
+     "दोन नामांच्या दरम्यान, जिथे पहिले नाम दुसरे कोणत्या प्रकारचे, कशाचे, कुठले किंवा केव्हाचे आहे हे सांगते (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[कर्ता]",
+     "नामाचे वर्णन करणाऱ्या उपवाक्याच्या आत, उपवाक्य जे सांगते ते जो करतो किंवा जो असतो त्यासाठी (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[नामीकरण]",
+     "क्रियापद किंवा विशेषणानंतर आणि は, が, を, に, で किंवा も च्या आधी, त्याच्या उपवाक्याला एक गोष्ट बनवताना (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[सर्वनाम]",
+     "नामाच्या जागी (赤いの, そんなの)"
+    ],
+    [
+     "[स्पष्टीकरण]",
+     "विधानाचा शेवटचा शब्द म्हणून, किंवा だ, です, よ आणि ね च्या आधी (好きなの, 行くのだ)"
+    ],
+    [
+     "[प्रश्न]",
+     "प्रश्नाचा शेवटचा शब्द म्हणून, किंवा か च्या आधी (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[गंतव्य]",
+     "एखादी गोष्ट जिथे जाते त्या जागेसाठी (学校に行く)"
+    ],
+    [
+     "[संप्रदान]",
+     "ज्याला काही दिले, सांगितले किंवा दाखवले जाते त्याच्यासाठी (彼に言う)"
+    ],
+    [
+     "[अपादान]",
+     "もらう, 借りる किंवा 習う सोबत, ज्याच्याकडून काही मिळते त्याच्यासाठी (彼にもらう)"
+    ],
+    [
+     "[परिणाम]",
+     "なる आणि する सोबत, एखादी गोष्ट जे बनते किंवा जे बनवली जाते त्यासाठी (医者になる, 気分になる)"
+    ],
+    [
+     "[लक्ष्य]",
+     "会う, 乗る, 似る, 気をつける यांसारख्या क्रियापदांसोबत, क्रिया ज्याच्याकडे वळलेली असते त्यासाठी (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[अधिकरण]",
+     "एखादी गोष्ट कुठे आहे यासाठी (東京にいる)"
+    ],
+    [
+     "[वेळ]",
+     "केव्हा यासाठी (三時に)"
+    ],
+    [
+     "[क्रियाकर्ता]",
+     "कर्मणी प्रयोगात किंवा प्रयोजक क्रियापदासोबत कर्त्यासाठी (犬に噛まれた)"
+    ],
+    [
+     "[मुदत]",
+     "まで नंतर, कालमर्यादेसाठी (までに)"
+    ],
+    [
+     "[हेतू]",
+     "एखादी गोष्ट ज्यासाठी केली जाते त्यासाठी (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[क्रियाविशेषण]",
+     "विशेषणाच्या मूळ रूपानंतर, त्यापासून क्रियाविशेषण बनवताना (本当に, 静かに)"
+    ],
+    [
+     "तरीही",
+     "उपवाक्याच्या शेवटी येणाऱ्या の नंतर (ないのに)"
+    ],
+    [
+     "[खंत]",
+     "वाक्याचा शेवटचा शब्द म्हणून येणाऱ्या の नंतर, जे व्हायला हवे होते त्यासाठी (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[कर्ता]",
+     "जो काही करतो किंवा जो काही आहे त्यासाठी"
+    ],
+    [
+     "[कर्म]",
+     "आवडणे, हवे असणे, जमणे किंवा समजणे यांचे (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "पण",
+     "उपवाक्यानंतर, पुढे येणाऱ्या भागाशी विरोध दाखवण्यासाठी (行くが)"
+    ],
+    [
+     "[प्रस्तावना]",
+     "पुढे येणाऱ्या गोष्टीकडे फक्त नेणाऱ्या उपवाक्यानंतर, किंवा वाक्याच्या शेवटी बोलणे अर्धवट सोडताना (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "आणि",
+     "नामे जोडताना (犬と猫)"
+    ],
+    [
+     "[साथीदार]",
+     "ज्याच्यासोबत काही केले जाते त्याच्यासाठी (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[तुलना]",
+     "एखादी गोष्ट ज्याच्यासारखी आहे किंवा ज्याच्यापेक्षा वेगळी आहे त्यासाठी (彼と同じ, 前と違う)"
+    ],
+    [
+     "[अवतरण]",
+     "म्हणणे, विचार करणे किंवा नाव देणे यांच्या आधी (と言う, と思う, という)"
+    ],
+    [
+     "तर",
+     "साध्या रूपातील क्रियापदानंतर किंवा だ नंतर, अटीसाठी (行くと, だと)"
+    ],
+    [
+     "की",
+     "साध्या रूपातील क्रियापदानंतर, दुसरी गोष्ट घडल्यावर जे घडते त्यासाठी (開けると)"
+    ],
+    [
+     "[आवश्यकता]",
+     "वाक्याचा शेवटचा शब्द म्हणून ない नंतर, जे करायलाच हवे त्यासाठी (行かないと)"
+    ],
+    [
+     "[रीतिवाचक]",
+     "आवाज किंवा रीत दाखवणाऱ्या शब्दानंतर (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[क्रियास्थान]",
+     "जिथे एखादे काम केले जाते त्या जागेसाठी (公園で遊ぶ)"
+    ],
+    [
+     "[करण]",
+     "वाहन, हत्यार, भाषा किंवा वापरल्या जाणाऱ्या गोष्टीसाठी (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[सामग्री]",
+     "एखादी गोष्ट ज्यापासून बनवली जाते त्यासाठी (木で作る)"
+    ],
+    [
+     "[परिमाण]",
+     "लागणारा वेळ, किंमत किंवा लोकांची संख्या यासाठी (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[कारण]",
+     "कारणासाठी (病気で)"
+    ],
+    [
+     "आणि",
+     "だ चे जोडणारे रूप म्हणून (子供で, 静かで)"
+    ],
+    [
+     "म्हणून",
+     "एकटे, वाक्याचा पहिला शब्द म्हणून"
+    ],
+    [
+     "तर मग",
+     "では मध्ये, वाक्याचे पहिले शब्द म्हणून"
+    ],
+    [
+     "पण",
+     "でも मध्ये, वाक्याचे पहिले शब्द म्हणून"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "-ही",
+     "भर घालताना (私も, 犬も猫も)"
+    ],
+    [
+     "-सुद्धा",
+     "टोकाच्या उदाहरणासोबत (子供でも)"
+    ],
+    [
+     "-ही नाही",
+     "संख्या किंवा प्रमाण आणि नकार यांच्यासोबत (一つも)"
+    ],
+    [
+     "-ही",
+     "प्रश्नवाचक शब्दानंतर, नकारासोबत (誰も来ない, 何もない)"
+    ],
+    [
+     "तरी",
+     "क्रियापदाच्या て रूपानंतर (行っても)"
+    ],
+    [
+     "[जोर]",
+     "रूढ शब्दात (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[प्रश्न]",
+     "प्रश्नाच्या शेवटी (行くか)"
+    ],
+    [
+     "किंवा",
+     "पर्यायांच्या दरम्यान (犬か猫, とか)"
+    ],
+    [
+     "-तरी",
+     "प्रश्नवाचक शब्दानंतर (誰か, 何か)"
+    ],
+    [
+     "की नाही",
+     "वाक्याच्या आत असलेल्या प्रश्नाच्या शेवटी (行くか分からない)"
+    ],
+    [
+     "कदाचित",
+     "も च्या आधी (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

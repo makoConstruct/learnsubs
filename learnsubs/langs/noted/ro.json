@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[atributiv]",
+     "după un adjectiv, o cantitate, o sintagmă sau o propoziție care descrie substantivul ce urmează (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[posesiv]",
+     "numai după un substantiv sau un pronume care posedă substantivul ce urmează (他的杯子, 面的味道)"
+    ],
+    [
+     "[nominalizator]",
+     "fără substantiv după el, ținând locul lucrului sau persoanei despre care e vorba (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[aserțiune]",
+     "la sfârșitul unei afirmații, adesea după 是 sau 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[încheiat]",
+     "între un verb și ce îl urmează în propoziția lui, pentru o acțiune dusă la capăt (哭了一晚, 做了什么)"
+    ],
+    [
+     "[situație nouă]",
+     "ca ultim cuvânt al unei fraze sau propoziții, pentru cum stau acum lucrurile: o schimbare, ceva tocmai înțeles sau hotărât, timpul care a trecut, cu 别 sau 不 nu mai, cu 太 prea mult (知道了, 懂了, 好多年了, 别吃了, 太贵了), afară de cazul în care replica spune doar că o acțiune a fost făcută, ceea ce e [încheiat] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[propunere]",
+     "la sfârșitul unei propuneri, al unei rugăminți sau al unui ordin blând (走吧, 快吃吧)"
+    ],
+    [
+     "[presupunere]",
+     "la sfârșitul unei bănuieli pe care vorbitorul o crede adevărată (是你吧, 好多年了吧)"
+    ],
+    [
+     "[concesie]",
+     "la sfârșitul unui da spus fără tragere de inimă (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[întrebare]",
+     "la sfârșitul unei întrebări, sau când se întreabă același lucru despre altcineva (怎么办呢, 你呢)"
+    ],
+    [
+     "[în desfășurare]",
+     "la sfârșitul unei afirmații despre ce se petrece, adesea cu 在, 正 sau 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[emfază]",
+     "la sfârșitul unei afirmații care corectează pe cineva (还早呢)"
+    ],
+    [
+     "[pauză]",
+     "după o temă, la mijlocul frazei"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "atunci",
+     "pentru ce decurge dintr-o condiție sau dintr-o cauză (你去我就去, 那就走吧)"
+    ],
+    [
+     "imediat",
+     "pentru ceva făcut îndată sau chiar după altceva (这就来, 吃完就走)"
+    ],
+    [
+     "doar",
+     "restrângând (就这些, 就一个)"
+    ],
+    [
+     "chiar",
+     "precizând un loc, un moment sau un lucru (就在这儿, 就是他)"
+    ],
+    [
+     "deja",
+     "pentru ceva mai devreme decât s-ar aștepta (三岁就会)"
+    ],
+    [
+     "[emfază]",
+     "pentru o poziție subliniată, când niciunul dintre celelalte roluri nu se potrivește (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "abia atunci",
+     "pentru ceva mai târziu decât s-ar aștepta sau numai cu o condiție (到家才发)"
+    ],
+    [
+     "abia",
+     "pentru o cantitate mică (才三岁)"
+    ],
+    [
+     "tocmai",
+     "pentru ceva petrecut de puțin timp (才来)"
+    ],
+    [
+     "[emfază]",
+     "într-o replică sau o negare (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "toți",
+     "rezumând persoanele sau lucrurile numite înaintea lui (我们都去, 这些都是)"
+    ],
+    [
+     "ori-",
+     "după un cuvânt interogativ, pentru fiecare dintre cei sau cele care ar putea fi (什么都吃, 谁都知道)"
+    ],
+    [
+     "nici-",
+     "după un cuvânt interogativ și înaintea unei negații, pentru niciunul (什么都没有, 谁都不信)"
+    ],
+    [
+     "chiar și",
+     "cu 连 sau cu un caz extrem (连他都知道)"
+    ],
+    [
+     "nici măcar",
+     "cu 一 și un clasificator înaintea unei negații (一点都没有, 一个都不要)"
+    ],
+    [
+     "deja",
+     "cu 了 la sfârșitul propoziției (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "încă",
+     "pentru ce continuă (还在, 还是)"
+    ],
+    [
+     "încă",
+     "cu 没 sau 不, pentru ce nu s-a întâmplat până acum (还没, 还不知道)"
+    ],
+    [
+     "și",
+     "adăugând (还有, 还要)"
+    ],
+    [
+     "și mai",
+     "într-o comparație (比他还高)"
+    ],
+    [
+     "[emfază]",
+     "pentru surprindere sau reproș (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[posesiv]",
+     "între două substantive, când primul îl posedă pe al doilea (私の本, 彼女の声)"
+    ],
+    [
+     "[atributiv]",
+     "între două substantive, când primul spune ce fel de lucru este al doilea, din ce, unde sau când (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[subiect]",
+     "în interiorul unei propoziții care descrie un substantiv, pentru cine face sau este ce spune propoziția (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[nominalizator]",
+     "după un verb sau un adjectiv și înainte de は, が, を, に, で sau も, făcând din propoziția lui un lucru (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[pronume]",
+     "ținând locul unui substantiv (赤いの, そんなの)"
+    ],
+    [
+     "[explicativ]",
+     "ca ultim cuvânt al unei afirmații, sau înainte de だ, です, よ și ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[întrebare]",
+     "ca ultim cuvânt al unei întrebări, sau înainte de か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[destinație]",
+     "pentru un loc spre care merge ceva (学校に行く)"
+    ],
+    [
+     "[destinatar]",
+     "pentru cel căruia i se dă, i se spune sau i se arată ceva (彼に言う)"
+    ],
+    [
+     "[sursă]",
+     "pentru cel de la care se primește ceva, cu もらう, 借りる sau 習う (彼にもらう)"
+    ],
+    [
+     "[rezultat]",
+     "pentru ce devine ceva sau ce este făcut să devină, cu なる și する (医者になる, 気分になる)"
+    ],
+    [
+     "[țintă]",
+     "pentru persoana sau lucrul spre care se îndreaptă verbul, cu 会う, 乗る, 似る, 気をつける și altele asemenea (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[loc]",
+     "pentru locul unde se află ceva (東京にいる)"
+    ],
+    [
+     "[timp]",
+     "pentru momentul când se petrece ceva (三時に)"
+    ],
+    [
+     "[agent]",
+     "pentru autorul acțiunii la pasiv sau la cauzativ (犬に噛まれた)"
+    ],
+    [
+     "[termen-limită]",
+     "după まで, pentru o limită de timp (までに)"
+    ],
+    [
+     "[scop]",
+     "pentru scopul cu care se face ceva (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[adverb]",
+     "după rădăcina unui adjectiv, făcând din el un adverb (本当に, 静かに)"
+    ],
+    [
+     "deși",
+     "după の, la sfârșitul unei propoziții (ないのに)"
+    ],
+    [
+     "[regret]",
+     "după の ca ultim cuvânt al unei fraze, pentru ce ar fi trebuit să se întâmple (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[subiect]",
+     "pentru cine sau ce face ceva sau este"
+    ],
+    [
+     "[obiect]",
+     "al lui a plăcea, a vrea, a putea sau a înțelege (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "dar",
+     "după o propoziție, pentru un contrast cu ce urmează (行くが)"
+    ],
+    [
+     "[introductiv]",
+     "după o propoziție care doar face trecerea spre ce urmează, sau lăsat în suspensie la sfârșitul unei fraze (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "și",
+     "legând substantive (犬と猫)"
+    ],
+    [
+     "[sociativ]",
+     "pentru cel împreună cu care se face ceva (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[comparație]",
+     "pentru lucrul cu care altceva este la fel sau de care diferă (彼と同じ, 前と違う)"
+    ],
+    [
+     "[citat]",
+     "înainte de a spune, a gândi sau a numi (と言う, と思う, という)"
+    ],
+    [
+     "dacă",
+     "după un verb sau だ la forma simplă, pentru o condiție (行くと, だと)"
+    ],
+    [
+     "când",
+     "după un verb la forma simplă, pentru ce se întâmplă de îndată ce se întâmplă altceva (開けると)"
+    ],
+    [
+     "[obligație]",
+     "după ない ca ultim cuvânt al unei fraze, pentru ce trebuie făcut (行かないと)"
+    ],
+    [
+     "[mod]",
+     "după un cuvânt pentru un sunet sau un mod (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[locul acțiunii]",
+     "pentru locul unde se face ceva (公園で遊ぶ)"
+    ],
+    [
+     "[mijloc]",
+     "pentru un vehicul, o unealtă, o limbă sau ce se folosește (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[material]",
+     "pentru materialul din care e făcut ceva (木で作る)"
+    ],
+    [
+     "[cantitate]",
+     "pentru timpul, prețul sau numărul de persoane necesar (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[cauză]",
+     "pentru o cauză (病気で)"
+    ],
+    [
+     "și",
+     "ca formă de legătură a lui だ (子供で, 静かで)"
+    ],
+    [
+     "deci",
+     "singur, ca prim cuvânt al unei fraze"
+    ],
+    [
+     "atunci",
+     "în では, ca prime cuvinte ale unei fraze"
+    ],
+    [
+     "dar",
+     "în でも, ca prime cuvinte ale unei fraze"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "și",
+     "adăugând (私も, 犬も猫も)"
+    ],
+    [
+     "chiar și",
+     "cu un caz extrem (子供でも)"
+    ],
+    [
+     "nici măcar",
+     "cu un număr sau o cantitate și o negație (一つも)"
+    ],
+    [
+     "nici-",
+     "după un cuvânt interogativ, cu o negație (誰も来ない, 何もない)"
+    ],
+    [
+     "chiar dacă",
+     "după forma în て a unui verb (行っても)"
+    ],
+    [
+     "[emfază]",
+     "într-o expresie fixă (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[întrebare]",
+     "la sfârșitul unei întrebări (行くか)"
+    ],
+    [
+     "sau",
+     "între alternative (犬か猫, とか)"
+    ],
+    [
+     "-va",
+     "după un cuvânt interogativ (誰か, 何か)"
+    ],
+    [
+     "dacă",
+     "la sfârșitul unei întrebări din interiorul unei fraze (行くか分からない)"
+    ],
+    [
+     "poate",
+     "înainte de も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

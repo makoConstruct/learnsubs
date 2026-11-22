@@ -76,6 +76,69 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(langs.get("ur").clean("آپ كيسے ہيں"), "آپ کیسے ہیں")
 
 
+class HostRulesTest(unittest.TestCase):
+    """The word a spoken word that shows no cell serves (influence.hosts), by its language's rule where it has one."""
+
+    def test_a_japanese_word_serves_the_word_before_it(self):
+        host = langs.get("ja").host
+        self.assertEqual([host(["猫", "が", "寝る"], k) for k in range(3)], [None, 0, 1])
+
+    def test_chinese_particles_serve_the_word_before_them_and_prepositions_and_adverbs_the_word_after(self):
+        host = langs.get("zh").host
+        for w in "的 了 着 过 吧 吗 呢 啊 得 地 啦 嘛 呀 哦 哈 呗 的话 而已".split():
+            with self.subTest(w):
+                self.assertEqual((host(["书", w, "书"], 1), host([w, "书"], 0)), (0, None))
+        for w in "把 被 在 给 从 对 跟 向 让 都 也 就 还 才 又 再 很 太 不 没 别".split():
+            with self.subTest(w):
+                self.assertEqual((host(["书", w, "书"], 1), host(["书", w], 1)), (2, None))
+        self.assertEqual([host(["老师", "的", "书"], k) for k in (0, 2)], [langs.ASK, langs.ASK])
+
+    def test_traditional_chinese_words_follow_the_rule_in_their_simplified_form(self):
+        host = langs.get("zh").host
+        for w in "著 過 嗎 唄 的話".split():
+            with self.subTest(w):
+                self.assertEqual((host(["書", w, "書"], 1), host([w, "書"], 0)), (0, None))
+        for w in "給 從 對 讓 還 沒 別".split():
+            with self.subTest(w):
+                self.assertEqual((host(["書", w, "書"], 1), host(["書", w], 1)), (2, None))
+        self.assertEqual([host(["老師", "的", "書"], k) for k in (0, 2)], [langs.ASK, langs.ASK])
+        # 著 is 着 in traditional text alone: in simplified text, and in a zhù word, it is zhù (鲁迅著 "by Lu Xun")
+        self.assertEqual((host(["鲁迅", "著"], 1), host(["名", "著", "書"], 1)), (langs.ASK, langs.ASK))
+
+    def test_a_language_without_a_rule_has_none(self):
+        self.assertIsNone(langs.get("fr").host)
+        self.assertIsNone(langs.get("ko").host)
+
+
+class NotedWordsTest(unittest.TestCase):
+    """The words of a line that play several roles, with the roles a gloss of each chooses between (wordgloss.py)."""
+
+    def test_japanese_particles_have_notes_and_other_words_none(self):
+        noted = langs.get("ja").noted
+        self.assertEqual(list(noted(["猫", "が", "魚", "の", "骨", "を", "食べる", "か"])), ["が", "の", "か"])
+        self.assertEqual(sorted(w for w in "の に が と で も か は を よ ね".split() if noted([w])), sorted("の に が と で も か".split()))
+        self.assertTrue(noted(["が"])["が"].startswith("[subject] — "))
+        self.assertEqual(noted(["猫", "魚"]), {})
+
+    def test_chinese_words_have_notes_looked_up_in_simplified_form_and_kept_as_written(self):
+        noted = langs.get("zh").noted
+        self.assertEqual(sorted(w for w in "的 了 吧 呢 就 才 都 还 着 过 吗 把".split() if noted([w])), sorted("的 了 吧 呢 就 才 都 还".split()))
+        self.assertEqual(list(noted(["我", "还", "没", "吃", "的", "还"])), ["还", "的"])
+        self.assertEqual(noted(["還", "沒", "吃"]), {"還": noted(["还"])["还"]})
+        self.assertTrue(noted(["了"])["了"].startswith("[completed] — "))
+
+    def test_every_role_of_a_note_is_a_gloss_a_dash_and_when(self):
+        for code, words in (("ja", "の に が と で も か"), ("zh", "的 了 吧 呢 就 才 都 还")):
+            for w in words.split():
+                for role in langs.get(code).noted([w])[w].split("; "):
+                    with self.subTest(w=w, role=role):
+                        self.assertRegex(role, r"^(\[[a-z -]+\]|[a-z][a-z -]*) — \S")
+
+    def test_a_language_without_notes_has_none(self):
+        self.assertIsNone(langs.get("fr").noted)
+        self.assertIsNone(langs.get("ko").noted)
+
+
 class ChineseScriptsTest(unittest.TestCase):
     """Traditional text is segmented and read through its simplified form; surfaces stay as written."""
 

@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[ຄຳຂະຫຍາຍ]",
+     "ຫຼັງຄຳຄຸນນາມ, ຈຳນວນ, ວະລີ ຫຼື ອະນຸປະໂຫຍກ ທີ່ຂະຫຍາຍຄຳນາມທີ່ຕາມຫຼັງ (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[ເຈົ້າຂອງ]",
+     "ສະເພາະຫຼັງຄຳນາມ ຫຼື ຄຳແທນນາມ ທີ່ເປັນເຈົ້າຂອງຄຳນາມທີ່ຕາມຫຼັງ (他的杯子, 面的味道)"
+    ],
+    [
+     "[ແປງເປັນນາມ]",
+     "ບໍ່ມີຄຳນາມຕາມຫຼັງ, ໃຊ້ແທນສິ່ງ ຫຼື ຄົນທີ່ກ່າວເຖິງ (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[ຢືນຢັນ]",
+     "ລົງທ້າຍປະໂຫຍກບອກເລົ່າ, ມັກຢູ່ຫຼັງ 是 ຫຼື 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[ສຳເລັດ]",
+     "ລະຫວ່າງຄຳກິລິຍາກັບສິ່ງທີ່ຕາມມາໃນອະນຸປະໂຫຍກດຽວກັນ, ສຳລັບການກະທຳທີ່ໄດ້ເຮັດແລ້ວ (哭了一晚, 做了什么)"
+    ],
+    [
+     "[ສະພາບໃໝ່]",
+     "ເປັນຄຳສຸດທ້າຍຂອງປະໂຫຍກ ຫຼື ອະນຸປະໂຫຍກ, ບອກສະພາບໃນຕອນນີ້: ການປ່ຽນແປງ, ສິ່ງທີ່ຫາກໍເຂົ້າໃຈ ຫຼື ຕັດສິນໃຈ, ເວລາທີ່ຜ່ານໄປ, ກັບ 别 ຫຼື 不 ໝາຍເຖິງບໍ່ອີກຕໍ່ໄປ, ກັບ 太 ໝາຍເຖິງຫຼາຍເກີນໄປ (知道了, 懂了, 好多年了, 别吃了, 太贵了), ເວັ້ນແຕ່ປະໂຫຍກພຽງແຕ່ບອກວ່າການກະທຳໄດ້ເຮັດແລ້ວ, ເຊິ່ງແມ່ນ [ສຳເລັດ] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[ຊັກຊວນ]",
+     "ລົງທ້າຍຄຳສະເໜີ, ຄຳຂໍຮ້ອງ ຫຼື ຄຳສັ່ງແບບອ່ອນໆ (走吧, 快吃吧)"
+    ],
+    [
+     "[ຄາດຄະເນ]",
+     "ລົງທ້າຍການຄາດເດົາທີ່ຜູ້ເວົ້າຄິດວ່າຖືກ (是你吧, 好多年了吧)"
+    ],
+    [
+     "[ຍອມຮັບ]",
+     "ລົງທ້າຍການຕອບຮັບແບບບໍ່ເຕັມໃຈ (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[ຄຳຖາມ]",
+     "ລົງທ້າຍຄຳຖາມ, ຫຼື ຖາມແບບດຽວກັນກັບອີກຄົນໜຶ່ງ (怎么办呢, 你呢)"
+    ],
+    [
+     "[ກຳລັງດຳເນີນ]",
+     "ລົງທ້າຍປະໂຫຍກບອກສິ່ງທີ່ກຳລັງເກີດຂຶ້ນ, ມັກມີ 在, 正 ຫຼື 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[ເນັ້ນ]",
+     "ລົງທ້າຍປະໂຫຍກທີ່ແກ້ຄວາມເຂົ້າໃຈຂອງຜູ້ອື່ນ (还早呢)"
+    ],
+    [
+     "[ຢຸດ]",
+     "ຫຼັງຫົວເລື່ອງ ຢູ່ກາງປະໂຫຍກ"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "ກໍ",
+     "ສຳລັບສິ່ງທີ່ຕາມມາຈາກເງື່ອນໄຂ ຫຼື ເຫດຜົນ (你去我就去, 那就走吧)"
+    ],
+    [
+     "ທັນທີ",
+     "ສຳລັບສິ່ງທີ່ເຮັດທັນທີ, ຫຼື ຕໍ່ຈາກສິ່ງອື່ນໂດຍກົງ (这就来, 吃完就走)"
+    ],
+    [
+     "ພຽງແຕ່",
+     "ຈຳກັດ (就这些, 就一个)"
+    ],
+    [
+     "ແຫຼະ",
+     "ລະບຸສະຖານທີ່, ເວລາ ຫຼື ສິ່ງໃດໜຶ່ງໃຫ້ແນ່ນອນ (就在这儿, 就是他)"
+    ],
+    [
+     "ແລ້ວ",
+     "ສຳລັບສິ່ງທີ່ເກີດໄວກວ່າທີ່ຄາດໄວ້ (三岁就会)"
+    ],
+    [
+     "[ເນັ້ນ]",
+     "ສຳລັບການເນັ້ນຈຸດຢືນ, ເມື່ອບໍ່ມີຄວາມໝາຍອື່ນເໝາະ (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "ຈຶ່ງ",
+     "ສຳລັບສິ່ງທີ່ຊ້າກວ່າທີ່ຄາດ ຫຼື ເກີດຂຶ້ນພຽງແຕ່ເມື່ອມີເງື່ອນໄຂ (到家才发)"
+    ],
+    [
+     "ພຽງແຕ່",
+     "ສຳລັບຈຳນວນໜ້ອຍ (才三岁)"
+    ],
+    [
+     "ຫາກໍ",
+     "ສຳລັບເວລາບໍ່ດົນມານີ້ (才来)"
+    ],
+    [
+     "[ເນັ້ນ]",
+     "ໃນການໂຕ້ຕອບ ຫຼື ການປະຕິເສດ (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "ທັງໝົດ",
+     "ສະຫຼຸບລວມຄົນ ຫຼື ສິ່ງທີ່ກ່າວເຖິງກ່ອນມັນ (我们都去, 这些都是)"
+    ],
+    [
+     "ທຸກ",
+     "ຫຼັງຄຳທີ່ໃຊ້ຖາມ, ສຳລັບທຸກອັນທີ່ອາດມີ (什么都吃, 谁都知道)"
+    ],
+    [
+     "ໃດໆ",
+     "ຫຼັງຄຳທີ່ໃຊ້ຖາມ ກ່ອນຄຳປະຕິເສດ, ສຳລັບບໍ່ມີເລີຍ (什么都没有, 谁都不信)"
+    ],
+    [
+     "ແມ່ນແຕ່",
+     "ກັບ 连 ຫຼື ກໍລະນີສຸດຂີດ (连他都知道)"
+    ],
+    [
+     "ຈັກ",
+     "ກັບ 一 ແລະ ລັກສະນະນາມ ກ່ອນຄຳປະຕິເສດ (一点都没有, 一个都不要)"
+    ],
+    [
+     "ແລ້ວ",
+     "ເມື່ອມີ 了 ລົງທ້າຍອະນຸປະໂຫຍກ (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "ຍັງ",
+     "ສຳລັບສິ່ງທີ່ຍັງດຳເນີນຢູ່ (还在, 还是)"
+    ],
+    [
+     "ຍັງ",
+     "ກັບ 没 ຫຼື 不, ສຳລັບສິ່ງທີ່ຍັງບໍ່ທັນເກີດຂຶ້ນຈົນເຖິງຕອນນີ້ (还没, 还不知道)"
+    ],
+    [
+     "ອີກ",
+     "ເພີ່ມເຕີມ (还有, 还要)"
+    ],
+    [
+     "ຍິ່ງກວ່າ",
+     "ໃນການປຽບທຽບ (比他还高)"
+    ],
+    [
+     "[ເນັ້ນ]",
+     "ສຳລັບຄວາມແປກໃຈ ຫຼື ການຕຳໜິ (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[ເຈົ້າຂອງ]",
+     "ລະຫວ່າງສອງຄຳນາມ, ຄຳທຳອິດເປັນເຈົ້າຂອງຄຳທີສອງ (私の本, 彼女の声)"
+    ],
+    [
+     "[ຄຳຂະຫຍາຍ]",
+     "ລະຫວ່າງສອງຄຳນາມ, ຄຳທຳອິດບອກວ່າຄຳທີສອງເປັນແບບໃດ, ເປັນຂອງຫຍັງ, ຢູ່ໃສ ຫຼື ເມື່ອໃດ (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[ປະທານ]",
+     "ພາຍໃນອະນຸປະໂຫຍກທີ່ຂະຫຍາຍຄຳນາມ, ສຳລັບຜູ້ທີ່ກະທຳ ຫຼື ເປັນຕາມທີ່ອະນຸປະໂຫຍກບອກ (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[ແປງເປັນນາມ]",
+     "ຫຼັງຄຳກິລິຍາ ຫຼື ຄຳຄຸນນາມ ແລະ ກ່ອນ は, が, を, に, で ຫຼື も, ເຮັດໃຫ້ອະນຸປະໂຫຍກຂອງມັນເປັນສິ່ງໜຶ່ງ (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[ຄຳແທນນາມ]",
+     "ໃຊ້ແທນຄຳນາມ (赤いの, そんなの)"
+    ],
+    [
+     "[ອະທິບາຍ]",
+     "ເປັນຄຳສຸດທ້າຍຂອງປະໂຫຍກບອກເລົ່າ, ຫຼື ກ່ອນ だ, です, よ ແລະ ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[ຄຳຖາມ]",
+     "ເປັນຄຳສຸດທ້າຍຂອງຄຳຖາມ, ຫຼື ກ່ອນ か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[ຈຸດໝາຍ]",
+     "ສຳລັບສະຖານທີ່ທີ່ບາງສິ່ງໄປຫາ (学校に行く)"
+    ],
+    [
+     "[ຜູ້ຮັບ]",
+     "ສຳລັບຜູ້ທີ່ໄດ້ຮັບ, ຖືກບອກ ຫຼື ຖືກສະແດງບາງສິ່ງ (彼に言う)"
+    ],
+    [
+     "[ແຫຼ່ງທີ່ມາ]",
+     "ສຳລັບຜູ້ທີ່ໄດ້ບາງສິ່ງມາຈາກ, ກັບ もらう, 借りる ຫຼື 習う (彼にもらう)"
+    ],
+    [
+     "[ຜົນລັບ]",
+     "ສຳລັບສິ່ງທີ່ບາງສິ່ງກາຍເປັນ ຫຼື ຖືກເຮັດໃຫ້ເປັນ, ກັບ なる ແລະ する (医者になる, 気分になる)"
+    ],
+    [
+     "[ເປົ້າໝາຍ]",
+     "ສຳລັບສິ່ງທີ່ຄຳກິລິຍາມຸ່ງໄປຫາ, ກັບ 会う, 乗る, 似る, 気をつける ແລະ ອື່ນໆ (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[ສະຖານທີ່]",
+     "ສຳລັບບ່ອນທີ່ບາງສິ່ງຢູ່ (東京にいる)"
+    ],
+    [
+     "[ເວລາ]",
+     "ສຳລັບເວລາທີ່ເກີດຂຶ້ນ (三時に)"
+    ],
+    [
+     "[ຜູ້ກະທຳ]",
+     "ສຳລັບຜູ້ກະທຳ ໃນປະໂຫຍກກຳມະວາຈົກ ຫຼື ປະໂຫຍກທີ່ໃຫ້ຜູ້ອື່ນເຮັດ (犬に噛まれた)"
+    ],
+    [
+     "[ກຳນົດເວລາ]",
+     "ຫຼັງ まで, ສຳລັບກຳນົດເວລາ (までに)"
+    ],
+    [
+     "[ຈຸດປະສົງ]",
+     "ສຳລັບຈຸດປະສົງທີ່ເຮັດບາງສິ່ງ (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[ກິລິຍາວິເສດ]",
+     "ຫຼັງຮາກຂອງຄຳຄຸນນາມ, ເຮັດໃຫ້ເປັນຄຳກິລິຍາວິເສດ (本当に, 静かに)"
+    ],
+    [
+     "ທັງໆທີ່",
+     "ຫຼັງ の ທີ່ລົງທ້າຍອະນຸປະໂຫຍກ (ないのに)"
+    ],
+    [
+     "[ເສຍດາຍ]",
+     "ຫຼັງ の ທີ່ເປັນຄຳສຸດທ້າຍຂອງປະໂຫຍກ, ສຳລັບສິ່ງທີ່ຄວນຈະເກີດຂຶ້ນ (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[ປະທານ]",
+     "ສຳລັບຜູ້ ຫຼື ສິ່ງທີ່ກະທຳ ຫຼື ເປັນ"
+    ],
+    [
+     "[ກຳ]",
+     "ຂອງການມັກ, ການຢາກໄດ້, ການສາມາດ ຫຼື ການເຂົ້າໃຈ (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "ແຕ່",
+     "ຫຼັງອະນຸປະໂຫຍກ, ສຳລັບຄວາມກົງກັນຂ້າມກັບສິ່ງທີ່ຕາມມາ (行くが)"
+    ],
+    [
+     "[ເກີ່ນນຳ]",
+     "ຫຼັງອະນຸປະໂຫຍກທີ່ພຽງແຕ່ນຳເຂົ້າສູ່ສິ່ງທີ່ຕາມມາ, ຫຼື ຫ້ອຍຢູ່ທ້າຍປະໂຫຍກ (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ແລະ",
+     "ເຊື່ອມຄຳນາມ (犬と猫)"
+    ],
+    [
+     "[ຜູ້ຮ່ວມ]",
+     "ສຳລັບຜູ້ທີ່ຮ່ວມເຮັດບາງສິ່ງນຳ (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[ສິ່ງປຽບທຽບ]",
+     "ສຳລັບສິ່ງທີ່ບາງສິ່ງຄືກັນ ຫຼື ແຕກຕ່າງຈາກ (彼と同じ, 前と違う)"
+    ],
+    [
+     "[ອ້າງອີງ]",
+     "ກ່ອນການເວົ້າ, ການຄິດ ຫຼື ການເອີ້ນຊື່ (と言う, と思う, という)"
+    ],
+    [
+     "ຖ້າ",
+     "ຫຼັງຄຳກິລິຍາ ຫຼື だ ໃນຮູບທຳມະດາ, ສຳລັບເງື່ອນໄຂ (行くと, だと)"
+    ],
+    [
+     "ເມື່ອ",
+     "ຫຼັງຄຳກິລິຍາໃນຮູບທຳມະດາ, ສຳລັບສິ່ງທີ່ເກີດຂຶ້ນເມື່ອອີກສິ່ງໜຶ່ງເກີດ (開けると)"
+    ],
+    [
+     "[ຕ້ອງ]",
+     "ຫຼັງ ない ທີ່ເປັນຄຳສຸດທ້າຍຂອງປະໂຫຍກ, ສຳລັບສິ່ງທີ່ຕ້ອງເຮັດ (行かないと)"
+    ],
+    [
+     "[ລັກສະນະ]",
+     "ຫຼັງຄຳທີ່ບອກສຽງ ຫຼື ລັກສະນະ (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[ສະຖານທີ່ກະທຳ]",
+     "ສຳລັບບ່ອນທີ່ເຮັດບາງສິ່ງ (公園で遊ぶ)"
+    ],
+    [
+     "[ວິທີການ]",
+     "ສຳລັບພາຫະນະ, ເຄື່ອງມື, ພາສາ ຫຼື ສິ່ງທີ່ໃຊ້ (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[ວັດສະດຸ]",
+     "ສຳລັບສິ່ງທີ່ໃຊ້ເຮັດບາງສິ່ງຂຶ້ນມາ (木で作る)"
+    ],
+    [
+     "[ປະລິມານ]",
+     "ສຳລັບເວລາ, ລາຄາ ຫຼື ຈຳນວນຄົນທີ່ໃຊ້ (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[ສາເຫດ]",
+     "ສຳລັບສາເຫດ (病気で)"
+    ],
+    [
+     "ແລະ",
+     "ເປັນຮູບເຊື່ອມຂອງ だ (子供で, 静かで)"
+    ],
+    [
+     "ສະນັ້ນ",
+     "ຢູ່ລຳພັງເປັນຄຳທຳອິດຂອງປະໂຫຍກ"
+    ],
+    [
+     "ຄັນຊັ້ນ",
+     "ໃນ では ທີ່ເປັນຄຳທຳອິດຂອງປະໂຫຍກ"
+    ],
+    [
+     "ແຕ່",
+     "ໃນ でも ທີ່ເປັນຄຳທຳອິດຂອງປະໂຫຍກ"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "ຄືກັນ",
+     "ເພີ່ມເຕີມ (私も, 犬も猫も)"
+    ],
+    [
+     "ແມ່ນແຕ່",
+     "ກັບກໍລະນີສຸດຂີດ (子供でも)"
+    ],
+    [
+     "ຈັກ",
+     "ກັບຕົວເລກ ຫຼື ປະລິມານ ແລະ ຄຳປະຕິເສດ (一つも)"
+    ],
+    [
+     "ໃດໆ",
+     "ຫຼັງຄຳທີ່ໃຊ້ຖາມ, ກັບຄຳປະຕິເສດ (誰も来ない, 何もない)"
+    ],
+    [
+     "ເຖິງວ່າ",
+     "ຫຼັງ て ຂອງຄຳກິລິຍາ (行っても)"
+    ],
+    [
+     "[ເນັ້ນ]",
+     "ໃນສຳນວນຕາຍຕົວ (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[ຄຳຖາມ]",
+     "ລົງທ້າຍຄຳຖາມ (行くか)"
+    ],
+    [
+     "ຫຼື",
+     "ລະຫວ່າງທາງເລືອກ (犬か猫, とか)"
+    ],
+    [
+     "ບາງ-",
+     "ຫຼັງຄຳທີ່ໃຊ້ຖາມ (誰か, 何か)"
+    ],
+    [
+     "ຫຼືບໍ່",
+     "ລົງທ້າຍຄຳຖາມທີ່ຢູ່ພາຍໃນປະໂຫຍກ (行くか分からない)"
+    ],
+    [
+     "ອາດຈະ",
+     "ກ່ອນ も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

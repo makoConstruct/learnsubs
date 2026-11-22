@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[определение]",
+     "след прилагателно, количество, словосъчетание или изречение, което описва следващото съществително (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[притежание]",
+     "само след съществително или местоимение, на което принадлежи следващото съществително (他的杯子, 面的味道)"
+    ],
+    [
+     "[субстантивация]",
+     "без съществително след него, заменя предмета или лицето, за които става дума (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[утвърждение]",
+     "в края на твърдение, често след 是 или 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[завършено]",
+     "между глагол и това, което го следва в изречението, за извършено действие (哭了一晚, 做了什么)"
+    ],
+    [
+     "[ново състояние]",
+     "като последна дума на изречение или на част от сложно изречение, за това как стоят нещата сега: промяна, нещо току-що разбрано или решено, изминало време, с 别 или 不 вече не, с 太 прекалено (知道了, 懂了, 好多年了, 别吃了, 太贵了), освен ако редът само съобщава, че действието е извършено, тогава е [завършено] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[предложение]",
+     "в края на предложение, молба или мека заповед (走吧, 快吃吧)"
+    ],
+    [
+     "[предположение]",
+     "в края на предположение, което говорещият очаква да е вярно (是你吧, 好多年了吧)"
+    ],
+    [
+     "[отстъпка]",
+     "в края на неохотно съгласие (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[въпрос]",
+     "в края на въпрос или за да се зададе същият въпрос на някой друг (怎么办呢, 你呢)"
+    ],
+    [
+     "[в процес]",
+     "в края на твърдение за нещо, което тече в момента, често с 在, 正 или 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[подчертаване]",
+     "в края на твърдение, което поправя някого (还早呢)"
+    ],
+    [
+     "[пауза]",
+     "след тема в средата на изречението"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "тогава",
+     "за това, което следва от условие или причина (你去我就去, 那就走吧)"
+    ],
+    [
+     "веднага",
+     "за нещо, направено на момента или веднага след нещо друго (这就来, 吃完就走)"
+    ],
+    [
+     "само",
+     "ограничаващо (就这些, 就一个)"
+    ],
+    [
+     "точно",
+     "уточнява място, време или предмет (就在这儿, 就是他)"
+    ],
+    [
+     "вече",
+     "за по-рано от очакваното (三岁就会)"
+    ],
+    [
+     "[подчертаване]",
+     "за подчертана позиция, когато никоя от другите роли не пасва (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "чак тогава",
+     "за по-късно от очакваното или само при определено условие (到家才发)"
+    ],
+    [
+     "едва",
+     "за малко количество (才三岁)"
+    ],
+    [
+     "току-що",
+     "за нещо, случило се преди малко (才来)"
+    ],
+    [
+     "[подчертаване]",
+     "в рязка реплика или в отричане (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "всички",
+     "обобщава хората или нещата, назовани преди него (我们都去, 这些都是)"
+    ],
+    [
+     "всеки",
+     "след въпросителна дума, за всеки, който или което може да има (什么都吃, 谁都知道)"
+    ],
+    [
+     "ни-",
+     "след въпросителна дума пред отрицание, за никой или нищо (什么都没有, 谁都不信)"
+    ],
+    [
+     "дори",
+     "с 连 или при краен случай (连他都知道)"
+    ],
+    [
+     "нито",
+     "с 一 и мерна дума пред отрицание (一点都没有, 一个都不要)"
+    ],
+    [
+     "вече",
+     "когато 了 завършва изречението (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "още",
+     "за нещо, което продължава (还在, 还是)"
+    ],
+    [
+     "още",
+     "с 没 или 不, за нещо, което досега не се е случило (还没, 还不知道)"
+    ],
+    [
+     "също",
+     "добавящо (还有, 还要)"
+    ],
+    [
+     "още по-",
+     "в сравнение (比他还高)"
+    ],
+    [
+     "[подчертаване]",
+     "за изненада или упрек (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[притежание]",
+     "между две съществителни, като първото притежава второто (私の本, 彼女の声)"
+    ],
+    [
+     "[определение]",
+     "между две съществителни, като първото казва какъв вид е второто, от какво, къде или кога (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[подлог]",
+     "в определително изречение към съществително, за този, който върши или е това, което казва изречението (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[субстантивация]",
+     "след глагол или прилагателно и пред は, が, を, に, で или も, превръща частта от изречението преди него в съществително (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[местоимение]",
+     "заменя съществително (赤いの, そんなの)"
+    ],
+    [
+     "[обяснение]",
+     "като последна дума на твърдение или пред だ, です, よ и ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[въпрос]",
+     "като последна дума на въпрос или пред か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[посока]",
+     "за място, към което нещо отива (学校に行く)"
+    ],
+    [
+     "[адресат]",
+     "за този, на когото се дава, казва или показва нещо (彼に言う)"
+    ],
+    [
+     "[източник]",
+     "за този, от когото се получава нещо, с もらう, 借りる или 習う (彼にもらう)"
+    ],
+    [
+     "[резултат]",
+     "за това, което нещо става или в което бива превърнато, с なる и する (医者になる, 気分になる)"
+    ],
+    [
+     "[обект]",
+     "за това, към което е насочен глаголът, с 会う, 乗る, 似る, 気をつける и подобни (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[местоположение]",
+     "за мястото, където нещо се намира (東京にいる)"
+    ],
+    [
+     "[време]",
+     "за момент във времето (三時に)"
+    ],
+    [
+     "[вършител]",
+     "за извършителя при страдателна или каузативна форма (犬に噛まれた)"
+    ],
+    [
+     "[краен срок]",
+     "след まで, за краен срок (までに)"
+    ],
+    [
+     "[цел]",
+     "за това, заради което се прави нещо (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[наречие]",
+     "след основата на прилагателно, като образува от него наречие (本当に, 静かに)"
+    ],
+    [
+     "макар че",
+     "след の в края на подчинено изречение (ないのに)"
+    ],
+    [
+     "[съжаление]",
+     "след の като последна дума на изречение, за това, което е трябвало да бъде (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[подлог]",
+     "за този или това, което извършва действието или е в дадено състояние"
+    ],
+    [
+     "[допълнение]",
+     "при харесване, желание, умение или разбиране (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "но",
+     "след част от изречение, за противопоставяне с това, което следва (行くが)"
+    ],
+    [
+     "[въведение]",
+     "след част от изречение, която само въвежда следващото, или недоизказано в края на изречение (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "и",
+     "свързва съществителни (犬と猫)"
+    ],
+    [
+     "[съвместност]",
+     "за този, с когото се прави нещо (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[сравнение]",
+     "за това, с което нещо е същото или от което е различно (彼と同じ, 前と違う)"
+    ],
+    [
+     "[цитат]",
+     "пред глаголи за казване, мислене или назоваване (と言う, と思う, という)"
+    ],
+    [
+     "ако",
+     "след глагол или だ в обикновена форма, за условие (行くと, だと)"
+    ],
+    [
+     "когато",
+     "след глагол в обикновена форма, за това, което става, щом стане нещо друго (開けると)"
+    ],
+    [
+     "[задължение]",
+     "след ない като последна дума на изречение, за това, което трябва да се направи (行かないと)"
+    ],
+    [
+     "[начин]",
+     "след дума за звук или за начин (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[място на действие]",
+     "за мястото, където се извършва нещо (公園で遊ぶ)"
+    ],
+    [
+     "[средство]",
+     "за превозно средство, инструмент, език или това, което се използва (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[материал]",
+     "за това, от което е направено нещо (木で作る)"
+    ],
+    [
+     "[мярка]",
+     "за времето, цената или броя хора, които са нужни (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[причина]",
+     "за причина (病気で)"
+    ],
+    [
+     "и",
+     "като свързваща форма на だ (子供で, 静かで)"
+    ],
+    [
+     "значи",
+     "самостоятелно като първа дума на изречение"
+    ],
+    [
+     "тогава",
+     "в では като начало на изречение"
+    ],
+    [
+     "но",
+     "в でも като начало на изречение"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "също",
+     "добавящо (私も, 犬も猫も)"
+    ],
+    [
+     "дори",
+     "при краен случай (子供でも)"
+    ],
+    [
+     "нито",
+     "с число или количество и отрицание (一つも)"
+    ],
+    [
+     "ни-",
+     "след въпросителна дума, с отрицание (誰も来ない, 何もない)"
+    ],
+    [
+     "дори да",
+     "след て-формата на глагол (行っても)"
+    ],
+    [
+     "[подчертаване]",
+     "в устойчив израз (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[въпрос]",
+     "в края на въпрос (行くか)"
+    ],
+    [
+     "или",
+     "между възможности (犬か猫, とか)"
+    ],
+    [
+     "ня-",
+     "след въпросителна дума (誰か, 何か)"
+    ],
+    [
+     "дали",
+     "в края на непряк въпрос вътре в изречението (行くか分からない)"
+    ],
+    [
+     "може би",
+     "пред も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

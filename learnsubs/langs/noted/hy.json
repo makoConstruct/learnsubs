@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[որոշիչ]",
+     "ածականից, քանակից, բառակապակցությունից կամ նախադասությունից հետո, որը նկարագրում է իրեն հաջորդող գոյականը (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[ստացական]",
+     "միայն այն գոյականից կամ դերանունից հետո, որին պատկանում է հաջորդ գոյականը (他的杯子, 面的味道)"
+    ],
+    [
+     "[գոյականացում]",
+     "երբ հետևից գոյական չկա, և այն փոխարինում է նկատի ունեցվող առարկային կամ անձին (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[հաստատում]",
+     "ավարտում է պնդումը, հաճախ 是 կամ 会 բառերից հետո (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[կատարված]",
+     "բայի և նույն նախադասության մեջ նրան հաջորդող մասի միջև, կատարված գործողության համար (哭了一晚, 做了什么)"
+    ],
+    [
+     "[նոր վիճակ]",
+     "որպես նախադասության կամ դրա մասի վերջին բառ, այժմյան վիճակի համար՝ փոփոխություն, նոր հասկացված կամ որոշված բան, անցած ժամանակ, 别 կամ 不 բառերի հետ՝ այլևս ոչ, 太 բառի հետ՝ չափազանց (知道了, 懂了, 好多年了, 别吃了, 太贵了), բացի այն դեպքից, երբ տողը միայն հաղորդում է, որ գործողությունը կատարվել է, ինչը [կատարված] է (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[առաջարկ]",
+     "ավարտում է առաջարկը, խնդրանքը կամ մեղմ հրամանը (走吧, 快吃吧)"
+    ],
+    [
+     "[ենթադրություն]",
+     "ավարտում է կռահումը, որը խոսողը ճիշտ է համարում (是你吧, 好多年了吧)"
+    ],
+    [
+     "[զիջում]",
+     "ավարտում է դժկամ համաձայնությունը (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[հարց]",
+     "ավարտում է հարցը կամ նույնը հարցնում է ուրիշից (怎么办呢, 你呢)"
+    ],
+    [
+     "[ընթացք]",
+     "ավարտում է ընթացող գործողության մասին պնդումը, հաճախ 在, 正 կամ 着 բառերի հետ (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[շեշտում]",
+     "ավարտում է պնդումը, որով խոսողը ուղղում է զրուցակցին (还早呢)"
+    ],
+    [
+     "[դադար]",
+     "թեմայից հետո, նախադասության մեջտեղում"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "ապա",
+     "այն բանի համար, ինչը բխում է պայմանից կամ պատճառից (你去我就去, 那就走吧)"
+    ],
+    [
+     "անմիջապես",
+     "անհապաղ արվող բանի կամ մեկ այլ բանից անմիջապես հետո արվողի համար (这就来, 吃完就走)"
+    ],
+    [
+     "միայն",
+     "սահմանափակող (就这些, 就一个)"
+    ],
+    [
+     "հենց",
+     "ճշգրտում է վայրը, ժամանակը կամ առարկան (就在这儿, 就是他)"
+    ],
+    [
+     "արդեն",
+     "երբ ինչ-որ բան սպասվածից շուտ է (三岁就会)"
+    ],
+    [
+     "[շեշտում]",
+     "շեշտված դիրքորոշման համար, երբ մյուսներից ոչ մեկը չի համապատասխանում (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "նոր միայն",
+     "երբ ինչ-որ բան սպասվածից ուշ է կամ լինում է միայն պայմանով (到家才发)"
+    ],
+    [
+     "ընդամենը",
+     "փոքր քանակի համար (才三岁)"
+    ],
+    [
+     "նոր",
+     "քիչ առաջ եղածի համար (才来)"
+    ],
+    [
+     "[շեշտում]",
+     "կտրուկ պատասխանի կամ ժխտման մեջ (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "բոլորը",
+     "ամփոփում է իրենից առաջ նշված մարդկանց կամ առարկաները (我们都去, 这些都是)"
+    ],
+    [
+     "ամեն",
+     "հարցական բառից հետո, ամեն մեկի համար, որ կարող է լինել (什么都吃, 谁都知道)"
+    ],
+    [
+     "ոչ մի",
+     "հարցական բառից հետո և ժխտումից առաջ, երբ բոլորովին ոչինչ կամ ոչ ոք չկա (什么都没有, 谁都不信)"
+    ],
+    [
+     "նույնիսկ",
+     "连 բառի կամ ծայրահեղ դեպքի հետ (连他都知道)"
+    ],
+    [
+     "ոչ իսկ",
+     "一 բառի և չափման բառի հետ՝ ժխտումից առաջ (一点都没有, 一个都不要)"
+    ],
+    [
+     "արդեն",
+     "երբ նախադասությունն ավարտվում է 了 բառով (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "դեռ",
+     "շարունակվողի համար (还在, 还是)"
+    ],
+    [
+     "դեռ",
+     "没 կամ 不 բառերի հետ, այն բանի համար, ինչը մինչ այժմ տեղի չի ունեցել (还没, 还不知道)"
+    ],
+    [
+     "նաև",
+     "ավելացնող (还有, 还要)"
+    ],
+    [
+     "էլ ավելի",
+     "համեմատության մեջ (比他还高)"
+    ],
+    [
+     "[շեշտում]",
+     "զարմանքի կամ նախատինքի համար (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[ստացական]",
+     "երկու գոյականի միջև, երբ երկրորդը պատկանում է առաջինին (私の本, 彼女の声)"
+    ],
+    [
+     "[որոշիչ]",
+     "երկու գոյականի միջև, երբ առաջինն ասում է, թե ինչ տեսակի է երկրորդը, ինչի, որտեղի կամ երբվա (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[ենթակա]",
+     "գոյականը նկարագրող նախադասության ներսում՝ նշելու, թե ով է անում կամ ով է այն, ինչ ասում է նախադասությունը (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[գոյականացում]",
+     "բայից կամ ածականից հետո և は, が, を, に, で կամ も բառերից առաջ, իր նախադասությունը վերածելով առարկայի (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[դերանուն]",
+     "գոյականի փոխարեն (赤いの, そんなの)"
+    ],
+    [
+     "[բացատրական]",
+     "որպես պնդման վերջին բառ կամ だ, です, よ և ね բառերից առաջ (好きなの, 行くのだ)"
+    ],
+    [
+     "[հարց]",
+     "որպես հարցի վերջին բառ կամ か բառից առաջ (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[նպատակակետ]",
+     "այն վայրի համար, ուր ինչ-որ բան գնում է (学校に行く)"
+    ],
+    [
+     "[ստացող]",
+     "նրա համար, ում ինչ-որ բան տալիս, ասում կամ ցույց են տալիս (彼に言う)"
+    ],
+    [
+     "[աղբյուր]",
+     "նրա համար, ումից ինչ-որ բան ստանում են, もらう, 借りる կամ 習う բայերի հետ (彼にもらう)"
+    ],
+    [
+     "[արդյունք]",
+     "այն բանի համար, ինչ դառնում է կամ ինչ դարձնում են ինչ-որ բանը, なる և する բայերի հետ (医者になる, 気分になる)"
+    ],
+    [
+     "[թիրախ]",
+     "այն բանի համար, ինչին ուղղված է բայը, 会う, 乗る, 似る, 気をつける և նման բայերի հետ (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[գտնվելու վայր]",
+     "այն վայրի համար, որտեղ ինչ-որ բան կա (東京にいる)"
+    ],
+    [
+     "[ժամանակ]",
+     "այն բանի համար, թե երբ (三時に)"
+    ],
+    [
+     "[գործող]",
+     "կրավորական կամ պատճառական բայի հետ գործողը նշելու համար (犬に噛まれた)"
+    ],
+    [
+     "[վերջնաժամկետ]",
+     "まで բառից հետո, ժամկետի համար (までに)"
+    ],
+    [
+     "[նպատակ]",
+     "այն բանի համար, ինչի համար ինչ-որ բան արվում է (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[մակբայ]",
+     "ածականի հիմքից հետո, այն դարձնելով մակբայ (本当に, 静かに)"
+    ],
+    [
+     "չնայած",
+     "の բառից հետո, որը փակում է նախադասությունը (ないのに)"
+    ],
+    [
+     "[ափսոսանք]",
+     "の բառից հետո՝ որպես նախադասության վերջին բառ, այն բանի համար, ինչ պետք է լիներ (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[ենթակա]",
+     "ով կամ ինչն է գործում կամ ինչ-որ բան է"
+    ],
+    [
+     "[խնդիր]",
+     "սիրելու, ուզելու, կարողանալու կամ հասկանալու առարկան (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "բայց",
+     "նախադասությունից հետո, հաջորդի հետ հակադրության համար (行くが)"
+    ],
+    [
+     "[ներածական]",
+     "նախադասությունից հետո, որը միայն ներածում է հաջորդը, կամ նախադասության վերջում՝ միտքը կիսատ թողնելով (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "և",
+     "միացնում է գոյականները (犬と猫)"
+    ],
+    [
+     "[ընկերակից]",
+     "նրա համար, ում հետ ինչ-որ բան արվում է (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[համեմատվող]",
+     "այն բանի համար, ինչի հետ ինչ-որ բան նույնն է կամ տարբեր (彼と同じ, 前と違う)"
+    ],
+    [
+     "[մեջբերում]",
+     "ասել, մտածել կամ անվանել բայերից առաջ (と言う, と思う, という)"
+    ],
+    [
+     "եթե",
+     "պարզ ձևով բայից կամ だ բառից հետո, պայմանի համար (行くと, だと)"
+    ],
+    [
+     "երբ",
+     "պարզ ձևով բայից հետո, այն բանի համար, ինչ տեղի է ունենում, հենց որ մեկ այլ բան է լինում (開けると)"
+    ],
+    [
+     "[անհրաժեշտություն]",
+     "ない բառից հետո՝ որպես նախադասության վերջին բառ, այն բանի համար, ինչ պետք է արվի (行かないと)"
+    ],
+    [
+     "[ձևի պարագա]",
+     "ձայնանմանությունից կամ եղանակ նշող բառից հետո (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[գործողության վայր]",
+     "այն վայրի համար, որտեղ ինչ-որ բան արվում է (公園で遊ぶ)"
+    ],
+    [
+     "[միջոց]",
+     "փոխադրամիջոցի, գործիքի, լեզվի կամ օգտագործվող բանի համար (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[նյութ]",
+     "այն բանի համար, ինչից ինչ-որ բան պատրաստված է (木で作る)"
+    ],
+    [
+     "[քանակ]",
+     "պահանջվող ժամանակի, գնի կամ մարդկանց թվի համար (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[պատճառ]",
+     "պատճառի համար (病気で)"
+    ],
+    [
+     "և",
+     "որպես だ բառի կապակցական ձև (子供で, 静かで)"
+    ],
+    [
+     "ուրեմն",
+     "միայնակ, որպես նախադասության առաջին բառ"
+    ],
+    [
+     "այդ դեպքում",
+     "では ձևով՝ որպես նախադասության առաջին բառեր"
+    ],
+    [
+     "բայց",
+     "でも ձևով՝ որպես նախադասության առաջին բառեր"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "էլ",
+     "ավելացնող (私も, 犬も猫も)"
+    ],
+    [
+     "նույնիսկ",
+     "ծայրահեղ դեպքի հետ (子供でも)"
+    ],
+    [
+     "ոչ իսկ",
+     "թվի կամ քանակի և ժխտման հետ (一つも)"
+    ],
+    [
+     "ոչ մի",
+     "հարցական բառից հետո, ժխտման հետ (誰も来ない, 何もない)"
+    ],
+    [
+     "թեկուզ",
+     "բայի て ձևից հետո (行っても)"
+    ],
+    [
+     "[շեշտում]",
+     "կայուն արտահայտության մեջ (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[հարց]",
+     "ավարտում է հարցը (行くか)"
+    ],
+    [
+     "կամ",
+     "այլընտրանքների միջև (犬か猫, とか)"
+    ],
+    [
+     "ինչ-որ",
+     "հարցական բառից հետո (誰か, 何か)"
+    ],
+    [
+     "արդյոք",
+     "ավարտում է նախադասության ներսում եղած հարցը (行くか分からない)"
+    ],
+    [
+     "գուցե",
+     "も բառից առաջ (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

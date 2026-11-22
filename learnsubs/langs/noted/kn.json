@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[ವಿಶೇಷಣ]",
+     "ಮುಂದಿನ ನಾಮಪದವನ್ನು ವರ್ಣಿಸುವ ಗುಣವಾಚಕ, ಪ್ರಮಾಣ, ಪದಗುಚ್ಛ ಅಥವಾ ಉಪವಾಕ್ಯದ ನಂತರ (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[ಸ್ವಾಮ್ಯಸೂಚಕ]",
+     "ಮುಂದಿನ ನಾಮಪದವನ್ನು ಹೊಂದಿರುವ ನಾಮಪದ ಅಥವಾ ಸರ್ವನಾಮದ ನಂತರ ಮಾತ್ರ (他的杯子, 面的味道)"
+    ],
+    [
+     "[ನಾಮೀಕರಣ]",
+     "ಮುಂದೆ ನಾಮಪದವಿಲ್ಲದೆ, ಉದ್ದೇಶಿತ ವಸ್ತು ಅಥವಾ ವ್ಯಕ್ತಿಯ ಬದಲಾಗಿ ನಿಲ್ಲುವಾಗ (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[ದೃಢೀಕರಣ]",
+     "ಹೇಳಿಕೆಯನ್ನು ಮುಗಿಸುವಾಗ, ಹೆಚ್ಚಾಗಿ 是 ಅಥವಾ 会 ಜೊತೆಗೆ (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[ಪೂರ್ಣಕ್ರಿಯೆ]",
+     "ಕ್ರಿಯಾಪದ ಮತ್ತು ಅದೇ ಉಪವಾಕ್ಯದಲ್ಲಿ ಅದರ ನಂತರ ಬರುವುದರ ನಡುವೆ, ನಡೆದು ಮುಗಿದ ಕ್ರಿಯೆಗೆ (哭了一晚, 做了什么)"
+    ],
+    [
+     "[ಹೊಸ ಸ್ಥಿತಿ]",
+     "ವಾಕ್ಯ ಅಥವಾ ಉಪವಾಕ್ಯದ ಕೊನೆಯ ಪದವಾಗಿ, ಈಗಿನ ಸ್ಥಿತಿಗೆ: ಒಂದು ಬದಲಾವಣೆ, ಈಗ ತಾನೇ ಅರ್ಥವಾದ ಅಥವಾ ನಿರ್ಧರಿಸಿದ ವಿಷಯ, ಕಳೆದ ಸಮಯ, 别 ಅಥವಾ 不 ಜೊತೆ ಇನ್ನು ಮುಂದೆ ಇಲ್ಲ, 太 ಜೊತೆ ಅತಿಯಾಗಿ (知道了, 懂了, 好多年了, 别吃了, 太贵了), ಆದರೆ ಸಾಲು ಒಂದು ಕ್ರಿಯೆ ನಡೆಯಿತು ಎಂದು ಮಾತ್ರ ತಿಳಿಸಿದರೆ ಅದು [ಪೂರ್ಣಕ್ರಿಯೆ] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[ಸಲಹೆ]",
+     "ಪ್ರಸ್ತಾಪ, ವಿನಂತಿ ಅಥವಾ ಮೃದುವಾದ ಆಜ್ಞೆಯನ್ನು ಮುಗಿಸುವಾಗ (走吧, 快吃吧)"
+    ],
+    [
+     "[ಊಹೆ]",
+     "ಮಾತನಾಡುವವರು ಸರಿ ಎಂದು ನಿರೀಕ್ಷಿಸುವ ಊಹೆಯನ್ನು ಮುಗಿಸುವಾಗ (是你吧, 好多年了吧)"
+    ],
+    [
+     "[ಒಪ್ಪಿಗೆ]",
+     "ಒಲ್ಲದ ಮನಸ್ಸಿನ ಒಪ್ಪಿಗೆಯನ್ನು ಮುಗಿಸುವಾಗ (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[ಪ್ರಶ್ನೆ]",
+     "ಪ್ರಶ್ನೆಯನ್ನು ಮುಗಿಸುವಾಗ, ಅಥವಾ ಅದನ್ನೇ ಬೇರೊಬ್ಬರನ್ನು ಕೇಳುವಾಗ (怎么办呢, 你呢)"
+    ],
+    [
+     "[ನಡೆಯುತ್ತಿರುವ]",
+     "ಈಗ ನಡೆಯುತ್ತಿರುವುದರ ಹೇಳಿಕೆಯನ್ನು ಮುಗಿಸುವಾಗ, ಹೆಚ್ಚಾಗಿ 在, 正 ಅಥವಾ 着 ಜೊತೆಗೆ (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[ಒತ್ತು]",
+     "ಯಾರನ್ನಾದರೂ ತಿದ್ದುವ ಹೇಳಿಕೆಯನ್ನು ಮುಗಿಸುವಾಗ (还早呢)"
+    ],
+    [
+     "[ವಿರಾಮ]",
+     "ವಾಕ್ಯದ ಮಧ್ಯದಲ್ಲಿ, ಪ್ರಸ್ತಾಪಿತ ವಿಷಯದ ನಂತರ"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "ಆಗ",
+     "ಷರತ್ತು ಅಥವಾ ಕಾರಣದಿಂದ ಮುಂದೆ ಬರುವುದಕ್ಕೆ (你去我就去, 那就走吧)"
+    ],
+    [
+     "ತಕ್ಷಣ",
+     "ಕೂಡಲೇ ಮಾಡುವುದಕ್ಕೆ, ಅಥವಾ ಬೇರೊಂದರ ನಂತರ ತಡಮಾಡದೆ ಮಾಡುವುದಕ್ಕೆ (这就来, 吃完就走)"
+    ],
+    [
+     "ಮಾತ್ರ",
+     "ಸೀಮಿತಗೊಳಿಸುವಾಗ (就这些, 就一个)"
+    ],
+    [
+     "-ಏ",
+     "ಸ್ಥಳ, ಸಮಯ ಅಥವಾ ವಸ್ತುವನ್ನು ನಿಖರವಾಗಿ ಸೂಚಿಸುವಾಗ (就在这儿, 就是他)"
+    ],
+    [
+     "ಆಗಲೇ",
+     "ನಿರೀಕ್ಷೆಗಿಂತ ಬೇಗ ಆದುದಕ್ಕೆ (三岁就会)"
+    ],
+    [
+     "[ಒತ್ತು]",
+     "ಬೇರೆ ಯಾವುದೂ ಹೊಂದದಿರುವಾಗ, ಒತ್ತಿ ಹೇಳಿದ ನಿಲುವಿಗೆ (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "ಆಗ ಮಾತ್ರ",
+     "ನಿರೀಕ್ಷೆಗಿಂತ ತಡವಾದುದಕ್ಕೆ, ಅಥವಾ ಒಂದು ಷರತ್ತಿನ ಮೇಲೆ ಮಾತ್ರ (到家才发)"
+    ],
+    [
+     "ಕೇವಲ",
+     "ಸಣ್ಣ ಪ್ರಮಾಣಕ್ಕೆ (才三岁)"
+    ],
+    [
+     "ಈಗ ತಾನೇ",
+     "ಸ್ವಲ್ಪ ಹೊತ್ತಿನ ಹಿಂದೆ ನಡೆದುದಕ್ಕೆ (才来)"
+    ],
+    [
+     "[ಒತ್ತು]",
+     "ತಿರುಗೇಟು ಉತ್ತರದಲ್ಲಿ ಅಥವಾ ನಿರಾಕರಣೆಯಲ್ಲಿ (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "ಎಲ್ಲಾ",
+     "ಅದರ ಹಿಂದೆ ಹೆಸರಿಸಿದ ಜನರನ್ನು ಅಥವಾ ವಸ್ತುಗಳನ್ನು ಒಟ್ಟುಗೂಡಿಸುವಾಗ (我们都去, 这些都是)"
+    ],
+    [
+     "-ಆದರೂ",
+     "ಪ್ರಶ್ನಾರ್ಥಕ ಪದದ ನಂತರ, ಇರಬಹುದಾದ ಪ್ರತಿಯೊಂದಕ್ಕೂ (什么都吃, 谁都知道)"
+    ],
+    [
+     "-ಊ",
+     "ನಿಷೇಧದ ಮೊದಲು ಪ್ರಶ್ನಾರ್ಥಕ ಪದದ ನಂತರ, ಒಂದೂ ಇಲ್ಲ ಎನ್ನಲು (什么都没有, 谁都不信)"
+    ],
+    [
+     "ಕೂಡ",
+     "连 ಜೊತೆ, ಅಥವಾ ಅತಿರೇಕದ ಸಂದರ್ಭದಲ್ಲಿ (连他都知道)"
+    ],
+    [
+     "-ಊ",
+     "ನಿಷೇಧದ ಮೊದಲು 一 ಮತ್ತು ಒಂದು ಅಳತೆಪದದ ಜೊತೆ (一点都没有, 一个都不要)"
+    ],
+    [
+     "ಆಗಲೇ",
+     "了 ಉಪವಾಕ್ಯವನ್ನು ಮುಗಿಸುವಾಗ (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "ಇನ್ನೂ",
+     "ಮುಂದುವರಿಯುತ್ತಿರುವುದಕ್ಕೆ (还在, 还是)"
+    ],
+    [
+     "ಇನ್ನೂ",
+     "没 ಅಥವಾ 不 ಜೊತೆ, ಇಲ್ಲಿಯವರೆಗೆ ನಡೆಯದಿರುವುದಕ್ಕೆ (还没, 还不知道)"
+    ],
+    [
+     "ಸಹ",
+     "ಸೇರಿಸುವಾಗ (还有, 还要)"
+    ],
+    [
+     "ಇನ್ನೂ ಹೆಚ್ಚು",
+     "ಹೋಲಿಕೆಯಲ್ಲಿ (比他还高)"
+    ],
+    [
+     "[ಒತ್ತು]",
+     "ಆಶ್ಚರ್ಯ ಅಥವಾ ಆಕ್ಷೇಪಣೆಗೆ (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[ಸ್ವಾಮ್ಯಸೂಚಕ]",
+     "ಎರಡು ನಾಮಪದಗಳ ನಡುವೆ, ಮೊದಲನೆಯದು ಎರಡನೆಯದನ್ನು ಹೊಂದಿರುವಾಗ (私の本, 彼女の声)"
+    ],
+    [
+     "[ವಿಶೇಷಣ]",
+     "ಎರಡು ನಾಮಪದಗಳ ನಡುವೆ, ಎರಡನೆಯದು ಯಾವ ಬಗೆಯದು, ಯಾವುದರದು, ಎಲ್ಲಿಯದು ಅಥವಾ ಯಾವಾಗಿನದು ಎಂದು ಮೊದಲನೆಯದು ಹೇಳುವಾಗ (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[ಕರ್ತೃ]",
+     "ನಾಮಪದವನ್ನು ವರ್ಣಿಸುವ ಉಪವಾಕ್ಯದೊಳಗೆ, ಆ ಉಪವಾಕ್ಯ ಹೇಳುವುದನ್ನು ಮಾಡುವವರು ಅಥವಾ ಆಗಿರುವವರು ಯಾರು ಎಂಬುದಕ್ಕೆ (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[ನಾಮೀಕರಣ]",
+     "ಕ್ರಿಯಾಪದ ಅಥವಾ ಗುಣವಾಚಕದ ನಂತರ ಮತ್ತು は, が, を, に, で ಅಥವಾ も ಮೊದಲು, ಅದರ ಉಪವಾಕ್ಯವನ್ನು ಒಂದು ವಸ್ತುವನ್ನಾಗಿ ಮಾಡುತ್ತ (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[ಸರ್ವನಾಮ]",
+     "ನಾಮಪದದ ಬದಲಾಗಿ ನಿಲ್ಲುವಾಗ (赤いの, そんなの)"
+    ],
+    [
+     "[ವಿವರಣೆ]",
+     "ಹೇಳಿಕೆಯ ಕೊನೆಯ ಪದವಾಗಿ, ಅಥವಾ だ, です, よ ಮತ್ತು ね ಮೊದಲು (好きなの, 行くのだ)"
+    ],
+    [
+     "[ಪ್ರಶ್ನೆ]",
+     "ಪ್ರಶ್ನೆಯ ಕೊನೆಯ ಪದವಾಗಿ, ಅಥವಾ か ಮೊದಲು (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[ಗಮ್ಯಸ್ಥಾನ]",
+     "ಏನಾದರೂ ಹೋಗುವ ಸ್ಥಳಕ್ಕೆ (学校に行く)"
+    ],
+    [
+     "[ಸಂಪ್ರದಾನ]",
+     "ಏನನ್ನಾದರೂ ಕೊಡಲಾದ, ಹೇಳಲಾದ ಅಥವಾ ತೋರಿಸಲಾದ ವ್ಯಕ್ತಿಗೆ (彼に言う)"
+    ],
+    [
+     "[ಅಪಾದಾನ]",
+     "もらう, 借りる ಅಥವಾ 習う ಜೊತೆ, ಯಾರಿಂದ ಏನನ್ನಾದರೂ ಪಡೆಯಲಾಗುತ್ತದೆಯೋ ಅವರಿಗೆ (彼にもらう)"
+    ],
+    [
+     "[ಪರಿಣಾಮ]",
+     "なる ಮತ್ತು する ಜೊತೆ, ಏನಾದರೂ ಏನಾಗುತ್ತದೆಯೋ ಅಥವಾ ಏನನ್ನಾಗಿ ಮಾಡಲಾಗುತ್ತದೆಯೋ ಅದಕ್ಕೆ (医者になる, 気分になる)"
+    ],
+    [
+     "[ಗುರಿ]",
+     "会う, 乗る, 似る, 気をつける ಮತ್ತು ಅಂತಹ ಕ್ರಿಯಾಪದಗಳ ಜೊತೆ, ಕ್ರಿಯೆ ಯಾವುದರತ್ತ ನಿರ್ದೇಶಿತವಾಗಿದೆಯೋ ಅದಕ್ಕೆ (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[ಇರುವ ಸ್ಥಳ]",
+     "ಏನಾದರೂ ಇರುವ ಸ್ಥಳಕ್ಕೆ (東京にいる)"
+    ],
+    [
+     "[ಸಮಯ]",
+     "ಯಾವಾಗ ಎಂಬುದಕ್ಕೆ (三時に)"
+    ],
+    [
+     "[ಮಾಡುವವರು]",
+     "ಕರ್ಮಣಿ ಅಥವಾ ಪ್ರೇರಣಾರ್ಥಕ ರೂಪದಲ್ಲಿ ಕ್ರಿಯೆ ಮಾಡುವವರಿಗೆ (犬に噛まれた)"
+    ],
+    [
+     "[ಗಡುವು]",
+     "まで ನಂತರ, ಸಮಯದ ಮಿತಿಗೆ (までに)"
+    ],
+    [
+     "[ಉದ್ದೇಶ]",
+     "ಏನನ್ನಾದರೂ ಯಾವುದಕ್ಕಾಗಿ ಮಾಡಲಾಗುತ್ತದೆಯೋ ಅದಕ್ಕೆ (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[ಕ್ರಿಯಾವಿಶೇಷಣ]",
+     "ಗುಣವಾಚಕದ ಮೂಲರೂಪದ ನಂತರ, ಅದನ್ನು ಕ್ರಿಯಾವಿಶೇಷಣವನ್ನಾಗಿ ಮಾಡುತ್ತ (本当に, 静かに)"
+    ],
+    [
+     "ಆದರೂ",
+     "ಉಪವಾಕ್ಯವನ್ನು ಮುಗಿಸುವ の ನಂತರ (ないのに)"
+    ],
+    [
+     "[ವಿಷಾದ]",
+     "ವಾಕ್ಯದ ಕೊನೆಯ ಪದವಾಗಿ の ನಂತರ, ಆಗಬೇಕಿದ್ದುದಕ್ಕೆ (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[ಕರ್ತೃ]",
+     "ಕ್ರಿಯೆ ಮಾಡುವ ಅಥವಾ ಒಂದು ಸ್ಥಿತಿಯಲ್ಲಿರುವ ವ್ಯಕ್ತಿ ಅಥವಾ ವಸ್ತುವಿಗೆ"
+    ],
+    [
+     "[ಕರ್ಮ]",
+     "ಇಷ್ಟ, ಬಯಕೆ, ಸಾಮರ್ಥ್ಯ ಅಥವಾ ತಿಳುವಳಿಕೆಯ ವಿಷಯಕ್ಕೆ (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "ಆದರೆ",
+     "ಉಪವಾಕ್ಯದ ನಂತರ, ಮುಂದೆ ಬರುವುದರೊಂದಿಗೆ ವ್ಯತ್ಯಾಸ ತೋರಿಸಲು (行くが)"
+    ],
+    [
+     "[ಪೀಠಿಕೆ]",
+     "ಮುಂದೆ ಬರುವುದಕ್ಕೆ ಕೇವಲ ಪೀಠಿಕೆಯಾಗುವ ಉಪವಾಕ್ಯದ ನಂತರ, ಅಥವಾ ವಾಕ್ಯದ ಕೊನೆಯಲ್ಲಿ ಅಪೂರ್ಣವಾಗಿ ನಿಲ್ಲುವಾಗ (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ಮತ್ತು",
+     "ನಾಮಪದಗಳನ್ನು ಜೋಡಿಸುವಾಗ (犬と猫)"
+    ],
+    [
+     "[ಜೊತೆಗಾರ]",
+     "ಯಾರೊಂದಿಗೆ ಏನನ್ನಾದರೂ ಮಾಡಲಾಗುತ್ತದೆಯೋ ಅವರಿಗೆ (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[ಹೋಲಿಕೆ]",
+     "ಏನಾದರೂ ಯಾವುದಕ್ಕೆ ಸಮಾನ ಅಥವಾ ಯಾವುದರಿಂದ ಭಿನ್ನ ಎಂಬುದಕ್ಕೆ (彼と同じ, 前と違う)"
+    ],
+    [
+     "[ಉದ್ಧರಣ]",
+     "ಹೇಳುವ, ಯೋಚಿಸುವ ಅಥವಾ ಹೆಸರಿಸುವ ಮೊದಲು (と言う, と思う, という)"
+    ],
+    [
+     "-ದರೆ",
+     "ಸರಳ ರೂಪದ ಕ್ರಿಯಾಪದ ಅಥವಾ だ ನಂತರ, ಷರತ್ತಿಗೆ (行くと, だと)"
+    ],
+    [
+     "-ದಾಗ",
+     "ಸರಳ ರೂಪದ ಕ್ರಿಯಾಪದದ ನಂತರ, ಬೇರೊಂದು ನಡೆದ ಕೂಡಲೇ ಆಗುವುದಕ್ಕೆ (開けると)"
+    ],
+    [
+     "[ಅಗತ್ಯ]",
+     "ವಾಕ್ಯದ ಕೊನೆಯ ಪದವಾಗಿ ない ನಂತರ, ಮಾಡಲೇಬೇಕಾದುದಕ್ಕೆ (行かないと)"
+    ],
+    [
+     "[ರೀತಿ]",
+     "ಧ್ವನಿ ಅಥವಾ ರೀತಿಯನ್ನು ಸೂಚಿಸುವ ಪದದ ನಂತರ (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[ಕ್ರಿಯಾಸ್ಥಳ]",
+     "ಏನನ್ನಾದರೂ ಮಾಡುವ ಸ್ಥಳಕ್ಕೆ (公園で遊ぶ)"
+    ],
+    [
+     "[ಸಾಧನ]",
+     "ವಾಹನ, ಉಪಕರಣ, ಭಾಷೆ ಅಥವಾ ಬಳಸುವ ಯಾವುದಕ್ಕಾದರೂ (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[ಸಾಮಗ್ರಿ]",
+     "ಏನನ್ನಾದರೂ ಯಾವುದರಿಂದ ಮಾಡಲಾಗುತ್ತದೆಯೋ ಅದಕ್ಕೆ (木で作る)"
+    ],
+    [
+     "[ಪ್ರಮಾಣ]",
+     "ತೆಗೆದುಕೊಳ್ಳುವ ಸಮಯ, ಬೆಲೆ ಅಥವಾ ಜನರ ಸಂಖ್ಯೆಗೆ (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[ಕಾರಣ]",
+     "ಕಾರಣಕ್ಕೆ (病気で)"
+    ],
+    [
+     "ಆಗಿದ್ದು",
+     "だ ಯ ಜೋಡಿಸುವ ರೂಪವಾಗಿ (子供で, 静かで)"
+    ],
+    [
+     "ಹಾಗಾಗಿ",
+     "ವಾಕ್ಯದ ಮೊದಲ ಪದವಾಗಿ, ಒಂಟಿಯಾಗಿ"
+    ],
+    [
+     "ಹಾಗಾದರೆ",
+     "ವಾಕ್ಯದ ಆರಂಭದಲ್ಲಿ では ರೂಪದಲ್ಲಿ"
+    ],
+    [
+     "ಆದರೆ",
+     "ವಾಕ್ಯದ ಆರಂಭದಲ್ಲಿ でも ರೂಪದಲ್ಲಿ"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "ಸಹ",
+     "ಸೇರಿಸುವಾಗ (私も, 犬も猫も)"
+    ],
+    [
+     "ಕೂಡ",
+     "ಅತಿರೇಕದ ಸಂದರ್ಭದಲ್ಲಿ (子供でも)"
+    ],
+    [
+     "-ಊ",
+     "ಸಂಖ್ಯೆ ಅಥವಾ ಪ್ರಮಾಣ ಮತ್ತು ನಿಷೇಧದೊಂದಿಗೆ (一つも)"
+    ],
+    [
+     "-ಊ",
+     "ಪ್ರಶ್ನಾರ್ಥಕ ಪದದ ನಂತರ, ನಿಷೇಧದೊಂದಿಗೆ (誰も来ない, 何もない)"
+    ],
+    [
+     "-ದರೂ",
+     "ಕ್ರಿಯಾಪದದ て ನಂತರ (行っても)"
+    ],
+    [
+     "[ಒತ್ತು]",
+     "ಸ್ಥಿರ ನುಡಿಗಟ್ಟಿನಲ್ಲಿ (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[ಪ್ರಶ್ನೆ]",
+     "ಪ್ರಶ್ನೆಯನ್ನು ಮುಗಿಸುವಾಗ (行くか)"
+    ],
+    [
+     "ಅಥವಾ",
+     "ಆಯ್ಕೆಗಳ ನಡುವೆ (犬か猫, とか)"
+    ],
+    [
+     "-ಓ",
+     "ಪ್ರಶ್ನಾರ್ಥಕ ಪದದ ನಂತರ (誰か, 何か)"
+    ],
+    [
+     "-ಓ ಇಲ್ಲವೋ",
+     "ವಾಕ್ಯದೊಳಗಿನ ಪ್ರಶ್ನೆಯನ್ನು ಮುಗಿಸುವಾಗ (行くか分からない)"
+    ],
+    [
+     "-ಬಹುದು",
+     "も ಮೊದಲು (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

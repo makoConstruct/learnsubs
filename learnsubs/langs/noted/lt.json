@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[pažyminys]",
+     "po būdvardžio, kiekio, žodžių junginio ar sakinio, kuris apibūdina po jo einantį daiktavardį (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[priklausymas]",
+     "tik po daiktavardžio ar įvardžio, kuriam priklauso po jo einantis daiktavardis (他的杯子, 面的味道)"
+    ],
+    [
+     "[sudaiktavardinimas]",
+     "be daiktavardžio po jo, nurodo turimą omenyje daiktą ar asmenį (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[patvirtinimas]",
+     "teiginio gale, dažnai po 是 ar 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[baigtas veiksmas]",
+     "tarp veiksmažodžio ir to, kas po jo eina tame pačiame sakinyje ar dėmenyje, žymint atliktą veiksmą (哭了一晚, 做了什么)"
+    ],
+    [
+     "[nauja padėtis]",
+     "kaip paskutinis sakinio ar jo dėmens žodis, nusakant, kaip dalykai yra dabar: pasikeitimas, kas nors ką tik suprasta ar nuspręsta, praėjęs laikas, su 别 ar 不 nebe, su 太 per daug (知道了, 懂了, 好多年了, 别吃了, 太贵了), nebent eilutė tik praneša, kad veiksmas atliktas, o tai yra [baigtas veiksmas] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[pasiūlymas]",
+     "pasiūlymo, prašymo ar švelnaus įsakymo gale (走吧, 快吃吧)"
+    ],
+    [
+     "[spėjimas]",
+     "spėjimo, kurį kalbėtojas laiko teisingu, gale (是你吧, 好多年了吧)"
+    ],
+    [
+     "[nusileidimas]",
+     "nenoringo sutikimo gale (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[klausimas]",
+     "klausimo gale arba klausiant to paties apie kitą (怎么办呢, 你呢)"
+    ],
+    [
+     "[vykstantis veiksmas]",
+     "teiginio apie tai, kas dabar vyksta, gale, dažnai su 在, 正 ar 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[pabrėžimas]",
+     "teiginio, kuriuo kas nors pataisomas, gale (还早呢)"
+    ],
+    [
+     "[pauzė]",
+     "po temos sakinio viduryje"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "tada",
+     "nurodant tai, kas išplaukia iš sąlygos ar priežasties (你去我就去, 那就走吧)"
+    ],
+    [
+     "iškart",
+     "nurodant tai, kas daroma tuoj pat arba iškart po ko nors kito (这就来, 吃完就走)"
+    ],
+    [
+     "tik",
+     "ribojant (就这些, 就一个)"
+    ],
+    [
+     "būtent",
+     "tiksliai nurodant vietą, laiką ar daiktą (就在这儿, 就是他)"
+    ],
+    [
+     "jau",
+     "kai kas nors įvyksta anksčiau nei tikėtasi (三岁就会)"
+    ],
+    [
+     "[pabrėžimas]",
+     "pabrėžiant nuostatą, kai netinka nė vienas kitas vaidmuo (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "tik tada",
+     "kai kas nors įvyksta vėliau nei tikėtasi arba tik esant sąlygai (到家才发)"
+    ],
+    [
+     "tik",
+     "kai kiekis mažas (才三岁)"
+    ],
+    [
+     "ką tik",
+     "kai kas nors įvyko neseniai (才来)"
+    ],
+    [
+     "[pabrėžimas]",
+     "atkertant ar neigiant (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "visi",
+     "apibendrinant prieš jį įvardytus žmones ar daiktus (我们都去, 这些都是)"
+    ],
+    [
+     "vis-",
+     "po klausiamojo žodžio, nurodant kiekvieną, koks tik gali būti (什么都吃, 谁都知道)"
+    ],
+    [
+     "nie-",
+     "po klausiamojo žodžio prieš neiginį, nurodant, kad nėra nė vieno (什么都没有, 谁都不信)"
+    ],
+    [
+     "net",
+     "su 连 arba kraštutiniu atveju (连他都知道)"
+    ],
+    [
+     "nė",
+     "su 一 ir matavimo žodžiu prieš neiginį (一点都没有, 一个都不要)"
+    ],
+    [
+     "jau",
+     "kai dėmenį užbaigia 了 (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "vis dar",
+     "tam, kas tebevyksta (还在, 还是)"
+    ],
+    [
+     "dar",
+     "su 没 ar 不, tam, kas iki šiol neįvyko (还没, 还不知道)"
+    ],
+    [
+     "dar",
+     "pridedant (还有, 还要)"
+    ],
+    [
+     "dar labiau",
+     "lyginant (比他还高)"
+    ],
+    [
+     "[pabrėžimas]",
+     "reiškiant nuostabą ar priekaištą (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[priklausymas]",
+     "tarp dviejų daiktavardžių, kai antrasis priklauso pirmajam (私の本, 彼女の声)"
+    ],
+    [
+     "[pažyminys]",
+     "tarp dviejų daiktavardžių, kai pirmasis nusako, kokios rūšies, iš ko, kur ar kada yra antrasis (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[veiksnys]",
+     "daiktavardį apibūdinančiame dėmenyje, nurodant, kas daro ar yra tai, ką sako dėmuo (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[sudaiktavardinimas]",
+     "po veiksmažodžio ar būdvardžio ir prieš は, が, を, に, で ar も, paverčia savo dėmenį daiktu (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[įvardis]",
+     "pakeičia daiktavardį (赤いの, そんなの)"
+    ],
+    [
+     "[aiškinimas]",
+     "kaip paskutinis teiginio žodis arba prieš だ, です, よ ir ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[klausimas]",
+     "kaip paskutinis klausimo žodis arba prieš か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[kryptis]",
+     "nurodant vietą, į kurią kas nors eina (学校に行く)"
+    ],
+    [
+     "[gavėjas]",
+     "nurodant, kam kas nors duodama, sakoma ar rodoma (彼に言う)"
+    ],
+    [
+     "[šaltinis]",
+     "nurodant, iš ko kas nors gaunama, su もらう, 借りる ar 習う (彼にもらう)"
+    ],
+    [
+     "[rezultatas]",
+     "nurodant, kuo kas nors tampa ar yra paverčiama, su なる ir する (医者になる, 気分になる)"
+    ],
+    [
+     "[objektas]",
+     "nurodant, į ką nukreiptas veiksmas, su 会う, 乗る, 似る, 気をつける ir panašiais (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[vieta]",
+     "nurodant, kur kas nors yra (東京にいる)"
+    ],
+    [
+     "[laikas]",
+     "nurodant, kada (三時に)"
+    ],
+    [
+     "[veikėjas]",
+     "nurodant veikėją prie neveikiamosios rūšies ar priežastinės formos (犬に噛まれた)"
+    ],
+    [
+     "[terminas]",
+     "po まで, nurodant laiko ribą (までに)"
+    ],
+    [
+     "[tikslas]",
+     "nurodant, ko siekiant kas nors daroma (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[prieveiksmis]",
+     "po būdvardžio kamieno, paverčia jį prieveiksmiu (本当に, 静かに)"
+    ],
+    [
+     "nors",
+     "po の, užbaigiant dėmenį (ないのに)"
+    ],
+    [
+     "[apgailestavimas]",
+     "po の kaip paskutinis sakinio žodis, nurodant, kas turėjo būti (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[veiksnys]",
+     "nurodant, kas veikia arba kas yra"
+    ],
+    [
+     "[papildinys]",
+     "nurodant, ką mėgsta, nori, geba ar supranta (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "bet",
+     "po dėmens, priešinant jį su tuo, kas eina toliau (行くが)"
+    ],
+    [
+     "[įžanga]",
+     "po dėmens, kuris tik įveda tai, kas eina toliau, arba nutęstas sakinio gale (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "ir",
+     "jungiant daiktavardžius (犬と猫)"
+    ],
+    [
+     "[partneris]",
+     "nurodant, su kuo kas nors daroma (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[palyginimas]",
+     "nurodant, su kuo kas nors sutampa ar nuo ko skiriasi (彼と同じ, 前と違う)"
+    ],
+    [
+     "[citata]",
+     "prieš sakymą, galvojimą ar vadinimą (と言う, と思う, という)"
+    ],
+    [
+     "jei",
+     "po veiksmažodžio ar だ paprastąja forma, nurodant sąlygą (行くと, だと)"
+    ],
+    [
+     "kai",
+     "po veiksmažodžio paprastąja forma, nurodant, kas nutinka, vos įvykus kam nors kitam (開けると)"
+    ],
+    [
+     "[būtinybė]",
+     "po ない kaip paskutinis sakinio žodis, nurodant, ką reikia padaryti (行かないと)"
+    ],
+    [
+     "[būdas]",
+     "po garsą ar būdą reiškiančio žodžio (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[veiksmo vieta]",
+     "nurodant, kur kas nors daroma (公園で遊ぶ)"
+    ],
+    [
+     "[priemonė]",
+     "nurodant transporto priemonę, įrankį, kalbą ar tai, kas naudojama (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[medžiaga]",
+     "nurodant, iš ko kas nors padaryta (木で作る)"
+    ],
+    [
+     "[kiekis]",
+     "nurodant, kiek laiko, pinigų ar žmonių prireikia (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[priežastis]",
+     "nurodant priežastį (病気で)"
+    ],
+    [
+     "ir",
+     "kaip jungiamoji だ forma (子供で, 静かで)"
+    ],
+    [
+     "taigi",
+     "vienas pats kaip pirmasis sakinio žodis"
+    ],
+    [
+     "tai",
+     "junginyje では kaip pirmieji sakinio žodžiai"
+    ],
+    [
+     "bet",
+     "junginyje でも kaip pirmieji sakinio žodžiai"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "irgi",
+     "pridedant (私も, 犬も猫も)"
+    ],
+    [
+     "net",
+     "nurodant kraštutinį atvejį (子供でも)"
+    ],
+    [
+     "nė",
+     "su skaičiumi ar kiekiu ir neiginiu (一つも)"
+    ],
+    [
+     "nie-",
+     "po klausiamojo žodžio, su neiginiu (誰も来ない, 何もない)"
+    ],
+    [
+     "net jei",
+     "po veiksmažodžio て formos (行っても)"
+    ],
+    [
+     "[pabrėžimas]",
+     "pastoviajame junginyje (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[klausimas]",
+     "klausimo gale (行くか)"
+    ],
+    [
+     "arba",
+     "tarp pasirinkimų (犬か猫, とか)"
+    ],
+    [
+     "kaž-",
+     "po klausiamojo žodžio (誰か, 何か)"
+    ],
+    [
+     "ar",
+     "užbaigiant į sakinį įterptą klausimą (行くか分からない)"
+    ],
+    [
+     "gal",
+     "prieš も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

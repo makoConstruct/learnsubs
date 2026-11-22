@@ -1,10 +1,10 @@
 """Python-only credentials. Let `uv run --env-file .env` parse local dotenv files.
 
 And the one switch that keeps a run from paying (offline(), the local debugger's --offline): while it is on, no
-paid module sends a request. Each of them (jev, gloss, readings, vocab, transcribe) looks for an answer in its cache and
-calls sending() before it asks a provider for one that isn't there; offline, sending() counts the request and raises
-Offline in place of it, and provider() hands out no key and no provider's address, so that a request some code sent
-without asking could reach nothing and pay for nothing. A production job never turns it on."""
+paid module sends a request. Each of them (jev, gloss, readings, vocab, wordgloss, transcribe) looks for an answer in
+its cache and calls sending() before it asks a provider for one that isn't there; offline, sending() counts the
+request and raises Offline in place of it, and provider() hands out no key and no provider's address, so that a
+request some code sent without asking could reach nothing and pay for nothing. A production job never turns it on."""
 import contextlib
 import os
 import sys

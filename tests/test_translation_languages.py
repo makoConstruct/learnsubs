@@ -22,7 +22,7 @@ class RegistryTest(unittest.TestCase):
     def test_a_language_has_a_module_only_where_its_words_are_not_split_by_spaces(self):
         from pathlib import Path
         import importlib
-        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts",
+        modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts", "noted",
                                                                                 "ko_roman"}
         # A language split by spaces may keep helpers of its own (ko: its grammar's clause ends, transcribe.py), but no
         # Lang: spaced.py makes that.
@@ -141,8 +141,9 @@ def unit(tr_words):
 class QuestionsTest(unittest.TestCase):
     def ask(self, tr, words=("die", "Katze")):
         jev = FakeJev()
+        # The pair questions' wording, pinned: their mode by name, since the default asks choice questions instead.
         with unittest.mock.patch.object(influence, "score01", lambda answer, n: 0.5):
-            asyncio.run(influence.score_units(jev, [unit(list(words))], langs.get("fr"), influence.DEFAULT_MODE, tr=tr))
+            asyncio.run(influence.score_units(jev, [unit(list(words))], langs.get("fr"), "ctx_srconly_aligned", tr=tr))
         return jev.calls
 
     def test_english_questions_are_unchanged(self):

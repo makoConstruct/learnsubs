@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[whakaahua]",
+     "i muri i te tūāhua, i te rahinga, i te kīanga, i te aho kōrero rānei e whakaahua ana i te tūingoa e whai ake ana (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[pūriro]",
+     "i muri anake i te tūingoa, i te tūkapi rānei nōna te tūingoa e whai ake ana (他的杯子, 面的味道)"
+    ],
+    [
+     "[whakaingoa]",
+     "kāore he tūingoa i muri i a ia, ā, ka tū ia hei mea, hei tangata rānei e kōrerotia ana (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[whakaū]",
+     "e kati ana i te tauākī, he maha ngā wā i muri i te 是, i te 会 rānei (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[oti]",
+     "i waenga i te tūmahi me te kupu e whai ake ana i tōna aho kōrero, mō te mahi kua oti (哭了一晚, 做了什么)"
+    ],
+    [
+     "[āhua hou]",
+     "hei kupu whakamutunga o te rerenga kōrero, o te aho kōrero rānei, mō te āhua o ngā mea ināianei: he panonitanga, he mea kātahi anō ka mārama, ka whakatauria rānei, he wā kua pahure, me 别, me 不 rānei mō te kua kore, me 太 mō te nui rawa (知道了, 懂了, 好多年了, 别吃了, 太贵了), engari mēnā ko te kōrero anake he mahi kua oti, ko te [oti] tērā (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[marohi]",
+     "e kati ana i te marohi, i te tono, i te whakahau ngāwari rānei (走吧, 快吃吧)"
+    ],
+    [
+     "[whakapae]",
+     "e kati ana i te whakapae e whakapono ana te kaikōrero he tika (是你吧, 好多年了吧)"
+    ],
+    [
+     "[whakaae]",
+     "e kati ana i te āe ngākau kore (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[pātai]",
+     "e kati ana i te pātai, e pātai ana rānei i taua mea anō ki tētahi atu (怎么办呢, 你呢)"
+    ],
+    [
+     "[haere tonu]",
+     "e kati ana i te tauākī mō te mea e haere ana ināianei, he maha ngā wā me 在, me 正, me 着 rānei (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[whakakaha]",
+     "e kati ana i te tauākī e whakatika ana i tētahi (还早呢)"
+    ],
+    [
+     "[okioki]",
+     "i muri i te kaupapa i waenganui o te rerenga kōrero"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "kātahi",
+     "mō te hua o tētahi heipūtanga, o tētahi take rānei (你去我就去, 那就走吧)"
+    ],
+    [
+     "ināianei tonu",
+     "mō te mea ka mahia i taua wā tonu, i muri tonu iho rānei i tētahi atu mea (这就来, 吃完就走)"
+    ],
+    [
+     "anake",
+     "e whāiti ana (就这些, 就一个)"
+    ],
+    [
+     "tonu",
+     "e tohu tika ana i te wāhi, i te wā, i te mea rānei (就在这儿, 就是他)"
+    ],
+    [
+     "kē",
+     "mō te mea i tere ake i tā te tangata i whakaaro ai (三岁就会)"
+    ],
+    [
+     "[whakakaha]",
+     "mō te whakaaro e whakakahangia ana, ina kore tētahi atu e hāngai (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "kātahi anō ka",
+     "mō te mea i tōmuri ake i tā te tangata i whakaaro ai, ka puta anake rānei i runga i tētahi heipūtanga (到家才发)"
+    ],
+    [
+     "noa iho",
+     "mō te rahinga iti (才三岁)"
+    ],
+    [
+     "kātahi anō",
+     "mō te mea i puta i mua tata nei (才来)"
+    ],
+    [
+     "[whakakaha]",
+     "i roto i te kupu paremata, i te whakakāhore rānei (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "katoa",
+     "e whakarāpopoto ana i ngā tāngata, i ngā mea rānei kua whakahuatia i mua i a ia (我们都去, 这些都是)"
+    ],
+    [
+     "katoa",
+     "i muri i te tūpātai, mō ia mea, mō ia tangata rānei e taea ana (什么都吃, 谁都知道)"
+    ],
+    [
+     "kore rawa",
+     "i muri i te tūpātai, i mua i te kupu whakakāhore, mō te kore rawa o tētahi (什么都没有, 谁都不信)"
+    ],
+    [
+     "tae noa ki",
+     "me 连, me tētahi tauira i te pito rawa rānei (连他都知道)"
+    ],
+    [
+     "kore noa iho",
+     "me 一 me tētahi kupu ine, i mua i te kupu whakakāhore (一点都没有, 一个都不要)"
+    ],
+    [
+     "kē",
+     "me 了 e kati ana i te aho kōrero (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "tonu",
+     "mō te mea e haere tonu ana (还在, 还是)"
+    ],
+    [
+     "anō",
+     "me 没, me 不 rānei, mō te mea kāore anō kia puta tae noa mai ki nāianei (还没, 还不知道)"
+    ],
+    [
+     "hoki",
+     "e tāpiri ana (还有, 还要)"
+    ],
+    [
+     "kē atu",
+     "i roto i te whakatairite (比他还高)"
+    ],
+    [
+     "[whakakaha]",
+     "mō te ohorere, mō te whakahē rānei (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[pūriro]",
+     "i waenga i ngā tūingoa e rua, nō te tuatahi te tuarua (私の本, 彼女の声)"
+    ],
+    [
+     "[whakaahua]",
+     "i waenga i ngā tūingoa e rua, e kī ana te tuatahi i te momo o te tuarua, nō te aha, nō hea, nō āhea rānei (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[tumu]",
+     "i roto i te aho kōrero e whakaahua ana i tētahi tūingoa, mō te tangata, mō te mea rānei e mahi ana, e pērā ana rānei i tā te aho kōrero e kī ana (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[whakaingoa]",
+     "i muri i te tūmahi, i te tūāhua rānei, i mua i は, が, を, に, で, も rānei, e huri ana i tōna aho kōrero hei mea (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[tūkapi]",
+     "e tū ana hei whakakapi i te tūingoa (赤いの, そんなの)"
+    ],
+    [
+     "[whakamārama]",
+     "hei kupu whakamutunga o te tauākī, i mua rānei i だ, です, よ, ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[pātai]",
+     "hei kupu whakamutunga o te pātai, i mua rānei i か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[ūnga]",
+     "mō te wāhi e haere atu ai tētahi mea (学校に行く)"
+    ],
+    [
+     "[kaiwhiwhi]",
+     "mō te tangata e hoatu ana, e kōrerotia ana, e whakaaturia ana rānei tētahi mea ki a ia (彼に言う)"
+    ],
+    [
+     "[mātāpuna]",
+     "mō te tangata e riro mai ai tētahi mea i a ia, me もらう, 借りる, 習う rānei (彼にもらう)"
+    ],
+    [
+     "[hua]",
+     "mō te mea e huri ai, e meinga ai rānei tētahi mea, me なる me する (医者になる, 気分になる)"
+    ],
+    [
+     "[aronga]",
+     "mō te mea e arohia ana e te tūmahi, me 会う, 乗る, 似る, 気をつける me ērā atu pērā (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[tūnga]",
+     "mō te wāhi e noho ana tētahi mea (東京にいる)"
+    ],
+    [
+     "[wā]",
+     "mō te wā e puta ai tētahi mea (三時に)"
+    ],
+    [
+     "[kaimahi]",
+     "mō te tangata nāna te mahi, i te rerenga hāngū, i te rerenga e meinga ai tētahi kia mahi rānei (犬に噛まれた)"
+    ],
+    [
+     "[tepenga wā]",
+     "i muri i まで, mō te tepenga wā (までに)"
+    ],
+    [
+     "[whāinga]",
+     "mō te whāinga e mahia ai tētahi mea (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[tūkē]",
+     "i muri i te tumu o te tūāhua, e huri ana i a ia hei tūkē (本当に, 静かに)"
+    ],
+    [
+     "ahakoa",
+     "i muri i の e kati ana i te aho kōrero (ないのに)"
+    ],
+    [
+     "[pōuri]",
+     "i muri i の hei kupu whakamutunga o te rerenga kōrero, mō te mea i tika kia pērā (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[tumu]",
+     "mō te tangata, mō te mea rānei e mahi ana, e noho ana rānei i tētahi āhua"
+    ],
+    [
+     "[aronga]",
+     "o te rata, o te hiahia, o te āhei, o te mārama rānei (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "engari",
+     "i muri i te aho kōrero, mō te rerekētanga ki tā muri mai (行くが)"
+    ],
+    [
+     "[whakatakinga]",
+     "i muri i te aho kōrero e arahi noa ana ki tā muri mai, e tārewa ana rānei i te mutunga o te rerenga kōrero (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "me",
+     "e hono ana i ngā tūingoa (犬と猫)"
+    ],
+    [
+     "[hoa]",
+     "mō te tangata e mahi tahi ai tētahi (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[whakatairite]",
+     "mō te mea e ōrite ana, e rerekē ana rānei tētahi mea ki a ia (彼と同じ, 前と違う)"
+    ],
+    [
+     "[kī horipū]",
+     "i mua i te kōrero, i te whakaaro, i te tapa ingoa rānei (と言う, と思う, という)"
+    ],
+    [
+     "mēnā",
+     "i muri i te tūmahi, i だ rānei i tōna āhua noa, mō te heipūtanga (行くと, だと)"
+    ],
+    [
+     "ina",
+     "i muri i te tūmahi i tōna āhua noa, mō te mea ka puta ina puta tētahi atu mea (開けると)"
+    ],
+    [
+     "[herenga]",
+     "i muri i ない hei kupu whakamutunga o te rerenga kōrero, mō te mea me mahi (行かないと)"
+    ],
+    [
+     "[āhua]",
+     "i muri i te ororite, i te kupu mō te āhua rānei (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[wāhi]",
+     "mō te wāhi e mahia ai tētahi mea (公園で遊ぶ)"
+    ],
+    [
+     "[mea whakamahi]",
+     "mō te waka, te taputapu, te reo, te mea rānei e whakamahia ana (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[rauemi]",
+     "mō te mea e hangaia ai tētahi mea (木で作る)"
+    ],
+    [
+     "[rahinga]",
+     "mō te wā, te utu, te maha rānei o te tāngata e hiahiatia ana (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[take]",
+     "mō te take i puta ai tētahi mea (病気で)"
+    ],
+    [
+     "ā",
+     "hei āhua hono o だ (子供で, 静かで)"
+    ],
+    [
+     "nā reira",
+     "ko ia anake, hei kupu tuatahi o te rerenga kōrero"
+    ],
+    [
+     "kāti",
+     "i roto i では hei kupu tuatahi o te rerenga kōrero"
+    ],
+    [
+     "engari",
+     "i roto i でも hei kupu tuatahi o te rerenga kōrero"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "hoki",
+     "e tāpiri ana (私も, 犬も猫も)"
+    ],
+    [
+     "tae noa ki",
+     "me tētahi tauira i te pito rawa (子供でも)"
+    ],
+    [
+     "kore noa iho",
+     "me te tau, te rahinga rānei, me te kupu whakakāhore (一つも)"
+    ],
+    [
+     "kore rawa",
+     "i muri i te tūpātai, me te kupu whakakāhore (誰も来ない, 何もない)"
+    ],
+    [
+     "ahakoa",
+     "i muri i te て o te tūmahi (行っても)"
+    ],
+    [
+     "[whakakaha]",
+     "i roto i te kīwaha (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[pātai]",
+     "e kati ana i te pātai (行くか)"
+    ],
+    [
+     "rānei",
+     "i waenga i ngā kōwhiringa (犬か猫, とか)"
+    ],
+    [
+     "tētahi",
+     "i muri i te tūpātai (誰か, 何か)"
+    ],
+    [
+     "rānei",
+     "e kati ana i te pātai i roto i te rerenga kōrero (行くか分からない)"
+    ],
+    [
+     "tērā pea",
+     "i mua i も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

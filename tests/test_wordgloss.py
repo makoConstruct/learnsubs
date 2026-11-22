@@ -1,0 +1,547 @@
+"""Word glosses (wordgloss.gloss_units): the request for a batch of lines, the answers taken, taken in part, asked
+again or halved, and the requests that fail, each leaving its lines without glosses and nothing raised."""
+import asyncio
+import contextlib
+import json
+import random
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import httpx
+
+from learnsubs import credentials, gloss, langs, wordgloss
+from learnsubs.langs import noted
+
+JA = langs.get("ja")
+
+
+def unit(uid, src_text, tr_text, cores):
+    return {"id": uid, "src_text": src_text, "tr_text": tr_text, "src_words": [{"core": c} for c in cores],
+            "tr_words": [{"core": w} for w in tr_text.split()]}
+
+
+# Lines of the debugger's film (tests/debug_stubs.py): one translated, one without translated words, and a unit that
+# has no spoken words, which is not asked about.
+UNITS = [unit(3, "今日はいい天気ですね。", "Nice weather today.", ["今日", "は", "いい", "天気", "です", "ね"]),
+         unit(7, "どこへ行きますか？", "", ["どこ", "へ", "行き", "ます", "か"]),
+         unit(9, "", "(music)", [])]
+GOOD = {3: ["today", "[topic]", "nice", "weather", "is", "[isn't it]"], 7: ["where", "[to]", "go", "[polite]", "[question]"],
+        11: ["thank you"]}
+THREE = UNITS[:2] + [unit(11, "ありがとう。", "Thank you.", ["ありがとう"])]
+
+PROMPT = """These are lines of a Japanese film with their English translation, each split into its Japanese words. For people learning Japanese, write a gloss of every word: what that word means in this line, in English, as short as it can be (one to three words). Write the English in Latin script.
+- A word of grammar with no meaning of its own (a particle, a marker, an auxiliary) gets the role it plays in this line, in square brackets, written in English like every other gloss and as short as it can be (in English such labels would be [topic], [object], [question], [completed], [possessive]). The same word can play different roles in different lines: say this line's, not its most common one.
+- Gloss the word itself, as it is used here, not the whole phrase it stands in; where the translation words it loosely, give what the word means, not the translation's wording.
+- A name is written as the translation writes it.
+- Some words of these lines play more than one role, and each of those is listed here with the roles to choose between. Read the word's line, decide which of its roles it plays there, and gloss it with that role, written in English. Each role is given as the gloss to write, then a dash, then when the word plays that role, with examples in round brackets. A gloss in square brackets is a label, and keeps its brackets. Where such a word is an ordinary word with a meaning of its own in its line, gloss that meaning instead.
+  か: [question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)
+Answer in JSON: {"lines": [[gloss, gloss, ...], ...]}: 2 lists in order, each with exactly one gloss for each word of its line.
+
+0: 今日はいい天気ですね。
+   translation: Nice weather today.
+   words: ["今日", "は", "いい", "天気", "です", "ね"]
+1: どこへ行きますか？
+   translation:
+   words: ["どこ", "へ", "行き", "ます", "か"]"""
+
+
+ZH = langs.get("zh")
+ZH_UNITS = [unit(1, "我拍的照片", "Das Foto, das ich gemacht habe", ["我", "拍", "的", "照片"]),
+            unit(2, "知道了就好", "Gut, dass du es weißt", ["知道", "了", "就", "好"])]
+ZH_GOOD = {1: ["ich", "aufnehmen", "[Attribut]", "Foto"], 2: ["wissen", "[neue Lage]", "dann", "gut"]}
+
+LABELS_PROMPT = """These are labels for the roles that Chinese words of grammar play, written for people learning Chinese, each with when the word plays that role. Write each label in German, in Latin script, as short as it can be (one or two words), in square brackets. None stays in English, unless German writes the word the same way. Answer in JSON: {"labels": [label, label, ...]}: 6 strings in order.
+
+0: 的: [modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)
+1: 的: [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道)
+2: 的: [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐)
+3: 的: [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)
+4: 了: [completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么)
+5: 了: [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"""
+
+
+def zh_ids(body) -> list[int]:
+    """The Chinese units a request asks about."""
+    prompt = body["messages"][0]["content"]
+    return [u["id"] for u in ZH_UNITS if f": {u['src_text']}\n" in prompt]
+
+
+# Serbian glosses in Latin letters, each line shorter than wrong_script judges alone.
+SHORT_LATIN = {3: ["dan", "[t]", "lep", "vreme", "je", "ne"], 7: ["gde", "[u]", "ići", "[uč]", "[pit]"]}
+
+
+def answer(lines, cost=0.001):
+    return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"lines": lines}, ensure_ascii=False)}}],
+                                     "usage": {"cost": cost}})
+
+
+def asked_ids(body) -> list[int]:
+    """The units a request asks about, by their spoken text."""
+    prompt = body["messages"][0]["content"]
+    return [u["id"] for u in UNITS + THREE[2:] if u["src_words"] and f": {u['src_text']}\n" in prompt]
+
+
+def good(body):
+    return answer([GOOD[i] for i in asked_ids(body)])
+
+
+class GlossUnitsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.cache = Path(temp.name) / "wordgloss"
+        self.enterContext(patch.object(wordgloss, "CACHE", self.cache))
+        self.enterContext(patch("asyncio.sleep", AsyncMock()))  # gloss.post's waits between retries
+        self.enterContext(patch("builtins.print", lambda *a, **k: self.printed.append(" ".join(map(str, a)))))
+        self.printed = []
+        # the notes a translation language has written (langs/noted.py): none, but in the tests that give some
+        self.written = {}
+        self.enterContext(patch.object(noted, "told_in", lambda spoken, code: self.written.get((spoken, code), {})))
+
+    def run_units(self, respond, units=UNITS, tr="en", lang=JA, offline=False):
+        """gloss_units with each request answered by respond(body): what it returned, the requests sent and the costs
+        spent."""
+        sent, spent = [], []
+
+        def handle(request):
+            body = json.loads(request.content)
+            sent.append(body)
+            return respond(body, request)
+
+        client, self.client_kw = httpx.AsyncClient, None
+
+        def made(**kw):
+            self.client_kw = kw
+            return client(transport=httpx.MockTransport(handle), **kw)
+        with patch.object(wordgloss.httpx, "AsyncClient", made), \
+                patch.object(wordgloss, "provider", return_value=("https://provider.invalid", "t")) if not offline \
+                else credentials.offline() as self.unsent:
+            out = asyncio.run(wordgloss.gloss_units(units, lang, langs.translation(tr, allow_und=True), spend=spent.append))
+        return out, sent, spent
+
+    def test_the_request_for_a_two_line_batch(self):
+        _, sent, _ = self.run_units(lambda body, _: good(body))
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["messages"], [{"role": "user", "content": PROMPT}])
+        self.assertEqual({k: v for k, v in sent[0].items() if k != "messages"},
+                         {"model": gloss.MODEL, "response_format": {"type": "json_object"}, "temperature": 0,
+                          "max_tokens": 16000, **gloss.EXTRA})
+        self.assertEqual(self.client_kw["timeout"], 180)  # as long as the line gloss waits for the same model
+
+    def test_glosses_come_back_under_their_unit_s_id_and_are_kept(self):
+        padded = lambda body, _: answer([[f" {g} " for g in GOOD[i]] for i in asked_ids(body)], 0.002)
+        out, sent, spent = self.run_units(padded)
+        self.assertEqual(out, ({"3": GOOD[3], "7": GOOD[7]}, 0.002, 0))
+        self.assertEqual(spent, [0.002])
+        self.assertEqual(len(list(self.cache.iterdir())), 1)
+        again, sent, spent = self.run_units(lambda body, _: self.fail("asked again"))
+        self.assertEqual((again[0], sent, spent), (out[0], [], []))
+
+    def test_lines_go_in_batches_of_twenty(self):
+        many = [unit(k, f"行{k}", "", ["行", "く"]) for k in range(45)]
+        out, sent, _ = self.run_units(lambda body, _: answer([["row", "go"]] * body["messages"][0]["content"].count(
+            "   words: ")), units=many)
+        self.assertEqual([b["messages"][0]["content"].count("   words: ") for b in sent], [20, 20, 5])
+        self.assertEqual((len(out[0]), out[2]), (45, 0))
+
+    def test_an_answer_with_every_line_miscounted_is_asked_again_with_seeds_1_and_2_then_halved(self):
+        def respond(body, _):
+            ids = asked_ids(body)
+            return answer([GOOD[i][:-1] for i in ids]) if len(ids) > 1 else good(body)
+        out, sent, spent = self.run_units(respond)
+        self.assertEqual((out[0], round(out[1], 6), out[2]), ({"3": GOOD[3], "7": GOOD[7]}, 0.005, 0))
+        self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent],
+                         [([3, 7], None), ([3, 7], 1), ([3, 7], 2), ([3], None), ([7], None)])
+        self.assertEqual(len(spent), 5)  # every answer was paid for
+        self.assertEqual(len(list(self.cache.iterdir())), 2)  # only those taken are kept
+
+    def test_an_answer_that_is_not_one_string_a_word_is_not_taken(self):
+        # Without one list a line, nothing in it is taken: asked again whole, then halved. With one, a line that isn't
+        # one string a word is asked again on its own and the other is kept.
+        whole = [([3, 7], None), ([3, 7], 1), ([3, 7], 2), ([3], None), ([7], None)]
+        for wrong, asked in (({"lines": "today"}, whole), ({"lines": [GOOD[3]]}, whole),
+                             ({"glosses": [GOOD[3], GOOD[7]]}, whole), ("not json", whole),
+                             ({"lines": [GOOD[3][:-1] + [7], GOOD[7]]}, [([3, 7], None), ([3], None)]),
+                             ({"lines": ["today", GOOD[7]]}, [([3, 7], None), ([3], None)])):
+            with self.subTest(wrong=wrong):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                bad = httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(wrong)}}], "usage": {"cost": 0}})
+                out, sent, _ = self.run_units(lambda body, _: bad if len(asked_ids(body)) > 1 else good(body))
+                self.assertEqual(out[0], {"3": GOOD[3], "7": GOOD[7]})
+                self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent], asked)
+
+    def test_the_lines_an_answer_miscounts_are_asked_again_alone_and_the_others_kept(self):
+        def respond(body, _):
+            ids = asked_ids(body)
+            return answer([GOOD[i][:-1] if i == 7 and len(ids) > 1 else GOOD[i] for i in ids])
+        out, sent, spent = self.run_units(respond, units=THREE)
+        self.assertEqual((out[0], out[2]), ({"3": GOOD[3], "7": GOOD[7], "11": GOOD[11]}, 0))
+        self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent], [([3, 7, 11], None), ([7], None)])
+        self.assertEqual(len(spent), 2)
+        self.assertEqual(len(list(self.cache.iterdir())), 2)  # the batch's answer, taken in part, and the line's
+
+    def test_a_unit_that_never_answers_well_gets_none_and_is_counted(self):
+        out, sent, _ = self.run_units(lambda body, _: answer([GOOD[i][:2] if i == 7 else GOOD[i] for i in asked_ids(body)]),
+                                      units=THREE)
+        self.assertEqual((out[0], round(out[1], 6), out[2]), ({"3": GOOD[3], "11": GOOD[11]}, 0.004, 1))
+        self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent],
+                         [([3, 7, 11], None), ([7], None), ([7], 1), ([7], 2)])
+
+    def test_the_halves_of_a_batch_are_asked_together(self):
+        in_flight, most, both = 0, 0, None
+
+        async def respond(body, _):
+            nonlocal in_flight, most, both
+            ids = asked_ids(body)
+            if len(ids) > 1:
+                return answer([GOOD[i][:-1] for i in ids])  # every line miscounted: halved
+            both = both or asyncio.Event()
+            in_flight += 1
+            most = max(most, in_flight)
+            if in_flight == 2:
+                both.set()
+            with contextlib.suppress(TimeoutError):  # asked one after the other, the first half waits for nothing
+                await asyncio.wait_for(both.wait(), 1)
+            in_flight -= 1
+            return good(body)
+        out, sent, _ = self.run_units(respond)
+        self.assertEqual(out[0], {"3": GOOD[3], "7": GOOD[7]})
+        self.assertEqual(most, 2)  # the second half was asked before the first was answered
+
+    def test_every_unit_s_glosses_are_one_string_a_spoken_word_whatever_comes_back(self):
+        rng = random.Random(0)
+        many = [unit(k, f"行{k}", "", ["行"] * (1 + k % 4)) for k in range(30)]
+        counts = {f": 行{u['id']}\n": len(u["src_words"]) for u in many}
+
+        def line(n):
+            return rng.choice([["go"] * n, ["go"] * n, ["go"] * (n + 1), ["go"] * (n - 1), ["go"] * (n - 1) + [7],
+                               "go", None, [["go"]] * n])
+
+        def respond(body, _):
+            prompt = body["messages"][0]["content"]
+            lines = [line(n) for text, n in counts.items() if text in prompt]
+            if rng.random() < 0.1:
+                lines = lines[1:]  # one list short
+            return answer(lines) if rng.random() < 0.9 else httpx.Response(200, json={"choices": []})
+        for _ in range(5):
+            shutil.rmtree(self.cache, ignore_errors=True)
+            out, _, _ = self.run_units(respond, units=many)
+            self.assertTrue(set(out[0]) <= {str(u["id"]) for u in many})
+            for u in many:
+                if (glosses := out[0].get(str(u["id"]))) is not None:
+                    self.assertEqual(len(glosses), len(u["src_words"]))
+                    self.assertTrue(all(isinstance(g, str) for g in glosses))
+            self.assertEqual(out[2], len(many) - len(out[0]))
+
+    def test_a_request_that_fails_leaves_its_lines_without_glosses_and_raises_nothing(self):
+        def unreachable(body, request):
+            raise httpx.ConnectError("unreachable", request=request)
+        out, sent, _ = self.run_units(unreachable)
+        self.assertEqual((out, len(sent)), (({}, 0.0, 2), gloss.ATTEMPTS))  # retried, not halved
+        out, sent, _ = self.run_units(lambda body, _: httpx.Response(400, text="refused"))
+        self.assertEqual((out, len(sent)), (({}, 0.0, 2), 1))
+        self.assertTrue(any("wordgloss: 400 refused" in line for line in self.printed), self.printed)
+
+    def test_a_failed_request_leaves_the_other_batches_glossed(self):
+        def respond(body, request):
+            if asked_ids(body) == [7]:
+                return httpx.Response(400, text="refused")
+            return answer([GOOD[i] for i in asked_ids(body)][:1])  # miscounts the pair, answers 3 alone
+        out, _, _ = self.run_units(respond)
+        self.assertEqual(out[0], {"3": GOOD[3]})
+        self.assertEqual(out[2], 1)
+
+    def test_offline_an_answer_not_in_the_cache_is_not_sent_and_its_lines_get_none(self):
+        out, sent, _ = self.run_units(lambda body, _: self.fail("sent"), offline=True)
+        self.assertEqual((out, sent), (({}, 0.0, 2), []))
+        # With nothing in the cache, every seed's request is missing, so the batch is halved down to each line, and the
+        # request for each line that it can't make is counted.
+        self.assertEqual(self.unsent, {"wordgloss": 2})
+
+    def test_offline_the_answers_a_paid_run_kept_are_found_as_it_went(self):
+        kana = ["どこ", "[to]", "いく", "ます", "か"]
+        for why, respond in (
+                ("miscounts every line of the batch: halved",
+                 lambda body, _: answer([GOOD[i][:-1] for i in asked_ids(body)]) if len(asked_ids(body)) > 1 else good(body)),
+                ("miscounts one line: that one asked again alone",
+                 lambda body, _: answer([GOOD[i][:-1] if i == 7 and len(asked_ids(body)) > 1 else GOOD[i]
+                                         for i in asked_ids(body)])),
+                ("one line in another script, three times: taken without it",
+                 lambda body, _: answer([kana if i == 7 else GOOD[i] for i in asked_ids(body)]))):
+            with self.subTest(why):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                paid, _, _ = self.run_units(respond, units=THREE)
+                again, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=THREE, offline=True)
+                self.assertEqual((again[0], again[2], sent), (paid[0], paid[2], []))
+                self.assertEqual(self.unsent, {})
+
+    def prompt(self, lang, tr, units):
+        """The request for a batch of `units`, with the notes told as they are when no labels are asked for."""
+        tr = langs.translation(tr)
+        told = asyncio.run(wordgloss._told(None, None, lang, tr, units, None, []))
+        return wordgloss._prompt(lang, tr, units, told)
+
+    def test_a_note_is_told_once_for_each_noted_word_among_the_lines_in_the_lines_order(self):
+        units = [unit(1, "猫も犬が好き。", "x", ["猫", "も", "犬", "が", "好き"]), unit(2, "私も行くが。", "x", ["私", "も", "行く", "が"]),
+                 unit(3, "本と紙。", "x", ["本", "と", "紙"])]
+        prompt = self.prompt(JA, "en", units)
+        told = [line.split(":")[0].strip() for line in prompt.split("Some words of these lines")[1].split("Answer in JSON")[0]
+                .splitlines()[1:]]
+        self.assertEqual(told, ["も", "が", "と"])  # each once, as the lines first have them, and no other word's
+        self.assertNotIn("  に:", prompt)
+        self.assertIn("\n  が: " + JA.noted(["が"])["が"] + "\n", prompt)
+
+    def test_lines_without_a_noted_word_are_asked_about_as_before(self):
+        prompt = self.prompt(JA, "en", [unit(1, "ありがとう。", "Thank you.", ["ありがとう"])])
+        self.assertIn("- A name is written as the translation writes it.\nAnswer in JSON", prompt)
+
+    def test_a_spoken_language_without_notes_is_asked_about_as_before(self):
+        prompt = self.prompt(langs.get("fr"), "en", [unit(1, "Il est là.", "He is there.", ["Il", "est", "là"])])
+        self.assertIn("- A name is written as the translation writes it.\nAnswer in JSON", prompt)
+
+    def test_a_chinese_note_is_told_under_the_word_as_its_line_writes_it(self):
+        prompt = self.prompt(ZH, "en", [unit(1, "還沒吃飯的人", "x", ["還", "沒", "吃飯", "的", "人"])])
+        self.assertIn("\n  還: still — ", prompt)
+        self.assertIn("\n  的: [modifier] — ", prompt)
+
+    # A translation that is not in English: the labels of the notes its lines need are asked for first, in its language
+
+    def labels(self, body):
+        """The roles a request for labels lists, each (word, label), or None for a request about lines."""
+        prompt = body["messages"][0]["content"]
+        if not prompt.startswith("These are labels for the roles"):
+            return None
+        return [tuple(row.split(" — ")[0].split(": ")[1:]) for row in prompt.split("\n\n", 1)[1].splitlines()]
+
+    def test_a_translation_is_told_the_notes_its_language_has_written_and_no_labels_are_asked_for(self):
+        notes = noted.english()["zh"]
+        self.written["zh", "de"] = {notes["的"]: "[Attribut] — nach einer Beschreibung (我拍的照片)", notes["了"]: "[neue Lage] — am Satzende (知道了)",
+                                    notes["就"]: "dann — für eine Folge (那就走吧)"}
+        out, sent, _ = self.run_units(lambda body, _: answer([ZH_GOOD[i] for i in zh_ids(body)]), units=ZH_UNITS, tr="de", lang=ZH)
+        self.assertEqual(out[0], {"1": ZH_GOOD[1], "2": ZH_GOOD[2]})
+        [lines] = [b["messages"][0]["content"] for b in sent]
+        self.assertIn("\n  的: [Attribut] — nach einer Beschreibung (我拍的照片)\n  了: [neue Lage] — am Satzende (知道了)\n"
+                      "  就: dann — für eine Folge (那就走吧)\nAnswer in JSON", lines)
+
+    def test_a_note_the_language_has_not_written_falls_back_to_its_labels_or_is_not_told(self):
+        notes = noted.english()["zh"]
+        self.written["zh", "de"] = {notes["的"]: "[Attribut] — nach einer Beschreibung (我拍的照片)"}
+
+        def respond(body, _):
+            if (rows := self.labels(body)) is not None:
+                self.assertEqual(rows, [("了", "[completed]"), ("了", "[new situation]")])  # not 的, which is written
+                return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                    {"labels": ["[abgeschlossen]", "[neue Lage]"]})}}], "usage": {"cost": 0}})
+            return answer([ZH_GOOD[i] for i in zh_ids(body)])
+        _, sent, _ = self.run_units(respond, units=ZH_UNITS, tr="de", lang=ZH)
+        lines = sent[1]["messages"][0]["content"]
+        self.assertIn("\n  的: [Attribut] — nach einer Beschreibung (我拍的照片)\n  了: [abgeschlossen] — between a verb", lines)
+        self.assertNotIn("  就:", lines)  # a word among its glosses and not written: not told
+
+    def test_the_labels_of_the_notes_a_german_translation_needs_are_asked_for_first_and_told_in_german(self):
+        german = {"[modifier]": "[Attribut]", "[possessive]": "[Possessiv]", "[nominalizer]": "[Nominalisierer]",
+                  "[assertion]": "[Behauptung]", "[completed]": "[abgeschlossen]", "[new situation]": "[neue Lage]"}
+
+        def respond(body, _):
+            if (rows := self.labels(body)) is not None:
+                return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                    {"labels": [german[label] for _, label in rows]})}}], "usage": {"cost": 0.0005}})
+            return answer([ZH_GOOD[i] for i in zh_ids(body)])
+        out, sent, spent = self.run_units(respond, units=ZH_UNITS, tr="de", lang=ZH)
+        self.assertEqual(out, ({"1": ZH_GOOD[1], "2": ZH_GOOD[2]}, 0.0015, 0))
+        self.assertEqual(spent, [0.0005, 0.001])
+        first, lines = (b["messages"][0]["content"] for b in sent)
+        self.assertEqual(first, LABELS_PROMPT)
+        self.assertEqual({k: v for k, v in sent[0].items() if k != "messages"},
+                         {"model": gloss.MODEL, "response_format": {"type": "json_object"}, "temperature": 0,
+                          "max_tokens": 8000, **gloss.EXTRA})
+        # the notes of 的 and 了 are told with their labels in German, also where a note names one of its own labels
+        self.assertIn("\n  的: [Attribut] — after an adjective", lines)
+        self.assertIn("; [Possessiv] — only after a noun or pronoun", lines)
+        self.assertIn("\n  了: [abgeschlossen] — between a verb", lines)
+        self.assertIn("which is [abgeschlossen] (终于找到了)\n", lines)
+        # and a note with a word among its roles' glosses (就: then, just) is not told, nor any English label
+        self.assertNotIn("  就:", lines)
+        for label in german:
+            self.assertNotIn(label + " — ", lines)
+        self.assertEqual(len(list(self.cache.iterdir())), 2)  # both answers are kept
+
+    def test_labels_given_without_their_brackets_are_taken(self):
+        def respond(body, _):
+            if (rows := self.labels(body)) is not None:
+                return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                    {"labels": [f"marca {k}" for k in range(len(rows))]})}}], "usage": {"cost": 0}})
+            return answer([ZH_GOOD[i] for i in zh_ids(body)])
+        _, sent, _ = self.run_units(respond, units=ZH_UNITS, tr="pt", lang=ZH)
+        self.assertIn("\n  的: [marca 0] — after an adjective", sent[1]["messages"][0]["content"])
+
+    def test_labels_that_are_not_one_a_role_are_asked_for_with_seeds_1_and_2_then_the_lines_without_notes(self):
+        for why, labels in (("one too few", lambda rows: ["[a]"] * (len(rows) - 1)), ("not strings", lambda rows: [1] * len(rows)),
+                            ("one empty", lambda rows: [""] + ["[a]"] * (len(rows) - 1)),
+                            ("one with a note's marks", lambda rows: ["[a; b]"] + ["[a]"] * (len(rows) - 1)),
+                            ("no list", lambda rows: "x")):
+            with self.subTest(why):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                self.printed.clear()
+
+                def respond(body, _):
+                    if (rows := self.labels(body)) is not None:
+                        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                            {"labels": labels(rows)})}}], "usage": {"cost": 0}})
+                    return answer([ZH_GOOD[i] for i in zh_ids(body)])
+                out, sent, _ = self.run_units(respond, units=ZH_UNITS, tr="de", lang=ZH)
+                self.assertEqual([(self.labels(b) is not None, b.get("seed")) for b in sent],
+                                 [(True, None), (True, 1), (True, 2), (False, None)])
+                self.assertNotIn("more than one role", sent[3]["messages"][0]["content"])
+                self.assertEqual(out[0], {"1": ZH_GOOD[1], "2": ZH_GOOD[2]})
+                self.assertEqual(self.printed, ["  word glosses: asked without notes, their labels not given in German 3 times"])
+                self.assertEqual(len(list(self.cache.iterdir())), 1)  # an answer that isn't taken isn't kept
+
+    def test_labels_in_another_script_are_asked_for_again(self):
+        replies = [["[atribut]", "[posesiv]", "[imenica]", "[tvrdnja]", "[svršeno]", "[novo stanje]"],
+                   ["[атрибут]", "[посесив]", "[именица]", "[тврдња]", "[свршено]", "[ново стање]"]]
+
+        def respond(body, _):
+            if self.labels(body) is not None:
+                return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                    {"labels": replies.pop(0)}, ensure_ascii=False)}}], "usage": {"cost": 0}})
+            return answer([["данас"] * len(ZH_GOOD[i]) for i in zh_ids(body)])
+        _, sent, _ = self.run_units(respond, units=ZH_UNITS, tr="sr", lang=ZH)
+        self.assertEqual([(self.labels(b) is not None, b.get("seed")) for b in sent], [(True, None), (True, 1), (False, None)])
+        self.assertIn("\n  的: [атрибут] — ", sent[2]["messages"][0]["content"])
+
+    def test_a_failed_request_for_labels_leaves_the_lines_asked_about_without_notes(self):
+        def respond(body, request):
+            if self.labels(body) is not None:
+                return httpx.Response(400, json={"error": {"message": "refused"}})
+            return answer([ZH_GOOD[i] for i in zh_ids(body)])
+        out, sent, _ = self.run_units(respond, units=ZH_UNITS, tr="de", lang=ZH)
+        self.assertEqual(out[0], {"1": ZH_GOOD[1], "2": ZH_GOOD[2]})
+        self.assertNotIn("more than one role", sent[-1]["messages"][0]["content"])
+        self.assertTrue(any("1 request failed" in line for line in self.printed))
+
+    def test_no_labels_are_asked_for_where_no_note_is_all_labels(self):
+        # every Japanese note has a word among its glosses; a Chinese line of 就 alone needs none either
+        for lang, units in ((JA, UNITS), (ZH, [unit(1, "就这些", "Nur das.", ["就", "这些"])])):
+            with self.subTest(lang=lang.code):
+                _, sent, _ = self.run_units(lambda body, _: answer([["x"] * len(u["src_words"]) for u in units if u["src_words"]]),
+                                            units=units, tr="de", lang=lang)
+                self.assertEqual([self.labels(b) for b in sent], [None])
+                self.assertIn("- A name is written as the translation writes it.\nAnswer in JSON", sent[0]["messages"][0]["content"])
+
+    def test_offline_the_labels_a_paid_run_kept_are_found_and_those_it_never_got_are_counted_once(self):
+        german = ["[Attribut]", "[Possessiv]", "[Nominalisierer]", "[Behauptung]", "[abgeschlossen]", "[neue Lage]"]
+
+        def respond(body, _):
+            if self.labels(body) is not None:
+                return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"labels": german})}}],
+                                                 "usage": {"cost": 0}})
+            return answer([ZH_GOOD[i] for i in zh_ids(body)])
+        paid, _, _ = self.run_units(respond, units=ZH_UNITS, tr="de", lang=ZH)
+        again, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=ZH_UNITS, tr="de", lang=ZH, offline=True)
+        self.assertEqual((again[0], sent, self.unsent), (paid[0], [], {}))
+        shutil.rmtree(self.cache)
+        _, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=ZH_UNITS, tr="de", lang=ZH, offline=True)
+        # nothing kept: the request for labels is counted, then each line's request, asked without notes
+        self.assertEqual((sent, self.unsent), ([], {"wordgloss": 3}))
+
+    # A noted word's label in English, for a translation told the note in its own language: the model's lapse
+
+    def german(self):
+        """ZH_UNITS' notes as German has them written, and a reply for each request from glosses for units 1 and 2."""
+        notes = noted.english()["zh"]
+        self.written["zh", "de"] = {notes["的"]: "[Attribut] — nach einer Beschreibung (我拍的照片)", notes["了"]: "[neue Lage] — am Satzende (知道了)",
+                                    notes["就"]: "dann — für eine Folge (那就走吧)"}
+        return lambda *answers: [answer([one, two]) for one, two in answers]
+
+    def test_an_answer_with_a_noted_word_s_label_in_english_is_asked_again(self):
+        replies = self.german()((["ich", "aufnehmen", "[modifier]", "Foto"], ZH_GOOD[2]), (ZH_GOOD[1], ZH_GOOD[2]))
+        out, sent, _ = self.run_units(lambda body, _: replies.pop(0), units=ZH_UNITS, tr="de", lang=ZH)
+        self.assertEqual(out, ({"1": ZH_GOOD[1], "2": ZH_GOOD[2]}, 0.002, 0))
+        self.assertEqual([b.get("seed") for b in sent], [None, 1])
+        [kept] = list(self.cache.iterdir())  # the answer taken, and not the one in English
+        self.assertNotIn("[modifier]", json.loads(kept.read_text())["choices"][0]["message"]["content"])
+        self.assertEqual(self.printed, ["  word glosses: asked again, 1 label in English"])
+
+    def test_three_answers_with_labels_in_english_are_three_requests_and_the_one_with_fewest_is_taken(self):
+        fewest = (["ich", "aufnehmen", "[possessive]", "Foto"], ZH_GOOD[2])
+        replies = self.german()((["ich", "aufnehmen", "[modifier]", "Foto"], ["wissen", "[completed]", "dann", "gut"]), fewest,
+                                (["ich", "aufnehmen", "[modifier]", "Foto"], ["wissen", "[new situation]", "dann", "gut"]))
+        out, sent, _ = self.run_units(lambda body, _: replies.pop(0), units=ZH_UNITS, tr="de", lang=ZH)
+        self.assertEqual([(zh_ids(b), b.get("seed")) for b in sent], [([1, 2], None), ([1, 2], 1), ([1, 2], 2)])  # never halved
+        self.assertEqual((out[0], out[2]), ({"1": fewest[0], "2": fewest[1]}, 0))
+        [kept] = list(self.cache.iterdir())
+        self.assertIn("[possessive]", json.loads(kept.read_text())["choices"][0]["message"]["content"])
+        self.assertEqual(self.printed[-1], "  word glosses: taken with 1 label in English")
+        # an offline run finds the answer the paid run took, under the second request, and sends nothing
+        again, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=ZH_UNITS, tr="de", lang=ZH, offline=True)
+        self.assertEqual((again[0], again[2], sent, self.unsent), (out[0], 0, [], {}))
+
+    def test_only_a_noted_word_s_label_that_its_language_writes_otherwise_is_english(self):
+        make = self.german()
+        notes = noted.english()["zh"]
+        self.written["zh", "de"][notes["的"]] = "[modifier] — nach einer Beschreibung (我拍的照片)"  # as German might write it
+        for why, one, two in (("the label as the language has it", ["ich", "aufnehmen", "[modifier]", "Foto"], ZH_GOOD[2]),
+                              ("a label on a word without a note", ["[possessive]", "aufnehmen", "[modifier]", "Foto"], ZH_GOOD[2]),
+                              ("another word's label", ZH_GOOD[1], ["wissen", "[assertion]", "dann", "gut"]),
+                              ("a word and not a label", ZH_GOOD[1], ["wissen", "[neue Lage]", "then", "gut"])):
+            with self.subTest(why):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                replies = make((one, two))
+                out, sent, _ = self.run_units(lambda body, _: replies.pop(0), units=ZH_UNITS, tr="de", lang=ZH)
+                self.assertEqual((out[0], len(sent)), ({"1": one, "2": two}, 1))
+
+    def test_a_translation_in_the_notes_language_is_never_asked_again_for_its_labels(self):
+        lines = {1: ["I", "take", "[modifier]", "photo"], 2: ["know", "[new situation]", "then", "good"]}
+        out, sent, _ = self.run_units(lambda body, _: answer([lines[i] for i in zh_ids(body)]), units=ZH_UNITS, tr="en", lang=ZH)
+        self.assertEqual((out[0], len(sent)), ({"1": lines[1], "2": lines[2]}, 1))
+
+    def test_none_are_made_for_an_undetermined_language_or_the_spoken_one(self):
+        for tr in (langs.UNDETERMINED, "ja"):
+            with self.subTest(tr=tr):
+                out, sent, spent = self.run_units(lambda body, _: self.fail("asked"), tr=tr)
+                self.assertEqual((out, sent, spent), (({}, 0.0, 0), [], []))
+
+    def test_the_prompt_names_the_script_and_an_answer_in_another_is_asked_again_whole(self):
+        cyrillic = {3: ["данас", "[тема]", "леп", "време", "је", "[зар не]"], 7: ["где", "[у]", "ићи", "[учтиво]", "[питање]"]}
+        latin = {3: ["danas", "[tema]", "lep", "vreme", "je", "[zar ne]"], 7: ["gde", "[u]", "ići", "[učtivo]", "[pitanje]"]}
+        replies = [answer([latin[3], latin[7]]), answer([cyrillic[3], cyrillic[7]])]
+        out, sent, _ = self.run_units(lambda body, _: replies.pop(0), tr="sr")
+        self.assertIn(" as short as it can be (one to three words). Write the Serbian in Cyrillic script.\n- A word",
+                      sent[0]["messages"][0]["content"])
+        self.assertEqual(out, ({"3": cyrillic[3], "7": cyrillic[7]}, 0.002, 0))
+        self.assertEqual([b.get("seed") for b in sent], [None, 1])
+        [kept] = list(self.cache.iterdir())
+        self.assertIn("данас", json.loads(kept.read_text())["choices"][0]["message"]["content"])
+        self.assertNotIn("danas", "".join(self.printed))  # what the log says holds no text of the film's
+
+    def test_three_answers_in_another_script_are_three_requests_and_never_halved(self):
+        out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")
+        self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent], [([3, 7], None), ([3, 7], 1), ([3, 7], 2)])
+        self.assertEqual((out[0], out[2]), ({}, 2))
+
+    def test_a_line_in_another_script_costs_only_its_own_glosses(self):
+        kana = ["どこ", "[to]", "いく", "ます", "か"]  # copied the spoken words' kana
+        out, sent, _ = self.run_units(lambda body, _: answer([kana if i == 7 else GOOD[i] for i in asked_ids(body)]),
+                                      units=THREE)
+        self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent],
+                         [([3, 7, 11], None), ([3, 7, 11], 1), ([3, 7, 11], 2)])
+        self.assertEqual((out[0], out[2]), ({"3": GOOD[3], "11": GOOD[11]}, 1))
+        [kept] = list(self.cache.iterdir())  # the answer taken in part, under the last seed's request
+        self.assertEqual(json.loads(kept.read_text())["choices"][0]["message"]["content"],
+                         json.dumps({"lines": [GOOD[3], kana, GOOD[11]]}, ensure_ascii=False))
+
+    def test_a_batch_in_latin_letters_for_a_language_with_its_own_script_gets_none(self):
+        # Each line alone is too short for wrong_script to judge its letters (JUDGED); together they are mostly Latin.
+        for i in (3, 7):
+            self.assertIsNone(langs.wrong_script("sr", [" ".join(SHORT_LATIN[i])]))
+        self.assertIsNotNone(langs.wrong_script("sr", [" ".join(SHORT_LATIN[i]) for i in (3, 7)]))
+        out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")
+        self.assertEqual((out, len(sent)), (({}, 0.003, 2), 3))
+
+
+if __name__ == "__main__":
+    unittest.main()

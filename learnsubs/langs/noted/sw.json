@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[kivumishi]",
+     "baada ya kivumishi, kiasi, kirai au kishazi kinachoeleza nomino inayofuata (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[kimilikishi]",
+     "baada ya nomino au kiwakilishi pekee kinachomiliki nomino inayofuata (他的杯子, 面的味道)"
+    ],
+    [
+     "[kinominishi]",
+     "bila nomino inayofuata, likiwakilisha kitu au mtu anayekusudiwa (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[uthibitisho]",
+     "likifunga taarifa, mara nyingi baada ya 是 au 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[kukamilika]",
+     "kati ya kitenzi na kinachokifuata katika kishazi chake, kwa kitendo kilichofanyika (哭了一晚, 做了什么)"
+    ],
+    [
+     "[hali mpya]",
+     "kama neno la mwisho la sentensi au kishazi, kwa jinsi mambo yalivyo sasa: mabadiliko, jambo lililoeleweka au kuamuliwa sasa hivi, muda uliopita, pamoja na 别 au 不 kutoendelea tena, pamoja na 太 kupita kiasi (知道了, 懂了, 好多年了, 别吃了, 太贵了), isipokuwa mstari unaripoti tu kwamba kitendo kilifanyika, ambalo ni [kukamilika] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[pendekezo]",
+     "likifunga pendekezo, ombi au amri ya upole (走吧, 快吃吧)"
+    ],
+    [
+     "[makisio]",
+     "likifunga kisio ambalo msemaji anatarajia kuwa sahihi (是你吧, 好多年了吧)"
+    ],
+    [
+     "[kukubali]",
+     "likifunga ndiyo ya kusitasita (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[swali]",
+     "likifunga swali, au likiuliza jambo lilelile kwa mtu mwingine (怎么办呢, 你呢)"
+    ],
+    [
+     "[kuendelea]",
+     "likifunga taarifa ya kinachoendelea, mara nyingi pamoja na 在, 正 au 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[msisitizo]",
+     "likifunga taarifa inayomsahihisha mtu (还早呢)"
+    ],
+    [
+     "[kusita]",
+     "baada ya mada katikati ya sentensi"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "basi",
+     "kwa kinachofuata kutokana na sharti au sababu (你去我就去, 那就走吧)"
+    ],
+    [
+     "mara moja",
+     "kwa jambo linalofanyika papo hapo, au mara tu baada ya jambo jingine (这就来, 吃完就走)"
+    ],
+    [
+     "tu",
+     "kuweka kikomo (就这些, 就一个)"
+    ],
+    [
+     "hasa",
+     "kubainisha mahali, wakati au kitu (就在这儿, 就是他)"
+    ],
+    [
+     "tayari",
+     "kwa jambo lililotokea mapema kuliko ilivyotarajiwa (三岁就会)"
+    ],
+    [
+     "[msisitizo]",
+     "kwa msimamo unaosisitizwa, pale ambapo hakuna mojawapo ya mengine linalofaa (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "ndipo",
+     "kwa jambo lililotokea baadaye kuliko ilivyotarajiwa, au kwa sharti fulani tu (到家才发)"
+    ],
+    [
+     "tu",
+     "kwa kiasi kidogo (才三岁)"
+    ],
+    [
+     "punde",
+     "kwa jambo lililotokea muda mfupi uliopita (才来)"
+    ],
+    [
+     "[msisitizo]",
+     "katika jibu kali au kukanusha (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "-ote",
+     "likijumlisha watu au vitu vilivyotajwa kabla yake (我们都去, 这些都是)"
+    ],
+    [
+     "kila",
+     "baada ya kiulizi, kwa kila mmoja anayeweza kuwepo (什么都吃, 谁都知道)"
+    ],
+    [
+     "-o -ote",
+     "baada ya kiulizi na kabla ya kukanusha, kwa kutokuwepo hata mmoja (什么都没有, 谁都不信)"
+    ],
+    [
+     "hata",
+     "pamoja na 连 au hali ya kupindukia (连他都知道)"
+    ],
+    [
+     "hata",
+     "pamoja na 一 na kipimo kabla ya kukanusha (一点都没有, 一个都不要)"
+    ],
+    [
+     "tayari",
+     "pamoja na 了 likifunga kishazi (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "bado",
+     "kwa kinachoendelea (还在, 还是)"
+    ],
+    [
+     "bado",
+     "pamoja na 没 au 不, kwa ambacho hakijatokea mpaka sasa (还没, 还不知道)"
+    ],
+    [
+     "pia",
+     "kuongeza (还有, 还要)"
+    ],
+    [
+     "hata zaidi",
+     "katika ulinganisho (比他还高)"
+    ],
+    [
+     "[msisitizo]",
+     "kwa mshangao au lawama (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[kimilikishi]",
+     "kati ya nomino mbili, ya kwanza ikimiliki ya pili (私の本, 彼女の声)"
+    ],
+    [
+     "[kivumishi]",
+     "kati ya nomino mbili, ya kwanza ikieleza ya pili ni ya aina gani, ya nini, ya wapi au ya lini (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[kiima]",
+     "ndani ya kishazi kinachoeleza nomino, kwa anayetenda au aliye vile kishazi kinavyosema (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[kinominishi]",
+     "baada ya kitenzi au kivumishi na kabla ya は, が, を, に, で au も, likigeuza kishazi chake kuwa kitu (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[kiwakilishi]",
+     "likisimama badala ya nomino (赤いの, そんなの)"
+    ],
+    [
+     "[maelezo]",
+     "kama neno la mwisho la taarifa, au kabla ya だ, です, よ au ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[swali]",
+     "kama neno la mwisho la swali, au kabla ya か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[mwelekeo]",
+     "kwa mahali kitu kinapokwenda (学校に行く)"
+    ],
+    [
+     "[mpokeaji]",
+     "kwa anayepewa, kuambiwa au kuonyeshwa kitu (彼に言う)"
+    ],
+    [
+     "[chanzo]",
+     "kwa mtu ambaye kitu kinapatwa kutoka kwake, pamoja na もらう, 借りる au 習う (彼にもらう)"
+    ],
+    [
+     "[matokeo]",
+     "kwa kile ambacho kitu kinakuwa au kinafanywa kuwa, pamoja na なる na する (医者になる, 気分になる)"
+    ],
+    [
+     "[lengo]",
+     "kwa kile ambacho kitenzi kinaelekezwa kwake, pamoja na 会う, 乗る, 似る, 気をつける na vinavyofanana navyo (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[mahali]",
+     "kwa mahali kitu kilipo (東京にいる)"
+    ],
+    [
+     "[wakati]",
+     "kwa wakati jambo linapotokea (三時に)"
+    ],
+    [
+     "[mtendaji]",
+     "kwa mtendaji katika kauli ya kutendwa au ya kutendesha (犬に噛まれた)"
+    ],
+    [
+     "[kikomo]",
+     "baada ya まで, kwa kikomo cha muda (までに)"
+    ],
+    [
+     "[kusudi]",
+     "kwa kile ambacho jambo linafanyiwa (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[kielezi]",
+     "baada ya shina la kivumishi, likikigeuza kuwa kielezi (本当に, 静かに)"
+    ],
+    [
+     "ingawa",
+     "baada ya の likifunga kishazi (ないのに)"
+    ],
+    [
+     "[majuto]",
+     "baada ya の kama neno la mwisho la sentensi, kwa kile ambacho kingepaswa kutokea (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[kiima]",
+     "kwa mtu au kitu kinachotenda jambo, au kilicho katika hali fulani"
+    ],
+    [
+     "[yambwa]",
+     "pamoja na vitenzi vya kupenda, kutaka, kuweza au kuelewa (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "lakini",
+     "baada ya kishazi, kwa tofauti na kinachofuata (行くが)"
+    ],
+    [
+     "[utangulizi]",
+     "baada ya kishazi kinachoongoza tu kwenye kinachofuata, au likibaki mwishoni mwa sentensi (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "na",
+     "kuunganisha nomino (犬と猫)"
+    ],
+    [
+     "[mshiriki]",
+     "kwa mtu ambaye jambo linafanywa pamoja naye (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[ulinganisho]",
+     "kwa kile ambacho kitu ni sawa nacho au tofauti nacho (彼と同じ, 前と違う)"
+    ],
+    [
+     "[nukuu]",
+     "kabla ya kusema, kufikiri au kutaja jina (と言う, と思う, という)"
+    ],
+    [
+     "ikiwa",
+     "baada ya kitenzi au だ katika umbo lake la kawaida, kwa sharti (行くと, だと)"
+    ],
+    [
+     "mara",
+     "baada ya kitenzi katika umbo lake la kawaida, kwa kinachotokea mara jambo jingine linapotokea (開けると)"
+    ],
+    [
+     "[ulazima]",
+     "baada ya ない kama neno la mwisho la sentensi, kwa kile kinachopaswa kufanywa (行かないと)"
+    ],
+    [
+     "[namna]",
+     "baada ya neno la sauti au la namna (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[mahali pa tendo]",
+     "kwa mahali kitendo kinapofanyika (公園で遊ぶ)"
+    ],
+    [
+     "[njia]",
+     "kwa chombo cha usafiri, kifaa, lugha au kinachotumiwa (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[malighafi]",
+     "kwa kile ambacho kitu kinatengenezwa kutokana nacho (木で作る)"
+    ],
+    [
+     "[kiasi]",
+     "kwa muda, bei au idadi ya watu inayohitajika (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[sababu]",
+     "kwa chanzo cha jambo (病気で)"
+    ],
+    [
+     "na",
+     "kama umbo la kuunganisha la だ (子供で, 静かで)"
+    ],
+    [
+     "kwa hiyo",
+     "peke yake kama neno la kwanza la sentensi"
+    ],
+    [
+     "basi",
+     "katika では kama maneno ya kwanza ya sentensi"
+    ],
+    [
+     "lakini",
+     "katika でも kama maneno ya kwanza ya sentensi"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "pia",
+     "kuongeza (私も, 犬も猫も)"
+    ],
+    [
+     "hata",
+     "pamoja na hali ya kupindukia (子供でも)"
+    ],
+    [
+     "hata",
+     "pamoja na namba au kiasi na kukanusha (一つも)"
+    ],
+    [
+     "-o -ote",
+     "baada ya kiulizi, pamoja na kukanusha (誰も来ない, 何もない)"
+    ],
+    [
+     "hata kama",
+     "baada ya て ya kitenzi (行っても)"
+    ],
+    [
+     "[msisitizo]",
+     "katika msemo uliozoeleka (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[swali]",
+     "likifunga swali (行くか)"
+    ],
+    [
+     "au",
+     "kati ya machaguo (犬か猫, とか)"
+    ],
+    [
+     "fulani",
+     "baada ya kiulizi (誰か, 何か)"
+    ],
+    [
+     "kama",
+     "likifunga swali lililo ndani ya sentensi (行くか分からない)"
+    ],
+    [
+     "labda",
+     "kabla ya も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

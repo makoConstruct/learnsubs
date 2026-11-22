@@ -1,0 +1,180 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[修飾]",
+     "形容詞、数量、句または節の後で、後ろの名詞を修飾する (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[所有]",
+     "後ろの名詞を所有する名詞または代名詞の後でのみ (他的杯子, 面的味道)"
+    ],
+    [
+     "[名詞化]",
+     "後ろに名詞がなく、それだけで指す物や人を表す (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[断定]",
+     "平叙文の終わりで、多くは是や会の後 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[完了]",
+     "動詞と、同じ節でその後に続く語との間で、行われた動作を表す (哭了一晚, 做了什么)"
+    ],
+    [
+     "[変化]",
+     "文または節の最後の語として、今の状況を表す: 変化、今わかったことや決めたこと、過ぎた時間、别や不と共に「もう…しない」、太と共に度が過ぎること (知道了, 懂了, 好多年了, 别吃了, 太贵了)、ただし動作が行われたことを述べるだけなら[完了] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[勧誘]",
+     "提案、依頼、または穏やかな命令を締めくくる (走吧, 快吃吧)"
+    ],
+    [
+     "[推量]",
+     "話し手が当たっていると思う推測を締めくくる (是你吧, 好多年了吧)"
+    ],
+    [
+     "[承諾]",
+     "しぶしぶ承諾する返事を締めくくる (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[疑問]",
+     "疑問文を締めくくる、または同じことを他の人に尋ねる (怎么办呢, 你呢)"
+    ],
+    [
+     "[進行]",
+     "今起きていることを述べる文を締めくくる、多くは在、正、着と共に (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[強調]",
+     "相手の思い違いを正す文を締めくくる (还早呢)"
+    ],
+    [
+     "[話題提示]",
+     "文の途中で話題の後に置かれる"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "なら",
+     "条件や理由から導かれることを表す (你去我就去, 那就走吧)"
+    ],
+    [
+     "すぐ",
+     "すぐに、または別のことの直後に行うことを表す (这就来, 吃完就走)"
+    ],
+    [
+     "だけ",
+     "限定する (就这些, 就一个)"
+    ],
+    [
+     "まさに",
+     "場所、時、物を特定する (就在这儿, 就是他)"
+    ],
+    [
+     "もう",
+     "予想より早いことを表す (三岁就会)"
+    ],
+    [
+     "[強調]",
+     "ほかのどれにも当たらないとき、立場を強く示す (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "やっと",
+     "予想より遅いこと、またはある条件があって初めてであることを表す (到家才发)"
+    ],
+    [
+     "たった",
+     "量が少ないことを表す (才三岁)"
+    ],
+    [
+     "ばかり",
+     "つい先ほどであることを表す (才来)"
+    ],
+    [
+     "[強調]",
+     "言い返しや否定で (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "みな",
+     "その前に挙げた人や物をまとめる (我们都去, 这些都是)"
+    ],
+    [
+     "でも",
+     "疑問詞の後で、ありうるすべてを表す (什么都吃, 谁都知道)"
+    ],
+    [
+     "も",
+     "否定の前の疑問詞の後で、一つもないことを表す (什么都没有, 谁都不信)"
+    ],
+    [
+     "さえ",
+     "连と共に、または極端な例で (连他都知道)"
+    ],
+    [
+     "も",
+     "否定の前で、一と量詞と共に (一点都没有, 一个都不要)"
+    ],
+    [
+     "もう",
+     "了で節が終わるとき (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "まだ",
+     "続いていることを表す (还在, 还是)"
+    ],
+    [
+     "まだ",
+     "没や不と共に、これまでに起きていないことを表す (还没, 还不知道)"
+    ],
+    [
+     "さらに",
+     "付け加える (还有, 还要)"
+    ],
+    [
+     "もっと",
+     "比較で (比他还高)"
+    ],
+    [
+     "[強調]",
+     "驚きや非難を表す (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ }
+}

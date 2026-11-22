@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[prilastek]",
+     "za pridevnikom, količino, besedno zvezo ali stavkom, ki opisuje samostalnik za njim (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[svojilno]",
+     "samo za samostalnikom ali zaimkom, ki mu pripada samostalnik za njim (他的杯子, 面的味道)"
+    ],
+    [
+     "[posamostaljenje]",
+     "brez samostalnika za njim, namesto stvari ali osebe, o kateri je govor (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[trditev]",
+     "na koncu izjave, pogosto za 是 ali 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[dovršeno]",
+     "med glagolom in tistim, kar mu sledi v istem stavku, za opravljeno dejanje (哭了一晚, 做了什么)"
+    ],
+    [
+     "[novo stanje]",
+     "kot zadnja beseda povedi ali stavka, za to, kako je zdaj: sprememba, nekaj pravkar razumljenega ali odločenega, pretečeni čas, z 别 ali 不 ne več, s 太 preveč (知道了, 懂了, 好多年了, 别吃了, 太贵了), razen kadar vrstica samo pove, da je bilo dejanje opravljeno, kar je [dovršeno] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[spodbuda]",
+     "na koncu predloga, prošnje ali blagega ukaza (走吧, 快吃吧)"
+    ],
+    [
+     "[domneva]",
+     "na koncu ugibanja, za katero govorec pričakuje, da drži (是你吧, 好多年了吧)"
+    ],
+    [
+     "[privolitev]",
+     "na koncu nejevoljnega pritrdila (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[vprašanje]",
+     "na koncu vprašanja, ali kadar isto vprašamo še koga drugega (怎么办呢, 你呢)"
+    ],
+    [
+     "[v teku]",
+     "na koncu izjave o tem, kar se pravkar dogaja, pogosto s 在, 正 ali 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[poudarek]",
+     "na koncu izjave, s katero koga popravimo (还早呢)"
+    ],
+    [
+     "[premor]",
+     "za temo sredi povedi"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "potem",
+     "za tisto, kar sledi iz pogoja ali razloga (你去我就去, 那就走吧)"
+    ],
+    [
+     "takoj",
+     "za nekaj, kar se zgodi takoj ali neposredno po čem drugem (这就来, 吃完就走)"
+    ],
+    [
+     "samo",
+     "omejuje (就这些, 就一个)"
+    ],
+    [
+     "prav",
+     "natančno določa kraj, čas ali stvar (就在这儿, 就是他)"
+    ],
+    [
+     "že",
+     "za prej, kot je bilo pričakovati (三岁就会)"
+    ],
+    [
+     "[poudarek]",
+     "za poudarjeno stališče, kadar ne ustreza noben drug pomen (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "šele",
+     "za pozneje, kot je bilo pričakovati, ali samo pod nekim pogojem (到家才发)"
+    ],
+    [
+     "komaj",
+     "za majhno količino (才三岁)"
+    ],
+    [
+     "pravkar",
+     "za nekaj, kar se je zgodilo pred kratkim (才来)"
+    ],
+    [
+     "[poudarek]",
+     "v ostrem odgovoru ali zanikanju (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "vsi",
+     "povzema osebe ali stvari, ki so naštete pred njim (我们都去, 这些都是)"
+    ],
+    [
+     "koli",
+     "za vprašalnico, za vsakogar ali vse, kar pride v poštev (什么都吃, 谁都知道)"
+    ],
+    [
+     "ni-",
+     "za vprašalnico pred nikalnico, za nikogar ali nič (什么都没有, 谁都不信)"
+    ],
+    [
+     "celo",
+     "z 连 ali ob skrajnem primeru (连他都知道)"
+    ],
+    [
+     "niti",
+     "z 一 in merno besedo pred nikalnico (一点都没有, 一个都不要)"
+    ],
+    [
+     "že",
+     "z 了 na koncu stavka (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "še",
+     "za tisto, kar še traja (还在, 还是)"
+    ],
+    [
+     "še",
+     "z 没 ali 不, za tisto, kar se do zdaj še ni zgodilo (还没, 还不知道)"
+    ],
+    [
+     "tudi",
+     "dodaja (还有, 还要)"
+    ],
+    [
+     "še bolj",
+     "v primerjavi (比他还高)"
+    ],
+    [
+     "[poudarek]",
+     "za presenečenje ali očitek (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[svojilno]",
+     "med dvema samostalnikoma, kadar prvemu pripada drugi (私の本, 彼女の声)"
+    ],
+    [
+     "[prilastek]",
+     "med dvema samostalnikoma, kadar prvi pove, kakšen je drugi, iz česa je, kje ali kdaj (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[osebek]",
+     "znotraj stavka, ki opisuje samostalnik, za tistega, ki dela ali je to, kar pove stavek (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[posamostaljenje]",
+     "za glagolom ali pridevnikom in pred は, が, を, に, で ali も, ko iz njegovega stavka naredi stvar (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[zaimek]",
+     "namesto samostalnika (赤いの, そんなの)"
+    ],
+    [
+     "[pojasnilo]",
+     "kot zadnja beseda izjave ali pred だ, です, よ in ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[vprašanje]",
+     "kot zadnja beseda vprašanja ali pred か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[cilj]",
+     "za kraj, kamor kaj gre (学校に行く)"
+    ],
+    [
+     "[prejemnik]",
+     "za tistega, ki mu kdo kaj da, pove ali pokaže (彼に言う)"
+    ],
+    [
+     "[vir]",
+     "za tistega, od katerega kaj dobimo, z もらう, 借りる ali 習う (彼にもらう)"
+    ],
+    [
+     "[rezultat]",
+     "za tisto, kar nekaj postane ali v kar se naredi, z なる in する (医者になる, 気分になる)"
+    ],
+    [
+     "[tarča]",
+     "za tisto, na kar je glagol usmerjen, z 会う, 乗る, 似る, 気をつける in podobnimi (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[kraj]",
+     "za kraj, kjer nekaj je (東京にいる)"
+    ],
+    [
+     "[čas]",
+     "za čas, kdaj (三時に)"
+    ],
+    [
+     "[vršilec]",
+     "za vršilca dejanja pri trpniku ali pri vzročniku (犬に噛まれた)"
+    ],
+    [
+     "[rok]",
+     "za まで, za skrajni rok (までに)"
+    ],
+    [
+     "[namen]",
+     "za tisto, za kar se kaj dela (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[prislov]",
+     "za osnovo pridevnika, ko iz njega naredi prislov (本当に, 静かに)"
+    ],
+    [
+     "čeprav",
+     "za の na koncu stavka (ないのに)"
+    ],
+    [
+     "[obžalovanje]",
+     "za の kot zadnjo besedo povedi, za tisto, kar bi moralo biti (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[osebek]",
+     "za tistega, ki kaj dela ali je"
+    ],
+    [
+     "[predmet]",
+     "pri glagolih ugajanja, želje, zmožnosti ali razumevanja (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "ampak",
+     "za stavkom, za nasprotje s tem, kar sledi (行くが)"
+    ],
+    [
+     "[uvod]",
+     "za stavkom, ki samo uvaja tisto, kar sledi, ali na samem koncu povedi (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "in",
+     "povezuje samostalnike (犬と猫)"
+    ],
+    [
+     "[partner]",
+     "za tistega, s katerim se kaj dela (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[primerjava]",
+     "za tisto, čemur je nekaj enako ali od česar se razlikuje (彼と同じ, 前と違う)"
+    ],
+    [
+     "[navedek]",
+     "pred glagoli govorjenja, mišljenja ali poimenovanja (と言う, と思う, という)"
+    ],
+    [
+     "če",
+     "za glagolom ali だ v osnovni obliki, za pogoj (行くと, だと)"
+    ],
+    [
+     "ko",
+     "za glagolom v osnovni obliki, za tisto, kar se zgodi, ko se zgodi nekaj drugega (開けると)"
+    ],
+    [
+     "[nujnost]",
+     "za ない kot zadnjo besedo povedi, za tisto, kar je treba narediti (行かないと)"
+    ],
+    [
+     "[način]",
+     "za besedo za zvok ali način (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[kraj dejanja]",
+     "za kraj, kjer se kaj dela (公園で遊ぶ)"
+    ],
+    [
+     "[sredstvo]",
+     "za prevozno sredstvo, orodje, jezik ali tisto, kar se uporabi (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[snov]",
+     "za tisto, iz česar je nekaj narejeno (木で作る)"
+    ],
+    [
+     "[količina]",
+     "za čas, ceno ali število ljudi, ki je potrebno (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[vzrok]",
+     "za vzrok (病気で)"
+    ],
+    [
+     "in",
+     "kot vezna oblika od だ (子供で, 静かで)"
+    ],
+    [
+     "torej",
+     "sam kot prva beseda povedi"
+    ],
+    [
+     "potem",
+     "v では kot prvih besedah povedi"
+    ],
+    [
+     "ampak",
+     "v でも kot prvih besedah povedi"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "tudi",
+     "dodaja (私も, 犬も猫も)"
+    ],
+    [
+     "celo",
+     "ob skrajnem primeru (子供でも)"
+    ],
+    [
+     "niti",
+     "s številom ali količino in nikalnico (一つも)"
+    ],
+    [
+     "ni-",
+     "za vprašalnico, z nikalnico (誰も来ない, 何もない)"
+    ],
+    [
+     "četudi",
+     "za glagolsko obliko na て (行っても)"
+    ],
+    [
+     "[poudarek]",
+     "v ustaljenem izrazu (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[vprašanje]",
+     "na koncu vprašanja (行くか)"
+    ],
+    [
+     "ali",
+     "med možnostmi (犬か猫, とか)"
+    ],
+    [
+     "ne-",
+     "za vprašalnico (誰か, 何か)"
+    ],
+    [
+     "ali",
+     "na koncu odvisnega vprašanja znotraj povedi (行くか分からない)"
+    ],
+    [
+     "morda",
+     "pred も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

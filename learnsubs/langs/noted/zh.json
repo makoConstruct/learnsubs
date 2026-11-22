@@ -1,0 +1,247 @@
+{
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[所属]",
+     "用在两个名词之间，前一个名词是后一个名词的所有者 (私の本, 彼女の声)"
+    ],
+    [
+     "[修饰]",
+     "用在两个名词之间，前一个名词说明后一个名词是什么种类、属于什么、在哪里或在什么时候 (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[主语]",
+     "用在修饰名词的小句中，表示做小句所说之事或处于小句所说状态的人或事物 (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[名词化]",
+     "用在动词或形容词之后，は、が、を、に、で或も之前，使其所在的小句变成名词 (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[代词]",
+     "代替一个名词 (赤いの, そんなの)"
+    ],
+    [
+     "[说明]",
+     "用作陈述句的最后一个词，或用在だ、です、よ、ね之前，表示解释或说明情况 (好きなの, 行くのだ)"
+    ],
+    [
+     "[疑问]",
+     "用作疑问句的最后一个词，或用在か之前 (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[目的地]",
+     "表示事物前往的地点 (学校に行く)"
+    ],
+    [
+     "[接受者]",
+     "表示被给予、告知或展示某物的人 (彼に言う)"
+    ],
+    [
+     "[来源]",
+     "与もらう、借りる或習う连用，表示从谁那里得到某物 (彼にもらう)"
+    ],
+    [
+     "[结果]",
+     "与なる和する连用，表示变成或被做成的结果 (医者になる, 気分になる)"
+    ],
+    [
+     "[动作对象]",
+     "与会う、乗る、似る、気をつける等动词连用，表示动作所指向的对象 (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[存在场所]",
+     "表示事物存在的地点 (東京にいる)"
+    ],
+    [
+     "[时间]",
+     "表示时间 (三時に)"
+    ],
+    [
+     "[施动者]",
+     "在被动句或使役句中表示做动作的人 (犬に噛まれた)"
+    ],
+    [
+     "[期限]",
+     "用在まで之后，表示时间期限 (までに)"
+    ],
+    [
+     "[目的]",
+     "表示做某事的目的 (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[副词化]",
+     "用在形容词词干之后，使其变成副词 (本当に, 静かに)"
+    ],
+    [
+     "却",
+     "用在の之后，结束一个小句，表示转折 (ないのに)"
+    ],
+    [
+     "[遗憾]",
+     "用在の之后作句子的最后一个词，表示本应如此的事 (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[主语]",
+     "表示做某事或处于某种状态的人或事物"
+    ],
+    [
+     "[对象]",
+     "表示喜欢、想要、能够或懂得的对象 (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "但是",
+     "用在小句之后，表示与后文的转折 (行くが)"
+    ],
+    [
+     "[铺垫]",
+     "用在只为引出下文的小句之后，或放在句末留下余韵 (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "和",
+     "连接名词 (犬と猫)"
+    ],
+    [
+     "[共同者]",
+     "表示和谁一起做某事 (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[比较对象]",
+     "表示与之相同或不同的事物 (彼と同じ, 前と違う)"
+    ],
+    [
+     "[引用]",
+     "用在说、想或称呼之前，表示引用的内容 (と言う, と思う, という)"
+    ],
+    [
+     "如果",
+     "用在动词或だ的简体形之后，表示条件 (行くと, だと)"
+    ],
+    [
+     "一…就",
+     "用在动词的简体形之后，表示某事一发生另一件事随即发生 (開けると)"
+    ],
+    [
+     "[必须]",
+     "用在ない之后作句子的最后一个词，表示必须做的事 (行かないと)"
+    ],
+    [
+     "[状态]",
+     "用在拟声词或表示方式的词之后 (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[动作场所]",
+     "表示动作进行的地点 (公園で遊ぶ)"
+    ],
+    [
+     "[手段]",
+     "表示交通工具、工具、语言或所使用的东西 (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[材料]",
+     "表示制作某物所用的材料 (木で作る)"
+    ],
+    [
+     "[数量]",
+     "表示所需的时间、价格或人数 (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[原因]",
+     "表示原因 (病気で)"
+    ],
+    [
+     "而",
+     "作为だ的连接形式，连接前后两部分 (子供で, 静かで)"
+    ],
+    [
+     "所以",
+     "单独用作句子的第一个词，表示承接上文"
+    ],
+    [
+     "那么",
+     "以では的形式用作句子开头"
+    ],
+    [
+     "但是",
+     "以でも的形式用作句子开头"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "也",
+     "表示追加 (私も, 犬も猫も)"
+    ],
+    [
+     "甚至",
+     "用在极端的例子之后 (子供でも)"
+    ],
+    [
+     "也不",
+     "用在数量词之后，与否定一起使用 (一つも)"
+    ],
+    [
+     "都",
+     "用在疑问词之后，与否定一起使用 (誰も来ない, 何もない)"
+    ],
+    [
+     "即使",
+     "用在动词的て形之后 (行っても)"
+    ],
+    [
+     "[强调]",
+     "用在固定说法中 (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[疑问]",
+     "结束一个疑问句 (行くか)"
+    ],
+    [
+     "或",
+     "用在可供选择的几项之间 (犬か猫, とか)"
+    ],
+    [
+     "某",
+     "用在疑问词之后，表示不确定的人或事物 (誰か, 何か)"
+    ],
+    [
+     "是否",
+     "结束句中的一个间接疑问 (行くか分からない)"
+    ],
+    [
+     "也许",
+     "用在も之前 (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

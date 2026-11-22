@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[jelző]",
+     "melléknév, mennyiség, szókapcsolat vagy tagmondat után, amely az utána álló főnevet írja le (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[birtokos]",
+     "csak olyan főnév vagy névmás után, amely birtokolja az utána álló főnevet (他的杯子, 面的味道)"
+    ],
+    [
+     "[főnevesítő]",
+     "utána álló főnév nélkül, a szóban forgó dolgot vagy személyt helyettesítve (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[megerősítés]",
+     "kijelentés végén, gyakran 是 vagy 会 után (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[befejezett]",
+     "az ige és a tagmondatban utána következő rész között, végrehajtott cselekvésre (哭了一晚, 做了什么)"
+    ],
+    [
+     "[új helyzet]",
+     "mondat vagy tagmondat utolsó szavaként arra, ahogy most állnak a dolgok: változás, épp megértett vagy eldöntett dolog, eltelt idő, 别 vagy 不 mellett már nem, 太 mellett túlságosan (知道了, 懂了, 好多年了, 别吃了, 太贵了), kivéve, ha a sor csak arról szól, hogy egy cselekvés megtörtént, mert az [befejezett] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[javaslat]",
+     "javaslat, kérés vagy enyhe felszólítás végén (走吧, 快吃吧)"
+    ],
+    [
+     "[feltevés]",
+     "olyan sejtés végén, amelyet a beszélő helytállónak vél (是你吧, 好多年了吧)"
+    ],
+    [
+     "[beletörődés]",
+     "vonakodó igen végén (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[kérdés]",
+     "kérdés végén, vagy ugyanazt kérdezve valaki mástól (怎么办呢, 你呢)"
+    ],
+    [
+     "[folyamatos]",
+     "folyamatban lévő dologról szóló kijelentés végén, gyakran 在, 正 vagy 着 mellett (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[nyomaték]",
+     "valakit helyreigazító kijelentés végén (还早呢)"
+    ],
+    [
+     "[szünet]",
+     "téma után, a mondat közepén"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "akkor",
+     "arra, ami egy feltételből vagy okból következik (你去我就去, 那就走吧)"
+    ],
+    [
+     "rögtön",
+     "azonnal megtett dologra, vagy arra, ami közvetlenül valami más után történik (这就来, 吃完就走)"
+    ],
+    [
+     "csak",
+     "szűkítve (就这些, 就一个)"
+    ],
+    [
+     "éppen",
+     "helyet, időt vagy dolgot pontosan megjelölve (就在这儿, 就是他)"
+    ],
+    [
+     "már",
+     "a vártnál korábbi dologra (三岁就会)"
+    ],
+    [
+     "[nyomaték]",
+     "hangsúlyos álláspontra, ha a többi egyike sem illik (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "csak akkor",
+     "a vártnál későbbi dologra, vagy arra, ami csak egy feltétellel történik meg (到家才发)"
+    ],
+    [
+     "csak",
+     "kis mennyiségre (才三岁)"
+    ],
+    [
+     "épp most",
+     "nemrég történt dologra (才来)"
+    ],
+    [
+     "[nyomaték]",
+     "visszavágásban vagy tagadásban (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "mind",
+     "összegezve az előtte megnevezett személyeket vagy dolgokat (我们都去, 这些都是)"
+    ],
+    [
+     "minden-",
+     "kérdőszó után, minden lehetséges egyedre (什么都吃, 谁都知道)"
+    ],
+    [
+     "se-",
+     "kérdőszó után tagadás előtt, arra, hogy egyáltalán semmi vagy senki (什么都没有, 谁都不信)"
+    ],
+    [
+     "még ... is",
+     "连 mellett vagy szélsőséges esetben (连他都知道)"
+    ],
+    [
+     "sem",
+     "一 és egy mértékszó mellett tagadás előtt (一点都没有, 一个都不要)"
+    ],
+    [
+     "már",
+     "ha 了 zárja a tagmondatot (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "még",
+     "arra, ami tart (还在, 还是)"
+    ],
+    [
+     "még",
+     "没 vagy 不 mellett, arra, ami eddig nem történt meg (还没, 还不知道)"
+    ],
+    [
+     "is",
+     "hozzátéve (还有, 还要)"
+    ],
+    [
+     "még inkább",
+     "összehasonlításban (比他还高)"
+    ],
+    [
+     "[nyomaték]",
+     "meglepetésre vagy szemrehányásra (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[birtokos]",
+     "két főnév között, ha az első birtokolja a másodikat (私の本, 彼女の声)"
+    ],
+    [
+     "[jelző]",
+     "két főnév között, ha az első azt mondja meg, milyen a második, miből, hol vagy mikor való (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[alany]",
+     "főnevet leíró tagmondaton belül arra, aki azt teszi vagy az, amit a tagmondat mond (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[főnevesítő]",
+     "ige vagy melléknév után és は, が, を, に, で vagy も előtt, dologgá téve a tagmondatát (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[névmás]",
+     "főnevet helyettesítve (赤いの, そんなの)"
+    ],
+    [
+     "[magyarázó]",
+     "kijelentés utolsó szavaként, vagy だ, です, よ és ね előtt (好きなの, 行くのだ)"
+    ],
+    [
+     "[kérdés]",
+     "kérdés utolsó szavaként, vagy か előtt (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[irány]",
+     "arra a helyre, ahová valami megy (学校に行く)"
+    ],
+    [
+     "[részes]",
+     "arra, akinek valamit adnak, mondanak vagy mutatnak (彼に言う)"
+    ],
+    [
+     "[forrás]",
+     "arra, akitől valamit kapnak, もらう, 借りる vagy 習う mellett (彼にもらう)"
+    ],
+    [
+     "[eredmény]",
+     "arra, amivé valami válik vagy amivé teszik, なる és する mellett (医者になる, 気分になる)"
+    ],
+    [
+     "[célpont]",
+     "arra, amire az ige irányul, 会う, 乗る, 似る, 気をつける és hasonlók mellett (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[hely]",
+     "arra, hogy hol van valami (東京にいる)"
+    ],
+    [
+     "[időpont]",
+     "arra, hogy mikor (三時に)"
+    ],
+    [
+     "[cselekvő]",
+     "szenvedő vagy műveltető szerkezetben a cselekvőre (犬に噛まれた)"
+    ],
+    [
+     "[határidő]",
+     "まで után, időbeli határra (までに)"
+    ],
+    [
+     "[cél]",
+     "arra, amiért valamit tesznek (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[határozószó]",
+     "melléknév töve után, határozószót képezve belőle (本当に, 静かに)"
+    ],
+    [
+     "bár",
+     "の után, tagmondatot zárva (ないのに)"
+    ],
+    [
+     "[sajnálat]",
+     "の után a mondat utolsó szavaként, arra, aminek történnie kellett volna (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[alany]",
+     "arra, aki vagy ami cselekszik vagy van"
+    ],
+    [
+     "[tárgy]",
+     "a kedvelés, akarás, képesség vagy megértés tárgyaként (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "de",
+     "tagmondat után, ellentétre azzal, ami következik (行くが)"
+    ],
+    [
+     "[felvezetés]",
+     "olyan tagmondat után, amely csak felvezeti azt, ami következik, vagy félbehagyva a mondat végén (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "és",
+     "főneveket összekötve (犬と猫)"
+    ],
+    [
+     "[társ]",
+     "arra, akivel együtt valamit tesznek (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[hasonlítás]",
+     "arra, amivel valami azonos vagy amitől különbözik (彼と同じ, 前と違う)"
+    ],
+    [
+     "[idézet]",
+     "mondás, gondolás vagy megnevezés előtt (と言う, と思う, という)"
+    ],
+    [
+     "ha",
+     "egyszerű alakú ige vagy だ után, feltételre (行くと, だと)"
+    ],
+    [
+     "amikor",
+     "egyszerű alakú ige után, arra, ami akkor történik, amikor valami más megtörtént (開けると)"
+    ],
+    [
+     "[szükségesség]",
+     "ない után a mondat utolsó szavaként, arra, amit meg kell tenni (行かないと)"
+    ],
+    [
+     "[módhatározó]",
+     "hangot vagy módot kifejező szó után (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[cselekvés helye]",
+     "arra a helyre, ahol valamit csinálnak (公園で遊ぶ)"
+    ],
+    [
+     "[eszköz]",
+     "járműre, szerszámra, nyelvre vagy arra, amit használnak (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[anyag]",
+     "arra, amiből valami készül (木で作る)"
+    ],
+    [
+     "[mérték]",
+     "arra az időre, árra vagy létszámra, amennyi valamihez kell (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[ok]",
+     "okra (病気で)"
+    ],
+    [
+     "és",
+     "だ kapcsoló alakjaként (子供で, 静かで)"
+    ],
+    [
+     "szóval",
+     "önmagában, a mondat első szavaként"
+    ],
+    [
+     "akkor",
+     "では alakban, a mondat első szavaiként"
+    ],
+    [
+     "de",
+     "でも alakban, a mondat első szavaiként"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "is",
+     "hozzátéve (私も, 犬も猫も)"
+    ],
+    [
+     "még ... is",
+     "szélsőséges esettel (子供でも)"
+    ],
+    [
+     "sem",
+     "számmal vagy mennyiséggel és tagadással (一つも)"
+    ],
+    [
+     "se-",
+     "kérdőszó után, tagadással (誰も来ない, 何もない)"
+    ],
+    [
+     "még ha ... is",
+     "az ige て alakja után (行っても)"
+    ],
+    [
+     "[nyomaték]",
+     "állandósult kifejezésben (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[kérdés]",
+     "kérdés végén (行くか)"
+    ],
+    [
+     "vagy",
+     "választási lehetőségek között (犬か猫, とか)"
+    ],
+    [
+     "vala-",
+     "kérdőszó után (誰か, 何か)"
+    ],
+    [
+     "-e",
+     "mondaton belüli kérdés végén (行くか分からない)"
+    ],
+    [
+     "talán",
+     "も előtt (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}

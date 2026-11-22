@@ -1,0 +1,425 @@
+{
+ "zh": {
+  "的": {
+   "roles": [
+    [
+     "[atributivo]",
+     "despois dun adxectivo, unha cantidade, un sintagma ou unha cláusula que describe o substantivo que vén despois (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候)"
+    ],
+    [
+     "[posesivo]",
+     "só despois dun substantivo ou un pronome que posúe o substantivo que vén despois (他的杯子, 面的味道)"
+    ],
+    [
+     "[nominalizador]",
+     "sen substantivo despois, no canto da cousa ou a persoa a que se refire (我的, 她缝的最暖和, 加的是盐)"
+    ],
+    [
+     "[aserción]",
+     "ao final dunha afirmación, a miúdo despois de 是 ou 会 (是昨天拍的, 会好的, 挺好的)"
+    ]
+   ],
+   "en": "[modifier] — after an adjective, an amount, a phrase or a clause that describes the noun after it (最大的梦想, 更多的钱, 我拍的照片, 吃饭的时候); [possessive] — only after a noun or pronoun that owns the noun after it (他的杯子, 面的味道); [nominalizer] — with no noun after it, standing for the thing or person meant (我的, 她缝的最暖和, 加的是盐); [assertion] — closing a statement, often after 是 or 会 (是昨天拍的, 会好的, 挺好的)"
+  },
+  "了": {
+   "roles": [
+    [
+     "[completado]",
+     "entre un verbo e o que o segue na súa cláusula, para unha acción realizada (哭了一晚, 做了什么)"
+    ],
+    [
+     "[nova situación]",
+     "como última palabra dunha oración ou dunha cláusula, para como están agora as cousas: un cambio, algo que se acaba de entender ou decidir, o tempo que pasou, con 别 ou 不 xa non, con 太 demasiado (知道了, 懂了, 好多年了, 别吃了, 太贵了), agás que a liña só conte que se fixo unha acción, que é [completado] (终于找到了)"
+    ]
+   ],
+   "en": "[completed] — between a verb and what follows it in its clause, for an action carried out (哭了一晚, 做了什么); [new situation] — as the last word of a sentence or clause, for how things now stand: a change, something just understood or decided, time that has passed, with 别 or 不 no longer, with 太 too much (知道了, 懂了, 好多年了, 别吃了, 太贵了), unless the line only reports that an action was done, which is [completed] (终于找到了)"
+  },
+  "吧": {
+   "roles": [
+    [
+     "[suxestión]",
+     "ao final dunha proposta, unha petición ou unha orde suave (走吧, 快吃吧)"
+    ],
+    [
+     "[suposición]",
+     "ao final dunha conxectura que o falante espera acertada (是你吧, 好多年了吧)"
+    ],
+    [
+     "[concesión]",
+     "ao final dun si dado de mala gana (好吧)"
+    ]
+   ],
+   "en": "[suggestion] — closing a proposal, a request or a mild command (走吧, 快吃吧); [supposition] — closing a guess the speaker expects to be right (是你吧, 好多年了吧); [concession] — closing a reluctant yes (好吧)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[pregunta]",
+     "ao final dunha pregunta, ou ao preguntarlle o mesmo a outra persoa (怎么办呢, 你呢)"
+    ],
+    [
+     "[en curso]",
+     "ao final dunha afirmación sobre o que está a pasar, a miúdo con 在, 正 ou 着 (他睡觉呢, 等着呢)"
+    ],
+    [
+     "[énfase]",
+     "ao final dunha afirmación que corrixe a alguén (还早呢)"
+    ],
+    [
+     "[pausa]",
+     "despois dun tema a metade da oración"
+    ]
+   ],
+   "en": "[question] — closing a question, or asking the same of someone else (怎么办呢, 你呢); [ongoing] — closing a statement of what is going on, often with 在, 正 or 着 (他睡觉呢, 等着呢); [emphasis] — closing a statement that sets someone right (还早呢); [pause] — after a topic in mid-sentence"
+  },
+  "就": {
+   "roles": [
+    [
+     "entón",
+     "para o que se segue dunha condición ou dunha razón (你去我就去, 那就走吧)"
+    ],
+    [
+     "de seguida",
+     "para algo que se fai de inmediato, ou xusto despois doutra cousa (这就来, 吃完就走)"
+    ],
+    [
+     "só",
+     "limitando (就这些, 就一个)"
+    ],
+    [
+     "xusto",
+     "precisando un lugar, un momento ou unha cousa (就在这儿, 就是他)"
+    ],
+    [
+     "xa",
+     "para algo que ocorre antes do esperado (三岁就会)"
+    ],
+    [
+     "[énfase]",
+     "para unha postura subliñada, cando ningunha das outras encaixa (我就不去)"
+    ]
+   ],
+   "en": "then — for what follows from a condition or a reason (你去我就去, 那就走吧); right away — for something done at once, or straight after something else (这就来, 吃完就走); just — limiting (就这些, 就一个); exactly — pinning down a place, a time or a thing (就在这儿, 就是他); already — for sooner than expected (三岁就会); [emphasis] — for a stance stressed, where none of the others fits (我就不去)"
+  },
+  "才": {
+   "roles": [
+    [
+     "só entón",
+     "para algo que ocorre máis tarde do esperado ou só cunha condición (到家才发)"
+    ],
+    [
+     "só",
+     "para unha cantidade pequena (才三岁)"
+    ],
+    [
+     "acabar de",
+     "para algo de hai moi pouco (才来)"
+    ],
+    [
+     "[énfase]",
+     "nunha réplica ou nunha negación (我才不去, 我才没有)"
+    ]
+   ],
+   "en": "only then — for later than expected or only on a condition (到家才发); only — for a small amount (才三岁); just — for a short time ago (才来); [emphasis] — in a retort or a denial (我才不去, 我才没有)"
+  },
+  "都": {
+   "roles": [
+    [
+     "todos",
+     "resumindo as persoas ou as cousas nomeadas antes (我们都去, 这些都是)"
+    ],
+    [
+     "calquera",
+     "despois dunha palabra interrogativa, para cada un dos que poida haber (什么都吃, 谁都知道)"
+    ],
+    [
+     "en absoluto",
+     "despois dunha palabra interrogativa e antes dunha negación, para que non haxa ningún (什么都没有, 谁都不信)"
+    ],
+    [
+     "ata",
+     "con 连 ou cun caso extremo (连他都知道)"
+    ],
+    [
+     "nin",
+     "con 一 e un clasificador antes dunha negación (一点都没有, 一个都不要)"
+    ],
+    [
+     "xa",
+     "con 了 ao final da cláusula (都十点了, 都忙一天了)"
+    ]
+   ],
+   "en": "all — summing up the people or things named before it (我们都去, 这些都是); all — after a question word, for every one there could be (什么都吃, 谁都知道); any — after a question word before a negative, for none at all (什么都没有, 谁都不信); even — with 连 or an extreme case (连他都知道); not even — with 一 and a measure before a negative (一点都没有, 一个都不要); already — with 了 closing the clause (都十点了, 都忙一天了)"
+  },
+  "还": {
+   "roles": [
+    [
+     "aínda",
+     "para o que continúa (还在, 还是)"
+    ],
+    [
+     "aínda",
+     "con 没 ou 不, para o que non pasou ata agora (还没, 还不知道)"
+    ],
+    [
+     "ademais",
+     "engadindo (还有, 还要)"
+    ],
+    [
+     "aínda máis",
+     "nunha comparación (比他还高)"
+    ],
+    [
+     "[énfase]",
+     "para sorpresa ou reproche (你还真去)"
+    ]
+   ],
+   "en": "still — for what goes on (还在, 还是); yet — with 没 or 不, for what has not happened so far (还没, 还不知道); also — adding (还有, 还要); even more — in a comparison (比他还高); [emphasis] — for surprise or reproach (你还真去)"
+  }
+ },
+ "ja": {
+  "の": {
+   "roles": [
+    [
+     "[posesivo]",
+     "entre dous substantivos, cando o primeiro posúe o segundo (私の本, 彼女の声)"
+    ],
+    [
+     "[atributivo]",
+     "entre dous substantivos, cando o primeiro di de que clase é o segundo, de que, de onde ou de cando (鉄の扉, 東京の大学, 今日の新聞)"
+    ],
+    [
+     "[suxeito]",
+     "dentro dunha cláusula que describe un substantivo, para quen fai ou é o que di a cláusula (私の好きな人, 背の高い人)"
+    ],
+    [
+     "[nominalizador]",
+     "despois dun verbo ou un adxectivo e antes de は, が, を, に, で ou も, facendo da súa cláusula unha cousa (行くのは, 作るのに, ないのに)"
+    ],
+    [
+     "[pronome]",
+     "no canto dun substantivo (赤いの, そんなの)"
+    ],
+    [
+     "[explicativo]",
+     "como última palabra dunha afirmación, ou antes de だ, です, よ e ね (好きなの, 行くのだ)"
+    ],
+    [
+     "[pregunta]",
+     "como última palabra dunha pregunta, ou antes de か (行くの, 行くのか)"
+    ]
+   ],
+   "en": "[possessive] — between two nouns, the first owning the second (私の本, 彼女の声); [modifier] — between two nouns, the first saying what kind the second is, of what, where or when (鉄の扉, 東京の大学, 今日の新聞); [subject] — inside a clause that describes a noun, for who does or is what the clause says (私の好きな人, 背の高い人); [nominalizer] — after a verb or an adjective and before は, が, を, に, で or も, making its clause a thing (行くのは, 作るのに, ないのに); [pronoun] — standing for a noun (赤いの, そんなの); [explanatory] — as the last word of a statement, or before だ, です, よ and ね (好きなの, 行くのだ); [question] — as the last word of a question, or before か (行くの, 行くのか)"
+  },
+  "に": {
+   "roles": [
+    [
+     "[destino]",
+     "para un lugar ao que vai algo (学校に行く)"
+    ],
+    [
+     "[destinatario]",
+     "para a quen se lle dá, se lle di ou se lle mostra algo (彼に言う)"
+    ],
+    [
+     "[orixe]",
+     "para de quen se recibe algo, con もらう, 借りる ou 習う (彼にもらう)"
+    ],
+    [
+     "[resultado]",
+     "para aquilo en que algo se converte ou se fai, con なる e する (医者になる, 気分になる)"
+    ],
+    [
+     "[alvo]",
+     "para aquilo ao que se dirixe un verbo, con 会う, 乗る, 似る, 気をつける e outros semellantes (友達に会う, 電車に乗る)"
+    ],
+    [
+     "[localización]",
+     "para onde está algo (東京にいる)"
+    ],
+    [
+     "[tempo]",
+     "para cando (三時に)"
+    ],
+    [
+     "[axente]",
+     "para quen fai a acción cunha pasiva ou unha causativa (犬に噛まれた)"
+    ],
+    [
+     "[prazo]",
+     "despois de まで, para un límite de tempo (までに)"
+    ],
+    [
+     "[finalidade]",
+     "para aquilo para o que se fai algo (見に行く, 作るのに, ために)"
+    ],
+    [
+     "[adverbio]",
+     "despois da raíz dun adxectivo, facendo del un adverbio (本当に, 静かに)"
+    ],
+    [
+     "aínda que",
+     "despois de の ao final dunha cláusula (ないのに)"
+    ],
+    [
+     "[lamento]",
+     "despois de の como última palabra dunha oración, para o que debería ter sido (来ればよかったのに)"
+    ]
+   ],
+   "en": "[destination] — for a place something goes to (学校に行く); [recipient] — for who is given, told or shown something (彼に言う); [source] — for who something is got from, with もらう, 借りる or 習う (彼にもらう); [result] — for what something becomes or is made, with なる and する (医者になる, 気分になる); [target] — for what a verb is directed at, with 会う, 乗る, 似る, 気をつける and the like (友達に会う, 電車に乗る); [location] — for where something is (東京にいる); [time] — for when (三時に); [agent] — for the doer with a passive or a causative (犬に噛まれた); [deadline] — after まで, for a time limit (までに); [purpose] — for what something is done for (見に行く, 作るのに, ために); [adverb] — after the stem of an adjective, making an adverb of it (本当に, 静かに); although — after の closing a clause (ないのに); [regret] — after の as the last word of a sentence, for what should have been (来ればよかったのに)"
+  },
+  "が": {
+   "roles": [
+    [
+     "[suxeito]",
+     "para quen ou que fai algo ou é algo"
+    ],
+    [
+     "[obxecto]",
+     "de gustar, querer, poder ou entender (水が欲しい, 英語が分かる)"
+    ],
+    [
+     "pero",
+     "despois dunha cláusula, para un contraste co que segue (行くが)"
+    ],
+    [
+     "[introdutorio]",
+     "despois dunha cláusula que só dá paso ao que vén despois, ou solto ao final dunha oración (すみませんが, ですが)"
+    ]
+   ],
+   "en": "[subject] — for who or what does or is; [object] — of liking, wanting, being able or understanding (水が欲しい, 英語が分かる); but — after a clause, for a contrast with what follows (行くが); [lead-in] — after a clause that only leads into what comes next, or trailing at the end of a sentence (すみませんが, ですが)"
+  },
+  "と": {
+   "roles": [
+    [
+     "e",
+     "unindo substantivos (犬と猫)"
+    ],
+    [
+     "[compañía]",
+     "para con quen se fai algo (友達と行く, 彼と結婚する)"
+    ],
+    [
+     "[comparación]",
+     "para aquilo co que algo é igual ou distinto (彼と同じ, 前と違う)"
+    ],
+    [
+     "[cita]",
+     "antes de dicir, pensar ou nomear (と言う, と思う, という)"
+    ],
+    [
+     "se",
+     "despois dun verbo ou de だ na súa forma simple, para unha condición (行くと, だと)"
+    ],
+    [
+     "cando",
+     "despois dun verbo na súa forma simple, para o que pasa en canto pasa outra cousa (開けると)"
+    ],
+    [
+     "[obriga]",
+     "despois de ない como última palabra dunha oración, para o que hai que facer (行かないと)"
+    ],
+    [
+     "[modo]",
+     "despois dunha palabra que imita un son ou expresa un modo (ゆっくりと)"
+    ]
+   ],
+   "en": "and — joining nouns (犬と猫); [partner] — for who something is done with (友達と行く, 彼と結婚する); [compared] — for what something is the same as or different from (彼と同じ, 前と違う); [quote] — before saying, thinking or naming (と言う, と思う, という); if — after a verb or だ in its plain form, for a condition (行くと, だと); when — after a verb in its plain form, for what happens once something else does (開けると); [must] — after ない as the last word of a sentence, for what has to be done (行かないと); [manner] — after a word for a sound or a manner (ゆっくりと)"
+  },
+  "で": {
+   "roles": [
+    [
+     "[lugar da acción]",
+     "para onde se fai algo (公園で遊ぶ)"
+    ],
+    [
+     "[medio]",
+     "para un vehículo, unha ferramenta, unha lingua ou o que se usa (車で, ペンで書く, 日本語で)"
+    ],
+    [
+     "[material]",
+     "para aquilo de que está feito algo (木で作る)"
+    ],
+    [
+     "[cantidade]",
+     "para o tempo, o prezo ou o número de persoas que fai falta (5秒で, 千円で, 一人で)"
+    ],
+    [
+     "[causa]",
+     "para unha causa (病気で)"
+    ],
+    [
+     "e",
+     "como forma conectiva de だ (子供で, 静かで)"
+    ],
+    [
+     "así que",
+     "soa como primeira palabra dunha oración"
+    ],
+    [
+     "entón",
+     "en では como primeiras palabras dunha oración"
+    ],
+    [
+     "pero",
+     "en でも como primeiras palabras dunha oración"
+    ]
+   ],
+   "en": "[place of action] — for where something is done (公園で遊ぶ); [means] — for a vehicle, a tool, a language or what is used (車で, ペンで書く, 日本語で); [material] — for what something is made from (木で作る); [amount] — for the time, the price or the number of people it takes (5秒で, 千円で, 一人で); [cause] — for a cause (病気で); and — as the joining form of だ (子供で, 静かで); so — alone as the first word of a sentence; then — in では as the first words of a sentence; but — in でも as the first words of a sentence"
+  },
+  "も": {
+   "roles": [
+    [
+     "tamén",
+     "engadindo (私も, 犬も猫も)"
+    ],
+    [
+     "ata",
+     "cun caso extremo (子供でも)"
+    ],
+    [
+     "nin",
+     "cun número ou unha cantidade e unha negación (一つも)"
+    ],
+    [
+     "en absoluto",
+     "despois dunha palabra interrogativa, cunha negación (誰も来ない, 何もない)"
+    ],
+    [
+     "aínda que",
+     "despois da forma て dun verbo (行っても)"
+    ],
+    [
+     "[énfase]",
+     "nunha expresión fixa (どうも, よくも)"
+    ]
+   ],
+   "en": "also — adding (私も, 犬も猫も); even — with an extreme case (子供でも); not even — with a number or amount and a negative (一つも); any — after a question word, with a negative (誰も来ない, 何もない); even if — after a verb's て (行っても); [emphasis] — in a set word (どうも, よくも)"
+  },
+  "か": {
+   "roles": [
+    [
+     "[pregunta]",
+     "ao final dunha pregunta (行くか)"
+    ],
+    [
+     "ou",
+     "entre alternativas (犬か猫, とか)"
+    ],
+    [
+     "alg-",
+     "despois dunha palabra interrogativa (誰か, 何か)"
+    ],
+    [
+     "se",
+     "ao final dunha pregunta dentro dunha oración (行くか分からない)"
+    ],
+    [
+     "quizais",
+     "antes de も (かも)"
+    ]
+   ],
+   "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
+  }
+ }
+}
