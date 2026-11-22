@@ -13,6 +13,11 @@ export interface TimingUnit {
 	tr: [number, number[]][];
 	influence: number[][] | null;
 	read?: [string, string][];
+	/** Words that go together (groupsFit), by their places in `src` and `tr`; omitted when the unit has none. */
+	groups?: [number[], number[]][];
+	/** A short gloss of each word of `src`, in the translation's language, '' for a word without; omitted when every one
+	 * is ''. */
+	glosses?: string[];
 }
 export interface Translation extends CueTrack {
 	kind: TranslationKind;
@@ -22,7 +27,8 @@ export interface Translation extends CueTrack {
 	 * unit its `tr` references placed in that line. Its times, source words and influences are the units'. */
 	scripts?: Record<string, SecondScript>;
 }
-export interface SecondScript { texts: string[]; tr: [number, number[]][][] }
+/** `glosses`: for each unit its glosses in that script, null for a unit without; present when some unit has them. */
+export interface SecondScript { texts: string[]; tr: [number, number[]][][]; glosses?: (string[] | null)[] }
 export interface Timings {
 	format: 'learnsub-timings'; version: 3; lang: string;
 	audioTrack?: number; subtitleOffsetSeconds?: number;
@@ -45,6 +51,28 @@ export function signsFit(x: unknown): x is Record<string, Cue[]> {
 		&& !/\p{Cs}/u.test(c[2]);
 	return object(x) && Object.entries(x).every(([language, cues]) => /^[a-z]{2,3}$/.test(language) && Array.isArray(cues)
 		&& cues.every(sign) && cues.every((c: Cue, k) => k === 0 || cues[k - 1][0] <= c[0]));
+}
+
+/** A unit's groups of words that go together, each [src, tr]: a non-empty list, each side a non-empty, ascending list of
+ * places among the unit's words on that side (`counts`), no word in two groups and three words or more in each; never on
+ * a unit with nothing to link (`influence` null). Parity with learnsubs/timings.py validate_v3 grouped. */
+export function groupsFit(x: unknown, influence: unknown, counts: [number, number]): x is [number[], number[]][] {
+	if (influence == null || !Array.isArray(x) || !x.length) return false;
+	const taken = [new Set<number>(), new Set<number>()];
+	for (const group of x) {
+		if (!Array.isArray(group) || group.length !== 2) return false;
+		for (let k = 0; k < 2; k++) {
+			const side: unknown = group[k];
+			if (!Array.isArray(side) || !side.length) return false;
+			for (let n = 0; n < side.length; n++) {
+				const i = side[n];
+				if (!integer(i) || i >= counts[k] || n > 0 && side[n - 1] >= i || taken[k].has(i)) return false;
+				taken[k].add(i);
+			}
+		}
+		if (group[0].length + group[1].length < 3) return false;
+	}
+	return true;
 }
 
 function validateMetadata(x: Record<string, unknown>) {
@@ -79,6 +107,9 @@ function validateUnits(x: unknown, source: CueTrack, translation: CueTrack): ass
 		if (!object(u) || !finite(u.start) || !finite(u.end) || u.end < u.start) invalid('unit timing');
 		const ns = refs(u.src, source, true), ne = refs(u.tr, translation, false);
 		if (u.influence !== null && (!Array.isArray(u.influence) || u.influence.length !== ne || u.influence.some(row => !Array.isArray(row) || row.length !== ns || row.some(v => !finite(v) || v < 0 || v > 1)))) invalid('influence dimensions or score');
+		if (u.groups !== undefined && !groupsFit(u.groups, u.influence, [ns, ne])) invalid('groups');
+		if (u.glosses !== undefined && (!Array.isArray(u.glosses) || u.glosses.length !== ns || u.glosses.some(g => typeof g !== 'string')
+			|| u.glosses.every(g => g === ''))) invalid('glosses');
 		if (u.read !== undefined && (!Array.isArray(u.read) || u.read.length !== ns || u.read.some(r => !Array.isArray(r) || r.length !== 2 || r.some(v => typeof v !== 'string')))) invalid('readings alignment');
 	}
 }
@@ -100,13 +131,14 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 	}
 	if (raw.signs !== undefined && !signsFit(raw.signs)) invalid('signs');
 }
-/** Each rendering has the translation's lines and, unit by unit, its words: the same number, in the same lines. */
+/** Each rendering has the translation's lines and, unit by unit, its words: the same number, in the same lines; and its
+ * glosses, if it has them, unit by unit: none, or one string a spoken word. */
 function validateScripts(x: unknown, t: Translation) {
 	const bad = (): never => invalid('second script');
 	if (!object(x)) bad();
 	for (const r of Object.values(x as Record<string, unknown>)) {
 		if (!object(r) || !Array.isArray(r.texts) || r.texts.length !== t.cues.length || r.texts.some(s => typeof s !== 'string')) bad();
-		const { texts, tr } = r as unknown as SecondScript;
+		const { texts, tr, glosses } = r as unknown as SecondScript;
 		if (!Array.isArray(tr) || tr.length !== t.units.length) bad();
 		tr.forEach((words, k) => {
 			const stored = t.units[k].tr;
@@ -121,5 +153,7 @@ function validateScripts(x: unknown, t: Translation) {
 				}
 			});
 		});
+		if (glosses !== undefined && (!Array.isArray(glosses) || glosses.length !== t.units.length || glosses.some((g, k) => g !== null
+			&& (!Array.isArray(g) || g.length !== t.units[k].src.length || g.some(s => typeof s !== 'string'))))) bad();
 	}
 }

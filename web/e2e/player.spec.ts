@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Timings } from '../src/lib/learnsub/versions';
@@ -640,4 +640,91 @@ test('the Signs chip hides them, is remembered, and is absent without signs', as
 	await expect(other.getByRole('checkbox', { name: 'Signs', exact: true })).toHaveCount(0);
 	await expect(other.locator('.signs')).toHaveCount(0);
 	await other.close();
+});
+
+/** A long unit drawn over two pages (Bonjour / Hello, then Merci / Thanks), each spoken word with its gloss. */
+function glossedTimings(): Timings {
+	const t = structuredClone(timings);
+	t.translations[0].units = [{
+		start: 2, end: 11,
+		src: [[0, [0, 7], 2, 4], [1, [0, 5], 7, 9]],
+		tr: [[0, [0, 5]], [1, [0, 6]]], influence: [[1, 0], [0, 1]],
+		glosses: ['good day', 'thank you']
+	}];
+	return t;
+}
+const advancedButton = (page: Page) => page.getByRole('button', { name: 'Advanced view', exact: true });
+
+test('the Advanced view button, off unless turned on, is remembered, and is offered in fullscreen and on a phone', async ({ page }) => {
+	await openPlayer(page);
+	await expect(advancedButton(page)).toHaveAttribute('aria-pressed', 'false');
+	await expect(advancedButton(page)).toHaveAttribute('title', 'Advanced view');
+	await advancedButton(page).click();
+	await expect(advancedButton(page)).toHaveAttribute('aria-pressed', 'true');
+	expect(await page.evaluate(() => localStorage.getItem('player-advanced'))).toBe('1');
+	await page.reload();
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(videoPath);
+	await expect(advancedButton(page)).toHaveAttribute('aria-pressed', 'true');
+	await advancedButton(page).click();
+	await expect(advancedButton(page)).toHaveAttribute('aria-pressed', 'false');
+	expect(await page.evaluate(() => localStorage.getItem('player-advanced'))).toBe('0');
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
+	await expect(page.locator('media-container')).toHaveClass(/expanded/);
+	await page.mouse.move(200, 2);
+	await expect(advancedButton(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(advancedButton(page)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Tight display', exact: true })).toBeHidden();
+});
+
+test('paused, the page on screen shows its words\' glosses, at its edge; playing, none unless Advanced view is on', async ({ page }, testInfo) => {
+	await openPlayer(page, glossedTimings());
+	await seek(page, 2.5);
+	// Each line is drawn twice, an outline layer under a fill layer, each with its glosses: the fill's are counted.
+	const layer = page.locator('.subs-layer'), glosses = layer.locator('.fill .gl');
+	const edge = () => layer.locator('.blk').first().getAttribute('style');
+	// Paused (as the film opens): the page of the first sentence, with its gloss only.
+	await expect(layer).toContainText('Hello');
+	await expect(layer).not.toContainText('Thanks');
+	await expect(glosses).toHaveText(['good day']);
+	const paused = await edge();
+	await page.screenshot({ path: testInfo.outputPath('paused-glosses.png') });
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect(glosses).toHaveCount(0);
+	await expect(layer).toContainText('Hello');
+	expect(await edge()).toBe(paused);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 2.5); // on the first page, however long playing took
+	await expect(glosses).toHaveText(['good day']);
+	await expect(layer).not.toContainText('Thanks');
+	await advancedButton(page).click();
+	await seek(page, 2.5);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	await expect(glosses).toHaveText(['good day']);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+});
+
+test('the .ass download is the same with Advanced view off and on, playing and paused', async ({ page }) => {
+	await openPlayer(page, glossedTimings());
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	const download = async () => {
+		const pending = page.waitForEvent('download');
+		await page.locator('.downloads > summary').click();
+		await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
+		return readFileSync((await (await pending).path())!, 'utf8');
+	};
+	await seek(page, 2.5);
+	const ass = await download(); // paused, Advanced view off
+	expect(ass).toContain('Bonjour');
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	expect(await download()).toBe(ass);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await advancedButton(page).click();
+	expect(await download()).toBe(ass);
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	expect(await download()).toBe(ass);
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });

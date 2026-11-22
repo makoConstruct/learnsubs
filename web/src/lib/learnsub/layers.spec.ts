@@ -153,6 +153,24 @@ describe('layers', () => {
 			expect(assembleTimings({ lang: source.lang, source, translations }), name).not.toHaveProperty('signs');
 		}
 	});
+	it('keeps a unit\'s groups on its translation layer', () => {
+		const t = timings([translation([unit([cat, desu], { influence: [[1, 0]], groups: [[[0, 1], [0]]] }), unit([cat])])]);
+		roundTrips(t);
+		const layers = splitTimings(t);
+		expect(layers.translations[0].units.map(u => u.groups)).toEqual([[[[0, 1], [0]]], undefined]);
+		expect(assembleTimings(layers).translations[0].units.map(u => u.groups)).toEqual([[[[0, 1], [0]]], undefined]);
+		expect(assembleTimings(layers).translations[0].units[1]).not.toHaveProperty('groups');
+	});
+	it('keeps a unit\'s glosses on its translation layer, and its second script\'s', () => {
+		const t = timings([translation([unit([cat, desu], { glosses: ['мачка', ''] }), unit([cat])], {
+			language: 'sr', texts: ['Мач'], scripts: { Latn: { texts: ['Mač'], tr: [[[0, [0, 3]]], [[0, [0, 3]]]], glosses: [['mačka', ''], null] } },
+		})]);
+		roundTrips(t);
+		const layers = splitTimings(t);
+		expect(layers.translations[0].units.map(u => u.glosses)).toEqual([['мачка', ''], undefined]);
+		expect(assembleTimings(layers).translations[0].units[1]).not.toHaveProperty('glosses');
+		expect(assembleTimings(layers).translations[0].scripts!.Latn.glosses).toEqual([['mačka', ''], null]);
+	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));
 	});

@@ -1,7 +1,7 @@
 /** The learnsub format written by learnsubs/render.py (out/<name>.json), and the theme. */
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
-import { signsFit, type Cue } from '../learnsub/v3';
+import { groupsFit, signsFit, type Cue } from '../learnsub/v3';
 import { normalizeLanguage } from '../languages';
 import { Fault } from '../fault';
 
@@ -19,6 +19,11 @@ export interface Word {
 	 * for over the word, and in romaji for the line below); '' where it has none for this word */
 	above?: string;
 	below?: string;
+	/** a spoken word's short gloss, in the translation's language (Timings unit `glosses`); omitted for a word without */
+	gloss?: string;
+	/** a spoken word's gloss in each other script its translation is stored in, as translation words have `scripts`;
+	 * inScript shows it as `gloss` */
+	glosses?: Record<string, string>;
 	/** a translation word in each other script its translation is stored in (languages.json `second`): Serbian, stored
 	 * in Cyrillic, in Latin. A cowatch host sends these on, so each viewer reads in their own (inScript). */
 	scripts?: Record<string, { surface: string; core: string }>;
@@ -27,14 +32,16 @@ export interface Word {
 /** Whether any translation word of `units` has its form in `script`. */
 export const hasScript = (units: Unit[], script: string) =>
 	units.some((u) => u.tr_words.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script)));
-/** `units` as they are read in `script`: each translation word that has that form shows it. The same units where
- * there is no script to read in or no word has it. */
+/** `units` as they are read in `script`: each translation word that has that form shows it, and each spoken word that
+ * has its gloss in it shows that gloss. The same units where there is no script to read in or no word has it. */
 export function inScript(units: Unit[], script: string | null): Unit[] {
 	if (!script || !hasScript(units, script)) return units;
-	return units.map((u) => ({ ...u, tr_words: u.tr_words.map((w) => {
-		const form = w.scripts && Object.hasOwn(w.scripts, script) ? w.scripts[script] : undefined;
-		return form ? { ...w, surface: form.surface, core: form.core } : w;
-	}) }));
+	return units.map((u) => ({ ...u,
+		src_words: u.src_words.map((w) => (w.glosses && Object.hasOwn(w.glosses, script) ? { ...w, gloss: w.glosses[script] } : w)),
+		tr_words: u.tr_words.map((w) => {
+			const form = w.scripts && Object.hasOwn(w.scripts, script) ? w.scripts[script] : undefined;
+			return form ? { ...w, surface: form.surface, core: form.core } : w;
+		}) }));
 }
 
 export interface Unit {
@@ -46,6 +53,8 @@ export interface Unit {
 	tr_words: Word[];
 	/** influence[translation word][src word], or null when the unit has nothing to link */
 	influence: number[][] | null;
+	/** Words that go together, by their places in `src_words` and `tr_words` (v3.ts groupsFit); omitted when none. */
+	groups?: [number[], number[]][];
 }
 
 export interface RenderTranslation { kind: TranslationKind; language: string; units: Unit[] }
@@ -63,8 +72,8 @@ export interface Learnsub {
 }
 
 /** `reading_inline`: the spoken language's `above` aid (show_above) replaces the word instead of riding over it
- * (languages.ts READING_AIDS). */
-export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number };
+ * (languages.ts READING_AIDS). `show_gloss`: room is planned for the src words' glosses under them (plan.ts planUnit). */
+export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number; show_gloss?: boolean };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Normalize cached/co-watch render data before it reaches the current-only player. What is wrong with it is said as a
@@ -91,13 +100,16 @@ export function parseLearnsub(raw: unknown): Learnsub {
 			ids.add(u.id);
 			const src_words = u.src_words ?? u.ja_words ?? [], tr_words = u.tr_words ?? u.en_words ?? []; // en_words: files and cowatch peers from before the rename
 			const form = (w: unknown): w is { surface: string; core: string } => typeof (w as Word)?.surface === 'string' && typeof (w as Word)?.core === 'string';
-			const forms = (x: unknown) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(form));
-			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form)) || !tr_words.every((w: Word) => forms(w.scripts)))
+			const record = (x: unknown, fits: (v: unknown) => boolean) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(fits));
+			const glossed = (w: Word) => (w.gloss === undefined || typeof w.gloss === 'string') && record(w.glosses, (g) => typeof g === 'string');
+			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form) && ws.every(glossed)) || !tr_words.every((w: Word) => record(w.scripts, form)))
 				throw new Fault('learnsub.words');
 			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
 				throw new Fault('learnsub.influence');
-			return { id: u.id, start: u.start, end: u.end, src_words: src_words.map(named), tr_words, influence: u.influence ?? null };
+			if (u.groups !== undefined && !groupsFit(u.groups, u.influence, [src_words.length, tr_words.length])) throw new Fault('learnsub.groups');
+			return { id: u.id, start: u.start, end: u.end, src_words: src_words.map(named), tr_words, influence: u.influence ?? null,
+				...(u.groups !== undefined && { groups: u.groups }) };
 		});
 	};
 	let translations: RenderTranslation[] = [];

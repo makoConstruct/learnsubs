@@ -34,6 +34,95 @@ describe('validation', () => {
 	});
 });
 
+describe('groups (learnsubs/timings.py validate_v3 grouped)', () => {
+	/** A learnsub of one unit of four spoken and three translated words, with these groups. */
+	const grouped = (groups: unknown, influence: number[][] | null = [0, 1, 2].map(() => [0.5, 0.5, 0.5, 0.5])): Timings => ({
+		format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'a']], texts: ['a b c d'] },
+		translations: [{ kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'b']], texts: ['e f g'],
+			units: [{ start: 1, end: 2, src: [0, 2, 4, 6].map(i => [0, [i, i + 1], 1, 2]), tr: [0, 2, 4].map(i => [0, [i, i + 1]]), influence,
+				groups: groups as [number[], number[]][] }] }] });
+	it('accepts groups of a unit\'s spoken and translated words, in any order', () => {
+		expect(() => validateTimings(grouped([[[0, 1], [0]], [[3], [1, 2]]]))).not.toThrow();
+		expect(() => validateTimings(grouped([[[0, 1, 2, 3], [0, 1, 2]]]))).not.toThrow();
+		expect(() => validateTimings(grouped([[[3], [1, 2]], [[0, 1], [0]]]))).not.toThrow();
+	});
+	it.each([
+		['not a list', { src: [0, 1], tr: [0] }],
+		['no groups', null],
+		['an empty list', []],
+		['a group not a list', [7]],
+		['a group of three lists', [[[0, 1], [0], [1]]]],
+		['a group of one list', [[[0, 1, 2]]]],
+		['a side not a list', [[[0, 1], 0]]],
+		['an index not an integer', [[[0, 1.5], [0]]]],
+		['an index a boolean', [[[0, true], [0]]]],
+		['an index a string', [[[0, '1'], [0]]]],
+		['a negative index', [[[-1, 0], [0]]]],
+		['a spoken index out of range', [[[0, 4], [0]]]],
+		['a translated index out of range', [[[0, 1], [3]]]],
+		['a side out of order', [[[1, 0], [0]]]],
+		['a word twice in a side', [[[0, 0], [1]]]],
+		['a spoken word in two groups', [[[0, 1], [0]], [[1, 2], [2]]]],
+		['a translated word in two groups', [[[0, 1], [0]], [[2, 3], [0]]]],
+		['an empty spoken side', [[[], [0, 1, 2]]]],
+		['an empty translated side', [[[0, 1, 2], []]]],
+		['fewer than three words', [[[0], [0]]]],
+	])('refuses %s', (_, groups) => {
+		expect(() => validateTimings(grouped(groups))).toThrow('Invalid learnsub: groups.');
+	});
+	it('refuses groups on a unit without influence', () => {
+		expect(() => validateTimings(grouped([[[0, 1], [0]]], null))).toThrow('Invalid learnsub: groups.');
+	});
+});
+
+describe('glosses (learnsubs/timings.py validate_v3)', () => {
+	/** A learnsub of one unit of three spoken and two translated words, with these glosses, and these in its second
+	 * script when given. */
+	const glossed = (glosses: unknown, { influence = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]], script }: { influence?: number[][] | null; script?: unknown } = {}): Timings => ({
+		format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'a']], texts: ['a b c'] },
+		translations: [{ kind: 'subtitles', language: 'sr', cues: [[1000, 2000, 'b']], texts: ['д ђ'],
+			units: [{ start: 1, end: 2, src: [0, 2, 4].map(i => [0, [i, i + 1], 1, 2]), tr: [0, 2].map(i => [0, [i, i + 1]]), influence,
+				...(glosses !== undefined && { glosses: glosses as string[] }) }],
+			...(script !== undefined && { scripts: { Latn: { texts: ['d đ'], tr: [[[0, [0, 1]], [0, [2, 3]]]], glosses: script } } as never }) }] });
+	it('accepts a gloss a spoken word, some empty, with or without influence, and none', () => {
+		expect(() => validateTimings(glossed(['јед', '', 'три']))).not.toThrow();
+		expect(() => validateTimings(glossed(['', 'два', '']))).not.toThrow();
+		expect(() => validateTimings(glossed(['јед', 'два', 'три'], { influence: null }))).not.toThrow();
+		expect(() => validateTimings(glossed(undefined))).not.toThrow();
+	});
+	it.each([
+		['not a list', 'јед'],
+		['nothing', null],
+		['an object', { 0: 'јед' }],
+		['an empty list', []],
+		['fewer than the spoken words', ['јед', 'два']],
+		['more than the spoken words', ['јед', 'два', 'три', 'четири']],
+		['a gloss not a string', ['јед', 2, 'три']],
+		['a gloss that is nothing', ['јед', null, 'три']],
+		['a gloss that is a list', ['јед', ['два'], 'три']],
+		['every gloss empty', ['', '', '']],
+	])('refuses %s', (_, glosses) => {
+		expect(() => validateTimings(glossed(glosses))).toThrow('Invalid learnsub: glosses.');
+		expect(() => validateTimings(glossed(glosses, { influence: null }))).toThrow('Invalid learnsub: glosses.');
+	});
+	it('accepts a second script\'s glosses, a list a unit, and a unit\'s null', () => {
+		expect(() => validateTimings(glossed(['јед', '', 'три'], { script: [['jed', '', 'tri']] }))).not.toThrow();
+		expect(() => validateTimings(glossed(undefined, { script: [null] }))).not.toThrow();
+	});
+	it.each([
+		['not a list', 'jed'],
+		['nothing', null],
+		['fewer items than units', []],
+		['more items than units', [['jed', '', 'tri'], null]],
+		['a unit\'s not a list', ['jed']],
+		['a unit\'s fewer than its spoken words', [['jed', '']]],
+		['a unit\'s more than its spoken words', [['jed', '', 'tri', 'četiri']]],
+		['a gloss not a string', [['jed', 2, 'tri']]],
+	])('refuses a second script\'s glosses %s', (_, script) => {
+		expect(() => validateTimings(glossed(['јед', '', 'три'], { script }))).toThrow('Invalid learnsub: second script.');
+	});
+});
+
 describe('signs (text in the picture, learnsubs/timings.py signs_fit)', () => {
 	const signs = (s: unknown) => ({ ...current(), signs: s });
 	it('accepts signs by language in order of start, an empty set and a sign with no length included', () => {

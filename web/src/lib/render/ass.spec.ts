@@ -16,6 +16,16 @@ describe('toAss matches render.py', () => {
 		g.forEach((line, k) => expect(line, `line ${k + 1}`).toBe(w[k]));
 		expect(g.length).toBe(w.length);
 	});
+
+	// No group is drawn while the film plays: units that carry groups are written as they are without them.
+	it('writes the same file when the units carry groups', () => {
+		const th = ref.theme as Theme;
+		const byId: Record<number, number[][][]> = { 3: [[[2, 3], [4, 5]]], 9: [[[0, 1, 3], [0, 1]]], 30: [[[6, 7], [9, 10]], [[10, 11], [5]]], 44: [[[0], [0, 1]]] };
+		const units = parseLearnsub({ ...learnsub, units: learnsub.units.map((u) => (byId[u.id] ? { ...u, groups: byId[u.id] } : u)) }).units;
+		expect(units.filter((u) => u.groups).map((u) => u.id)).toEqual([3, 9, 30, 44]);
+		const want = readFileSync(new URL('./fixtures/B_kaworu.ref.ass', import.meta.url), 'utf8');
+		expect(toAss(plan(units, th), th, 'ja')).toBe(want);
+	});
 });
 
 describe('ASS export follows the player file sync', () => {

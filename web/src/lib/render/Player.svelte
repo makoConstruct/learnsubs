@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { displayPlan as plan } from './pagination';
 	import { still, translationOnly } from './plan';
+	import { pausedPlan, playingPlan, studyView } from './study-view';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import '@videojs/html/video/player';
@@ -174,13 +175,24 @@
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.above)),
 		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
 	});
-	let blocks = $derived(plan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
+	// Advanced view (off unless turned on): the study look while playing too. Kept in this browser.
+	let advanced = $state((() => { try { return localStorage.getItem('player-advanced') === '1'; } catch { return false; } })());
+	$effect(() => { try { localStorage.setItem('player-advanced', advanced ? '1' : '0'); } catch { /* private window */ } });
+	// The study look (study-view.ts) while paused or with Advanced view. `blocks` are what the film is played, navigated and
+	// repeated by; paused without Advanced view, the same pages are drawn with room for their glosses (`pausedBlocks`,
+	// planned only when drawn). The `.ass` download is made from `th`, without them.
+	const view = $derived(studyView(paused, advanced));
+	let blocks = $derived(playingPlan(selectedUnits, shownTh, trLang, sizedLimits(sizes), advanced));
+	const pausedBlocks = $derived(pausedPlan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
+	const shownBlocks = $derived(view.pausedPlan ? pausedBlocks : blocks);
 	// Over the gloss, the provided subtitles are their translated text alone and still: the gloss below carries the spoken
-	// words, their readings and the lighting up.
+	// words, their readings and the lighting up. Otherwise the top translation is drawn as the lower one is.
 	const topAlone = $derived(dual && learnsub?.translations[selectedTranslation]?.kind === 'gloss' && learnsub.translations[topTranslation]?.kind === 'subtitles');
+	const topPlaying = $derived(playingPlan(topUnits, shownTh, topLang, sizedLimits(sizes), advanced));
+	const topPaused = $derived(pausedPlan(topUnits, shownTh, topLang, sizedLimits(sizes)));
 	let topBlocks = $derived(topAlone
 		? plan(topUnits, translationOnly(shownTh), topLang, sizedLimits(sizes)).map(still)
-		: plan(topUnits, shownTh, topLang, sizedLimits(sizes)));
+		: view.pausedPlan ? topPaused : topPlaying);
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
@@ -509,8 +521,8 @@
 				{#if plain}
 					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
-					<Subtitles {blocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} bind:reach={bottomReach} />
-					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" bind:reach={topReach} />{/if}
+					<Subtitles blocks={shownBlocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} study={view.study} stilled={view.stilled} bind:reach={bottomReach} />
+					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" study={view.study} stilled={view.stilled} bind:reach={topReach} />{/if}
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
@@ -581,6 +593,9 @@
 						<PlayerIcon name="tight" />
 					</button>
 				{/if}
+				<button class="icon-button" type="button" onclick={() => (advanced = !advanced)} aria-label={t('watch.player.advanced')} aria-pressed={advanced} title={t('watch.player.advanced')}>
+					<PlayerIcon name="advanced" />
+				</button>
 				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>

@@ -3,7 +3,8 @@
 import type { Theme, Unit, Word } from './learnsub';
 import { trJoiner } from '../languages';
 import { cols } from './width';
-import { EM, rubyOverhang, rubySegments } from './furigana';
+import { EM, RUBY_PAD_EM, rubyOverhang, rubySegments, width } from './furigana';
+import { sets } from './sets';
 
 export type Act = (t: number) => number;
 
@@ -13,6 +14,10 @@ export interface Block {
 	sharp: number[][] | null;
 	srcAct: Act[];
 	trAct: Act[];
+	/** each src word's set and each translated word's set (sets.ts), -1 for a word in none; all -1 for a unit shown
+	 * plainly. A block made still (`still`) keeps its unit's numbers and is drawn plainly all the same. */
+	srcSet: number[];
+	trSet: number[];
 	trLines: number[][];
 	/** between translated words: '' for languages written without spaces */
 	trJoiner: string;
@@ -23,6 +28,8 @@ export interface Block {
 	inline: boolean;
 	/** the src words again, romanized (theme show_below), under the src line */
 	belowLines: number[][];
+	/** the src words' glosses drawn under them (theme show_gloss, where any src word has one) */
+	gloss: boolean;
 	height: number;
 	core: [number, number];
 	t0: number;
@@ -146,12 +153,37 @@ export const inlineText = (w: Word) => (w.above && w.core ? w.surface.replace(w.
 const rubyCols = (w: Word, th: Theme) =>
 	cols(w.surface) + rubySegments(w).reduce((a, s) => a + 2 * rubyOverhang(s, th.src_size, th.above_size), 0) / (EM * th.src_size / 2);
 
+/** A gloss wraps within this many ems of its size: Subtitles.svelte draws it so, and planUnit counts it so. */
+export const GLOSS_MAX_EM = 10;
+/** A src word's gloss's width in columns, padded as a reading is, at most GLOSS_MAX_EM; 0 for a word without. */
+const glossCols = (w: Word, th: Theme) =>
+	w.gloss ? (Math.min(width(w.gloss, th.above_size), GLOSS_MAX_EM * EM * th.above_size) + 2 * RUBY_PAD_EM * EM * th.above_size) / (EM * th.src_size / 2) : 0;
+/** How many lines a gloss takes, wrapped within GLOSS_MAX_EM as a browser wraps it: at its spaces and after its hyphens,
+ * each line taking what fits, and a piece wider than that broken anywhere. 0 for a word without. */
+function glossRows(w: Word, th: Theme) {
+	if (!w.gloss) return 0;
+	const size = th.above_size, most = GLOSS_MAX_EM * EM * size, space = width(' ', size);
+	let rows = 0, at = most; // how far the last line is filled
+	for (const word of w.gloss.trim().split(/\s+/))
+		word.split(/(?<=-)/).forEach((piece, k) => {
+			const x = width(piece, size), gap = k ? 0 : space;
+			if (at + gap + x <= most) at += gap + x;
+			else {
+				const n = Math.max(1, Math.ceil(x / most));
+				rows += n;
+				at = x - (n - 1) * most;
+			}
+		});
+	return rows;
+}
+
 /** `trLang`: the translation's language, which decides how its words are joined. */
 export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, tr = u.tr_words;
 	const showSrc = th.show_src && src.length > 0;
 	const above = showSrc && th.show_above && src.some((w) => w.above);
 	const ruby = above && !th.reading_inline, inline = above && !!th.reading_inline, showBelow = th.show_below && src.some((w) => w.below);
+	const gloss = showSrc && !!th.show_gloss && src.some((w) => w.gloss);
 	if (!tr.length && !showSrc && !showBelow) return null;
 	const spoken = src.filter((w) => w.start != null).map((w) => [w.start!, w.end!]);
 	const core0 = spoken.length ? Math.min(...spoken.map(([s]) => s - th.attack)) : u.start;
@@ -172,14 +204,17 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 
 	const joiner = trJoiner(trLang);
 	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
-	const srcLines = showSrc ? breakLines(src.map((w) => (ruby ? rubyCols(w, th) : cols(w.surface))), th.max_src_cols) : [];
+	const srcCols = (w: Word) => (ruby ? rubyCols(w, th) : cols(w.surface));
+	const srcLines = showSrc ? breakLines(src.map((w) => (gloss ? Math.max(srcCols(w), glossCols(w, th)) : srcCols(w))), th.max_src_cols) : [];
 	// the romanized line is Latin, so it breaks like a spaced translation
 	const belowLines = showBelow ? breakLines(src.map((w) => cols(belowText(w)) + 1), th.max_below_cols ?? th.max_tr_cols) : [];
 	let height = trLines.length * th.tr_size * th.line_height;
 	if (srcLines.length + belowLines.length) height += th.src_gap + (srcLines.length + belowLines.length) * th.src_size * th.line_height;
 	if (ruby) height += srcLines.length * th.above_size * th.line_height;
+	if (gloss) for (const line of srcLines) height += Math.max(...line.map((k) => glossRows(src[k], th))) * th.above_size * th.line_height;
+	const shown = linked ? sharp : null, set = sets(u, shown);
 	return {
-		unit: u, sharp: linked ? sharp : null, srcAct, trAct, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, height, core: [core0, core1],
+		unit: u, sharp: shown, srcAct, trAct, srcSet: set.src, trSet: set.tr, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, gloss, height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};

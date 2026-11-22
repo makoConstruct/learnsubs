@@ -58,6 +58,15 @@ describe('display pagination', () => {
 		expect(unit).toEqual(snapshot);
 	});
 
+	it('gives every page of a split group the whole unit’s set numbers', () => {
+		// The group {s2, s3, t2}; t0 and t1 pair with s0 and s1; t3's only lit cell is with the grouped s3, so it is in none.
+		const unit = { ...dialogue(), groups: [[[2, 3], [2]]] as [number[], number[]][] };
+		expect(plan([unit], theme)[0]).toMatchObject({ srcSet: [0, 1, 2, 2], trSet: [0, 1, 2, -1] });
+		const pages = paginate([unit], theme, limits);
+		expect(pages.map(p => p.sourceWords)).toEqual([[0, 1], [2, 3]]);
+		for (const page of pages) expect(page.block).toMatchObject({ srcSet: [0, 1, 2, 2], trSet: [0, 1, 2, -1] });
+	});
+
 	it('repeats cross-page translations instead of discarding their links and keeps unlinked text', () => {
 		const unit = dialogue();
 		unit.influence = [[1, 0, 1, 0], [0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];

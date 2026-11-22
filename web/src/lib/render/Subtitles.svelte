@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Draws the blocks on screen at `time`, in render.py's 1280x720 script units. `unit` is the CSS length of one
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
-	import { inlineText, belowText, visible, type Block } from './plan';
+	import { GLOSS_MAX_EM, inlineText, belowText, visible, type Block } from './plan';
 	import { RUBY_PAD_EM, rubySegments } from './furigana';
 	import { langWordGap, trText } from './ass';
 	import { langTag, scriptFont, textDir } from '../languages';
@@ -17,11 +17,18 @@
 		srcScript = null,
 		trScript = null,
 		position = 'bottom',
+		study = false,
+		stilled = false,
 		reach = $bindable(0)
 	}: {
 		blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string;
 		/** Each side's script where it isn't its language's own (han-script.ts): traditional Chinese. */
 		srcScript?: string | null; trScript?: string | null; position?: 'top' | 'bottom';
+		/** The study look: each set's words in its colour (theme pause_colors) where a block draws its links, and the src
+		 * words' glosses under them where it was planned with room for them (theme show_gloss). */
+		study?: boolean;
+		/** With `study`: no word is active, so every word is at rest in its colour. */
+		stilled?: boolean;
 		/** How far into the layer from its edge (its top, or its bottom) its shown lines reach, in px (0 with none), for what
 		 * is drawn beside them (Signs.svelte's card). */
 		reach?: number;
@@ -61,12 +68,13 @@
 		({ lang: langTag(code, script) || undefined, dir: code ? textDir(code) : undefined, font: scriptFont(theme.font, code, script) });
 	let srcSide = $derived(side(lang, srcScript)), trSide = $derived(side(trLang, trScript));
 
-	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look). */
-	function look(a: number, plain: boolean) {
+	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look), going from `base`
+	 * at rest to the active colour. */
+	function look(a: number, plain: boolean, base = idle) {
 		const th = theme, top = plain ? th.tr_only_opacity : th.active_opacity;
 		const rs = th.above_size / th.src_size; // readings are outlined in proportion
 		const op = th.idle_opacity + (top - th.idle_opacity) * a;
-		const col = `rgb(${idle.map((c, k) => c + (active[k] - c) * a).join(' ')} / ${op})`;
+		const col = `rgb(${base.map((c, k) => c + (active[k] - c) * a).join(' ')} / ${op})`;
 		const px = (x: number) => `calc(${x.toFixed(3)} * var(--u))`;
 		return {
 			outline: `-webkit-text-stroke:${px(2 * (th.outline + th.thicken * a))} rgb(${oc.join(' ')} / ${op});` +
@@ -76,18 +84,40 @@
 			rubyFill: `-webkit-text-stroke-width:${px(2 * rs * th.thicken * a)}`
 		};
 	}
+	type Look = ReturnType<typeof look>;
+	let pause = $derived(study ? theme.pause_colors.map(rgb) : []);
+	/** The look of a block's src word k, or with `tr` its translated word k. With `study`, where the block draws its links,
+	 * a word goes from its set's colour, and is at rest while `stilled`. */
+	function wordLook(b: Block, k: number, tr = false): Look {
+		const a = (tr ? b.trAct : b.srcAct)[k](time), plain = tr && !b.sharp;
+		if (!study || !b.sharp) return look(a, plain);
+		const set = (tr ? b.trSet : b.srcSet)[k];
+		return look(stilled ? 0 : a, plain, set < 0 ? idle : pause[set % pause.length]);
+	}
+	/** A gloss's styles: always in the translation's font, which the spoken line's own would otherwise override, each of
+	 * its lines a row of the readings' height (plan.ts counts them so), at rest in the idle colour and outlined as a
+	 * reading is. */
+	let glossLook = $derived.by(() => {
+		const l = look(0, false), font = `font-family:'${trSide.font}',sans-serif;`;
+		const box = `${font}line-height:calc(${theme.above_size * theme.line_height} * var(--u));max-width:${GLOSS_MAX_EM}em;`;
+		return { outline: `${box}${l.outline};${l.rubyOutline}`, fill: `${box}${l.fill};${l.rubyFill}` };
+	});
 </script>
 
-{#snippet line(words: Word[], idx: number[], act: (k: number) => number, plain: boolean, size: number, sep: string, at: Side, text = (w: Word) => w.surface.trim(), ruby = false)}
-	{@const looks = idx.map((k) => look(act(k), plain))}
+{#snippet word(w: Word, l: string, rl: string, text: (w: Word) => string, ruby: boolean)}<span style={l}
+		>{#if ruby}{#each rubySegments(w) as s, m (m)}{#if s.ruby}<ruby>{s.text}<rt style={rl}>{s.ruby}</rt></ruby>{:else}{s.text}{/if}{/each}{:else}{text(w)}{/if}</span
+	>{/snippet}
+
+{#snippet line(words: Word[], idx: number[], paint: (k: number) => Look, size: number, sep: string, at: Side, text = (w: Word) => w.surface.trim(), ruby = false, gloss = false)}
+	{@const looks = idx.map(paint)}
 	{@const lh = (size + (ruby ? theme.above_size : 0)) * theme.line_height}
 	<div class="ln" lang={at.lang} dir={at.dir} style="{at.font === theme.font ? '' : `font-family:'${at.font}',sans-serif;`}font-size:calc({size * ASS_EM} * var(--u));line-height:calc({lh} * var(--u));--rt:calc({theme.above_size * ASS_EM} * var(--u))">
 		{#each ['outline', 'fill'] as const as layer (layer)}
 			{@const rl = layer === 'outline' ? 'rubyOutline' : 'rubyFill'}
 			<span class="layer {layer}">
-				{#each idx as k, n (k)}{n ? sep : ''}<span style={looks[n][layer]}
-						>{#if ruby}{#each rubySegments(words[k]) as s, m (m)}{#if s.ruby}<ruby>{s.text}<rt style={looks[n][rl]}>{s.ruby}</rt></ruby>{:else}{s.text}{/if}{/each}{:else}{text(words[k])}{/if}</span
-					>{/each}
+				{#each idx as k, n (k)}{n ? sep : ''}{#if gloss && words[k].gloss}<span class="gw"
+							>{@render word(words[k], looks[n][layer], looks[n][rl], text, ruby)}<span class="gl" lang={trSide.lang} dir={trSide.dir} style={glossLook[layer]}>{words[k].gloss}</span></span
+						>{:else}{@render word(words[k], looks[n][layer], looks[n][rl], text, ruby)}{/if}{/each}
 			</span>
 		{/each}
 	</div>
@@ -97,14 +127,14 @@
 	{#each shown as b (b.unit.id)}
 		<div class="blk" style="{position}:calc({b.margin} * var(--u))">
 			{#each b.srcLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.ruby)}
+				{@render line(b.unit.src_words, idx, (k) => wordLook(b, k), theme.src_size, wordGap, srcSide, b.inline ? inlineText : undefined, b.ruby, study && b.gloss)}
 			{/each}
 			{#each b.belowLines as idx, n (n)}
-				{@render line(b.unit.src_words, idx, (k) => b.srcAct[k](time), false, theme.src_size, ' ', { dir: 'ltr', font: theme.font }, belowText)}
+				{@render line(b.unit.src_words, idx, (k) => wordLook(b, k), theme.src_size, ' ', { dir: 'ltr', font: theme.font }, belowText)}
 			{/each}
 			{#if b.srcLines.length + b.belowLines.length && b.trLines.length}<div style="height:calc({theme.src_gap} * var(--u))"></div>{/if}
 			{#each b.trLines as idx, n (n)}
-				{@render line(b.unit.tr_words, idx, (k) => b.trAct[k](time), !b.sharp, theme.tr_size, b.trJoiner, trSide, trText(b))}
+				{@render line(b.unit.tr_words, idx, (k) => wordLook(b, k, true), theme.tr_size, b.trJoiner, trSide, trText(b))}
 			{/each}
 		</div>
 	{/each}
@@ -152,5 +182,20 @@
 		font-size: var(--rt);
 		line-height: 1;
 		padding-inline: var(--rp);
+	}
+	/* a word with its gloss under it: a column as wide as the wider of them, on the line's baseline by the word's (a column
+	   flexbox takes its first item's), so the line's words spread just enough for their glosses */
+	.gw {
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+	}
+	/* at the readings' size and padding; a gloss wider than its most (plan.ts GLOSS_MAX_EM) wraps */
+	.gl {
+		font-size: var(--rt);
+		padding-inline: var(--rp);
+		white-space: normal;
+		overflow-wrap: anywhere;
+		text-wrap: balance;
 	}
 </style>

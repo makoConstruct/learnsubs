@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseLearnsub } from './learnsub';
-import { rebuild } from './rebuild';
+import { inScript, parseLearnsub } from './learnsub';
+import { keptUnits, rebuild } from './rebuild';
 import type { Cue, Timings } from '../learnsub/v3';
 import { Fault } from '../fault';
 
@@ -103,5 +103,108 @@ describe('signs (text in the picture)', () => {
 			expect('signs' in parsed, JSON.stringify(bad)).toBe(false);
 			expect(parsed.translations).toMatchObject([{ kind: 'gloss', language: 'de', units: [unit] }]);
 		}
+	});
+});
+
+describe('groups (words that go together)', () => {
+	/** A learnsub of one unit of four spoken and three translated words, with these groups; a word dropped on either
+	 * side has no text. */
+	const learnsub = (groups?: [number[], number[]][], dropped: { src?: number; tr?: number } = {}): Timings => ({
+		format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'a']], texts: ['a b c d'] },
+		translations: [{ kind: 'subtitles', language: 'en', cues: [[1000, 2000, 'b']], texts: ['e f g'],
+			units: [{ start: 1, end: 2, src: [0, 2, 4, 6].map((i, j) => [0, j === dropped.src ? [] : [i, i + 1], 1, 2]),
+				tr: [0, 2, 4].map((i, k) => [0, k === dropped.tr ? [] : [i, i + 1]]), influence: [0, 1, 2].map(() => [0.5, 0.5, 0.5, 0.5]),
+				...(groups && { groups }) }] }] });
+	const kept = (t: Timings) => keptUnits(t, 0)[0].unit;
+	const code = (raw: unknown) => { try { parseLearnsub(raw); } catch (e) { return e instanceof Fault ? e.code : e; } };
+	const parsed = (groups: unknown, influence: number[][] | null = [[0.5, 0.5], [0.5, 0.5]]) => ({ version: 3, translations: [{ kind: 'gloss', language: 'de',
+		units: [{ ...unit, src_words: [{ surface: 'a', core: 'a' }, { surface: 'b', core: 'b' }], tr_words: [{ surface: 'e', core: 'e' }, { surface: 'f', core: 'f' }], influence, groups }] }] });
+
+	it('come with the units built for the player, and through cowatch', () => {
+		const t = learnsub([[[0, 1], [0]], [[3], [1, 2]]]);
+		expect(kept(t).groups).toEqual([[[0, 1], [0]], [[3], [1, 2]]]);
+		const { learnsub: built } = rebuild(t), shared = parseLearnsub(JSON.parse(JSON.stringify(built)));
+		expect(shared.units[0].groups).toEqual([[[0, 1], [0]], [[3], [1, 2]]]);
+		expect(shared.translations).toEqual(built.translations);
+	});
+	it('keep their words at their places among the words kept, without a dropped one', () => {
+		expect(kept(learnsub([[[0, 1, 3], [0, 1]]], { src: 1 })).groups).toEqual([[[0, 2], [0, 1]]]);
+	});
+	it('lose a group that loses its only translated word', () => {
+		expect(kept(learnsub([[[0, 1], [1]], [[2, 3], [0, 2]]], { tr: 1 })).groups).toEqual([[[2, 3], [0, 1]]]);
+	});
+	it('lose a group that falls to two words, and are not there when none is left', () => {
+		expect(kept(learnsub([[[0, 1], [0]]], { src: 1 }))).not.toHaveProperty('groups');
+	});
+	it('are not on the units of a learnsub without them', () => {
+		expect(kept(learnsub())).not.toHaveProperty('groups');
+		expect(kept(learnsub(undefined, { src: 1 }))).not.toHaveProperty('groups');
+		expect(parseLearnsub({ units: [unit] }).units[0]).not.toHaveProperty('groups');
+	});
+	it('are refused by a code when malformed for the unit\'s words', () => {
+		expect(parseLearnsub(parsed([[[0, 1], [1]]])).units[0].groups).toEqual([[[0, 1], [1]]]);
+		expect(code(parsed([[[0, 2], [1]]]))).toBe('learnsub.groups');
+		expect(code(parsed([[[0], [0]]]))).toBe('learnsub.groups');
+		expect(code(parsed([]))).toBe('learnsub.groups');
+		expect(code(parsed(null))).toBe('learnsub.groups');
+		expect(code(parsed([[[0, 1], [1]]], null))).toBe('learnsub.groups');
+	});
+});
+
+describe('glosses (what each spoken word means in its line)', () => {
+	/** A learnsub of one unit of four spoken and three translated words, in Serbian, with these glosses; stored in Latin
+	 * letters too when `script` is given, with those as its glosses; a word dropped on either side has no text. */
+	const learnsub = (glosses?: string[], { dropped = {}, script }: { dropped?: { src?: number; tr?: number }; script?: (string[] | null)[] } = {}): Timings => {
+		const tr = [0, 2, 4].map((i, k): [number, number[]] => [0, k === dropped.tr ? [] : [i, i + 1]]);
+		return {
+			format: 'learnsub-timings', version: 3, lang: 'fr', source: { cues: [[1000, 2000, 'a']], texts: ['a b c d'] },
+			translations: [{ kind: 'subtitles', language: 'sr', cues: [[1000, 2000, 'b']], texts: ['д ђ е'],
+				units: [{ start: 1, end: 2, src: [0, 2, 4, 6].map((i, j) => [0, j === dropped.src ? [] : [i, i + 1], 1, 2]), tr,
+					influence: [0, 1, 2].map(() => [0.5, 0.5, 0.5, 0.5]), ...(glosses && { glosses }) }],
+				scripts: { Latn: { texts: ['d đ e'], tr: [tr], ...(script && { glosses: script }) } } }] };
+	};
+	const kept = (t: Timings) => keptUnits(t, 0)[0].unit;
+	const glossesOf = (u: { src_words: { gloss?: string }[] }) => u.src_words.map(w => w.gloss);
+	const code = (raw: unknown) => { try { parseLearnsub(raw); } catch (e) { return e instanceof Fault ? e.code : e; } };
+	const sent = (word: Record<string, unknown>) => ({ version: 3, translations: [{ kind: 'gloss', language: 'sr', units: [{ ...unit, src_words: [{ surface: 'a', core: 'a', ...word }] }] }] });
+
+	it('come on the spoken words built for the player, but for an empty one', () => {
+		const u = kept(learnsub(['мачка', '', 'пас', 'кућа']));
+		expect(glossesOf(u)).toEqual(['мачка', undefined, 'пас', 'кућа']);
+		expect(u.src_words[1]).not.toHaveProperty('gloss');
+		expect(u.tr_words.some(w => 'gloss' in w)).toBe(false);
+	});
+	it('leave with a dropped word, the others staying on their words', () => {
+		expect(glossesOf(kept(learnsub(['мачка', 'и', 'пас', 'кућа'], { dropped: { src: 1 } })))).toEqual(['мачка', 'пас', 'кућа']);
+		expect(glossesOf(kept(learnsub(['мачка', 'и', 'пас', 'кућа'], { dropped: { tr: 1 } })))).toEqual(['мачка', 'и', 'пас', 'кућа']);
+	});
+	it('are not on the words of a learnsub without them', () => {
+		for (const t of [learnsub(), learnsub(undefined, { dropped: { src: 1 } }), learnsub(undefined, { script: [null] })]) {
+			expect(kept(t).src_words.some(w => 'gloss' in w || 'glosses' in w)).toBe(false);
+		}
+		expect(parseLearnsub({ units: [{ ...unit, src_words: [{ surface: 'a', core: 'a' }] }] }).units[0].src_words[0]).not.toHaveProperty('gloss');
+	});
+	it('are read in the script selected for the translation, the stored script\'s kept for the others', () => {
+		const t = learnsub(['мачка', '', 'пас', 'кућа'], { dropped: { src: 2 }, script: [['mačka', '', 'pas', 'kuća']] });
+		const stored = [kept(t)];
+		expect(glossesOf(inScript(stored, 'Latn')[0])).toEqual(['mačka', undefined, 'kuća']);
+		expect(glossesOf(stored[0])).toEqual(['мачка', undefined, 'кућа']);
+		expect(glossesOf(inScript(stored, null)[0])).toEqual(['мачка', undefined, 'кућа']);
+		expect(inScript(stored, 'Latn')[0].src_words[1]).not.toHaveProperty('gloss');
+	});
+	it('come through cowatch whole, in each script', () => {
+		const { learnsub: built } = rebuild(learnsub(['мачка', '', 'пас', 'кућа'], { script: [['mačka', '', 'pas', 'kuća']] }));
+		const shared = parseLearnsub(JSON.parse(JSON.stringify(built)));
+		expect(shared.translations).toEqual(built.translations);
+		expect(glossesOf(shared.units[0])).toEqual(['мачка', undefined, 'пас', 'кућа']);
+		expect(glossesOf(inScript(shared.units, 'Latn')[0])).toEqual(['mačka', undefined, 'pas', 'kuća']);
+	});
+	it.each([
+		['a gloss that is not text', { gloss: 1 }], ['a gloss that is nothing', { gloss: null }],
+		['glosses by script that are a list', { glosses: ['mačka'] }], ['glosses by script that are text', { glosses: 'mačka' }],
+		['a script\'s gloss that is not text', { glosses: { Latn: 1 } }], ['glosses by script that are nothing', { glosses: null }],
+	])('are refused by a code when %s', (_, word) => {
+		expect(parseLearnsub(sent({ gloss: 'мачка', glosses: { Latn: 'mačka' } })).units[0].src_words[0]).toEqual({ surface: 'a', core: 'a', gloss: 'мачка', glosses: { Latn: 'mačka' } });
+		expect(code(sent(word))).toBe('learnsub.words');
 	});
 });

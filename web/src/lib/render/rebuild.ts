@@ -27,8 +27,11 @@ export function keptUnits(learnsub: Timings, selection: number): { unit: Unit; k
 	const also = Object.entries(translation.scripts ?? {});
 	return translation.units.map((u, id) => {
 		const src = u.src.map(([cue, runs, start, end], j): Word => {
-			const r = u.read?.[j];
-			return { ...word(texts.src?.[cue], runs), cue, start, end, ...(r && { above: r[0], below: r[1] }) };
+			const r = u.read?.[j], gloss = u.glosses?.[j];
+			// Its gloss, and the gloss in each other script that has one for it.
+			const glossed = gloss ? also.flatMap(([script, s]) => { const g = s.glosses?.[id]?.[j]; return g ? [[script, g] as const] : []; }) : [];
+			return { ...word(texts.src?.[cue], runs), cue, start, end, ...(r && { above: r[0], below: r[1] }),
+				...(gloss && { gloss }), ...(glossed.length && { glosses: Object.fromEntries(glossed) }) };
 		});
 		const tr = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
@@ -42,7 +45,13 @@ export function keptUnits(learnsub: Timings, selection: number): { unit: Unit; k
 		const keepS = src.flatMap((w, j) => (w.surface ? [j] : []));
 		const keepE = tr.flatMap((w, i) => (w.surface ? [i] : []));
 		const influence = u.influence && keepS.length ? keepE.map((i) => keepS.map((j) => u.influence![i][j])) : u.influence && null;
-		const unit = { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence };
+		// A group keeps its kept words, at their places among them; one left without a side or with fewer than three
+		// words is dropped.
+		const at = (keep: number[], places: number[]) => places.flatMap((p) => { const k = keep.indexOf(p); return k < 0 ? [] : [k]; });
+		const groups = (u.groups ?? []).map(([s, e]): [number[], number[]] => [at(keepS, s), at(keepE, e)])
+			.filter(([s, e]) => s.length && e.length && s.length + e.length >= 3);
+		const unit: Unit = { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence,
+			...(groups.length && { groups }) };
 		return { unit, kept: { src: keepS, tr: keepE } };
 	});
 }
