@@ -84,8 +84,7 @@ ASR-first development path described above.
 | render | sharpen the influences (row/column competition, floor), ease them, and animate colour, opacity and weight per word. Lines that overlap in time are stacked, never drawn over each other. Also writes `<section>.timings.json`: timings and influences with each word given as character spans of its subtitle cue, and no subtitle text (`learnsubs/timings.py`). The site doesn't open it: the archive holds sealed layers (`learnsubs/layers.py`), which jobs write | `out/<section>.{ass,mkv,timings.json}` |
 
 Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines), `python -m learnsubs.evalsets score` (judges
-any method's scores against the hand-annotated sets in `eval/`; see Evaluation below) and `python -m learnsubs.evaluate`
-(the old set's format, whose files are no longer kept).
+any method's scores against the hand-annotated sets in `eval/`; see Evaluation below).
 
 ## Debugger (`learnsubs/debug/`)
 
@@ -393,7 +392,7 @@ each with the share right, and the share right on each side, then the same for a
 no tier, or that the connections leave out, is untiered. Tiers change nothing the `connections` command prints.
 
 The old set, measured on sections A (94 units) and B (45 units) of one Japanese film into English with cells graded 0
-to 3 (`eval/A`, `eval/B_kaworu`, not kept; `learnsubs/evaluate.py` still reads that format). Top-1 is the share of EN
+to 3 (no longer kept). Top-1 is the share of EN
 words whose brightest JA source is correct:
 
 | method | top-1 A / B | Pearson A / B |
