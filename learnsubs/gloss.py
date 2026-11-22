@@ -27,8 +27,17 @@ from . import langs
 from .text import load_cues
 from .credentials import is_offline, provider, sending
 
-MODEL = "deepseek/deepseek-v4-flash"
-EXTRA = {"reasoning": {"enabled": False}}  # no thinking: keeps it cheap
+# A dated snapshot, which won't change under its name. Chosen over deepseek-v4-flash on 2026-11-23 (work/gloss-model, six
+# films): about as good a line gloss, the word glosses of an English film for a Chinese viewer far more often in simplified
+# characters (20 of 485 units left without, against 120 and 140), twice the cost. It leaves a line without the
+# punctuation its source line lacks (99% of Link Click's glossed lines, against about 30%).
+MODEL = "deepseek/deepseek-v4.1-flash-1017"
+# No thinking: keeps it cheap. Providers ignored: Alibaba refuses what it judges inappropriate (403 "Output data may
+# contain inappropriate content", which post doesn't retry, so the whole gloss fails): 2 of Alice & Steve 2's 16 batches,
+# every time, for sex and swearing that the 47 other endpoints all translated (work/gloss-model, 2026-11-23). The other
+# mainland Chinese hosts passed those, and are left out in case they filter politics.
+EXTRA = {"reasoning": {"enabled": False},
+         "provider": {"ignore": ["alibaba", "baidu", "streamlake", "siliconflow", "antdigital"]}}
 CACHE = Path("work/cache/gloss")
 BATCH = 30    # cues per request
 CONTEXT = 8   # cues before the batch, shown but not glossed

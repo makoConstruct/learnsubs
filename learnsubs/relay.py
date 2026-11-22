@@ -53,14 +53,16 @@ PROVIDER_TIMEOUT_S = 300  # readings' own client timeout, the longest of the fou
 # usage.cost), names models to fall back on, adds a paid plugin or picks a provider; messages as they write them, each
 # {"role", "content"} with a role of CHAT_ROLES and text as its content (not content parts: a file, image or audio the
 # provider would fetch and bill); and max_tokens, which they always send, at most readings' 16000 (gloss asks 8000).
-CHAT_MODELS = ("deepseek/deepseek-v4-flash",)
+CHAT_MODELS = ("deepseek/deepseek-v4.1-flash-1017",)
+# The one provider field they send (gloss.EXTRA): providers to ignore, exactly; nothing that picks one or falls back.
+CHAT_PROVIDER = {"ignore": ["alibaba", "baidu", "streamlake", "siliconflow", "antdigital"]}
 CHAT_ROLES = ("user",)
 MAX_TOKENS = 16000
 # systemone: jev.MODEL, and no more than jev.MAX_QUESTIONS questions, which jev.Jev.ask splits a longer ask into.
 JEV_MODEL = "jev-latest"
 MAX_QUESTIONS = 200
 JSON_FIELDS = {"chat/completions": ("model", "messages", "response_format", "temperature", "max_tokens", "reasoning",
-                                    "seed"),
+                                    "seed", "provider"),
                "systemone": ("model", "state", "questions")}
 JSON_PATHS = tuple(JSON_FIELDS)  # requests the relay reads and checks
 # audio/transcriptions: the transcribers the languages name (each spoken language's `transcriber` in langs).
@@ -233,7 +235,7 @@ def _object(pairs: list) -> dict:
 def json_request(path: str, body: bytes) -> None:
     """ValueError unless `body` is a request the pipeline could send on `path` (one of JSON_PATHS): a JSON object of
     that path's JSON_FIELDS, none twice, asking for one of its models and no more than it asks for: for a chat, messages
-    of the pipeline's shape and max_tokens; for Jev, questions."""
+    of the pipeline's shape, max_tokens, and the providers it ignores (CHAT_PROVIDER); for Jev, questions."""
     asked = json.loads(body, object_pairs_hook=_object)
     if not isinstance(asked, dict) or not set(asked) <= set(JSON_FIELDS[path]):
         raise ValueError("fields")
@@ -241,6 +243,8 @@ def json_request(path: str, body: bytes) -> None:
         tokens, messages = asked.get("max_tokens"), asked.get("messages")
         if asked.get("model") not in CHAT_MODELS or type(tokens) is not int or not 0 < tokens <= MAX_TOKENS:
             raise ValueError("model or max_tokens")
+        if asked.get("provider") != CHAT_PROVIDER:
+            raise ValueError("provider")
         if not (isinstance(messages, list) and messages
                 and all(isinstance(m, dict) and set(m) == {"role", "content"} and m["role"] in CHAT_ROLES
                         and isinstance(m["content"], str) for m in messages)):

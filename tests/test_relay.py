@@ -341,6 +341,7 @@ class PipelineRequestsTest(unittest.TestCase):
         from learnsubs import gloss, jev, langs
         self.assertEqual(relay.CHAT_MODELS, (gloss.MODEL,))
         self.assertEqual({b["model"] for b in chat_bodies()}, {gloss.MODEL})  # readings posts with gloss's
+        self.assertEqual([b["provider"] for b in chat_bodies()], [relay.CHAT_PROVIDER] * len(chat_bodies()))
         self.assertEqual(relay.MAX_TOKENS, max(b["max_tokens"] for b in chat_bodies()))
         # Each message as gloss and readings write it: a role of CHAT_ROLES and its text, nothing else.
         messages = [m for b in chat_bodies() for m in b["messages"]]
@@ -373,9 +374,10 @@ class PipelineRequestsTest(unittest.TestCase):
         relay.transcription_request(transcription_fields(langs.get("ja")))
 
 
-CHAT = {"model": "deepseek/deepseek-v4-flash", "messages": [{"role": "user", "content": "僕"}],
+CHAT = {"model": "deepseek/deepseek-v4.1-flash-1017", "messages": [{"role": "user", "content": "僕"}],
         "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000,
-        "reasoning": {"enabled": False}}
+        "reasoning": {"enabled": False},
+        "provider": {"ignore": ["alibaba", "baidu", "streamlake", "siliconflow", "antdigital"]}}
 JEV = {"model": "jev-latest", "state": "s", "questions": {"q": {"type": "score"}}}
 
 
@@ -411,14 +413,23 @@ class JsonRequestTest(unittest.TestCase):
 
     def test_a_field_the_pipeline_doesnt_send_is_refused(self):
         # Another model to fall back on, a paid plugin, a provider of its choosing, more answers, a stream.
-        for extra in ({"models": ["openai/o1-pro"]}, {"plugins": [{"id": "web"}]}, {"provider": {"order": ["x"]}},
-                      {"n": 8}, {"max_completion_tokens": 10 ** 6}, {"stream": True}, {"stream": False}):
+        for extra in ({"models": ["openai/o1-pro"]}, {"plugins": [{"id": "web"}]}, {"n": 8}, {"max_completion_tokens": 10 ** 6}, {"stream": True}, {"stream": False}):
             self.refused("chat/completions", {**CHAT, **extra})
             self.refused("systemone", {**JEV, **extra})
 
+    def test_a_chat_request_but_for_the_pipelines_ignored_providers_is_refused(self):
+        # A provider of its choosing, providers to fall back on, or a filtering provider let back in.
+        ignored = relay.CHAT_PROVIDER["ignore"]
+        for provider in ({"order": ["x"]}, {"only": ["x"]}, {**relay.CHAT_PROVIDER, "order": ["x"]},
+                         {**relay.CHAT_PROVIDER, "allow_fallbacks": True}, {"ignore": ignored[1:]},
+                         {"ignore": ignored + ["x"]}, {"ignore": list(reversed(ignored))}, {}, None, "alibaba"):
+            self.refused("chat/completions", {**CHAT, "provider": provider})
+        self.refused("chat/completions", {k: v for k, v in CHAT.items() if k != "provider"})
+        self.refused("systemone", {**JEV, "provider": relay.CHAT_PROVIDER})
+
     def test_a_field_twice_is_refused_wherever_it_is(self):
         # The provider might read the first where this reads the last.
-        self.refused("chat/completions", b'{"model": "openai/o1-pro", "model": "deepseek/deepseek-v4-flash"}')
+        self.refused("chat/completions", b'{"model": "openai/o1-pro", "model": "deepseek/deepseek-v4.1-flash-1017"}')
         self.refused("systemone", b'{"model": "jev-latest", "state": "s", "questions": {"q": {}, "q": {}}}')
 
     def test_a_jev_request_for_another_model_or_more_questions_is_refused(self):
