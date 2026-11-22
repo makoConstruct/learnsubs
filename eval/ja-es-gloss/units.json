@@ -1,0 +1,7096 @@
+{
+ "set": "ja-es-gloss",
+ "seed": 20261121,
+ "units": [
+  {
+   "id": 0,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 18,
+   "unit": {
+    "start": 85.742,
+    "end": 86.502,
+    "src_text": "あれはダミーだ",
+    "tr_text": "Eso es un señuelo.",
+    "src_words": [
+     {
+      "surface": "あれ",
+      "core": "あれ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 85.742,
+      "end": 85.862,
+      "score": null,
+      "above": "あれ",
+      "below": "are",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 21
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 85.862,
+      "end": 85.982,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 21
+     },
+     {
+      "surface": "ダミーだ",
+      "core": "ダミーだ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 85.982,
+      "end": 86.502,
+      "score": null,
+      "above": "だみーだ",
+      "below": "damiida",
+      "said": "",
+      "runs": [
+       3,
+       7
+      ],
+      "cue": 21
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Eso",
+      "core": "Eso",
+      "br": true,
+      "cue": 21
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 21
+     },
+     {
+      "surface": "un",
+      "core": "un",
+      "br": false,
+      "cue": 21
+     },
+     {
+      "surface": "señuelo.",
+      "core": "señuelo",
+      "br": false,
+      "cue": 21
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 18,
+    "gloss": true
+   }
+  },
+  {
+   "id": 1,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 24,
+   "unit": {
+    "start": 106.443,
+    "end": 108.613,
+    "src_text": "上は首相だけ　責任は わしが持つ",
+    "tr_text": "Por encima solo está el primer ministro. Yo asumo la responsabilidad.",
+    "src_words": [
+     {
+      "surface": "上",
+      "core": "上",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 106.443,
+      "end": 106.583,
+      "score": null,
+      "above": "うえ",
+      "below": "ue",
+      "said": "",
+      "runs": [
+       0,
+       1
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 106.583,
+      "end": 106.783,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       1,
+       2
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "首相",
+      "core": "首相",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 106.783,
+      "end": 107.103,
+      "score": null,
+      "above": "しゅしょう",
+      "below": "shushou",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "だけ",
+      "core": "だけ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 107.103,
+      "end": 107.123,
+      "score": null,
+      "above": "だけ",
+      "below": "dake",
+      "said": "",
+      "runs": [
+       4,
+       6
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "責任",
+      "core": "責任",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 107.583,
+      "end": 108.003,
+      "score": null,
+      "above": "せきにん",
+      "below": "sekinin",
+      "said": "",
+      "runs": [
+       7,
+       9
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 108.003,
+      "end": 108.123,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       9,
+       10
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "わし",
+      "core": "わし",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 108.123,
+      "end": 108.363,
+      "score": null,
+      "above": "わし",
+      "below": "washi",
+      "said": "",
+      "runs": [
+       11,
+       13
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "が",
+      "core": "が",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 108.363,
+      "end": 108.463,
+      "score": null,
+      "above": "が",
+      "below": "ga",
+      "said": "",
+      "runs": [
+       13,
+       14
+      ],
+      "cue": 27
+     },
+     {
+      "surface": "持つ",
+      "core": "持つ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 108.463,
+      "end": 108.603,
+      "score": null,
+      "above": "もつ",
+      "below": "motsu",
+      "said": "",
+      "runs": [
+       14,
+       16
+      ],
+      "cue": 27
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Por",
+      "core": "Por",
+      "br": true,
+      "cue": 27
+     },
+     {
+      "surface": "encima",
+      "core": "encima",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "solo",
+      "core": "solo",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "está",
+      "core": "está",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "el",
+      "core": "el",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "primer",
+      "core": "primer",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "ministro.",
+      "core": "ministro",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "Yo",
+      "core": "Yo",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "asumo",
+      "core": "asumo",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 27
+     },
+     {
+      "surface": "responsabilidad.",
+      "core": "responsabilidad",
+      "br": false,
+      "cue": 27
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 24,
+    "gloss": true
+   }
+  },
+  {
+   "id": 2,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 44,
+   "unit": {
+    "start": 175.07,
+    "end": 177.47,
+    "src_text": "ついでにもう一つ面白いことがあるぜ。",
+    "tr_text": "De paso, hay otra cosa interesante, ¿eh?",
+    "src_words": [
+     {
+      "surface": "ついで",
+      "core": "ついで",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 175.07,
+      "end": 175.39,
+      "score": null,
+      "above": "ついで",
+      "below": "tsuide",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 175.39,
+      "end": 175.47,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "もう",
+      "core": "もう",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 175.55,
+      "end": 175.71,
+      "score": null,
+      "above": "もう",
+      "below": "mou",
+      "said": "",
+      "runs": [
+       4,
+       6
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "一つ",
+      "core": "一つ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 175.71,
+      "end": 175.99,
+      "score": null,
+      "above": "ひとつ",
+      "below": "hitotsu",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "面白い",
+      "core": "面白い",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 176.39,
+      "end": 176.87,
+      "score": null,
+      "above": "おもしろい",
+      "below": "omoshiroi",
+      "said": "",
+      "runs": [
+       8,
+       11
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "こと",
+      "core": "こと",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 176.91,
+      "end": 177.07,
+      "score": null,
+      "above": "こと",
+      "below": "koto",
+      "said": "",
+      "runs": [
+       11,
+       13
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "が",
+      "core": "が",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 177.07,
+      "end": 177.15,
+      "score": null,
+      "above": "が",
+      "below": "ga",
+      "said": "",
+      "runs": [
+       13,
+       14
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "ある",
+      "core": "ある",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 177.15,
+      "end": 177.31,
+      "score": null,
+      "above": "ある",
+      "below": "aru",
+      "said": "",
+      "runs": [
+       14,
+       16
+      ],
+      "cue": 44
+     },
+     {
+      "surface": "ぜ。",
+      "core": "ぜ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 177.39,
+      "end": 177.47,
+      "score": null,
+      "above": "ぜ",
+      "below": "ze",
+      "said": "",
+      "runs": [
+       16,
+       18
+      ],
+      "cue": 44
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "De",
+      "core": "De",
+      "br": true,
+      "cue": 44
+     },
+     {
+      "surface": "paso,",
+      "core": "paso",
+      "br": false,
+      "cue": 44
+     },
+     {
+      "surface": "hay",
+      "core": "hay",
+      "br": false,
+      "cue": 44
+     },
+     {
+      "surface": "otra",
+      "core": "otra",
+      "br": false,
+      "cue": 44
+     },
+     {
+      "surface": "cosa",
+      "core": "cosa",
+      "br": false,
+      "cue": 44
+     },
+     {
+      "surface": "interesante,",
+      "core": "interesante",
+      "br": false,
+      "cue": 44
+     },
+     {
+      "surface": "¿eh?",
+      "core": "eh",
+      "br": false,
+      "cue": 44
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 44,
+    "gloss": true
+   }
+  },
+  {
+   "id": 3,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 57,
+   "unit": {
+    "start": 212.97,
+    "end": 215.21,
+    "src_text": "あ、もうお昼の時間だ。",
+    "tr_text": "Ah, ya es hora del almuerzo.",
+    "src_words": [
+     {
+      "surface": "あ、",
+      "core": "あ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 212.97,
+      "end": 213.05,
+      "score": null,
+      "above": "あ",
+      "below": "a",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 57
+     },
+     {
+      "surface": "もう",
+      "core": "もう",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 213.97,
+      "end": 214.13,
+      "score": null,
+      "above": "もう",
+      "below": "mou",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 57
+     },
+     {
+      "surface": "お",
+      "core": "お",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 214.21,
+      "end": 214.29,
+      "score": null,
+      "above": "お",
+      "below": "o",
+      "said": "",
+      "runs": [
+       4,
+       5
+      ],
+      "cue": 57
+     },
+     {
+      "surface": "昼",
+      "core": "昼",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 214.37,
+      "end": 214.45,
+      "score": null,
+      "above": "ひる",
+      "below": "hiru",
+      "said": "",
+      "runs": [
+       5,
+       6
+      ],
+      "cue": 57
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 214.61,
+      "end": 214.69,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       6,
+       7
+      ],
+      "cue": 57
+     },
+     {
+      "surface": "時間だ。",
+      "core": "時間だ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 214.77,
+      "end": 215.21,
+      "score": null,
+      "above": "じかんだ",
+      "below": "jikanda",
+      "said": "",
+      "runs": [
+       7,
+       11
+      ],
+      "cue": 57
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Ah,",
+      "core": "Ah",
+      "br": true,
+      "cue": 57
+     },
+     {
+      "surface": "ya",
+      "core": "ya",
+      "br": false,
+      "cue": 57
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 57
+     },
+     {
+      "surface": "hora",
+      "core": "hora",
+      "br": false,
+      "cue": 57
+     },
+     {
+      "surface": "del",
+      "core": "del",
+      "br": false,
+      "cue": 57
+     },
+     {
+      "surface": "almuerzo.",
+      "core": "almuerzo",
+      "br": false,
+      "cue": 57
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 57,
+    "gloss": true
+   }
+  },
+  {
+   "id": 4,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 53,
+   "unit": {
+    "start": 359.269,
+    "end": 362.939,
+    "src_text": "大体 俺って24時間監視には　向いてないんだよねえ",
+    "tr_text": "En general, no soy apto para una vigilancia de 24 horas.",
+    "src_words": [
+     {
+      "surface": "大体",
+      "core": "大体",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 359.269,
+      "end": 359.729,
+      "score": null,
+      "above": "だいたい",
+      "below": "daitai",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "俺",
+      "core": "俺",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 359.729,
+      "end": 359.869,
+      "score": null,
+      "above": "おれ",
+      "below": "ore",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "って",
+      "core": "って",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 359.869,
+      "end": 359.889,
+      "score": null,
+      "above": "って",
+      "below": "tte",
+      "said": "",
+      "runs": [
+       4,
+       6
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "24",
+      "core": "24",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 360.509,
+      "end": 361.149,
+      "score": null,
+      "above": "にじゅうよん",
+      "below": "nijuuyon",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "時間",
+      "core": "時間",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 361.149,
+      "end": 361.409,
+      "score": null,
+      "above": "じかん",
+      "below": "jikan",
+      "said": "",
+      "runs": [
+       8,
+       10
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "監視",
+      "core": "監視",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 361.409,
+      "end": 361.689,
+      "score": null,
+      "above": "かんし",
+      "below": "kanshi",
+      "said": "",
+      "runs": [
+       10,
+       12
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 361.689,
+      "end": 361.769,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       12,
+       13
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 361.769,
+      "end": 361.929,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       13,
+       14
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "向いてない",
+      "core": "向いてない",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 361.929,
+      "end": 362.329,
+      "score": null,
+      "above": "むいてない",
+      "below": "muitenai",
+      "said": "",
+      "runs": [
+       15,
+       20
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "んだ",
+      "core": "んだ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 362.609,
+      "end": 362.749,
+      "score": null,
+      "above": "んだ",
+      "below": "nda",
+      "said": "",
+      "runs": [
+       20,
+       22
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "よ",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 362.749,
+      "end": 362.849,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       22,
+       23
+      ],
+      "cue": 56
+     },
+     {
+      "surface": "ねえ",
+      "core": "ねえ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 362.849,
+      "end": 362.869,
+      "score": null,
+      "above": "ねえ",
+      "below": "nee",
+      "said": "",
+      "runs": [
+       23,
+       25
+      ],
+      "cue": 56
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "En",
+      "core": "En",
+      "br": true,
+      "cue": 56
+     },
+     {
+      "surface": "general,",
+      "core": "general",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "no",
+      "core": "no",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "soy",
+      "core": "soy",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "apto",
+      "core": "apto",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "para",
+      "core": "para",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "vigilancia",
+      "core": "vigilancia",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "24",
+      "core": "24",
+      "br": false,
+      "cue": 56
+     },
+     {
+      "surface": "horas.",
+      "core": "horas",
+      "br": false,
+      "cue": 56
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 53,
+    "gloss": true
+   }
+  },
+  {
+   "id": 5,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 114,
+   "unit": {
+    "start": 551.735,
+    "end": 553.815,
+    "src_text": "端末がない機関でよかったー。",
+    "tr_text": "Menos mal que es una agencia sin terminales.",
+    "src_words": [
+     {
+      "surface": "端末",
+      "core": "端末",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 551.735,
+      "end": 552.014,
+      "score": null,
+      "above": "たんまつ",
+      "below": "tanmatsu",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 114
+     },
+     {
+      "surface": "が",
+      "core": "が",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 552.175,
+      "end": 552.255,
+      "score": null,
+      "above": "が",
+      "below": "ga",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 114
+     },
+     {
+      "surface": "ない",
+      "core": "ない",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 552.295,
+      "end": 552.455,
+      "score": null,
+      "above": "ない",
+      "below": "nai",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 114
+     },
+     {
+      "surface": "機関",
+      "core": "機関",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 552.535,
+      "end": 552.735,
+      "score": null,
+      "above": "きかん",
+      "below": "kikan",
+      "said": "",
+      "runs": [
+       5,
+       7
+      ],
+      "cue": 114
+     },
+     {
+      "surface": "でよかったー。",
+      "core": "でよかったー",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 552.894,
+      "end": 553.815,
+      "score": null,
+      "above": "でよかったー",
+      "below": "deyokattaa",
+      "said": "",
+      "runs": [
+       7,
+       14
+      ],
+      "cue": 114
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Menos",
+      "core": "Menos",
+      "br": true,
+      "cue": 114
+     },
+     {
+      "surface": "mal",
+      "core": "mal",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "agencia",
+      "core": "agencia",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "sin",
+      "core": "sin",
+      "br": false,
+      "cue": 114
+     },
+     {
+      "surface": "terminales.",
+      "core": "terminales",
+      "br": false,
+      "cue": 114
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 114,
+    "gloss": true
+   }
+  },
+  {
+   "id": 6,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 105,
+   "unit": {
+    "start": 585.514,
+    "end": 587.324,
+    "src_text": "通訳の容体は安定してます",
+    "tr_text": "El estado del intérprete es estable.",
+    "src_words": [
+     {
+      "surface": "通訳",
+      "core": "通訳",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 585.514,
+      "end": 585.934,
+      "score": null,
+      "above": "つうやく",
+      "below": "tsuuyaku",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 108
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 585.934,
+      "end": 586.054,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 108
+     },
+     {
+      "surface": "容体",
+      "core": "容体",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 586.054,
+      "end": 586.474,
+      "score": null,
+      "above": "ようだい",
+      "below": "youdai",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 108
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 586.474,
+      "end": 586.594,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       5,
+       6
+      ],
+      "cue": 108
+     },
+     {
+      "surface": "安定",
+      "core": "安定",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 586.594,
+      "end": 587.054,
+      "score": null,
+      "above": "あんてい",
+      "below": "antei",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 108
+     },
+     {
+      "surface": "してます",
+      "core": "してます",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 587.054,
+      "end": 587.194,
+      "score": null,
+      "above": "してます",
+      "below": "shitemasu",
+      "said": "",
+      "runs": [
+       8,
+       12
+      ],
+      "cue": 108
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "El",
+      "core": "El",
+      "br": true,
+      "cue": 108
+     },
+     {
+      "surface": "estado",
+      "core": "estado",
+      "br": false,
+      "cue": 108
+     },
+     {
+      "surface": "del",
+      "core": "del",
+      "br": false,
+      "cue": 108
+     },
+     {
+      "surface": "intérprete",
+      "core": "intérprete",
+      "br": false,
+      "cue": 108
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 108
+     },
+     {
+      "surface": "estable.",
+      "core": "estable",
+      "br": false,
+      "cue": 108
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 105,
+    "gloss": true
+   }
+  },
+  {
+   "id": 7,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 129,
+   "unit": {
+    "start": 588.582,
+    "end": 589.741,
+    "src_text": "横槍が入りそうです。",
+    "tr_text": "Parece que va a haber una interferencia.",
+    "src_words": [
+     {
+      "surface": "横槍",
+      "core": "横槍",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 588.582,
+      "end": 588.901,
+      "score": null,
+      "above": "よこやり",
+      "below": "yokoyari",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 129
+     },
+     {
+      "surface": "が",
+      "core": "が",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 588.981,
+      "end": 589.062,
+      "score": null,
+      "above": "が",
+      "below": "ga",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 129
+     },
+     {
+      "surface": "入り",
+      "core": "入り",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 589.141,
+      "end": 589.381,
+      "score": null,
+      "above": "はいり",
+      "below": "hairi",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 129
+     },
+     {
+      "surface": "そうです。",
+      "core": "そうです",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 589.421,
+      "end": 589.741,
+      "score": null,
+      "above": "そうです",
+      "below": "soudesu",
+      "said": "",
+      "runs": [
+       5,
+       10
+      ],
+      "cue": 129
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Parece",
+      "core": "Parece",
+      "br": true,
+      "cue": 129
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 129
+     },
+     {
+      "surface": "va",
+      "core": "va",
+      "br": false,
+      "cue": 129
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "br": false,
+      "cue": 129
+     },
+     {
+      "surface": "haber",
+      "core": "haber",
+      "br": false,
+      "cue": 129
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 129
+     },
+     {
+      "surface": "interferencia.",
+      "core": "interferencia",
+      "br": false,
+      "cue": 129
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 129,
+    "gloss": true
+   }
+  },
+  {
+   "id": 8,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 109,
+   "unit": {
+    "start": 593.235,
+    "end": 594.815,
+    "src_text": "余計なことはするなよ",
+    "tr_text": "No hagas nada innecesario.",
+    "src_words": [
+     {
+      "surface": "余計な",
+      "core": "余計な",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 593.235,
+      "end": 593.955,
+      "score": null,
+      "above": "よけいな",
+      "below": "yokeina",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 112
+     },
+     {
+      "surface": "こと",
+      "core": "こと",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 593.955,
+      "end": 594.155,
+      "score": null,
+      "above": "こと",
+      "below": "koto",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 112
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 594.155,
+      "end": 594.295,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       5,
+       6
+      ],
+      "cue": 112
+     },
+     {
+      "surface": "する",
+      "core": "する",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 594.295,
+      "end": 594.555,
+      "score": null,
+      "above": "する",
+      "below": "suru",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 112
+     },
+     {
+      "surface": "な",
+      "core": "な",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 594.555,
+      "end": 594.755,
+      "score": null,
+      "above": "な",
+      "below": "na",
+      "said": "",
+      "runs": [
+       8,
+       9
+      ],
+      "cue": 112
+     },
+     {
+      "surface": "よ",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 594.755,
+      "end": 594.775,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       9,
+       10
+      ],
+      "cue": 112
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "No",
+      "core": "No",
+      "br": true,
+      "cue": 112
+     },
+     {
+      "surface": "hagas",
+      "core": "hagas",
+      "br": false,
+      "cue": 112
+     },
+     {
+      "surface": "nada",
+      "core": "nada",
+      "br": false,
+      "cue": 112
+     },
+     {
+      "surface": "innecesario.",
+      "core": "innecesario",
+      "br": false,
+      "cue": 112
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 109,
+    "gloss": true
+   }
+  },
+  {
+   "id": 9,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 149,
+   "unit": {
+    "start": 658.509,
+    "end": 660.269,
+    "src_text": "では、秘密会談というのは？",
+    "tr_text": "Entonces, ¿eso de la reunión secreta?",
+    "src_words": [
+     {
+      "surface": "で",
+      "core": "で",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 658.509,
+      "end": 658.588,
+      "score": null,
+      "above": "で",
+      "below": "de",
+      "said": "",
+      "runs": [
+       0,
+       1
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "は、",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 658.629,
+      "end": 658.707,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       1,
+       3
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "秘密",
+      "core": "秘密",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 659.029,
+      "end": 659.229,
+      "score": null,
+      "above": "ひみつ",
+      "below": "himitsu",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "会談",
+      "core": "会談",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 659.389,
+      "end": 659.668,
+      "score": null,
+      "above": "かいだん",
+      "below": "kaidan",
+      "said": "",
+      "runs": [
+       5,
+       7
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "と",
+      "core": "と",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 659.788,
+      "end": 659.869,
+      "score": null,
+      "above": "と",
+      "below": "to",
+      "said": "",
+      "runs": [
+       7,
+       8
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "いう",
+      "core": "いう",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 659.909,
+      "end": 660.068,
+      "score": null,
+      "above": "いう",
+      "below": "iu",
+      "said": "",
+      "runs": [
+       8,
+       10
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 660.068,
+      "end": 660.149,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       10,
+       11
+      ],
+      "cue": 149
+     },
+     {
+      "surface": "は？",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 660.188,
+      "end": 660.269,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       11,
+       13
+      ],
+      "cue": 149
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Entonces,",
+      "core": "Entonces",
+      "br": true,
+      "cue": 149
+     },
+     {
+      "surface": "¿eso",
+      "core": "eso",
+      "br": false,
+      "cue": 149
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 149
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 149
+     },
+     {
+      "surface": "reunión",
+      "core": "reunión",
+      "br": false,
+      "cue": 149
+     },
+     {
+      "surface": "secreta?",
+      "core": "secreta",
+      "br": false,
+      "cue": 149
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 149,
+    "gloss": true
+   }
+  },
+  {
+   "id": 10,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 150,
+   "unit": {
+    "start": 660.749,
+    "end": 662.227,
+    "src_text": "空回りのODAだ。",
+    "tr_text": "Es una AOD que no da resultado.",
+    "src_words": [
+     {
+      "surface": "空回り",
+      "core": "空回り",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 660.749,
+      "end": 661.308,
+      "score": null,
+      "above": "からまわり",
+      "below": "karamawari",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 150
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 661.349,
+      "end": 661.428,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 150
+     },
+     {
+      "surface": "ODAだ。",
+      "core": "ODAだ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 661.548,
+      "end": 662.227,
+      "score": null,
+      "above": "おーでぃーえーだ",
+      "below": "oodiieeda",
+      "said": "",
+      "runs": [
+       4,
+       9
+      ],
+      "cue": 150
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Es",
+      "core": "Es",
+      "br": true,
+      "cue": 150
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 150
+     },
+     {
+      "surface": "AOD",
+      "core": "AOD",
+      "br": false,
+      "cue": 150
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 150
+     },
+     {
+      "surface": "no",
+      "core": "no",
+      "br": false,
+      "cue": 150
+     },
+     {
+      "surface": "da",
+      "core": "da",
+      "br": false,
+      "cue": 150
+     },
+     {
+      "surface": "resultado.",
+      "core": "resultado",
+      "br": false,
+      "cue": 150
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 150,
+    "gloss": true
+   }
+  },
+  {
+   "id": 11,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 155,
+   "unit": {
+    "start": 672.019,
+    "end": 674.418,
+    "src_text": "マスコミはオフレコ発言でも流しますよ。",
+    "tr_text": "Los medios filtran incluso declaraciones off the record.",
+    "src_words": [
+     {
+      "surface": "マスコミ",
+      "core": "マスコミ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 672.019,
+      "end": 672.379,
+      "score": null,
+      "above": "ますこみ",
+      "below": "masukomi",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "は",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 672.458,
+      "end": 672.538,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       4,
+       5
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "オフレコ",
+      "core": "オフレコ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 672.698,
+      "end": 673.058,
+      "score": null,
+      "above": "おふれこ",
+      "below": "ofureko",
+      "said": "",
+      "runs": [
+       5,
+       9
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "発言",
+      "core": "発言",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 673.178,
+      "end": 673.418,
+      "score": null,
+      "above": "はつげん",
+      "below": "hatsugen",
+      "said": "",
+      "runs": [
+       9,
+       11
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "で",
+      "core": "で",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 673.538,
+      "end": 673.619,
+      "score": null,
+      "above": "で",
+      "below": "de",
+      "said": "",
+      "runs": [
+       11,
+       12
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "も",
+      "core": "も",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 673.619,
+      "end": 673.698,
+      "score": null,
+      "above": "も",
+      "below": "mo",
+      "said": "",
+      "runs": [
+       12,
+       13
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "流します",
+      "core": "流します",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 673.779,
+      "end": 674.298,
+      "score": null,
+      "above": "ながします",
+      "below": "nagashimasu",
+      "said": "",
+      "runs": [
+       13,
+       17
+      ],
+      "cue": 155
+     },
+     {
+      "surface": "よ。",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 674.339,
+      "end": 674.418,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       17,
+       19
+      ],
+      "cue": 155
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Los",
+      "core": "Los",
+      "br": true,
+      "cue": 155
+     },
+     {
+      "surface": "medios",
+      "core": "medios",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "filtran",
+      "core": "filtran",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "incluso",
+      "core": "incluso",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "declaraciones",
+      "core": "declaraciones",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "off",
+      "core": "off",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "br": false,
+      "cue": 155
+     },
+     {
+      "surface": "record.",
+      "core": "record",
+      "br": false,
+      "cue": 155
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 155,
+    "gloss": true
+   }
+  },
+  {
+   "id": 12,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 160,
+   "unit": {
+    "start": 686.6,
+    "end": 689.639,
+    "src_text": "隊さんの亡命を認めて援助を断るか。",
+    "tr_text": "o reconocer el asilo del camarada y cortar la ayuda.",
+    "src_words": [
+     {
+      "surface": "隊さん",
+      "core": "隊さん",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 686.6,
+      "end": 686.938,
+      "score": null,
+      "above": "たいさん",
+      "below": "taisan",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 686.96,
+      "end": 687.039,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "亡命",
+      "core": "亡命",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 687.159,
+      "end": 687.439,
+      "score": null,
+      "above": "ぼうめい",
+      "below": "boumei",
+      "said": "",
+      "runs": [
+       4,
+       6
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "を",
+      "core": "を",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 687.639,
+      "end": 687.718,
+      "score": null,
+      "above": "を",
+      "below": "o",
+      "said": "",
+      "runs": [
+       6,
+       7
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "認めて",
+      "core": "認めて",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 687.84,
+      "end": 688.239,
+      "score": null,
+      "above": "みとめて",
+      "below": "mitomete",
+      "said": "",
+      "runs": [
+       7,
+       10
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "援助",
+      "core": "援助",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 688.48,
+      "end": 688.72,
+      "score": null,
+      "above": "えんじょ",
+      "below": "enjo",
+      "said": "",
+      "runs": [
+       10,
+       12
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "を",
+      "core": "を",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 688.84,
+      "end": 688.919,
+      "score": null,
+      "above": "を",
+      "below": "o",
+      "said": "",
+      "runs": [
+       12,
+       13
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "断る",
+      "core": "断る",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 689.079,
+      "end": 689.48,
+      "score": null,
+      "above": "ことわる",
+      "below": "kotowaru",
+      "said": "",
+      "runs": [
+       13,
+       15
+      ],
+      "cue": 160
+     },
+     {
+      "surface": "か。",
+      "core": "か",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 689.559,
+      "end": 689.639,
+      "score": null,
+      "above": "か",
+      "below": "ka",
+      "said": "",
+      "runs": [
+       15,
+       17
+      ],
+      "cue": 160
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "o",
+      "core": "o",
+      "br": true,
+      "cue": 160
+     },
+     {
+      "surface": "reconocer",
+      "core": "reconocer",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "el",
+      "core": "el",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "asilo",
+      "core": "asilo",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "del",
+      "core": "del",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "camarada",
+      "core": "camarada",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "y",
+      "core": "y",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "cortar",
+      "core": "cortar",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 160
+     },
+     {
+      "surface": "ayuda.",
+      "core": "ayuda",
+      "br": false,
+      "cue": 160
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 160,
+    "gloss": true
+   }
+  },
+  {
+   "id": 13,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 136,
+   "unit": {
+    "start": 703.417,
+    "end": 703.507,
+    "src_text": "そう！",
+    "tr_text": "¡Sí!",
+    "src_words": [
+     {
+      "surface": "そう！",
+      "core": "そう",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 703.417,
+      "end": 703.437,
+      "score": null,
+      "above": "そう",
+      "below": "sou",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 139
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¡Sí!",
+      "core": "Sí",
+      "br": true,
+      "cue": 139
+     }
+    ],
+    "allowed": [
+     [
+      1
+     ]
+    ],
+    "id": 136,
+    "gloss": true
+   }
+  },
+  {
+   "id": 14,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 167,
+   "unit": {
+    "start": 707.887,
+    "end": 709.567,
+    "src_text": "へい、邪魔邪魔。",
+    "tr_text": "Sí, molesta, molesta.",
+    "src_words": [
+     {
+      "surface": "へい、",
+      "core": "へい",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 707.887,
+      "end": 708.186,
+      "score": null,
+      "above": "へい",
+      "below": "hei",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 167
+     },
+     {
+      "surface": "邪魔",
+      "core": "邪魔",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 709.047,
+      "end": 709.287,
+      "score": null,
+      "above": "じゃま",
+      "below": "jama",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 167
+     },
+     {
+      "surface": "邪魔。",
+      "core": "邪魔",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 709.407,
+      "end": 709.567,
+      "score": null,
+      "above": "じゃま",
+      "below": "jama",
+      "said": "",
+      "runs": [
+       5,
+       8
+      ],
+      "cue": 167
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Sí,",
+      "core": "Sí",
+      "br": true,
+      "cue": 167
+     },
+     {
+      "surface": "molesta,",
+      "core": "molesta",
+      "br": false,
+      "cue": 167
+     },
+     {
+      "surface": "molesta.",
+      "core": "molesta",
+      "br": false,
+      "cue": 167
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 167,
+    "gloss": true
+   }
+  },
+  {
+   "id": 15,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 151,
+   "unit": {
+    "start": 751.858,
+    "end": 753.238,
+    "src_text": "初期型のＨＡ-３だ",
+    "tr_text": "Es un HA-3 de tipo inicial.",
+    "src_words": [
+     {
+      "surface": "初期型",
+      "core": "初期型",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 751.858,
+      "end": 752.338,
+      "score": null,
+      "above": "しょきがた",
+      "below": "shokigata",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 154
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 752.338,
+      "end": 752.358,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 154
+     },
+     {
+      "surface": "ＨＡ-",
+      "core": "ＨＡ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 752.678,
+      "end": 752.958,
+      "score": null,
+      "above": "えいちえー",
+      "below": "eichiee",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 154
+     },
+     {
+      "surface": "３だ",
+      "core": "３だ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 752.958,
+      "end": 753.238,
+      "score": null,
+      "above": "すりーだ",
+      "below": "suriida",
+      "said": "",
+      "runs": [
+       7,
+       9
+      ],
+      "cue": 154
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Es",
+      "core": "Es",
+      "br": true,
+      "cue": 154
+     },
+     {
+      "surface": "un",
+      "core": "un",
+      "br": false,
+      "cue": 154
+     },
+     {
+      "surface": "HA-3",
+      "core": "HA-3",
+      "br": false,
+      "cue": 154
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 154
+     },
+     {
+      "surface": "tipo",
+      "core": "tipo",
+      "br": false,
+      "cue": 154
+     },
+     {
+      "surface": "inicial.",
+      "core": "inicial",
+      "br": false,
+      "cue": 154
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 151,
+    "gloss": true
+   }
+  },
+  {
+   "id": 16,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 154,
+   "unit": {
+    "start": 761.279,
+    "end": 761.769,
+    "src_text": "合流しろ",
+    "tr_text": "Reúnanse.",
+    "src_words": [
+     {
+      "surface": "合流",
+      "core": "合流",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 761.279,
+      "end": 761.619,
+      "score": null,
+      "above": "ごうりゅう",
+      "below": "gouryuu",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 157
+     },
+     {
+      "surface": "しろ",
+      "core": "しろ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 761.619,
+      "end": 761.719,
+      "score": null,
+      "above": "しろ",
+      "below": "shiro",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 157
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Reúnanse.",
+      "core": "Reúnanse",
+      "br": true,
+      "cue": 157
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1
+     ]
+    ],
+    "id": 154,
+    "gloss": true
+   }
+  },
+  {
+   "id": 17,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 187,
+   "unit": {
+    "start": 783.215,
+    "end": 783.375,
+    "src_text": "いや。",
+    "tr_text": "No.",
+    "src_words": [
+     {
+      "surface": "いや。",
+      "core": "いや",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 783.215,
+      "end": 783.375,
+      "score": null,
+      "above": "いや",
+      "below": "iya",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 187
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "No.",
+      "core": "No",
+      "br": true,
+      "cue": 187
+     }
+    ],
+    "allowed": [
+     [
+      1
+     ]
+    ],
+    "id": 187,
+    "gloss": true
+   }
+  },
+  {
+   "id": 18,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 158,
+   "unit": {
+    "start": 783.879,
+    "end": 784.279,
+    "src_text": "えっ ホント!?",
+    "tr_text": "¡Eh, ¿en serio?!",
+    "src_words": [
+     {
+      "surface": "えっ",
+      "core": "えっ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 783.879,
+      "end": 784.039,
+      "score": null,
+      "above": "えっ",
+      "below": "e",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 161
+     },
+     {
+      "surface": "ホント!?",
+      "core": "ホント",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 784.039,
+      "end": 784.279,
+      "score": null,
+      "above": "ほんと",
+      "below": "honto",
+      "said": "",
+      "runs": [
+       3,
+       8
+      ],
+      "cue": 161
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¡Eh,",
+      "core": "Eh",
+      "br": true,
+      "cue": 161
+     },
+     {
+      "surface": "¿en",
+      "core": "en",
+      "br": false,
+      "cue": 161
+     },
+     {
+      "surface": "serio?!",
+      "core": "serio",
+      "br": false,
+      "cue": 161
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "id": 158,
+    "gloss": true
+   }
+  },
+  {
+   "id": 19,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 165,
+   "unit": {
+    "start": 806.36,
+    "end": 807.2,
+    "src_text": "その程度は“並”ね",
+    "tr_text": "Eso es 'normal'.",
+    "src_words": [
+     {
+      "surface": "その",
+      "core": "その",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 806.36,
+      "end": 806.48,
+      "score": null,
+      "above": "その",
+      "below": "sono",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 168
+     },
+     {
+      "surface": "程度",
+      "core": "程度",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 806.48,
+      "end": 806.76,
+      "score": null,
+      "above": "ていど",
+      "below": "teido",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 168
+     },
+     {
+      "surface": "は“",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 806.76,
+      "end": 806.86,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       4,
+       6
+      ],
+      "cue": 168
+     },
+     {
+      "surface": "並”",
+      "core": "並",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 806.86,
+      "end": 806.88,
+      "score": null,
+      "above": "なみ",
+      "below": "nami",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 168
+     },
+     {
+      "surface": "ね",
+      "core": "ね",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 807.14,
+      "end": 807.16,
+      "score": null,
+      "above": "ね",
+      "below": "ne",
+      "said": "",
+      "runs": [
+       8,
+       9
+      ],
+      "cue": 168
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Eso",
+      "core": "Eso",
+      "br": true,
+      "cue": 168
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 168
+     },
+     {
+      "surface": "'normal'.",
+      "core": "normal",
+      "br": false,
+      "cue": 168
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 165,
+    "gloss": true
+   }
+  },
+  {
+   "id": 20,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 167,
+   "unit": {
+    "start": 810.84,
+    "end": 815.36,
+    "src_text": "私たちに必要なのは　“絶対に倒せる距離まで接敵する能力”よ",
+    "tr_text": "Lo que necesitamos es 'la capacidad de acercarse a una distancia en la que se pueda derribar con certeza'.",
+    "src_words": [
+     {
+      "surface": "私たち",
+      "core": "私たち",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 810.84,
+      "end": 811.32,
+      "score": null,
+      "above": "わたくしたち",
+      "below": "watakushitachi",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 811.32,
+      "end": 811.56,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "必要な",
+      "core": "必要な",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 811.56,
+      "end": 811.96,
+      "score": null,
+      "above": "ひつような",
+      "below": "hitsuyouna",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 811.96,
+      "end": 812.06,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       7,
+       8
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "は “",
+      "core": "は",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 812.06,
+      "end": 812.08,
+      "score": null,
+      "above": "は",
+      "below": "wa",
+      "said": "",
+      "runs": [
+       8,
+       11
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "絶対",
+      "core": "絶対",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 812.64,
+      "end": 813.1,
+      "score": null,
+      "above": "ぜったい",
+      "below": "zettai",
+      "said": "",
+      "runs": [
+       11,
+       13
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 813.1,
+      "end": 813.22,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       13,
+       14
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "倒せる",
+      "core": "倒せる",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 813.22,
+      "end": 813.7,
+      "score": null,
+      "above": "たおせる",
+      "below": "taoseru",
+      "said": "",
+      "runs": [
+       14,
+       17
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "距離",
+      "core": "距離",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 813.7,
+      "end": 814.0,
+      "score": null,
+      "above": "きょり",
+      "below": "kyori",
+      "said": "",
+      "runs": [
+       17,
+       19
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "まで",
+      "core": "まで",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 814.0,
+      "end": 814.12,
+      "score": null,
+      "above": "まで",
+      "below": "made",
+      "said": "",
+      "runs": [
+       19,
+       21
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "接敵",
+      "core": "接敵",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 814.12,
+      "end": 814.6,
+      "score": null,
+      "above": "せってき",
+      "below": "setteki",
+      "said": "",
+      "runs": [
+       21,
+       23
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "する",
+      "core": "する",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 814.6,
+      "end": 814.8,
+      "score": null,
+      "above": "する",
+      "below": "suru",
+      "said": "",
+      "runs": [
+       23,
+       25
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "能力”",
+      "core": "能力",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 814.8,
+      "end": 815.0,
+      "score": null,
+      "above": "のうりょく",
+      "below": "nouryoku",
+      "said": "",
+      "runs": [
+       25,
+       28
+      ],
+      "cue": 170
+     },
+     {
+      "surface": "よ",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 815.3,
+      "end": 815.32,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       28,
+       29
+      ],
+      "cue": 170
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Lo",
+      "core": "Lo",
+      "br": true,
+      "cue": 170
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "necesitamos",
+      "core": "necesitamos",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "es",
+      "core": "es",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "'la",
+      "core": "la",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "capacidad",
+      "core": "capacidad",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "acercarse",
+      "core": "acercarse",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "distancia",
+      "core": "distancia",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "en",
+      "core": "en",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "se",
+      "core": "se",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "pueda",
+      "core": "pueda",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "derribar",
+      "core": "derribar",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "con",
+      "core": "con",
+      "br": false,
+      "cue": 170
+     },
+     {
+      "surface": "certeza'.",
+      "core": "certeza",
+      "br": false,
+      "cue": 170
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 167,
+    "gloss": true
+   }
+  },
+  {
+   "id": 21,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 210,
+   "unit": {
+    "start": 839.465,
+    "end": 840.465,
+    "src_text": "それにショットガン？",
+    "tr_text": "¿Y además una escopeta?",
+    "src_words": [
+     {
+      "surface": "それ",
+      "core": "それ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 839.465,
+      "end": 839.624,
+      "score": null,
+      "above": "それ",
+      "below": "sore",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 839.664,
+      "end": 839.745,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "ショット",
+      "core": "ショット",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 839.904,
+      "end": 840.184,
+      "score": null,
+      "above": "しょっと",
+      "below": "shotto",
+      "said": "",
+      "runs": [
+       3,
+       7
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "ガン？",
+      "core": "ガン",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 840.304,
+      "end": 840.465,
+      "score": null,
+      "above": "がん",
+      "below": "gan",
+      "said": "",
+      "runs": [
+       7,
+       10
+      ],
+      "cue": 210
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¿Y",
+      "core": "Y",
+      "br": true,
+      "cue": 210
+     },
+     {
+      "surface": "además",
+      "core": "además",
+      "br": false,
+      "cue": 210
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 210
+     },
+     {
+      "surface": "escopeta?",
+      "core": "escopeta",
+      "br": false,
+      "cue": 210
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 210,
+    "gloss": true
+   }
+  },
+  {
+   "id": 22,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 219,
+   "unit": {
+    "start": 866.97,
+    "end": 869.169,
+    "src_text": "それまでに逆探で星を見つけとかないとね。",
+    "tr_text": "Tenemos que encontrar la estrella con el rastreo inverso antes de eso.",
+    "src_words": [
+     {
+      "surface": "それ",
+      "core": "それ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 866.97,
+      "end": 867.13,
+      "score": null,
+      "above": "それ",
+      "below": "sore",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "まで",
+      "core": "まで",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 867.17,
+      "end": 867.29,
+      "score": null,
+      "above": "まで",
+      "below": "made",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 867.29,
+      "end": 867.37,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       4,
+       5
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "逆探",
+      "core": "逆探",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 867.45,
+      "end": 867.729,
+      "score": null,
+      "above": "ぎゃくたん",
+      "below": "gyakutan",
+      "said": "",
+      "runs": [
+       5,
+       7
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "で",
+      "core": "で",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 867.81,
+      "end": 867.89,
+      "score": null,
+      "above": "で",
+      "below": "de",
+      "said": "",
+      "runs": [
+       7,
+       8
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "星",
+      "core": "星",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 867.97,
+      "end": 868.049,
+      "score": null,
+      "above": "ほし",
+      "below": "hoshi",
+      "said": "",
+      "runs": [
+       8,
+       9
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "を",
+      "core": "を",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 868.17,
+      "end": 868.25,
+      "score": null,
+      "above": "を",
+      "below": "o",
+      "said": "",
+      "runs": [
+       9,
+       10
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "見つけとかない",
+      "core": "見つけとかない",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 868.33,
+      "end": 868.93,
+      "score": null,
+      "above": "みつけとかない",
+      "below": "mitsuketokanai",
+      "said": "",
+      "runs": [
+       10,
+       17
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "と",
+      "core": "と",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 868.93,
+      "end": 869.01,
+      "score": null,
+      "above": "と",
+      "below": "to",
+      "said": "",
+      "runs": [
+       17,
+       18
+      ],
+      "cue": 219
+     },
+     {
+      "surface": "ね。",
+      "core": "ね",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 869.09,
+      "end": 869.169,
+      "score": null,
+      "above": "ね",
+      "below": "ne",
+      "said": "",
+      "runs": [
+       18,
+       20
+      ],
+      "cue": 219
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Tenemos",
+      "core": "Tenemos",
+      "br": true,
+      "cue": 219
+     },
+     {
+      "surface": "que",
+      "core": "que",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "encontrar",
+      "core": "encontrar",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "estrella",
+      "core": "estrella",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "con",
+      "core": "con",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "el",
+      "core": "el",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "rastreo",
+      "core": "rastreo",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "inverso",
+      "core": "inverso",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "antes",
+      "core": "antes",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 219
+     },
+     {
+      "surface": "eso.",
+      "core": "eso",
+      "br": false,
+      "cue": 219
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 219,
+    "gloss": true
+   }
+  },
+  {
+   "id": 23,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 192,
+   "unit": {
+    "start": 878.742,
+    "end": 880.122,
+    "src_text": "いわゆる　人格乗っ取り型",
+    "tr_text": "El llamado tipo de secuestro de personalidad.",
+    "src_words": [
+     {
+      "surface": "いわゆる",
+      "core": "いわゆる",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 878.742,
+      "end": 879.242,
+      "score": null,
+      "above": "いわゆる",
+      "below": "iwayuru",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 195
+     },
+     {
+      "surface": "人格",
+      "core": "人格",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 879.242,
+      "end": 879.682,
+      "score": null,
+      "above": "じんかく",
+      "below": "jinkaku",
+      "said": "",
+      "runs": [
+       5,
+       7
+      ],
+      "cue": 195
+     },
+     {
+      "surface": "乗っ取り型",
+      "core": "乗っ取り型",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 879.682,
+      "end": 880.122,
+      "score": null,
+      "above": "のっとりがた",
+      "below": "nottorigata",
+      "said": "",
+      "runs": [
+       7,
+       12
+      ],
+      "cue": 195
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "El",
+      "core": "El",
+      "br": true,
+      "cue": 195
+     },
+     {
+      "surface": "llamado",
+      "core": "llamado",
+      "br": false,
+      "cue": 195
+     },
+     {
+      "surface": "tipo",
+      "core": "tipo",
+      "br": false,
+      "cue": 195
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 195
+     },
+     {
+      "surface": "secuestro",
+      "core": "secuestro",
+      "br": false,
+      "cue": 195
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 195
+     },
+     {
+      "surface": "personalidad.",
+      "core": "personalidad",
+      "br": false,
+      "cue": 195
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 192,
+    "gloss": true
+   }
+  },
+  {
+   "id": 24,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 220,
+   "unit": {
+    "start": 976.124,
+    "end": 978.024,
+    "src_text": "食堂街担当だったら もっとだろ",
+    "tr_text": "Si estuvieras a cargo del distrito de restaurantes, sería peor.",
+    "src_words": [
+     {
+      "surface": "食堂街",
+      "core": "食堂街",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 976.124,
+      "end": 976.644,
+      "score": null,
+      "above": "しょくどうがい",
+      "below": "shokudougai",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 223
+     },
+     {
+      "surface": "担当だったら",
+      "core": "担当だったら",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 976.644,
+      "end": 977.224,
+      "score": null,
+      "above": "たんとうだったら",
+      "below": "tantoudattara",
+      "said": "",
+      "runs": [
+       3,
+       9
+      ],
+      "cue": 223
+     },
+     {
+      "surface": "もっとだろ",
+      "core": "もっとだろ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 977.584,
+      "end": 978.024,
+      "score": null,
+      "above": "もっとだろ",
+      "below": "mottodaro",
+      "said": "",
+      "runs": [
+       10,
+       15
+      ],
+      "cue": 223
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Si",
+      "core": "Si",
+      "br": true,
+      "cue": 223
+     },
+     {
+      "surface": "estuvieras",
+      "core": "estuvieras",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "cargo",
+      "core": "cargo",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "del",
+      "core": "del",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "distrito",
+      "core": "distrito",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "restaurantes,",
+      "core": "restaurantes",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "sería",
+      "core": "sería",
+      "br": false,
+      "cue": 223
+     },
+     {
+      "surface": "peor.",
+      "core": "peor",
+      "br": false,
+      "cue": 223
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 220,
+    "gloss": true
+   }
+  },
+  {
+   "id": 25,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 227,
+   "unit": {
+    "start": 994.344,
+    "end": 996.204,
+    "src_text": "ビニル袋に　割れたコップ捨てるなよな！",
+    "tr_text": "¡No tires vasos rotos en la bolsa de plástico!",
+    "src_words": [
+     {
+      "surface": "ビニル",
+      "core": "ビニル",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 994.344,
+      "end": 994.804,
+      "score": null,
+      "above": "びにる",
+      "below": "biniru",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "袋",
+      "core": "袋",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 994.804,
+      "end": 994.984,
+      "score": null,
+      "above": "ふくろ",
+      "below": "fukuro",
+      "said": "",
+      "runs": [
+       3,
+       4
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 994.984,
+      "end": 995.104,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       4,
+       5
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "割れた",
+      "core": "割れた",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 995.104,
+      "end": 995.404,
+      "score": null,
+      "above": "われた",
+      "below": "wareta",
+      "said": "",
+      "runs": [
+       6,
+       9
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "コップ",
+      "core": "コップ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 995.404,
+      "end": 995.684,
+      "score": null,
+      "above": "こっぷ",
+      "below": "koppu",
+      "said": "",
+      "runs": [
+       9,
+       12
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "捨てる",
+      "core": "捨てる",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 995.684,
+      "end": 995.964,
+      "score": null,
+      "above": "すてる",
+      "below": "suteru",
+      "said": "",
+      "runs": [
+       12,
+       15
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "な",
+      "core": "な",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 995.964,
+      "end": 996.064,
+      "score": null,
+      "above": "な",
+      "below": "na",
+      "said": "",
+      "runs": [
+       15,
+       16
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "よ",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 996.064,
+      "end": 996.144,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       16,
+       17
+      ],
+      "cue": 230
+     },
+     {
+      "surface": "な！",
+      "core": "な",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 996.144,
+      "end": 996.164,
+      "score": null,
+      "above": "な",
+      "below": "na",
+      "said": "",
+      "runs": [
+       17,
+       19
+      ],
+      "cue": 230
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¡No",
+      "core": "No",
+      "br": true,
+      "cue": 230
+     },
+     {
+      "surface": "tires",
+      "core": "tires",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "vasos",
+      "core": "vasos",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "rotos",
+      "core": "rotos",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "en",
+      "core": "en",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "la",
+      "core": "la",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "bolsa",
+      "core": "bolsa",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 230
+     },
+     {
+      "surface": "plástico!",
+      "core": "plástico",
+      "br": false,
+      "cue": 230
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 227,
+    "gloss": true
+   }
+  },
+  {
+   "id": 26,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "subtitles",
+   "unit_id": 270,
+   "unit": {
+    "start": 1120.807,
+    "end": 1123.228,
+    "src_text": "ただのゴミ回収業者の　いたずらかもよ？",
+    "tr_text": "¿Podría ser solo una broma de un recolector de basura?",
+    "src_words": [
+     {
+      "surface": "ただ",
+      "core": "ただ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1120.807,
+      "end": 1121.087,
+      "score": null,
+      "above": "ただ",
+      "below": "tada",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1121.087,
+      "end": 1121.287,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       2,
+       3
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "ゴミ",
+      "core": "ゴミ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1121.287,
+      "end": 1121.587,
+      "score": null,
+      "above": "ごみ",
+      "below": "gomi",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "回収業者",
+      "core": "回収業者",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1121.587,
+      "end": 1122.268,
+      "score": null,
+      "above": "かいしゅうぎょうしゃ",
+      "below": "kaishuugyousha",
+      "said": "",
+      "runs": [
+       5,
+       9
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "の",
+      "core": "の",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1122.268,
+      "end": 1122.288,
+      "score": null,
+      "above": "の",
+      "below": "no",
+      "said": "",
+      "runs": [
+       9,
+       10
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "いたずら",
+      "core": "いたずら",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1122.628,
+      "end": 1122.948,
+      "score": null,
+      "above": "いたずら",
+      "below": "itazura",
+      "said": "",
+      "runs": [
+       11,
+       15
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "か",
+      "core": "か",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1122.948,
+      "end": 1123.048,
+      "score": null,
+      "above": "か",
+      "below": "ka",
+      "said": "",
+      "runs": [
+       15,
+       16
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "も",
+      "core": "も",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1123.048,
+      "end": 1123.168,
+      "score": null,
+      "above": "も",
+      "below": "mo",
+      "said": "",
+      "runs": [
+       16,
+       17
+      ],
+      "cue": 273
+     },
+     {
+      "surface": "よ？",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1123.168,
+      "end": 1123.188,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       17,
+       19
+      ],
+      "cue": 273
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¿Podría",
+      "core": "Podría",
+      "br": true,
+      "cue": 273
+     },
+     {
+      "surface": "ser",
+      "core": "ser",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "solo",
+      "core": "solo",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "una",
+      "core": "una",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "broma",
+      "core": "broma",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "un",
+      "core": "un",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "recolector",
+      "core": "recolector",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "de",
+      "core": "de",
+      "br": false,
+      "cue": 273
+     },
+     {
+      "surface": "basura?",
+      "core": "basura",
+      "br": false,
+      "cue": 273
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 270,
+    "gloss": true
+   }
+  },
+  {
+   "id": 27,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 311,
+   "unit": {
+    "start": 1146.014,
+    "end": 1148.975,
+    "src_text": "前軍事政権指導者マレスに疑いがかかるからよ。",
+    "tr_text": "y las sospechas recaerían en Mares, el líder del antiguo régimen militar.",
+    "src_words": [
+     {
+      "surface": "前",
+      "core": "前",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1146.014,
+      "end": 1146.095,
+      "score": null,
+      "above": "ぜん",
+      "below": "zen",
+      "said": "",
+      "runs": [
+       0,
+       1
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "軍事",
+      "core": "軍事",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1146.255,
+      "end": 1146.494,
+      "score": null,
+      "above": "ぐんじ",
+      "below": "gunji",
+      "said": "",
+      "runs": [
+       1,
+       3
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "政権",
+      "core": "政権",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1146.575,
+      "end": 1146.815,
+      "score": null,
+      "above": "せいけん",
+      "below": "seiken",
+      "said": "",
+      "runs": [
+       3,
+       5
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "指導者",
+      "core": "指導者",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1146.975,
+      "end": 1147.255,
+      "score": null,
+      "above": "しどうしゃ",
+      "below": "shidousha",
+      "said": "",
+      "runs": [
+       5,
+       8
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "マレ",
+      "core": "マレ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1147.375,
+      "end": 1147.574,
+      "score": null,
+      "above": "まれ",
+      "below": "mare",
+      "said": "",
+      "runs": [
+       8,
+       10
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "ス",
+      "core": "ス",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1147.575,
+      "end": 1147.655,
+      "score": null,
+      "above": "す",
+      "below": "su",
+      "said": "",
+      "runs": [
+       10,
+       11
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "に",
+      "core": "に",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1147.695,
+      "end": 1147.775,
+      "score": null,
+      "above": "に",
+      "below": "ni",
+      "said": "",
+      "runs": [
+       11,
+       12
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "疑い",
+      "core": "疑い",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1147.855,
+      "end": 1148.214,
+      "score": null,
+      "above": "うたがい",
+      "below": "utagai",
+      "said": "",
+      "runs": [
+       12,
+       14
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "が",
+      "core": "が",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1148.215,
+      "end": 1148.295,
+      "score": null,
+      "above": "が",
+      "below": "ga",
+      "said": "",
+      "runs": [
+       14,
+       15
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "かかる",
+      "core": "かかる",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1148.375,
+      "end": 1148.655,
+      "score": null,
+      "above": "かかる",
+      "below": "kakaru",
+      "said": "",
+      "runs": [
+       15,
+       18
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "から",
+      "core": "から",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1148.695,
+      "end": 1148.855,
+      "score": null,
+      "above": "から",
+      "below": "kara",
+      "said": "",
+      "runs": [
+       18,
+       20
+      ],
+      "cue": 311
+     },
+     {
+      "surface": "よ。",
+      "core": "よ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1148.895,
+      "end": 1148.975,
+      "score": null,
+      "above": "よ",
+      "below": "yo",
+      "said": "",
+      "runs": [
+       20,
+       22
+      ],
+      "cue": 311
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "y",
+      "core": "y",
+      "br": true,
+      "cue": 311
+     },
+     {
+      "surface": "las",
+      "core": "las",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "sospechas",
+      "core": "sospechas",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "recaerían",
+      "core": "recaerían",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "en",
+      "core": "en",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "Mares,",
+      "core": "Mares",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "el",
+      "core": "el",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "líder",
+      "core": "líder",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "del",
+      "core": "del",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "antiguo",
+      "core": "antiguo",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "régimen",
+      "core": "régimen",
+      "br": false,
+      "cue": 311
+     },
+     {
+      "surface": "militar.",
+      "core": "militar",
+      "br": false,
+      "cue": 311
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 311,
+    "gloss": true
+   }
+  },
+  {
+   "id": 28,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 320,
+   "unit": {
+    "start": 1177.07,
+    "end": 1179.95,
+    "src_text": "暗号変換シュトラウスOP257で送るぜ。",
+    "tr_text": "Lo enviaré con el cifrado Strauss OP257.",
+    "src_words": [
+     {
+      "surface": "暗号",
+      "core": "暗号",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1177.07,
+      "end": 1177.31,
+      "score": null,
+      "above": "あんごう",
+      "below": "angou",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "変換",
+      "core": "変換",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1177.47,
+      "end": 1177.63,
+      "score": null,
+      "above": "へんかん",
+      "below": "henkan",
+      "said": "",
+      "runs": [
+       2,
+       4
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "シュトラウス",
+      "core": "シュトラウス",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1177.83,
+      "end": 1178.23,
+      "score": null,
+      "above": "しゅとらうす",
+      "below": "shutorausu",
+      "said": "",
+      "runs": [
+       4,
+       10
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "OP",
+      "core": "OP",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1178.39,
+      "end": 1179.229,
+      "score": null,
+      "above": "おーぴー",
+      "below": "oopii",
+      "said": "",
+      "runs": [
+       10,
+       12
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "257",
+      "core": "257",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1178.39,
+      "end": 1179.229,
+      "score": null,
+      "above": "にひゃくごじゅうなな",
+      "below": "nihyakugojuunana",
+      "said": "",
+      "runs": [
+       12,
+       15
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "で",
+      "core": "で",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1179.35,
+      "end": 1179.43,
+      "score": null,
+      "above": "で",
+      "below": "de",
+      "said": "",
+      "runs": [
+       15,
+       16
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "送る",
+      "core": "送る",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1179.55,
+      "end": 1179.79,
+      "score": null,
+      "above": "おくる",
+      "below": "okuru",
+      "said": "",
+      "runs": [
+       16,
+       18
+      ],
+      "cue": 320
+     },
+     {
+      "surface": "ぜ。",
+      "core": "ぜ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1179.87,
+      "end": 1179.95,
+      "score": null,
+      "above": "ぜ",
+      "below": "ze",
+      "said": "",
+      "runs": [
+       18,
+       20
+      ],
+      "cue": 320
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "Lo",
+      "core": "Lo",
+      "br": true,
+      "cue": 320
+     },
+     {
+      "surface": "enviaré",
+      "core": "enviaré",
+      "br": false,
+      "cue": 320
+     },
+     {
+      "surface": "con",
+      "core": "con",
+      "br": false,
+      "cue": 320
+     },
+     {
+      "surface": "el",
+      "core": "el",
+      "br": false,
+      "cue": 320
+     },
+     {
+      "surface": "cifrado",
+      "core": "cifrado",
+      "br": false,
+      "cue": 320
+     },
+     {
+      "surface": "Strauss",
+      "core": "Strauss",
+      "br": false,
+      "cue": 320
+     },
+     {
+      "surface": "OP257.",
+      "core": "OP257",
+      "br": false,
+      "cue": 320
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 320,
+    "gloss": true
+   }
+  },
+  {
+   "id": 29,
+   "part": "check",
+   "run": "gits-s01e02-ja",
+   "job": 0,
+   "source": "transcript",
+   "unit_id": 352,
+   "unit": {
+    "start": 1296.199,
+    "end": 1296.32,
+    "src_text": "ああ！",
+    "tr_text": "¡Ah!",
+    "src_words": [
+     {
+      "surface": "ああ！",
+      "core": "ああ",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1296.199,
+      "end": 1296.32,
+      "score": null,
+      "above": "ああ",
+      "below": "aa",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 352
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "¡Ah!",
+      "core": "Ah",
+      "br": true,
+      "cue": 352
+     }
+    ],
+    "allowed": [
+     [
+      1
+     ]
+    ],
+    "id": 352,
+    "gloss": true
+   }
+  }
+ ]
+}

@@ -1,0 +1,7961 @@
+{
+ "set": "en-zh-gloss",
+ "seed": 20261121,
+ "units": [
+  {
+   "id": 0,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 38,
+   "unit": {
+    "start": 129.307,
+    "end": 132.529,
+    "src_text": "We are the Olympic triple jump champions.",
+    "tr_text": "我们是奥运三级跳远冠军。",
+    "src_words": [
+     {
+      "surface": "We",
+      "core": "We",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 129.307,
+      "end": 129.587,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       2
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "are",
+      "core": "are",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 129.587,
+      "end": 130.588,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       3,
+       6
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 130.588,
+      "end": 130.748,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       7,
+       10
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "Olympic",
+      "core": "Olympic",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 130.748,
+      "end": 131.068,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       18
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "triple",
+      "core": "triple",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 131.068,
+      "end": 131.188,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       25
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "jump",
+      "core": "jump",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 131.188,
+      "end": 131.368,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       26,
+       30
+      ],
+      "cue": 38
+     },
+     {
+      "surface": "champions.",
+      "core": "champions",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 131.368,
+      "end": 132.529,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       31,
+       41
+      ],
+      "cue": 38
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "我们",
+      "core": "我们",
+      "br": true,
+      "cue": 38
+     },
+     {
+      "surface": "是",
+      "core": "是",
+      "br": false,
+      "cue": 38
+     },
+     {
+      "surface": "奥运",
+      "core": "奥运",
+      "br": false,
+      "cue": 38
+     },
+     {
+      "surface": "三级跳远",
+      "core": "三级跳远",
+      "br": false,
+      "cue": 38
+     },
+     {
+      "surface": "冠军。",
+      "core": "冠军",
+      "br": false,
+      "cue": 38
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 38,
+    "gloss": true
+   }
+  },
+  {
+   "id": 1,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 41,
+   "unit": {
+    "start": 141.635,
+    "end": 143.256,
+    "src_text": "Don't wake Daniel.",
+    "tr_text": "别吵醒丹尼尔。",
+    "src_words": [
+     {
+      "surface": "Don't",
+      "core": "Don't",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 141.635,
+      "end": 142.116,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 41
+     },
+     {
+      "surface": "wake",
+      "core": "wake",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 142.116,
+      "end": 142.576,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       10
+      ],
+      "cue": 41
+     },
+     {
+      "surface": "Daniel.",
+      "core": "Daniel",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 142.576,
+      "end": 143.256,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       18
+      ],
+      "cue": 41
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "别",
+      "core": "别",
+      "br": true,
+      "cue": 41
+     },
+     {
+      "surface": "吵醒",
+      "core": "吵醒",
+      "br": false,
+      "cue": 41
+     },
+     {
+      "surface": "丹尼尔。",
+      "core": "丹尼尔",
+      "br": false,
+      "cue": 41
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 41,
+    "gloss": true
+   }
+  },
+  {
+   "id": 2,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 80,
+   "unit": {
+    "start": 301.27,
+    "end": 306.909,
+    "src_text": "Maybe if we wake up early, we can have sex in the morning.",
+    "tr_text": "也许如果我们早点醒，我们可以在早上做爱。",
+    "src_words": [
+     {
+      "surface": "Maybe",
+      "core": "Maybe",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 301.27,
+      "end": 301.55,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "if",
+      "core": "if",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 301.61,
+      "end": 301.729,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "we",
+      "core": "we",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 301.75,
+      "end": 301.87,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       9,
+       11
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "wake",
+      "core": "wake",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 302.07,
+      "end": 302.309,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       16
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "up",
+      "core": "up",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 302.39,
+      "end": 302.569,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       17,
+       19
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "early,",
+      "core": "early",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 302.75,
+      "end": 303.31,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       20,
+       26
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "we",
+      "core": "we",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 304.15,
+      "end": 304.27,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       27,
+       29
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "can",
+      "core": "can",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 304.39,
+      "end": 304.55,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       30,
+       33
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "have",
+      "core": "have",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 304.63,
+      "end": 304.87,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       34,
+       38
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "sex",
+      "core": "sex",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 305.27,
+      "end": 305.549,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       39,
+       42
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "in",
+      "core": "in",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 305.83,
+      "end": 305.99,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       43,
+       45
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 306.03,
+      "end": 306.149,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       46,
+       49
+      ],
+      "cue": 80
+     },
+     {
+      "surface": "morning.",
+      "core": "morning",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 306.31,
+      "end": 306.909,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       50,
+       58
+      ],
+      "cue": 80
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "也许",
+      "core": "也许",
+      "br": true,
+      "cue": 80
+     },
+     {
+      "surface": "如果",
+      "core": "如果",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "我们",
+      "core": "我们",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "早点",
+      "core": "早点",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "醒，",
+      "core": "醒",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "我们",
+      "core": "我们",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "可以",
+      "core": "可以",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "在",
+      "core": "在",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "早上",
+      "core": "早上",
+      "br": false,
+      "cue": 80
+     },
+     {
+      "surface": "做爱。",
+      "core": "做爱",
+      "br": false,
+      "cue": 80
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 80,
+    "gloss": true
+   }
+  },
+  {
+   "id": 3,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 101,
+   "unit": {
+    "start": 372.935,
+    "end": 373.455,
+    "src_text": "Sounds right.",
+    "tr_text": "听起来没错。",
+    "src_words": [
+     {
+      "surface": "Sounds",
+      "core": "Sounds",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 372.935,
+      "end": 373.154,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       6
+      ],
+      "cue": 101
+     },
+     {
+      "surface": "right.",
+      "core": "right",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 373.215,
+      "end": 373.455,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       7,
+       13
+      ],
+      "cue": 101
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "听",
+      "core": "听",
+      "br": true,
+      "cue": 101
+     },
+     {
+      "surface": "起来",
+      "core": "起来",
+      "br": false,
+      "cue": 101
+     },
+     {
+      "surface": "没错。",
+      "core": "没错",
+      "br": false,
+      "cue": 101
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "id": 101,
+    "gloss": true
+   }
+  },
+  {
+   "id": 4,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 133,
+   "unit": {
+    "start": 450.824,
+    "end": 452.985,
+    "src_text": "We used to go out with each other! Long time ago.",
+    "tr_text": "——我们以前交往过！——很久以前了。",
+    "src_words": [
+     {
+      "surface": "We",
+      "core": "We",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 450.824,
+      "end": 450.984,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       1,
+       3
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "used",
+      "core": "used",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 450.984,
+      "end": 451.104,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       8
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "to",
+      "core": "to",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.104,
+      "end": 451.204,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       9,
+       11
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "go",
+      "core": "go",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.204,
+      "end": 451.424,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       14
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "out",
+      "core": "out",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.424,
+      "end": 451.604,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       15,
+       18
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "with",
+      "core": "with",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.604,
+      "end": 451.764,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       23
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "each",
+      "core": "each",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.764,
+      "end": 451.984,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       24,
+       28
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "other!",
+      "core": "other",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 451.984,
+      "end": 452.365,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       29,
+       35
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "Long",
+      "core": "Long",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 452.365,
+      "end": 452.625,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       37,
+       41
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "time",
+      "core": "time",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 452.625,
+      "end": 452.825,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       42,
+       46
+      ],
+      "cue": 133
+     },
+     {
+      "surface": "ago.",
+      "core": "ago",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 452.825,
+      "end": 452.985,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       47,
+       51
+      ],
+      "cue": 133
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "——我们",
+      "core": "我们",
+      "br": true,
+      "cue": 133
+     },
+     {
+      "surface": "以前",
+      "core": "以前",
+      "br": false,
+      "cue": 133
+     },
+     {
+      "surface": "交往",
+      "core": "交往",
+      "br": false,
+      "cue": 133
+     },
+     {
+      "surface": "过！——",
+      "core": "过",
+      "br": false,
+      "cue": 133
+     },
+     {
+      "surface": "很久以前",
+      "core": "很久以前",
+      "br": false,
+      "cue": 133
+     },
+     {
+      "surface": "了。",
+      "core": "了",
+      "br": false,
+      "cue": 133
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 133,
+    "gloss": true
+   }
+  },
+  {
+   "id": 5,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 138,
+   "unit": {
+    "start": 467.755,
+    "end": 468.936,
+    "src_text": "How old do you think we are?",
+    "tr_text": "你觉得我们多大？",
+    "src_words": [
+     {
+      "surface": "How",
+      "core": "How",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 467.755,
+      "end": 467.975,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "old",
+      "core": "old",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 467.975,
+      "end": 468.155,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "do",
+      "core": "do",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 468.155,
+      "end": 468.195,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       10
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 468.195,
+      "end": 468.295,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       14
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "think",
+      "core": "think",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 468.295,
+      "end": 468.516,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       15,
+       20
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "we",
+      "core": "we",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 468.516,
+      "end": 468.736,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       21,
+       23
+      ],
+      "cue": 138
+     },
+     {
+      "surface": "are?",
+      "core": "are",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 468.736,
+      "end": 468.936,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       24,
+       28
+      ],
+      "cue": 138
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "你",
+      "core": "你",
+      "br": true,
+      "cue": 138
+     },
+     {
+      "surface": "觉得",
+      "core": "觉得",
+      "br": false,
+      "cue": 138
+     },
+     {
+      "surface": "我们",
+      "core": "我们",
+      "br": false,
+      "cue": 138
+     },
+     {
+      "surface": "多大？",
+      "core": "多大",
+      "br": false,
+      "cue": 138
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 138,
+    "gloss": true
+   }
+  },
+  {
+   "id": 6,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 144,
+   "unit": {
+    "start": 489.11,
+    "end": 491.349,
+    "src_text": "You think you're gonna be cool when you're older?",
+    "tr_text": "你觉得你老了以后会酷吗？",
+    "src_words": [
+     {
+      "surface": "You",
+      "core": "You",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.11,
+      "end": 489.21,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "think",
+      "core": "think",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.27,
+      "end": 489.389,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       9
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "you're",
+      "core": "you're",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.41,
+      "end": 489.55,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       10,
+       16
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "gonna",
+      "core": "gonna",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.57,
+      "end": 489.73,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       17,
+       22
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "be",
+      "core": "be",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.77,
+      "end": 489.849,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       23,
+       25
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "cool",
+      "core": "cool",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 489.91,
+      "end": 490.15,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       26,
+       30
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "when",
+      "core": "when",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 490.55,
+      "end": 490.67,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       31,
+       35
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "you're",
+      "core": "you're",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 490.71,
+      "end": 490.87,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       36,
+       42
+      ],
+      "cue": 144
+     },
+     {
+      "surface": "older?",
+      "core": "older",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 490.95,
+      "end": 491.349,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       43,
+       49
+      ],
+      "cue": 144
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "你",
+      "core": "你",
+      "br": true,
+      "cue": 144
+     },
+     {
+      "surface": "觉得",
+      "core": "觉得",
+      "br": false,
+      "cue": 144
+     },
+     {
+      "surface": "你老",
+      "core": "你老",
+      "br": false,
+      "cue": 144
+     },
+     {
+      "surface": "了",
+      "core": "了",
+      "br": false,
+      "cue": 144
+     },
+     {
+      "surface": "以后",
+      "core": "以后",
+      "br": false,
+      "cue": 144
+     },
+     {
+      "surface": "会酷",
+      "core": "会酷",
+      "br": false,
+      "cue": 144
+     },
+     {
+      "surface": "吗？",
+      "core": "吗",
+      "br": false,
+      "cue": 144
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 144,
+    "gloss": true
+   }
+  },
+  {
+   "id": 7,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 162,
+   "unit": {
+    "start": 512.93,
+    "end": 513.45,
+    "src_text": "Oh.",
+    "tr_text": "哦。",
+    "src_words": [
+     {
+      "surface": "Oh.",
+      "core": "Oh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 512.93,
+      "end": 513.45,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 162
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "哦。",
+      "core": "哦",
+      "br": true,
+      "cue": 162
+     }
+    ],
+    "allowed": [
+     [
+      1
+     ]
+    ],
+    "id": 162,
+    "gloss": true
+   }
+  },
+  {
+   "id": 8,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 169,
+   "unit": {
+    "start": 529.91,
+    "end": 530.51,
+    "src_text": "With who?",
+    "tr_text": "和谁？",
+    "src_words": [
+     {
+      "surface": "With",
+      "core": "With",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 529.91,
+      "end": 530.07,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 169
+     },
+     {
+      "surface": "who?",
+      "core": "who",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 530.15,
+      "end": 530.51,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       5,
+       9
+      ],
+      "cue": 169
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "和",
+      "core": "和",
+      "br": true,
+      "cue": 169
+     },
+     {
+      "surface": "谁？",
+      "core": "谁",
+      "br": false,
+      "cue": 169
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ],
+    "id": 169,
+    "gloss": true
+   }
+  },
+  {
+   "id": 9,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 217,
+   "unit": {
+    "start": 682.4,
+    "end": 684.051,
+    "src_text": "Oh, thank you. You too. Thank you.",
+    "tr_text": "——哦，谢谢。你也是。——谢谢。",
+    "src_words": [
+     {
+      "surface": "Oh,",
+      "core": "Oh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 682.4,
+      "end": 682.54,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       1,
+       4
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "thank",
+      "core": "thank",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 682.54,
+      "end": 682.8,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       5,
+       10
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "you.",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 682.8,
+      "end": 682.9,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       15
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "You",
+      "core": "You",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 683.16,
+      "end": 683.28,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       16,
+       19
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "too.",
+      "core": "too",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 683.28,
+      "end": 683.701,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       20,
+       24
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "Thank",
+      "core": "Thank",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 683.701,
+      "end": 683.961,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       26,
+       31
+      ],
+      "cue": 217
+     },
+     {
+      "surface": "you.",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 683.961,
+      "end": 684.021,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       32,
+       36
+      ],
+      "cue": 217
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "——哦，",
+      "core": "哦",
+      "br": true,
+      "cue": 217
+     },
+     {
+      "surface": "谢谢。",
+      "core": "谢谢",
+      "br": false,
+      "cue": 217
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 217
+     },
+     {
+      "surface": "也",
+      "core": "也",
+      "br": false,
+      "cue": 217
+     },
+     {
+      "surface": "是。——",
+      "core": "是",
+      "br": false,
+      "cue": 217
+     },
+     {
+      "surface": "谢谢。",
+      "core": "谢谢",
+      "br": false,
+      "cue": 217
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 217,
+    "gloss": true
+   }
+  },
+  {
+   "id": 10,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 287,
+   "unit": {
+    "start": 903.388,
+    "end": 906.21,
+    "src_text": "anything at all, even if Crosby's just upset,",
+    "tr_text": "任何东西，哪怕克罗斯比只是有点不安，",
+    "src_words": [
+     {
+      "surface": "anything",
+      "core": "anything",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 903.388,
+      "end": 903.729,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       8
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "at",
+      "core": "at",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 903.729,
+      "end": 903.869,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       9,
+       11
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "all,",
+      "core": "all",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 903.869,
+      "end": 903.989,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       16
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "even",
+      "core": "even",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 904.729,
+      "end": 904.93,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       17,
+       21
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "if",
+      "core": "if",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 904.93,
+      "end": 905.03,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       22,
+       24
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "Crosby's",
+      "core": "Crosby's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 905.03,
+      "end": 905.41,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       25,
+       33
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "just",
+      "core": "just",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 905.41,
+      "end": 905.57,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       34,
+       38
+      ],
+      "cue": 287
+     },
+     {
+      "surface": "upset,",
+      "core": "upset",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 905.85,
+      "end": 906.21,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       39,
+       45
+      ],
+      "cue": 287
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "任何",
+      "core": "任何",
+      "br": true,
+      "cue": 287
+     },
+     {
+      "surface": "东西，",
+      "core": "东西",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "哪怕",
+      "core": "哪怕",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "克罗斯",
+      "core": "克罗斯",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "比",
+      "core": "比",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "只是",
+      "core": "只是",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "有点",
+      "core": "有点",
+      "br": false,
+      "cue": 287
+     },
+     {
+      "surface": "不安，",
+      "core": "不安",
+      "br": false,
+      "cue": 287
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 287,
+    "gloss": true
+   }
+  },
+  {
+   "id": 11,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 293,
+   "unit": {
+    "start": 930.907,
+    "end": 931.367,
+    "src_text": "…sorry. You scared…",
+    "tr_text": "- ……抱歉。 - 你吓到……",
+    "src_words": [
+     {
+      "surface": "…sorry.",
+      "core": "sorry",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 930.907,
+      "end": 931.087,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       1,
+       8
+      ],
+      "cue": 293
+     },
+     {
+      "surface": "You",
+      "core": "You",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 931.087,
+      "end": 931.147,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       10,
+       13
+      ],
+      "cue": 293
+     },
+     {
+      "surface": "scared…",
+      "core": "scared",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 931.147,
+      "end": 931.367,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       14,
+       21
+      ],
+      "cue": 293
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "-……抱歉。 -",
+      "core": "抱歉",
+      "br": true,
+      "cue": 293
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 293
+     },
+     {
+      "surface": "吓",
+      "core": "吓",
+      "br": false,
+      "cue": 293
+     },
+     {
+      "surface": "到……",
+      "core": "到",
+      "br": false,
+      "cue": 293
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 293,
+    "gloss": true
+   }
+  },
+  {
+   "id": 12,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 325,
+   "unit": {
+    "start": 989.77,
+    "end": 990.37,
+    "src_text": "Thank you.",
+    "tr_text": "谢谢。",
+    "src_words": [
+     {
+      "surface": "Thank",
+      "core": "Thank",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 989.77,
+      "end": 989.949,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 325
+     },
+     {
+      "surface": "you.",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 989.97,
+      "end": 990.37,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       10
+      ],
+      "cue": 325
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "谢谢。",
+      "core": "谢谢",
+      "br": true,
+      "cue": 325
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1
+     ]
+    ],
+    "id": 325,
+    "gloss": true
+   }
+  },
+  {
+   "id": 13,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 337,
+   "unit": {
+    "start": 1036.942,
+    "end": 1037.962,
+    "src_text": "What a shit you are.",
+    "tr_text": "你真是个混蛋。",
+    "src_words": [
+     {
+      "surface": "What",
+      "core": "What",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1036.942,
+      "end": 1037.062,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 337
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1037.141,
+      "end": 1037.221,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       5,
+       6
+      ],
+      "cue": 337
+     },
+     {
+      "surface": "shit",
+      "core": "shit",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1037.341,
+      "end": 1037.542,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       7,
+       11
+      ],
+      "cue": 337
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1037.621,
+      "end": 1037.702,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       15
+      ],
+      "cue": 337
+     },
+     {
+      "surface": "are.",
+      "core": "are",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1037.762,
+      "end": 1037.962,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       16,
+       20
+      ],
+      "cue": 337
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "你",
+      "core": "你",
+      "br": true,
+      "cue": 337
+     },
+     {
+      "surface": "真是",
+      "core": "真是",
+      "br": false,
+      "cue": 337
+     },
+     {
+      "surface": "个",
+      "core": "个",
+      "br": false,
+      "cue": 337
+     },
+     {
+      "surface": "混蛋。",
+      "core": "混蛋",
+      "br": false,
+      "cue": 337
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 337,
+    "gloss": true
+   }
+  },
+  {
+   "id": 14,
+   "part": "check",
+   "run": "alicesteve-s01e01-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 394,
+   "unit": {
+    "start": 1324.052,
+    "end": 1327.014,
+    "src_text": "And now I'm worried that you're dead. Can you just text me to say you're alive?",
+    "tr_text": "现在我在担心你死了。你能不能就发个短信告诉我你还活着？",
+    "src_words": [
+     {
+      "surface": "And",
+      "core": "And",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.052,
+      "end": 1324.412,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "now",
+      "core": "now",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.412,
+      "end": 1324.532,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "I'm",
+      "core": "I'm",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.532,
+      "end": 1324.592,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       11
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "worried",
+      "core": "worried",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.592,
+      "end": 1324.792,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       19
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "that",
+      "core": "that",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.792,
+      "end": 1324.972,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       20,
+       24
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "you're",
+      "core": "you're",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1324.972,
+      "end": 1325.133,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       25,
+       31
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "dead.",
+      "core": "dead",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1325.133,
+      "end": 1325.593,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       32,
+       37
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "Can",
+      "core": "Can",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1325.593,
+      "end": 1325.713,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       38,
+       41
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1325.713,
+      "end": 1325.813,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       42,
+       45
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "just",
+      "core": "just",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1325.813,
+      "end": 1325.973,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       46,
+       50
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "text",
+      "core": "text",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1325.973,
+      "end": 1326.193,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       51,
+       55
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "me",
+      "core": "me",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1326.193,
+      "end": 1326.293,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       56,
+       58
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "to",
+      "core": "to",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1326.293,
+      "end": 1326.373,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       59,
+       61
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "say",
+      "core": "say",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1326.373,
+      "end": 1326.514,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       62,
+       65
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "you're",
+      "core": "you're",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1326.514,
+      "end": 1326.654,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       66,
+       72
+      ],
+      "cue": 394
+     },
+     {
+      "surface": "alive?",
+      "core": "alive",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1326.654,
+      "end": 1327.014,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       73,
+       79
+      ],
+      "cue": 394
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "现在",
+      "core": "现在",
+      "br": true,
+      "cue": 394
+     },
+     {
+      "surface": "我",
+      "core": "我",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "在",
+      "core": "在",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "担心",
+      "core": "担心",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "死",
+      "core": "死",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "了。",
+      "core": "了",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "能",
+      "core": "能",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "不能",
+      "core": "不能",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "就",
+      "core": "就",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "发个",
+      "core": "发个",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "短信",
+      "core": "短信",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "告诉",
+      "core": "告诉",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "我",
+      "core": "我",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "还",
+      "core": "还",
+      "br": false,
+      "cue": 394
+     },
+     {
+      "surface": "活着？",
+      "core": "活着",
+      "br": false,
+      "cue": 394
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 394,
+    "gloss": true
+   }
+  },
+  {
+   "id": 15,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 18,
+   "unit": {
+    "start": 53.936,
+    "end": 54.956,
+    "src_text": "with their hoo-has hanging out.",
+    "tr_text": "让他们的唧唧露在外面。",
+    "src_words": [
+     {
+      "surface": "with",
+      "core": "with",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 53.936,
+      "end": 54.035,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 18
+     },
+     {
+      "surface": "their",
+      "core": "their",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 54.056,
+      "end": 54.175,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       5,
+       10
+      ],
+      "cue": 18
+     },
+     {
+      "surface": "hoo-has",
+      "core": "hoo-has",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 54.216,
+      "end": 54.576,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       18
+      ],
+      "cue": 18
+     },
+     {
+      "surface": "hanging",
+      "core": "hanging",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 54.657,
+      "end": 54.835,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       26
+      ],
+      "cue": 18
+     },
+     {
+      "surface": "out.",
+      "core": "out",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 54.856,
+      "end": 54.956,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       27,
+       31
+      ],
+      "cue": 18
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "让",
+      "core": "让",
+      "br": true,
+      "cue": 18
+     },
+     {
+      "surface": "他们",
+      "core": "他们",
+      "br": false,
+      "cue": 18
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 18
+     },
+     {
+      "surface": "唧唧",
+      "core": "唧唧",
+      "br": false,
+      "cue": 18
+     },
+     {
+      "surface": "露",
+      "core": "露",
+      "br": false,
+      "cue": 18
+     },
+     {
+      "surface": "在",
+      "core": "在",
+      "br": false,
+      "cue": 18
+     },
+     {
+      "surface": "外面。",
+      "core": "外面",
+      "br": false,
+      "cue": 18
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 18,
+    "gloss": true
+   }
+  },
+  {
+   "id": 16,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 62,
+   "unit": {
+    "start": 227.03,
+    "end": 230.629,
+    "src_text": "Daniel is 10 years younger than you, so it's not that different.",
+    "tr_text": "丹尼尔比你小10岁，所以这没那么大差别。",
+    "src_words": [
+     {
+      "surface": "Daniel",
+      "core": "Daniel",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 227.03,
+      "end": 227.35,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       6
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "is",
+      "core": "is",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 227.41,
+      "end": 227.529,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       7,
+       9
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "10",
+      "core": "10",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 227.71,
+      "end": 227.83,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       10,
+       12
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "years",
+      "core": "years",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 227.95,
+      "end": 228.15,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       13,
+       18
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "younger",
+      "core": "younger",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 228.23,
+      "end": 228.489,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       26
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "than",
+      "core": "than",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 228.55,
+      "end": 228.669,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       27,
+       31
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "you,",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 228.75,
+      "end": 228.949,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       32,
+       36
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "so",
+      "core": "so",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 229.03,
+      "end": 229.15,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       37,
+       39
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "it's",
+      "core": "it's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 229.25,
+      "end": 229.41,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       40,
+       44
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "not",
+      "core": "not",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 229.43,
+      "end": 229.609,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       45,
+       48
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "that",
+      "core": "that",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 229.87,
+      "end": 230.03,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       49,
+       53
+      ],
+      "cue": 62
+     },
+     {
+      "surface": "different.",
+      "core": "different",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 230.23,
+      "end": 230.629,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       54,
+       64
+      ],
+      "cue": 62
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "丹尼尔",
+      "core": "丹尼尔",
+      "br": true,
+      "cue": 62
+     },
+     {
+      "surface": "比",
+      "core": "比",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "小",
+      "core": "小",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "10",
+      "core": "10",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "岁，",
+      "core": "岁",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "所以",
+      "core": "所以",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "这",
+      "core": "这",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "没",
+      "core": "没",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "那么",
+      "core": "那么",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "大",
+      "core": "大",
+      "br": false,
+      "cue": 62
+     },
+     {
+      "surface": "差别。",
+      "core": "差别",
+      "br": false,
+      "cue": 62
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 62,
+    "gloss": true
+   }
+  },
+  {
+   "id": 17,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 70,
+   "unit": {
+    "start": 306.306,
+    "end": 306.386,
+    "src_text": "No.",
+    "tr_text": "不能。",
+    "src_words": [
+     {
+      "surface": "No.",
+      "core": "No",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 306.306,
+      "end": 306.386,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 70
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "不能。",
+      "core": "不能",
+      "br": true,
+      "cue": 70
+     }
+    ],
+    "allowed": [
+     [
+      1
+     ]
+    ],
+    "id": 70,
+    "gloss": true
+   }
+  },
+  {
+   "id": 18,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 105,
+   "unit": {
+    "start": 454.645,
+    "end": 455.986,
+    "src_text": "What do you feed a man who's fucked your daughter?",
+    "tr_text": "你给一个操了你女儿的男人吃什么？",
+    "src_words": [
+     {
+      "surface": "What",
+      "core": "What",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 454.645,
+      "end": 454.725,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       4
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "do",
+      "core": "do",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 454.725,
+      "end": 454.765,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       5,
+       7
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 454.765,
+      "end": 454.845,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       11
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "feed",
+      "core": "feed",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 454.845,
+      "end": 455.025,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       16
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.025,
+      "end": 455.086,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       17,
+       18
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "man",
+      "core": "man",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.086,
+      "end": 455.266,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       22
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "who's",
+      "core": "who's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.266,
+      "end": 455.406,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       23,
+       28
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "fucked",
+      "core": "fucked",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.406,
+      "end": 455.566,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       29,
+       35
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "your",
+      "core": "your",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.566,
+      "end": 455.686,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       36,
+       40
+      ],
+      "cue": 105
+     },
+     {
+      "surface": "daughter?",
+      "core": "daughter",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 455.686,
+      "end": 455.986,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       41,
+       50
+      ],
+      "cue": 105
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "你",
+      "core": "你",
+      "br": true,
+      "cue": 105
+     },
+     {
+      "surface": "给",
+      "core": "给",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "一个",
+      "core": "一个",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "操",
+      "core": "操",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "了",
+      "core": "了",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "女儿",
+      "core": "女儿",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "男人",
+      "core": "男人",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "吃",
+      "core": "吃",
+      "br": false,
+      "cue": 105
+     },
+     {
+      "surface": "什么？",
+      "core": "什么",
+      "br": false,
+      "cue": 105
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 105,
+    "gloss": true
+   }
+  },
+  {
+   "id": 19,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 127,
+   "unit": {
+    "start": 526.734,
+    "end": 528.915,
+    "src_text": "Right, uh, let's-let's-let's go again.",
+    "tr_text": "好了，呃，我们——我们——我们再来一次。",
+    "src_words": [
+     {
+      "surface": "Right,",
+      "core": "Right",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 526.734,
+      "end": 526.934,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       6
+      ],
+      "cue": 127
+     },
+     {
+      "surface": "uh,",
+      "core": "uh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 527.394,
+      "end": 527.594,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       7,
+       10
+      ],
+      "cue": 127
+     },
+     {
+      "surface": "let's-let's-let's",
+      "core": "let's-let's-let's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 527.594,
+      "end": 528.595,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       28
+      ],
+      "cue": 127
+     },
+     {
+      "surface": "go",
+      "core": "go",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 528.595,
+      "end": 528.695,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       29,
+       31
+      ],
+      "cue": 127
+     },
+     {
+      "surface": "again.",
+      "core": "again",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 528.695,
+      "end": 528.915,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       32,
+       38
+      ],
+      "cue": 127
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "好",
+      "core": "好",
+      "br": true,
+      "cue": 127
+     },
+     {
+      "surface": "了，",
+      "core": "了",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "呃，",
+      "core": "呃",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "我们——",
+      "core": "我们",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "我们——",
+      "core": "我们",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "我们",
+      "core": "我们",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "再",
+      "core": "再",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "来",
+      "core": "来",
+      "br": false,
+      "cue": 127
+     },
+     {
+      "surface": "一次。",
+      "core": "一次",
+      "br": false,
+      "cue": 127
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 127,
+    "gloss": true
+   }
+  },
+  {
+   "id": 20,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 145,
+   "unit": {
+    "start": 565.349,
+    "end": 569.548,
+    "src_text": "Oh, I was so sorry to hear about Janice.",
+    "tr_text": "哦，听到珍妮丝的事我很难过。",
+    "src_words": [
+     {
+      "surface": "Oh,",
+      "core": "Oh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 565.349,
+      "end": 566.228,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "I",
+      "core": "I",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 566.509,
+      "end": 566.589,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       5
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "was",
+      "core": "was",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 566.709,
+      "end": 566.869,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       9
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "so",
+      "core": "so",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 567.029,
+      "end": 567.148,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       10,
+       12
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "sorry",
+      "core": "sorry",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 567.429,
+      "end": 567.708,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       13,
+       18
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "to",
+      "core": "to",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 567.749,
+      "end": 567.869,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       21
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "hear",
+      "core": "hear",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 567.989,
+      "end": 568.189,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       22,
+       26
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "about",
+      "core": "about",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 568.309,
+      "end": 568.529,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       27,
+       32
+      ],
+      "cue": 145
+     },
+     {
+      "surface": "Janice.",
+      "core": "Janice",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 568.789,
+      "end": 569.548,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       33,
+       40
+      ],
+      "cue": 145
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "哦，",
+      "core": "哦",
+      "br": true,
+      "cue": 145
+     },
+     {
+      "surface": "听到",
+      "core": "听到",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "珍妮",
+      "core": "珍妮",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "丝",
+      "core": "丝",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "事",
+      "core": "事",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "我",
+      "core": "我",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "很",
+      "core": "很",
+      "br": false,
+      "cue": 145
+     },
+     {
+      "surface": "难过。",
+      "core": "难过",
+      "br": false,
+      "cue": 145
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 145,
+    "gloss": true
+   }
+  },
+  {
+   "id": 21,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 210,
+   "unit": {
+    "start": 852.092,
+    "end": 853.293,
+    "src_text": "She's a junior doctor,",
+    "tr_text": "她是一名初级医生，",
+    "src_words": [
+     {
+      "surface": "She's",
+      "core": "She's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 852.092,
+      "end": 852.472,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 852.472,
+      "end": 852.692,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       7
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "junior",
+      "core": "junior",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 852.692,
+      "end": 852.973,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       14
+      ],
+      "cue": 210
+     },
+     {
+      "surface": "doctor,",
+      "core": "doctor",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 852.973,
+      "end": 853.293,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       15,
+       22
+      ],
+      "cue": 210
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "她",
+      "core": "她",
+      "br": true,
+      "cue": 210
+     },
+     {
+      "surface": "是",
+      "core": "是",
+      "br": false,
+      "cue": 210
+     },
+     {
+      "surface": "一名",
+      "core": "一名",
+      "br": false,
+      "cue": 210
+     },
+     {
+      "surface": "初级",
+      "core": "初级",
+      "br": false,
+      "cue": 210
+     },
+     {
+      "surface": "医生，",
+      "core": "医生",
+      "br": false,
+      "cue": 210
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 210,
+    "gloss": true
+   }
+  },
+  {
+   "id": 22,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 309,
+   "unit": {
+    "start": 1069.943,
+    "end": 1072.323,
+    "src_text": "I said, oh, that was interesting, and then you thought, well...",
+    "tr_text": "我说，哦，那挺有趣的，然后你想，嗯……",
+    "src_words": [
+     {
+      "surface": "I",
+      "core": "I",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1069.943,
+      "end": 1070.024,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       1
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "said,",
+      "core": "said",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1070.063,
+      "end": 1070.203,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       2,
+       7
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "oh,",
+      "core": "oh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1070.224,
+      "end": 1070.343,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       11
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "that",
+      "core": "that",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1070.383,
+      "end": 1070.482,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       16
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "was",
+      "core": "was",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1070.524,
+      "end": 1070.622,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       17,
+       20
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "interesting,",
+      "core": "interesting",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1070.643,
+      "end": 1071.082,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       21,
+       33
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "and",
+      "core": "and",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1071.103,
+      "end": 1071.183,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       34,
+       37
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "then",
+      "core": "then",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1071.203,
+      "end": 1071.322,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       38,
+       42
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1071.343,
+      "end": 1071.443,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       43,
+       46
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "thought,",
+      "core": "thought",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1071.484,
+      "end": 1071.702,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       47,
+       55
+      ],
+      "cue": 309
+     },
+     {
+      "surface": "well...",
+      "core": "well",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1071.784,
+      "end": 1072.323,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       56,
+       63
+      ],
+      "cue": 309
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "我",
+      "core": "我",
+      "br": true,
+      "cue": 309
+     },
+     {
+      "surface": "说，",
+      "core": "说",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "哦，",
+      "core": "哦",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "那",
+      "core": "那",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "挺",
+      "core": "挺",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "有趣",
+      "core": "有趣",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "的，",
+      "core": "的",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "然后",
+      "core": "然后",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "想，",
+      "core": "想",
+      "br": false,
+      "cue": 309
+     },
+     {
+      "surface": "嗯……",
+      "core": "嗯",
+      "br": false,
+      "cue": 309
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 309,
+    "gloss": true
+   }
+  },
+  {
+   "id": 23,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 348,
+   "unit": {
+    "start": 1310.36,
+    "end": 1311.32,
+    "src_text": "Steve thinks he's innocent.",
+    "tr_text": "史蒂夫认为他是无辜的。",
+    "src_words": [
+     {
+      "surface": "Steve",
+      "core": "Steve",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1310.36,
+      "end": 1310.58,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 348
+     },
+     {
+      "surface": "thinks",
+      "core": "thinks",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1310.58,
+      "end": 1310.76,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       12
+      ],
+      "cue": 348
+     },
+     {
+      "surface": "he's",
+      "core": "he's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1310.76,
+      "end": 1310.92,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       13,
+       17
+      ],
+      "cue": 348
+     },
+     {
+      "surface": "innocent.",
+      "core": "innocent",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1310.92,
+      "end": 1311.32,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       18,
+       27
+      ],
+      "cue": 348
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "史蒂夫",
+      "core": "史蒂夫",
+      "br": true,
+      "cue": 348
+     },
+     {
+      "surface": "认为",
+      "core": "认为",
+      "br": false,
+      "cue": 348
+     },
+     {
+      "surface": "他",
+      "core": "他",
+      "br": false,
+      "cue": 348
+     },
+     {
+      "surface": "是",
+      "core": "是",
+      "br": false,
+      "cue": 348
+     },
+     {
+      "surface": "无辜",
+      "core": "无辜",
+      "br": false,
+      "cue": 348
+     },
+     {
+      "surface": "的。",
+      "core": "的",
+      "br": false,
+      "cue": 348
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 348,
+    "gloss": true
+   }
+  },
+  {
+   "id": 24,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 359,
+   "unit": {
+    "start": 1345.323,
+    "end": 1348.285,
+    "src_text": "Annie Hall, uh, and Husbands and Wives--",
+    "tr_text": "《安妮·霍尔》，呃，还有《丈夫与妻子》——",
+    "src_words": [
+     {
+      "surface": "Annie",
+      "core": "Annie",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1345.323,
+      "end": 1345.823,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "Hall,",
+      "core": "Hall",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1345.823,
+      "end": 1346.404,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       11
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "uh,",
+      "core": "uh",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1346.404,
+      "end": 1346.784,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       15
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "and",
+      "core": "and",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1346.784,
+      "end": 1346.944,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       16,
+       19
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "Husbands",
+      "core": "Husbands",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1347.284,
+      "end": 1347.745,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       20,
+       28
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "and",
+      "core": "and",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1347.745,
+      "end": 1347.885,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       29,
+       32
+      ],
+      "cue": 359
+     },
+     {
+      "surface": "Wives--",
+      "core": "Wives",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1347.885,
+      "end": 1348.285,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       33,
+       40
+      ],
+      "cue": 359
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "《安妮·",
+      "core": "安妮",
+      "br": true,
+      "cue": 359
+     },
+     {
+      "surface": "霍尔》，",
+      "core": "霍尔",
+      "br": false,
+      "cue": 359
+     },
+     {
+      "surface": "呃，",
+      "core": "呃",
+      "br": false,
+      "cue": 359
+     },
+     {
+      "surface": "还有《",
+      "core": "还有",
+      "br": false,
+      "cue": 359
+     },
+     {
+      "surface": "丈夫",
+      "core": "丈夫",
+      "br": false,
+      "cue": 359
+     },
+     {
+      "surface": "与",
+      "core": "与",
+      "br": false,
+      "cue": 359
+     },
+     {
+      "surface": "妻子》——",
+      "core": "妻子",
+      "br": false,
+      "cue": 359
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 359,
+    "gloss": true
+   }
+  },
+  {
+   "id": 25,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 417,
+   "unit": {
+    "start": 1396.912,
+    "end": 1397.972,
+    "src_text": "She's an inspiring woman.",
+    "tr_text": "她是个鼓舞人心的女人。",
+    "src_words": [
+     {
+      "surface": "She's",
+      "core": "She's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1396.912,
+      "end": 1397.091,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 417
+     },
+     {
+      "surface": "an",
+      "core": "an",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1397.132,
+      "end": 1397.213,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       8
+      ],
+      "cue": 417
+     },
+     {
+      "surface": "inspiring",
+      "core": "inspiring",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1397.312,
+      "end": 1397.651,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       9,
+       18
+      ],
+      "cue": 417
+     },
+     {
+      "surface": "woman.",
+      "core": "woman",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1397.713,
+      "end": 1397.972,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       25
+      ],
+      "cue": 417
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "她",
+      "core": "她",
+      "br": true,
+      "cue": 417
+     },
+     {
+      "surface": "是",
+      "core": "是",
+      "br": false,
+      "cue": 417
+     },
+     {
+      "surface": "个",
+      "core": "个",
+      "br": false,
+      "cue": 417
+     },
+     {
+      "surface": "鼓舞人心",
+      "core": "鼓舞人心",
+      "br": false,
+      "cue": 417
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 417
+     },
+     {
+      "surface": "女人。",
+      "core": "女人",
+      "br": false,
+      "cue": 417
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 417,
+    "gloss": true
+   }
+  },
+  {
+   "id": 26,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 385,
+   "unit": {
+    "start": 1424.156,
+    "end": 1427.358,
+    "src_text": "The camera was close on her face because she was also a nominee.",
+    "tr_text": "镜头特写她的脸，因为她也是提名者。",
+    "src_words": [
+     {
+      "surface": "The",
+      "core": "The",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1424.156,
+      "end": 1424.276,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "camera",
+      "core": "camera",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1424.276,
+      "end": 1424.596,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       10
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "was",
+      "core": "was",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1424.596,
+      "end": 1424.756,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       11,
+       14
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "close",
+      "core": "close",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1424.756,
+      "end": 1425.097,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       15,
+       20
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "on",
+      "core": "on",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1425.097,
+      "end": 1425.177,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       21,
+       23
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "her",
+      "core": "her",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1425.177,
+      "end": 1425.337,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       24,
+       27
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "face",
+      "core": "face",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1425.337,
+      "end": 1425.637,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       28,
+       32
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "because",
+      "core": "because",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1425.637,
+      "end": 1425.917,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       33,
+       40
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "she",
+      "core": "she",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1425.917,
+      "end": 1426.097,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       41,
+       44
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "was",
+      "core": "was",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1426.097,
+      "end": 1426.358,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       45,
+       48
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "also",
+      "core": "also",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1426.358,
+      "end": 1426.818,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       49,
+       53
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "a",
+      "core": "a",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1426.818,
+      "end": 1426.938,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       54,
+       55
+      ],
+      "cue": 385
+     },
+     {
+      "surface": "nominee.",
+      "core": "nominee",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1426.938,
+      "end": 1427.358,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       56,
+       64
+      ],
+      "cue": 385
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "镜头",
+      "core": "镜头",
+      "br": true,
+      "cue": 385
+     },
+     {
+      "surface": "特写",
+      "core": "特写",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "她",
+      "core": "她",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "脸，",
+      "core": "脸",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "因为",
+      "core": "因为",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "她",
+      "core": "她",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "也",
+      "core": "也",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "是",
+      "core": "是",
+      "br": false,
+      "cue": 385
+     },
+     {
+      "surface": "提名者。",
+      "core": "提名者",
+      "br": false,
+      "cue": 385
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 385,
+    "gloss": true
+   }
+  },
+  {
+   "id": 27,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 445,
+   "unit": {
+    "start": 1464.911,
+    "end": 1466.111,
+    "src_text": "Wait, wait, who else do you do?",
+    "tr_text": "等等，等等，你还为谁做？",
+    "src_words": [
+     {
+      "surface": "Wait,",
+      "core": "Wait",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1464.911,
+      "end": 1465.051,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       5
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "wait,",
+      "core": "wait",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.111,
+      "end": 1465.251,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       6,
+       11
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "who",
+      "core": "who",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.272,
+      "end": 1465.391,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       12,
+       15
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "else",
+      "core": "else",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.472,
+      "end": 1465.611,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       16,
+       20
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "do",
+      "core": "do",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.651,
+      "end": 1465.732,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       21,
+       23
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "you",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.752,
+      "end": 1465.832,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       24,
+       27
+      ],
+      "cue": 445
+     },
+     {
+      "surface": "do?",
+      "core": "do",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1465.871,
+      "end": 1466.111,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       28,
+       31
+      ],
+      "cue": 445
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "等等，",
+      "core": "等等",
+      "br": true,
+      "cue": 445
+     },
+     {
+      "surface": "等等，",
+      "core": "等等",
+      "br": false,
+      "cue": 445
+     },
+     {
+      "surface": "你",
+      "core": "你",
+      "br": false,
+      "cue": 445
+     },
+     {
+      "surface": "还",
+      "core": "还",
+      "br": false,
+      "cue": 445
+     },
+     {
+      "surface": "为",
+      "core": "为",
+      "br": false,
+      "cue": 445
+     },
+     {
+      "surface": "谁",
+      "core": "谁",
+      "br": false,
+      "cue": 445
+     },
+     {
+      "surface": "做？",
+      "core": "做",
+      "br": false,
+      "cue": 445
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 445,
+    "gloss": true
+   }
+  },
+  {
+   "id": 28,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "transcript",
+   "unit_id": 454,
+   "unit": {
+    "start": 1501.516,
+    "end": 1504.197,
+    "src_text": "who are helped out on the weekends with, with the grooming stuff.",
+    "tr_text": "那些在周末得到帮助的人，用，用那些美容用品。",
+    "src_words": [
+     {
+      "surface": "who",
+      "core": "who",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1501.516,
+      "end": 1501.617,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "are",
+      "core": "are",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1501.657,
+      "end": 1501.736,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "helped",
+      "core": "helped",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1501.797,
+      "end": 1501.957,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       14
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "out",
+      "core": "out",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1502.016,
+      "end": 1502.097,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       15,
+       18
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "on",
+      "core": "on",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1502.137,
+      "end": 1502.176,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       19,
+       21
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1502.216,
+      "end": 1502.315,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       22,
+       25
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "weekends",
+      "core": "weekends",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1502.357,
+      "end": 1502.775,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       26,
+       34
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "with,",
+      "core": "with",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1502.996,
+      "end": 1503.216,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       35,
+       40
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "with",
+      "core": "with",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1503.317,
+      "end": 1503.416,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       41,
+       45
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1503.437,
+      "end": 1503.536,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       46,
+       49
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "grooming",
+      "core": "grooming",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1503.597,
+      "end": 1503.897,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       50,
+       58
+      ],
+      "cue": 454
+     },
+     {
+      "surface": "stuff.",
+      "core": "stuff",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1503.957,
+      "end": 1504.197,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       59,
+       65
+      ],
+      "cue": 454
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "那些",
+      "core": "那些",
+      "br": true,
+      "cue": 454
+     },
+     {
+      "surface": "在",
+      "core": "在",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "周末",
+      "core": "周末",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "得到",
+      "core": "得到",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "帮助",
+      "core": "帮助",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "的",
+      "core": "的",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "人，",
+      "core": "人",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "用，",
+      "core": "用",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "用",
+      "core": "用",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "那些",
+      "core": "那些",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "美容",
+      "core": "美容",
+      "br": false,
+      "cue": 454
+     },
+     {
+      "surface": "用品。",
+      "core": "用品",
+      "br": false,
+      "cue": 454
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 454,
+    "gloss": true
+   }
+  },
+  {
+   "id": 29,
+   "part": "check",
+   "run": "alicesteve-s01e02-en",
+   "job": 3,
+   "source": "subtitles",
+   "unit_id": 418,
+   "unit": {
+    "start": 1557.906,
+    "end": 1560.578,
+    "src_text": "She can wait. She's just spent the whole evening belittling you.",
+    "tr_text": "她可以等。她整个晚上都在贬低你。",
+    "src_words": [
+     {
+      "surface": "She",
+      "core": "She",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1557.906,
+      "end": 1558.046,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       0,
+       3
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "can",
+      "core": "can",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1558.046,
+      "end": 1558.226,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       4,
+       7
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "wait.",
+      "core": "wait",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1558.226,
+      "end": 1558.506,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       8,
+       13
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "She's",
+      "core": "She's",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1558.867,
+      "end": 1558.987,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       14,
+       19
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "just",
+      "core": "just",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1558.987,
+      "end": 1559.127,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       20,
+       24
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "spent",
+      "core": "spent",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1559.127,
+      "end": 1559.327,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       25,
+       30
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "the",
+      "core": "the",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1559.327,
+      "end": 1559.447,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       31,
+       34
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "whole",
+      "core": "whole",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1559.447,
+      "end": 1559.707,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       35,
+       40
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "evening",
+      "core": "evening",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1559.707,
+      "end": 1560.047,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       41,
+       48
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "belittling",
+      "core": "belittling",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1560.047,
+      "end": 1560.488,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       49,
+       59
+      ],
+      "cue": 418
+     },
+     {
+      "surface": "you.",
+      "core": "you",
+      "reading": "",
+      "roman": "",
+      "pos": "",
+      "start": 1560.488,
+      "end": 1560.548,
+      "score": null,
+      "above": "",
+      "below": "",
+      "said": "",
+      "runs": [
+       60,
+       64
+      ],
+      "cue": 418
+     }
+    ],
+    "tr_words": [
+     {
+      "surface": "她",
+      "core": "她",
+      "br": true,
+      "cue": 418
+     },
+     {
+      "surface": "可以",
+      "core": "可以",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "等。",
+      "core": "等",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "她",
+      "core": "她",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "整个",
+      "core": "整个",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "晚上",
+      "core": "晚上",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "都",
+      "core": "都",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "在",
+      "core": "在",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "贬低",
+      "core": "贬低",
+      "br": false,
+      "cue": 418
+     },
+     {
+      "surface": "你。",
+      "core": "你",
+      "br": false,
+      "cue": 418
+     }
+    ],
+    "allowed": [
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    ],
+    "id": 418,
+    "gloss": true
+   }
+  }
+ ]
+}

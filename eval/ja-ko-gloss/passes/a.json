@@ -1,0 +1,1495 @@
+{
+ "annotator": "a",
+ "units": {
+  "0": {
+   "unsure": null,
+   "src_gloss": [
+    "properly",
+    "done",
+    "thing",
+    "want-to-eat-right?"
+   ],
+   "tr_gloss": [
+    "properly",
+    "become/done",
+    "thing",
+    "eat-and",
+    "want-right?"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "1": {
+   "unsure": null,
+   "src_gloss": [
+    "crime",
+    "[of]",
+    "bud",
+    "[object]",
+    "seek-out",
+    "this",
+    "[object]",
+    "removal",
+    "do"
+   ],
+   "tr_gloss": [
+    "crime-[of]",
+    "bud-[object]",
+    "find-out",
+    "this-[object]",
+    "removes"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      8
+     ]
+    }
+   ]
+  },
+  "2": {
+   "unsure": null,
+   "src_gloss": [
+    "ah",
+    "already",
+    "[honorific]",
+    "noon/lunch",
+    "[of]",
+    "time-is"
+   ],
+   "tr_gloss": [
+    "ah",
+    "already",
+    "lunch",
+    "time-is"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "3": {
+   "unsure": null,
+   "src_gloss": [
+    "air-conditioner",
+    "cannot-use",
+    "[nominalizer]",
+    "[although]",
+    "this-kind-of",
+    "inside",
+    "[in]",
+    "can-stay",
+    "[question]"
+   ],
+   "tr_gloss": [
+    "air-conditioner-[object]",
+    "use",
+    "ability",
+    "not-exist-though",
+    "this-kind-of",
+    "inside-[in]",
+    "stay",
+    "ability",
+    "would-exist"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      8
+     ]
+    }
+   ]
+  },
+  "4": {
+   "unsure": null,
+   "src_gloss": [
+    "identity",
+    "unknown-and",
+    "super",
+    "hacker",
+    "[of/question]",
+    "that",
+    "[subject]",
+    "this",
+    "stakeout",
+    "[with]"
+   ],
+   "tr_gloss": [
+    "identity",
+    "unknown-[of]",
+    "super-hacker-[subject]",
+    "that-[subject]",
+    "this",
+    "stakeout-[with]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8,
+      9
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "5": {
+   "unsure": null,
+   "src_gloss": [
+    "well-then",
+    "secret",
+    "talks",
+    "[quote]",
+    "[topic]",
+    "cannot-say-[polite]",
+    "[right?]"
+   ],
+   "tr_gloss": [
+    "then",
+    "secret",
+    "talks-[quote]",
+    "say",
+    "ability",
+    "not-exist-[polite, I see]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "6": {
+   "unsure": null,
+   "src_gloss": [
+    "heh-heh"
+   ],
+   "tr_gloss": [
+    "heh-heh"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "7": {
+   "unsure": null,
+   "src_gloss": [
+    "sorry",
+    "made-wait-[regrettably]"
+   ],
+   "tr_gloss": [
+    "sorry",
+    "to-wait",
+    "made"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "8": {
+   "unsure": null,
+   "src_gloss": [
+    "that-kind-of",
+    "dangerous",
+    "equalizer",
+    "where",
+    "[at]",
+    "hand",
+    "[in]",
+    "put-in",
+    "[nominalizer]",
+    "[question]",
+    "[wonder]"
+   ],
+   "tr_gloss": [
+    "that-kind-of",
+    "dangerous",
+    "equalizer",
+    "where-[at]",
+    "hand-[in]",
+    "put-in",
+    "thing-I-wonder"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8,
+      9,
+      10
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "9": {
+   "unsure": null,
+   "src_gloss": [
+    "later",
+    "[at]",
+    "contact",
+    "do",
+    "[right]"
+   ],
+   "tr_gloss": [
+    "later-[at]",
+    "will-contact"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3
+     ]
+    }
+   ]
+  },
+  "10": {
+   "unsure": null,
+   "src_gloss": [
+    "interpreter",
+    "[of]",
+    "condition",
+    "[topic]",
+    "stability",
+    "is-doing-[polite]"
+   ],
+   "tr_gloss": [
+    "interpreter-[of]",
+    "condition-[topic]",
+    "stabilized-and",
+    "is-[polite]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "11": {
+   "unsure": null,
+   "src_gloss": [
+    "hey",
+    "Aramaki-kun",
+    "Foreign-Ministry",
+    "[at/to]",
+    "what",
+    "[some]",
+    "business",
+    "[question]",
+    "[eh]"
+   ],
+   "tr_gloss": [
+    "hey",
+    "Aramaki",
+    "[-kun]",
+    "Foreign-Ministry-[at/to]",
+    "what/some",
+    "business-is-[question]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      6,
+      7
+     ],
+     "possible": [
+      8
+     ]
+    }
+   ]
+  },
+  "12": {
+   "unsure": null,
+   "src_gloss": [
+    "diplomatically",
+    "[also]",
+    "economically",
+    "[also]",
+    "how",
+    "[quote]",
+    "say",
+    "thing",
+    "[subject]",
+    "not-exist",
+    "small-country-is"
+   ],
+   "tr_gloss": [
+    "diplomatically-also",
+    "economically-also",
+    "special-thing",
+    "not-being",
+    "small-country-is"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      4,
+      5,
+      6,
+      8
+     ]
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      10
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "13": {
+   "unsure": null,
+   "src_gloss": [
+    "mass-media",
+    "[topic]",
+    "off-the-record",
+    "remark",
+    "[being]",
+    "[even]",
+    "leak-[polite]",
+    "[emphasis]"
+   ],
+   "tr_gloss": [
+    "press-[topic]",
+    "off",
+    "the",
+    "record",
+    "remark-even-if",
+    "leak-[polite]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4,
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "14": {
+   "unsure": null,
+   "src_gloss": [
+    "situation",
+    "[object]",
+    "not-see",
+    "[if]",
+    "public-opinion",
+    "handling",
+    "[subject]",
+    "difficult",
+    "become"
+   ],
+   "tr_gloss": [
+    "situation-[object]",
+    "see",
+    "not-if",
+    "public-opinion",
+    "handling-[subject]",
+    "becomes-difficult"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7,
+      8
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "15": {
+   "unsure": null,
+   "src_gloss": [
+    "she",
+    "[topic]",
+    "like-this",
+    "doing",
+    "risky",
+    "cooperation",
+    "[object]",
+    "does-for-me",
+    "reason/case",
+    "[right?]"
+   ],
+   "tr_gloss": [
+    "she-[topic]",
+    "like-this",
+    "dangerous",
+    "cooperation-[object]",
+    "do",
+    "give",
+    "thing-is"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "16": {
+   "unsure": null,
+   "src_gloss": [
+    "she",
+    "truth",
+    "[topic]",
+    "62",
+    "years-old-is",
+    "[quote]",
+    "story"
+   ],
+   "tr_gloss": [
+    "she",
+    "actually-[topic]",
+    "62-years-old-is-[quote]",
+    "story"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4,
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "17": {
+   "unsure": null,
+   "src_gloss": [
+    "is-[topic]",
+    "not-and"
+   ],
+   "tr_gloss": [
+    "that-[subject]",
+    "not-being-but"
+   ],
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "18": {
+   "unsure": null,
+   "src_gloss": [
+    "25",
+    "yards",
+    "12",
+    "shots",
+    "3",
+    "seconds",
+    "pin",
+    "head",
+    "can-do",
+    "[quote]",
+    "information",
+    "[topic]",
+    "correct"
+   ],
+   "tr_gloss": [
+    "25-yards",
+    "12-shots",
+    "3-seconds-in",
+    "pinhead",
+    "do",
+    "ability",
+    "exists-[quote]",
+    "information-[topic]",
+    "is-right"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4,
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6,
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8,
+      9
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      10,
+      11
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      12
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "19": {
+   "unsure": null,
+   "src_gloss": [
+    "man",
+    "silhouette-if",
+    "100",
+    "yards-at",
+    "even",
+    "mostly",
+    "hit",
+    "[feminine]",
+    "[emphasis]"
+   ],
+   "tr_gloss": [
+    "man-silhouette-if",
+    "100-yards-even",
+    "mostly",
+    "hit"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "20": {
+   "unsure": null,
+   "src_gloss": [
+    "this-time",
+    "[topic]",
+    "probably",
+    "need",
+    "not-exist",
+    "[feminine]"
+   ],
+   "tr_gloss": [
+    "this-time-[topic]",
+    "probably",
+    "need",
+    "not-exist-[conjecture]",
+    "will-be-[polite]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      4
+     ]
+    }
+   ]
+  },
+  "21": {
+   "unsure": null,
+   "src_gloss": [
+    "worry",
+    "not-exist",
+    "[feminine]"
+   ],
+   "tr_gloss": [
+    "worry",
+    "not-exist-[polite]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "22": {
+   "unsure": null,
+   "src_gloss": [
+    "number-",
+    "fourth",
+    "non-nuclear",
+    "great-war-during",
+    "[at]",
+    "was-made",
+    "military-use",
+    "AI"
+   ],
+   "tr_gloss": [
+    "4th",
+    "non-nuclear-great-war",
+    "during-[at]",
+    "was-made",
+    "military-use",
+    "AI"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "23": {
+   "unsure": null,
+   "src_gloss": [
+    "like",
+    "thing",
+    "[emphasis]"
+   ],
+   "tr_gloss": [
+    "such",
+    "thing-is-[polite]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "24": {
+   "unsure": null,
+   "src_gloss": [
+    "jungle",
+    "crow",
+    "[subject]",
+    "many",
+    "[exclamation]"
+   ],
+   "tr_gloss": [
+    "jungle",
+    "crow-[subject]",
+    "many-[exclamation]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "25": {
+   "unsure": null,
+   "src_gloss": [
+    "jeez"
+   ],
+   "tr_gloss": [
+    "tch"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "26": {
+   "unsure": null,
+   "src_gloss": [
+    "collection",
+    "[subject]",
+    "was-there",
+    "[explanation]",
+    "[question]"
+   ],
+   "tr_gloss": [
+    "collection-[subject]",
+    "was-there-[you-say?]"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3,
+      4
+     ]
+    }
+   ]
+  },
+  "27": {
+   "unsure": null,
+   "src_gloss": [
+    "be-",
+    "-was-[assert]",
+    "[emphasis]"
+   ],
+   "tr_gloss": [
+    "was-there"
+   ],
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "28": {
+   "unsure": null,
+   "src_gloss": [
+    "one",
+    "person",
+    "[subject]",
+    "trash",
+    "carrying",
+    "[emphasis]",
+    "another",
+    "one",
+    "person",
+    "[topic]",
+    "phone",
+    "doing",
+    "was-[assert]",
+    "[emphasis]"
+   ],
+   "tr_gloss": [
+    "one",
+    "person-[subject]",
+    "trash",
+    "carry-and",
+    "other",
+    "one",
+    "person-[topic]",
+    "phoning",
+    "was"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8,
+      9
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      10
+     ],
+     "possible": [
+      11
+     ]
+    },
+    {
+     "sure": [
+      12
+     ],
+     "possible": []
+    }
+   ]
+  },
+  "29": {
+   "unsure": null,
+   "src_gloss": [
+    "Togusa",
+    "understood"
+   ],
+   "tr_gloss": [
+    "Togusa",
+    "understood"
+   ],
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ]
+  }
+ }
+}

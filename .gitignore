@@ -7,7 +7,6 @@ env
 # pipeline working files and outputs
 work/
 out/
-eval/
 
 # source video and audio
 *.mkv

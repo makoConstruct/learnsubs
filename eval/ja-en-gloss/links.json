@@ -1,0 +1,8377 @@
+{
+ "annotator": "settled",
+ "units": {
+  "0": {
+   "unsure": null,
+   "src_gloss": [
+    "why",
+    "at-this-late-point",
+    "silicon",
+    "[of]",
+    "deposit",
+    "and-such",
+    "[object]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "1": {
+   "unsure": null,
+   "src_gloss": [
+    "government",
+    "[subject]",
+    "your-country (honorific)",
+    "[of]",
+    "separation",
+    "independence",
+    "[object]",
+    "not-recognize",
+    "policy",
+    "[to/in]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      9
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      1,
+      3
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [],
+     "host_alt": [
+      4,
+      5
+     ],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "11": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "12": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "13": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "14": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "15": {
+     "host": [
+      17
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "16": {
+     "host": [
+      17
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "18": {
+     "host": [
+      20
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "24": {
+     "host": [
+      25
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "2": {
+   "unsure": null,
+   "src_gloss": [
+    "that",
+    "[topic]",
+    "not- (im-)",
+    "possible-is",
+    "[emphasis]",
+    "Aramaki"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "3": {
+   "unsure": null,
+   "src_gloss": [
+    "when"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "4": {
+   "unsure": null,
+   "src_gloss": [
+    "then (well-)",
+    "[topic]",
+    "international",
+    "terror",
+    "prevention",
+    "law",
+    "[on]",
+    "based",
+    "person/custody",
+    "handing-over",
+    "[object]",
+    "demand",
+    "do"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      11,
+      12
+     ]
+    },
+    {
+     "sure": [
+      11
+     ],
+     "possible": [
+      12
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "10": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "12": {
+     "host": [
+      11
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [
+      11
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "12": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "13": {
+     "host": [
+      14
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "5": {
+   "unsure": null,
+   "src_gloss": [
+    "document (in-writing)",
+    "[subject]",
+    "if-comes",
+    "consideration",
+    "do"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3,
+      4
+     ]
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      3,
+      4
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "6": {
+   "unsure": null,
+   "src_gloss": [
+    "oh (my)",
+    "so/that-way"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [],
+     "host_alt": [
+      1,
+      3
+     ],
+     "alone_ok": false
+    }
+   }
+  },
+  "7": {
+   "unsure": null,
+   "src_gloss": [
+    "detection",
+    "machine",
+    "[on/in]",
+    "not-appearing",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "8": {
+   "unsure": null,
+   "src_gloss": [
+    "lewd/indecent",
+    "voice",
+    "put-out/make",
+    "[don't]",
+    "feeling/mood",
+    "bad"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4,
+      5
+     ]
+    },
+    {
+     "sure": [
+      4,
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "2": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "9": {
+   "unsure": null,
+   "src_gloss": [
+    "hacker",
+    "killing/killer",
+    "[of]",
+    "hard(core)",
+    "thing/one",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "10": {
+   "unsure": null,
+   "src_gloss": [
+    "holy",
+    "common-people",
+    "relief/salvation",
+    "center",
+    "[object]",
+    "complete",
+    "under-surveillance",
+    "[in/to]",
+    "are-placing/have-placed"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [],
+     "host_alt": [
+      6
+     ],
+     "alone_ok": true
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "11": {
+   "unsure": null,
+   "src_gloss": [
+    "the-crunch (now!)",
+    "[quote]",
+    "say/called",
+    "time/occasion",
+    "[of]",
+    "suppression",
+    "processing",
+    "and"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ]
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": [
+      0,
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "12": {
+   "unsure": null,
+   "src_gloss": [
+    "evidence",
+    "[also/neither]",
+    "warrant",
+    "[also/nor]",
+    "there-is-not",
+    "[nominalizer]",
+    "[despite]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "13": {
+   "unsure": null,
+   "src_gloss": [
+    "forcibly",
+    "make-attack (and)",
+    "courtroom",
+    "[in/at]",
+    "me/I",
+    "[object]",
+    "hit/bash",
+    "intention/mind",
+    "I-wonder"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "14": {
+   "unsure": null,
+   "src_gloss": [
+    "every-day",
+    "[honorific prefix] (o-)",
+    "porridge-is"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "15": {
+   "unsure": null,
+   "src_gloss": [
+    "tch (tongue click)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "16": {
+   "unsure": null,
+   "src_gloss": [
+    "[quote] (-tte: saying)",
+    "[nominalizer: the thing]",
+    "[topic]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1,
+      2
+     ]
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      1
+     ],
+     "alone_ok": true
+    },
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      1,
+      3
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    }
+   }
+  },
+  "17": {
+   "unsure": null,
+   "src_gloss": [
+    "army/military",
+    "[of]",
+    "special-arms-unit",
+    "[subject]",
+    "custom-order",
+    "did",
+    "thing-is",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [],
+     "host_alt": [
+      4
+     ],
+     "alone_ok": true
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "18": {
+   "unsure": null,
+   "src_gloss": [
+    "escape/desertion",
+    "3",
+    "times",
+    "[topic]",
+    "brainwashing-is",
+    "[nominalizer]",
+    "[despite]",
+    "[emphasis: you know]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      5,
+      6
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      5,
+      6
+     ]
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "19": {
+   "unsure": null,
+   "src_gloss": [
+    "this",
+    "[topic]",
+    "life",
+    "[object]",
+    "carelessly/wastefully",
+    "do/treat",
+    "[don't]",
+    "[quote]",
+    "message-is"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "20": {
+   "unsure": null,
+   "src_gloss": [
+    "Ushikuma [name]",
+    "line/circuit",
+    "[object]",
+    "cut!",
+    "closure",
+    "mode",
+    "[to]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "21": {
+   "unsure": null,
+   "src_gloss": [
+    "understood",
+    "surrender",
+    "do"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "22": {
+   "unsure": null,
+   "src_gloss": [
+    "future",
+    "[object]",
+    "make!"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "23": {
+   "unsure": null,
+   "src_gloss": [
+    "solo run",
+    "[object]",
+    "started",
+    "because"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "24": {
+   "unsure": null,
+   "src_gloss": [
+    "hmm",
+    "hey/well",
+    "Kusanagi [name]",
+    "Major",
+    "a little",
+    "flashily",
+    "do",
+    "overdid [past]",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6,
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      6,
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "25": {
+   "unsure": null,
+   "src_gloss": [
+    "this time",
+    "[of]",
+    "like",
+    "thing/matter",
+    "[subject]",
+    "exist/happen",
+    "when/if",
+    "that/um [filler]",
+    "what-is"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    }
+   },
+   "tr_host": {
+    "5": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    },
+    "6": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [],
+     "host_alt": [
+      8,
+      9
+     ],
+     "alone_ok": false
+    }
+   }
+  },
+  "26": {
+   "unsure": null,
+   "src_gloss": [
+    "this",
+    "water",
+    "one",
+    "[counter: cupful]",
+    "make",
+    "[nominalizer]",
+    "[for/to]",
+    "[emphasis: you know]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      6
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "27": {
+   "unsure": null,
+   "src_gloss": [
+    "peace",
+    "[object]",
+    "money",
+    "[with]",
+    "is-buying",
+    "[quote] (to-ka: or the like)",
+    "or (to-ka: or the like)",
+    "not-being-told",
+    "[by/without]",
+    "get by"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      5,
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [],
+     "host_alt": [
+      9
+     ],
+     "alone_ok": true
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    }
+   },
+   "tr_host": {}
+  },
+  "28": {
+   "unsure": null,
+   "src_gloss": [
+    "fairness",
+    "[of]",
+    "organization-is"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "29": {
+   "unsure": null,
+   "src_gloss": [
+    "right/just",
+    "there",
+    "[at] + monkey",
+    "old man",
+    "['s]",
+    "car",
+    "found",
+    "[explanatory]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "30": {
+   "unsure": null,
+   "src_gloss": [
+    "damn",
+    "again",
+    "got-brushed-off [passive, past]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "31": {
+   "unsure": null,
+   "src_gloss": [
+    "already/enough",
+    "stop",
+    "stop"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "32": {
+   "unsure": null,
+   "src_gloss": [
+    "that",
+    "other than",
+    "[topic]",
+    "anything (nani-: what)",
+    "[even] (-mo: nothing at all)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "33": {
+   "unsure": null,
+   "src_gloss": [
+    "ah!",
+    "this one",
+    "[topic]",
+    "thanks (dou-)",
+    "thanks (-mo)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3,
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "34": {
+   "unsure": null,
+   "src_gloss": [
+    "Endo-",
+    "-r",
+    "[of]",
+    "probe/exploration",
+    "device",
+    "[in/by]",
+    "getting-caught-and",
+    "boom/boing"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [
+      0
+     ],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "35": {
+   "unsure": null,
+   "src_gloss": [
+    "price-raise-time",
+    "[right?]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "36": {
+   "unsure": null,
+   "src_gloss": [
+    "business/matter",
+    "[object]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "37": {
+   "unsure": null,
+   "src_gloss": [
+    "emergency",
+    "summons",
+    "Flat",
+    "17",
+    "[at]",
+    "Aramaki [name]",
+    "[subject]",
+    "is-waiting"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "38": {
+   "unsure": null,
+   "src_gloss": [
+    "mmm"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "39": {
+   "unsure": null,
+   "src_gloss": [
+    "Ga-",
+    "-bel",
+    "republic-is [polite]",
+    "[but / lead-in]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "40": {
+   "unsure": null,
+   "src_gloss": [
+    "after the revolution",
+    "[topic]",
+    "fairly",
+    "democratically",
+    "are doing (dialect)",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "41": {
+   "unsure": null,
+   "src_gloss": [
+    "early model",
+    "[of]",
+    "HA",
+    "3 is"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "42": {
+   "unsure": null,
+   "src_gloss": [
+    "Ishikawa",
+    "and",
+    "Boma",
+    "[subject]",
+    "car",
+    "[by]",
+    "reverse trace",
+    "position",
+    "[object]",
+    "pursuit",
+    "are doing (dialect)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      10
+     ]
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": [
+      10
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "43": {
+   "unsure": null,
+   "src_gloss": [
+    "[it is]",
+    "not, but",
+    "3 1/2",
+    "inch",
+    "[of]",
+    "Seburo",
+    "snub",
+    "[with]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "44": {
+   "unsure": null,
+   "src_gloss": [
+    "joke",
+    "stop"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "45": {
+   "unsure": null,
+   "src_gloss": [
+    "by the way- (lit. place)",
+    "-(lit. at)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "46": {
+   "unsure": null,
+   "src_gloss": [
+    "I (masc.)",
+    "[topic]",
+    "twenty",
+    "oh",
+    "seven",
+    "[subject]",
+    "liked",
+    "[explanatory]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3,
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [
+      2,
+      3
+     ],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "47": {
+   "unsure": null,
+   "src_gloss": [
+    "quite",
+    "can use",
+    "[explanatory]",
+    "though",
+    "[musing]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "48": {
+   "unsure": null,
+   "src_gloss": [
+    "feeling",
+    "[topic]",
+    "understand",
+    "but",
+    "is in the way",
+    "because",
+    "put it away (now)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "12": {
+     "host": [
+      11
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "49": {
+   "unsure": null,
+   "src_gloss": [
+    "huh"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "50": {
+   "unsure": null,
+   "src_gloss": [
+    "cleaner",
+    "other than",
+    "[in]",
+    "also",
+    "busy",
+    "guy",
+    "[subject]",
+    "exist",
+    "[it is the case]",
+    "[isn't it]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      9
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      9
+     ]
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "51": {
+   "unsure": null,
+   "src_gloss": [
+    "you (plural, casual)",
+    "cleaning",
+    "bureau"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "2": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "52": {
+   "unsure": null,
+   "src_gloss": [
+    "ah",
+    "cleaning vehicle",
+    "going ahead",
+    "do",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "53": {
+   "unsure": null,
+   "src_gloss": [
+    "Kusanagi",
+    "are listening",
+    "[question]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "54": {
+   "unsure": null,
+   "src_gloss": [
+    "secret",
+    "meeting",
+    "[of]",
+    "place",
+    "[at]",
+    "would have been killed",
+    "[right?]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": [
+      3
+     ]
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [],
+     "host_alt": [
+      1
+     ],
+     "alone_ok": true
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "55": {
+   "unsure": null,
+   "src_gloss": [
+    "but-",
+    "-[even]",
+    "barrier",
+    "breaking",
+    "[such a thing as]",
+    "well (impressively)",
+    "hand",
+    "[into]",
+    "entered",
+    "[musing]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [
+      6,
+      7,
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "56": {
+   "unsure": null,
+   "src_gloss": [
+    "was there",
+    "[emphasis]",
+    "is him"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "57": {
+   "unsure": null,
+   "src_gloss": [
+    "whoa",
+    "ngh- (cry)",
+    "-gh (cry)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "58": {
+   "unsure": null,
+   "src_gloss": [
+    "adult",
+    "[topic]",
+    "cool- (lit. looks)",
+    "-good",
+    "[isn't it]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [
+      2
+     ],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "59": {
+   "unsure": null,
+   "src_gloss": [
+    "radio",
+    "name",
+    "Tada-[Mr./Ms.]",
+    "[honorific]",
+    "letter",
+    "thank you"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4,
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      3
+     ]
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "60": {
+   "unsure": null,
+   "src_gloss": [
+    "yeah",
+    "yeah"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "61": {
+   "unsure": null,
+   "src_gloss": [
+    "d- (stutter)",
+    "damn"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "62": {
+   "unsure": null,
+   "src_gloss": [
+    "truth (actual-)",
+    "[topic] (-ly)",
+    "this"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {}
+  },
+  "63": {
+   "unsure": null,
+   "src_gloss": [
+    "gap",
+    "[in]",
+    "100",
+    "yen",
+    "lighter",
+    "[subject]",
+    "snugly",
+    "fits",
+    "[explanatory]",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "64": {
+   "unsure": null,
+   "src_gloss": [
+    "crammed-tight",
+    "[adverbial]",
+    "get-packed",
+    "too-much-and",
+    "not-come-out",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "65": {
+   "unsure": null,
+   "src_gloss": [
+    "3",
+    "seconds",
+    "rule",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "66": {
+   "unsure": null,
+   "src_gloss": [
+    "this-month money",
+    "[subject]",
+    "dire/bad",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "67": {
+   "unsure": null,
+   "src_gloss": [
+    "this-way",
+    "face-and",
+    "work",
+    "[of]",
+    "explanation",
+    "do",
+    "[polite]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4,
+      5,
+      6
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "68": {
+   "unsure": null,
+   "src_gloss": [
+    "leave-it-to-me nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [],
+     "host_alt": [
+      0,
+      3
+     ],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "69": {
+   "unsure": null,
+   "src_gloss": [
+    "yeah"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "70": {
+   "unsure": null,
+   "src_gloss": [
+    "oh"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "71": {
+   "unsure": null,
+   "src_gloss": [
+    "170",
+    "yen-with",
+    "6",
+    "days",
+    "[object]",
+    "spend",
+    "the-likes-of",
+    "big/great",
+    "thing",
+    "not-be",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      9
+     ]
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": [
+      7,
+      8
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      8,
+      9
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7,
+      8,
+      9
+     ]
+    },
+    {
+     "sure": [
+      10
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "72": {
+   "unsure": null,
+   "src_gloss": [
+    "n-",
+    "nyaa",
+    "what (wh-)",
+    "[for] (-y)",
+    "when (al-)",
+    "[ever] (-ways)",
+    "like-this",
+    "become",
+    "[explanatory]",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      4,
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "73": {
+   "unsure": null,
+   "src_gloss": [
+    "first",
+    "[topic]",
+    "trash",
+    "[object]",
+    "gather-and",
+    "no",
+    "that",
+    "before",
+    "[at]",
+    "trash-bag"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      9
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "74": {
+   "unsure": null,
+   "src_gloss": [
+    "stupid-if",
+    "get-scolded nya",
+    "parent",
+    "['s]",
+    "room",
+    "[to]",
+    "hand-over-and"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "11": {
+     "host": [
+      12
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "75": {
+   "unsure": null,
+   "src_gloss": [
+    "ci- (stutter)",
+    "cigs (stutter)",
+    "cigs/tar",
+    "inhale/smoke",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      1,
+      2
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [],
+     "host_alt": [
+      2,
+      3
+     ],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [],
+     "host_alt": [
+      3
+     ],
+     "alone_ok": true
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      3,
+      6
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [],
+     "host_alt": [
+      3,
+      6
+     ],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [],
+     "host_alt": [
+      4,
+      6
+     ],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "76": {
+   "unsure": null,
+   "src_gloss": [
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "77": {
+   "unsure": null,
+   "src_gloss": [
+    "nya-hahaha",
+    "haha",
+    "nya",
+    "ha",
+    "nya-hahaha"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {}
+  },
+  "78": {
+   "unsure": null,
+   "src_gloss": [
+    "a-bit",
+    "booze",
+    "and",
+    "cigarettes",
+    "go-buy-and-come-back",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "79": {
+   "unsure": null,
+   "src_gloss": [
+    "ehh/yeah",
+    "but (de-)",
+    "(-mo)",
+    "I",
+    "now",
+    "homework",
+    "am-doing",
+    "because"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1,
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3,
+      5
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      4
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "80": {
+   "unsure": null,
+   "src_gloss": [
+    "you (rude)",
+    "what",
+    "full-fledged adult",
+    "[in the manner of]",
+    "back-talk",
+    "doing",
+    "[explanatory]",
+    "hey! (angry cry)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [],
+     "host_alt": [
+      8,
+      9
+     ],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [],
+     "host_alt": [
+      8,
+      9
+     ],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [],
+     "host_alt": [
+      4,
+      9
+     ],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [],
+     "host_alt": [
+      4,
+      8
+     ],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [],
+     "host_alt": [],
+     "alone_ok": true
+    }
+   }
+  },
+  "81": {
+   "unsure": null,
+   "src_gloss": [
+    "you",
+    "like",
+    "ug-",
+    "-ly",
+    "brat",
+    "[of]",
+    "care",
+    "looking (as a favour)",
+    "[explanatory]",
+    "because",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      6,
+      7
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      9,
+      10
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      9,
+      10
+     ]
+    }
+   ],
+   "src_host": {
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [],
+     "host_alt": [
+      7,
+      8
+     ],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      2,
+      3
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [
+      11
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "11": {
+     "host": [],
+     "host_alt": [
+      3
+     ],
+     "alone_ok": true
+    }
+   }
+  },
+  "82": {
+   "unsure": null,
+   "src_gloss": [
+    "but-",
+    "-because",
+    "ordinary times",
+    "from",
+    "tar/nicotine",
+    "smelly",
+    "[and besides]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0,
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "83": {
+   "unsure": null,
+   "src_gloss": [
+    "tar",
+    "and",
+    "trash",
+    "[of]",
+    "hybrid",
+    "[to]",
+    "[topic]",
+    "cannot endure",
+    "[I tell you]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      7
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      8
+     ]
+    }
+   ],
+   "src_host": {
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [],
+     "host_alt": [
+      2
+     ],
+     "alone_ok": true
+    }
+   }
+  },
+  "84": {
+   "unsure": null,
+   "src_gloss": [
+    "[honorific]",
+    "rice porridge",
+    "is done",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "85": {
+   "unsure": null,
+   "src_gloss": [
+    "even (as one might expect)",
+    "[adverbial]",
+    "a little",
+    "get hurt-nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "0": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [],
+     "host_alt": [
+      1,
+      4
+     ],
+     "alone_ok": false
+    },
+    "1": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "86": {
+   "unsure": null,
+   "src_gloss": [
+    "protective",
+    "clothing",
+    "[object]",
+    "buy",
+    "[in order to]",
+    "came-[polite]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "87": {
+   "unsure": null,
+   "src_gloss": [
+    "thank you",
+    "[polite]",
+    "bu-",
+    "-t"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "88": {
+   "unsure": null,
+   "src_gloss": [
+    "doctor (sensei)",
+    "[honorific]",
+    "big sister",
+    "['s]",
+    "lungs",
+    "[topic]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2,
+      3
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      5
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "89": {
+   "unsure": null,
+   "src_gloss": [
+    "inside the hospital",
+    "[topic]",
+    "is no-smoking",
+    "this (you ...!)",
+    "damn",
+    "beast-man",
+    "[subject, scolding]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3,
+      6
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      7
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "90": {
+   "unsure": null,
+   "src_gloss": [
+    "dream"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "91": {
+   "unsure": null,
+   "src_gloss": [
+    "how",
+    "did",
+    "[question]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1,
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "92": {
+   "unsure": null,
+   "src_gloss": [
+    "no (uh-uh)",
+    "homework",
+    "was doing"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "93": {
+   "unsure": null,
+   "src_gloss": [
+    "really + no- (start of nothing)",
+    "-thing-",
+    "-at all",
+    "is not",
+    "nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      0,
+      1,
+      2,
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "1": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "94": {
+   "unsure": null,
+   "src_gloss": [
+    "protective",
+    "suit",
+    "[in, wearing]",
+    "[honorific]",
+    "sick-visit",
+    "do",
+    "[nominalizer]",
+    "quite",
+    "tough, a hassle",
+    "[explanatory]",
+    "because (you know)"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      8,
+      9
+     ]
+    },
+    {
+     "sure": [
+      7
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": [
+      3,
+      5
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      4,
+      5
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      9,
+      10
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      9,
+      10
+     ]
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      4
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "9": {
+     "host": [
+      8
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [],
+     "host_alt": [
+      8,
+      9
+     ],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "6": {
+     "host": [
+      5
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      10
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "11": {
+     "host": [
+      12
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "12": {
+     "host": [],
+     "host_alt": [
+      3
+     ],
+     "alone_ok": true
+    }
+   }
+  },
+  "95": {
+   "unsure": null,
+   "src_gloss": [
+    "is beautiful",
+    "[emphasis]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "96": {
+   "unsure": null,
+   "src_gloss": [
+    "amazing-right?"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      0
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {},
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "97": {
+   "unsure": null,
+   "src_gloss": [
+    "cigarette",
+    "[of]",
+    "smoke",
+    "like-nya"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {}
+  },
+  "98": {
+   "unsure": null,
+   "src_gloss": [
+    "hey",
+    "squeeze",
+    "now",
+    "[of, the one]",
+    "lighter",
+    "[of]",
+    "is sound",
+    "[emphasis]",
+    "[right?]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [
+      0
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      1
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      2,
+      3
+     ]
+    },
+    {
+     "sure": [],
+     "possible": [
+      6
+     ]
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      6
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      5
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": []
+    },
+    {
+     "sure": [
+      4
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      2
+     ]
+    },
+    {
+     "sure": [
+      2
+     ],
+     "possible": []
+    },
+    {
+     "sure": [
+      8
+     ],
+     "possible": [
+      7
+     ]
+    }
+   ],
+   "src_host": {
+    "3": {
+     "host": [
+      2
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "7": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "3": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "5": {
+     "host": [
+      6
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "8": {
+     "host": [
+      9
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "10": {
+     "host": [
+      11
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  },
+  "99": {
+   "unsure": null,
+   "src_gloss": [
+    "quitting smoking",
+    "do",
+    "[quote]",
+    "said",
+    "[didn't you!]"
+   ],
+   "tr_gloss": null,
+   "links": [
+    {
+     "sure": [],
+     "possible": [
+      3
+     ]
+    },
+    {
+     "sure": [
+      3
+     ],
+     "possible": []
+    },
+    {
+     "sure": [],
+     "possible": [
+      0,
+      1
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    },
+    {
+     "sure": [
+      0
+     ],
+     "possible": [
+      1
+     ]
+    }
+   ],
+   "src_host": {
+    "1": {
+     "host": [
+      0
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "4": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   },
+   "tr_host": {
+    "0": {
+     "host": [
+      1
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    },
+    "2": {
+     "host": [
+      3
+     ],
+     "host_alt": [],
+     "alone_ok": false
+    }
+   }
+  }
+ }
+}

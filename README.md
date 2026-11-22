@@ -80,11 +80,12 @@ ASR-first development path described above.
 | align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the language's model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
 | pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about. A gloss keeps a line for each source line | `units.json` |
-| influence | Jev merges neighbouring units whose translations cross (asked each way: one answer likely, and the two adding up to 0.8, so one barely likely answer alone merges nothing), then asks a Score question for every translation×src word pair whose cues overlap in time, asked from the src side only, phrased as word alignment ("in a word-by-word alignment of this translation, is the English word \"Y\" aligned with the Japanese word 「X」?"; as accurate as asking both ways at half the cost, and it tells repeated words apart). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_srconly_aligned.json` |
+| influence | Jev merges neighbouring units whose translations cross (asked each way: one answer likely, and the two adding up to 0.8, so one barely likely answer alone merges nothing), then asks each spoken translated word which src word it is aligned with, and each src word which translated word ("in a word-by-word alignment of this translation, which Japanese word is the English word \"Y\" aligned with?"), offering the words whose cues overlap in time and a no-word option, and keeps the pairs the answers claim (`claims` mode, `learnsubs/claims.py`). A word left with no pair is then given a host, a word of its own side it serves (the word before it in Japanese, a short list of Chinese particles by direction, otherwise one more question a word), and the hosts it is sure of join words into the unit's groups: the words that go together, which the player shows in colours of their own when the film is paused, or the whole time in its Advanced view (`learnsubs/groups.py`). Then, still within the stage, the line gloss's model writes a short gloss of each spoken word in the translation's language, which the player shows under the word in the same views (`learnsubs/wordgloss.py`: batches of 20 lines, a Japanese or Chinese word that plays several roles asked about with the roles to choose between (told in the translation's own language: `learnsubs/langs/noted/`), best effort, so a translation whose glosses fail is published without them; about a fifth of a cent a translation on a 1,300-word film, which took 72 s with them against 40 s without, its scores already made). On the hand-annotated sets' unseen parts, as the player shows them, it lights 8.9% of the translated words that have no source where a Score question for every pair lit 38.9%, and 94.7% of sure links where that lit 97.8%, at a little over half its cost with the host questions (56% over the twelve sets' units, 61% on a whole film) (that mode is still selectable as `ctx_srconly_aligned`; see Evaluation below). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_claims.json groups_jev_ctx_claims.json glosses.json` |
 | render | sharpen the influences (row/column competition, floor), ease them, and animate colour, opacity and weight per word. Lines that overlap in time are stacked, never drawn over each other. Also writes `<section>.timings.json`: timings and influences with each word given as character spans of its subtitle cue, and no subtitle text (`learnsubs/timings.py`). The site doesn't open it: the archive holds sealed layers (`learnsubs/layers.py`), which jobs write | `out/<section>.{ass,mkv,timings.json}` |
 
-Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines) and `python -m learnsubs.evaluate`
-(compares against the frozen, hand-annotated set in `eval/B_kaworu/`).
+Experiments: `python -m learnsubs.llm_influence` (cheap-LLM baselines), `python -m learnsubs.evalsets score` (judges
+any method's scores against the hand-annotated sets in `eval/`; see Evaluation below) and `python -m learnsubs.evaluate`
+(the old set's format, whose files are no longer kept).
 
 ## Debugger (`learnsubs/debug/`)
 
@@ -190,7 +191,210 @@ own: a hair space for Japanese, a normal space for French.
 
 ## Evaluation (hand-annotated gold, `eval/`)
 
-Sections A (94 units) and B (45 units). Top-1 is the share of EN words whose brightest JA source is correct:
+Eight sets of units frozen as the pipeline made them, each translated word linked by hand to the spoken words of its
+unit it comes from (`learnsubs/evalsets/`; `docs/superpowers/specs/2026-11-21-alignment-eval-sets-design.md`). A
+link is sure (any careful reader would draw it) or possible (defensible, and a careful reader could differ); a word
+with neither has no source; a unit the annotators can't judge is unsure, kept and not scored. The rules are in
+`eval/GUIDELINES.md`.
+
+The four main sets, Japanese and Chinese into English, each as a gloss and as supplied English subtitles, have a tune
+part of 60 units and an unseen part of 40 from other films: Japanese tune from Ghost in the Shell S01E01 and S01E02
+and Hanamaru Morning Radio E01, unseen from Chainsmoker Cat S01E01; Chinese tune from Link Click E01 and E02, unseen
+from E03, the same show. The four check-only sets have 30 units: English into a Chinese gloss (Alice and Steve E01
+and E02), and Japanese into German, Spanish and Korean glosses, made by glossing and pairing Ghost in the Shell
+S01E02's stored source lines (`make`), with Jev asked afresh about the drawn units. A tune part may be looked at and
+fitted to; unseen and check-only parts are for confirming a result, check-only for whether it holds outside English.
+The three Japanese check-only sets are made from Ghost in the Shell S01E02, a film of the Japanese tune part, and
+share some spoken lines with it: they say whether a result holds outside English, not whether it holds outside the
+fitted film; `en-zh-gloss` (Alice and Steve) shares no film with any tune part.
+
+Units were drawn at random (the seed is in each `units.json`) from the newest job of stored debugger runs, about half
+from each source. The sets were annotated on 2026-11-21 by two blind passes, Claude Fable 5.2 and Claude Opus, neither
+seeing Jev's scores or the other pass, and settled by the rule in `eval/GUIDELINES.md` (sure where both say sure,
+possible where either drew a link); the passes are kept beside the settled links (`eval/<set>/passes/`,
+`links.json`). The passes differ on 5% (Japanese to Korean) to 18% of a part's translated words, and on 25.1% in the
+Chinese supplied set's unseen part (62 of 247), where 61 of the 62 differ only in possible links or in whether a link
+is sure or possible. Both annotators are of one model
+family, which raises their agreement and would favour a method of the same family. Seven of the 520 units are unsure.
+
+```
+uv run python -m learnsubs.evalsets score SET... [--scores=FILE,...]   # free and offline; Jev's eval/<set>/jev.json unless --scores
+uv run python -m learnsubs.evalsets page SET [--limit=N]               # a page of the set's units and links, to check by eye
+uv run python -m learnsubs.evalsets tiers SET... --scores=FILE,...     # words connected right, by the method's tiers
+uv run python -m learnsubs.evalsets groups SET... [--scores=FILE,...]  # words judged by a claims mode's groups; eval/<set>/ctx_claims.json unless --scores
+uv run --env-file .env python -m learnsubs.evalsets ask SET... [--mode=MODE]  # asks Jev (paid), writes eval/<set>/<MODE>.json
+```
+
+A score file is `{"method": NAME, "cost": USD | null, "scores": {unit id: matrix[translated word][spoken word]}}`,
+scores in 0..1, as an influence file holds them. Over the spoken translated words of scored units:
+
+- **top-1**: of words with a sure link, the share whose brightest spoken word is a sure link (the command also prints
+  the share whose brightest is only possible). Where cells tie for brightest, any sure one is a hit; `top1_tied`
+  counts the hits whose brightest also hold a cell that is not a sure link: a method with few score levels can reach
+  top-1 through ties, and the count shows it (Jev ties once in the eight sets; the annotators, each pass scoring 1 on
+  every sure link, for 1% to 3% of a set's words, where one pass gave a word two sure sources and the other one).
+- **sure found**: of all sure links, the share lit (at or over the 0.2 floor): what top-1 misses where a word has two
+  sources.
+- **no source lit**: of words with no source, the share with any spoken word lit.
+- **lit on no link**: of all lit cells, the share that are neither sure nor possible.
+
+No sure link sits on a pair the pipeline's mask leaves unasked, in any set (the command's `sure_masked` column counts
+them).
+
+The scores are judged rendered, as the renderer shows them (repeated words paired in order, the theme's row and
+column competition, its floor and ease); the command prints each row raw beside it. "Against settled" is the
+headline. The settled links are made from both passes, so a method agrees with them more than with either annotator
+alone: the "one annotator" rows score it against pass a and against pass b and average the two, and the annotators'
+row, each pass scored as a method against the other, is the ceiling, read only against a method's "one annotator"
+row (Jev's top-1 there is up to 2 points under its settled one). The annotators' top-1 is near 100% because they
+almost never differ on which word is a word's source outright; their sure found is where they differ.
+
+Jev (`ctx_srconly_aligned`, rendered, against settled), and the annotators one against the other:
+
+| set | part | units (unsure) | top-1 | sure found | no source lit | lit on no link | annotators top-1 / sure found |
+|---|---|---|---|---|---|---|---|
+| `ja-en-gloss` | tune | 60 | 98.4% | 98.9% | 31% (15 of 48) | 19.0% | 100.0% / 95.1% |
+| | unseen | 40 | 96.3% | 100.0% | 59% (10 of 17) | 25.1% | 100.0% / 94.9% |
+| `ja-en-supplied` | tune | 59 (1) | 96.7% | 97.8% | 31% (16 of 51) | 21.9% | 99.6% / 93.6% |
+| | unseen | 40 | 97.3% | 98.4% | 47% (8 of 17) | 29.2% | 100.0% / 93.2% |
+| `zh-en-gloss` | tune | 60 | 98.2% | 99.3% | 43% (6 of 14) | 16.7% | 100.0% / 96.7% |
+| | unseen | 40 | 96.8% | 99.5% | 38% (6 of 16) | 14.2% | 100.0% / 97.0% |
+| `zh-en-supplied` | tune | 59 (1) | 96.7% | 99.5% | 16% (5 of 32) | 20.2% | 100.0% / 95.0% |
+| | unseen | 37 (3) | 96.8% | 96.9% | 16% (5 of 32) | 20.7% | 100.0% / 92.5% |
+| `en-zh-gloss` | check | 30 | 97.1% | 98.9% | 67% (2 of 3) | 19.3% | 100.0% / 96.6% |
+| `ja-de-gloss` | check | 28 (2) | 96.1% | 96.4% | 50% (7 of 14) | 22.9% | 100.0% / 94.4% |
+| `ja-es-gloss` | check | 30 | 98.4% | 97.7% | 28% (7 of 25) | 24.4% | 100.0% / 94.5% |
+| `ja-ko-gloss` | check | 30 | 99.2% | 94.0% | – (none) | 13.2% | 100.0% / 98.9% |
+
+Jev's answers cost $7.90 to $9.30 a million word pairs (a stored job's cost shared out by its pairs; for the
+three made sets, what asking cost).
+
+The claims mode (`ctx_claims`, the pipeline's default: one choice question for each spoken translated word and one
+for each spoken word, the pairs the answers claim kept; `ask` wrote each `eval/<set>/ctx_claims.json`),
+rendered, against settled, on the same units:
+
+| set | part | top-1 | sure found | no source lit | lit on no link |
+|---|---|---|---|---|---|
+| `ja-en-gloss` | tune | 98.0% | 96.4% | 19% (9 of 48) | 7.1% |
+| | unseen | 96.9% | 96.0% | 12% (2 of 17) | 6.6% |
+| `ja-en-supplied` | tune | 98.1% | 96.6% | 14% (7 of 51) | 8.7% |
+| | unseen | 98.2% | 95.9% | 6% (1 of 17) | 8.2% |
+| `zh-en-gloss` | tune | 97.1% | 97.5% | 0% (0 of 14) | 4.0% |
+| | unseen | 97.3% | 96.8% | 12% (2 of 16) | 4.4% |
+| `zh-en-supplied` | tune | 95.6% | 98.4% | 3% (1 of 32) | 5.8% |
+| | unseen | 94.7% | 93.9% | 0% (0 of 32) | 7.8% |
+| `en-zh-gloss` | check | 98.8% | 97.8% | 67% (2 of 3) | 4.2% |
+| `ja-de-gloss` | check | 96.1% | 97.3% | 29% (4 of 14) | 7.7% |
+| `ja-es-gloss` | check | 97.6% | 96.2% | 20% (5 of 25) | 9.5% |
+| `ja-ko-gloss` | check | 99.2% | 95.6% | – (none) | 3.6% |
+
+Over the unseen parts of the four main sets and their four harder sets (`-x`) together, it finds 94.7% of sure links
+where the pair questions found 97.8%, lights 8.9% of the words with no source (14 of 157) where they lit 38.9%, puts
+6.7% of its lit cells on no link where they put 24.5%, and its top-1 is the same, 96.2%: what it loses is second
+sources (a particle, a word of a phrase that renders one word), not a word's main source. Its answers cost $4.10 to
+$5.00 a million word pairs with the host questions that make its groups, 51% to 64% of the pair questions' on the same
+units (56% over the twelve sets; the two directions alone are 46%). A whole film made both ways, each with its supplied
+subtitles and a gloss (Chainsmoker Cat S01E01), cost $0.196 where the pair questions had cost $0.321: 61%. Fewer words
+light at all, as the sets predict: 64% of the film's translated words light in its supplied subtitles and 80% in its
+gloss, where 80% and 90% did. Over the sets' unseen parts, a word with a sure link still lights (98% in supplied
+translations and 99% in glosses, from 99% and 100%); a word whose only links are possible ones (a function word, a loose
+rendering) lights 42% and 49% of the time, where it lit 69% and 79%; a word with no source 3% and 17%, from 30% and 51%.
+
+Its groups (`groups` in each `ctx_claims.json`), judged word by word by `evalsets groups`: a word's shown counterparts
+are the other side's words of its group, or of its lit cells when it is in no group; the annotators' own groups, read
+loosely, are the words joined by sure links and by each word's host and alternative hosts. Over the unseen parts of
+the four main sets and their four harder sets together:
+
+| | Japanese, translated | Japanese, spoken | Chinese, translated | Chinese, spoken |
+|---|---|---|---|---|
+| words with a sure link | 501 | 475 | 512 | 439 |
+| a sure link among those shown | 97.8% | 98.3% | 98.6% | 99.1% |
+| and every one shown acceptable | 91.8% | 93.5% | 92.8% | 96.4% |
+| words without | 399 | 313 | 383 | 327 |
+| shown a counterpart | 79.4% | 85.0% | 67.6% | 72.8% |
+| of those, every one acceptable | 88.6% | 83.5% | 84.2% | 81.9% |
+
+A word with a counterpart of its own nearly always has it in its group; of the words without one (a particle, an
+article, a loose rendering), two thirds to five sixths are shown with something, and about one in seven of those sits
+with words the annotators would not accept, the spoken side more than the translated. The four check-only sets, never
+tuned on, give 99.2% and 95.8% for translated words with a sure link and 98.0% and 96.2% for spoken ones; of the words
+without, 86.5% and 90.5% are shown a counterpart, acceptable 85.6% and 89.5% of the time. In the film, a group is in
+73% to 87% of a translation's units, and about two thirds of its words on either side are in one.
+
+The word glosses have no judge of their own. Read against the annotators' glosses over 52 lines of the English sets,
+and over 40 lines of the film, about 95% were fine; the rest are a wrong sense for the line (先生, "teacher", for a
+doctor), a grammar word given its commonest label whatever it does in the line, or a label in an odd form (a note in
+parentheses, a word repeated in place of its gloss).
+
+The commonest-label fault was mostly Chinese 的 and 了: asked plainly, the model called 的 `[possessive]` in 30 of its
+41 uses on the Chinese sets' unseen parts and 了 `[completed]` in 32 of 33, wrong in 24 and 20 of them by a reading of
+each line. So a spoken language may bring notes (`noted` in its module): for each word that plays several roles, the
+roles to choose between, each with the gloss to write and when the word plays it, and a request carries the notes of
+the words among its own lines and no others. Chinese has eight (的 了 吧 呢 就 才 都 还) and Japanese seven (の に が と
+で も か), chosen from the words whose glosses were wrong or uneven on the tuning parts and two whole films, and
+worded there. On the unseen parts the notes leave 的 wrong in 7 of 41 and 了 in 2 of 33; the Japanese particles, which
+were mostly right before, come out more evenly (に's 26 uses there were in 11 forms without notes, a word one time
+and a label the next: "to", `[to]`, `[in]`, `[direction]`, `[object]`; with them they are 7 of its note's own), with a few worse (a でも that opens a sentence is two words to the tokenizer,
+and its halves are glossed unevenly). The other words' glosses change with the notes a little more than they do
+between two askings whose prompts differ by one note (18% and 19% of them on the Japanese and Chinese tuning parts,
+against 15% and 12%), nearly all by a synonym. The notes name their glosses in English, and told so for a translation in another
+language those come back in the answers: the German, Spanish and Korean sets' glosses came back with English labels
+and words (39 to 47 of some 200 glosses, against none to 11 without). Saying more firmly that every gloss is in the
+translation's language (in the notes, as the prompt's last words, in a system message, without the base prompt's own
+English examples of labels) left 25 to 34 English labels in German's 35 to 44, and describing the roles without
+naming a gloss for them left 9 in 44 on Chinese lines. So each translation language has the notes written in its own words
+(`learnsubs/langs/noted/<code>.json`, checked by `python -m learnsubs.langs.noted CODE`): every role's gloss and its
+description, with the Chinese and Japanese examples kept, each note beside the English it was written from, so that
+a note reworded in English is no longer told from its older translation. They were written by Claude, one language
+at a time, each against the role's description and not the English word. A role is one use of the word, not one
+English word, and a particle that marks a case is glossed with a label for what it is doing in the line, not with a
+preposition of the translation's language: に is `[destination]`, `[recipient]`, `[source]`, `[result]`, `[target]`,
+`[location]`, `[time]`, `[agent]`, `[deadline]`, `[purpose]` or `[adverb]`, で `[place of action]`, `[means]`,
+`[material]`, `[amount]` or `[cause]`. The line's translation already says what the line means; the gloss says what
+the particle does there, which every language can name with a term and no preposition says the same way twice. The
+first notes gave に "to" and "by", each for two uses that German and Korean say with different words (von and
+spätestens, -에 and -에게); split by use, a pilot in four languages still found a dozen roles that some language says
+two ways, and uses no split could mend (German um drei, am Montag and im April for the one use "when"). A role that
+is a word in every language (and, but, if, also, still, all) keeps a word; where a language has one word for several
+of them they are told as one line, since told "zu" twice the model took to marking which it meant ("zu [Ziel]").
+`docs/word-gloss-notes.md` says how notes are written for another word or spoken language so that the roles are uses
+from the start, with the brief a translator is given. Each translator said how sure it was of its language for
+this: of the plain words nearly all were, and of the labels few, since hardly any grammar of Japanese or Chinese is
+written in most of these languages and the terms are the translator's choice from the language's own school
+grammar. A native reader is wanted for them. Māori's were checked against Paekupu's Te Reo Matatini word list and
+Te Aka (`docs/word-gloss-notes-mi.md`: three that meant something else were replaced, and most of the rest are
+words with a fitting sense that no source uses as the grammar term); Zulu's are five school-grammar terms and the
+rest the translator's own. With them the labels of German, Spanish and Korean answers are in those languages, and on 34 of the unseen Chinese lines, put into German and
+Spanish by hand, 的 and 了 are wrong in 6 of 58 uses and in 24 without notes. On a whole Japanese film put into
+those three languages by the gloss model (some 2,000 glosses each), に comes in 13 to 15 forms where without notes
+it comes in 24 to 33 and で in 7 to 11 where it came in 16 to 20 (German mostly [Zielort], [Bezugsobjekt],
+[Empfänger], [Zeitpunkt] and [Ort], Korean [도착점], [상대], [시간] and [대상]), and the faults of form a batch
+sometimes has whatever it is told (a tag after a gloss, as in "warten [und]": in up to 4 of 18 batches without
+notes and up to 3 with) are no more frequent. On 140 of its lines in French, Turkish and Hindi, に takes the
+note's labels in each ([cible] and [destination], [hedef] and [varış yeri], [लक्ष्य] and [प्रयोजन]) and Hindi's 54
+glosses with English in them become one; one Turkish batch of seven answered with English labels all the same (19,
+among them は `[topic]`, a word with no note), as one did without notes (6). No script shows that, so an answer
+is judged by its noted words: a gloss of one that is a label of its note in English, and not one the language
+writes the same, makes the answer one in English, which is asked again with seeds 1 and 2, and the one with the
+fewest such labels is taken when each has some. The Turkish batch came back with 12, then 7, then none; a label on
+a word without a note (the other batches' は `[topic]`) is not judged. A note
+a language has not written falls back: where its roles are all labels (的 了 吧 呢), one request first asks the
+model for those labels in the translation's language and the note is told with them (wrong in 3 of the same 58, and
+the labels came back in the right script in each of nineteen languages asked, Portuguese without brackets, which are
+added); a note with a word among its glosses is then not told, since a word for a role put into another language
+without its line came out worse than the model writes unaided (に as "to" became Korean 으로). Labels that are not
+one a role in the translation's script are asked for twice more, and then the lines are asked about without notes. About 2 requests in 100 with notes are answered in the spoken language's script, and are asked again.
+
+A method may also say how sure each of its connections is (`learnsubs/evalsets/connections.py`): its score file names
+its tiers in order (`"tiers": ["firm", "confirmed", ...]`), each word's connection gives one (`"tier"`), and a word may
+show a second route beside its connection (`"also"`). `tiers` prints, for each part and each tier, the tier's share of
+the words, the share connected right, the share right by either route, the words with a sure counterpart and without,
+each with the share right, and the share right on each side, then the same for all tiers together; a word that gives
+no tier, or that the connections leave out, is untiered. Tiers change nothing the `connections` command prints.
+
+The old set, measured on sections A (94 units) and B (45 units) of one Japanese film into English with cells graded 0
+to 3 (`eval/A`, `eval/B_kaworu`, not kept; `learnsubs/evaluate.py` still reads that format). Top-1 is the share of EN
+words whose brightest JA source is correct:
 
 | method | top-1 A / B | Pearson A / B |
 |---|---|---|
