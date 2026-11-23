@@ -24,7 +24,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { chooseSubtitles, chooseTracks, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage } from '#lib/render/track-choice.ts';
+	import { chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -305,11 +305,14 @@
 	// The work's countries of origin, which choose between a simplified and a traditional Chinese track (spokenScript), in
 	// the same order. A family's entry keeps titles but no countries (identitySnapshot), so its work is read for them, as
 	// /get?work= reads its own: for a new version in it, else for the Found view's. Unknown while it loads, as they are
-	// for a new file until its work is chosen.
-	const familyWorkId = $derived((makingFor ?? found?.entry)?.workId);
+	// for a new file until its work is chosen. That query is heavy (the work's entries, their sources and credits), and
+	// the countries change a choice only for a Chinese family in a file with a simplified and a traditional track
+	// (hasScriptPair), so it is read only then; otherwise they stay unknown, which chooses the same.
+	const familyEntry = $derived(makingFor ?? found?.entry);
+	const familyWorkId = $derived(familyEntry?.lang === 'zh' && hasScriptPair(textTracks.map((t) => ({ ...t, supported: true })), 'zh') ? familyEntry.workId : undefined);
 	const familyWork = useQuery(api.library.work, () => familyWorkId ? { id: familyWorkId, display: nativeLanguage.code } : 'skip');
 	const familyMadeIn = (entry: { workId?: string }) =>
-		entry.workId && familyWork.data?.id === entry.workId ? (familyWork.data.metadata?.countries ?? []).map((c) => c.id) : [];
+		familyWorkId && entry.workId && familyWork.data?.id === entry.workId ? (familyWork.data.metadata?.countries ?? []).map((c) => c.id) : [];
 	const madeIn = $derived(makingFor ? familyMadeIn(makingFor) : (selectedWork?.metadata?.countries ?? series?.metadata?.countries ?? []).map((c) => c.id));
 	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, madeIn });
 	// The matched family's versions, listed on Found, and whether the file has subtitles a better one could be made from

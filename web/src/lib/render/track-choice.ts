@@ -129,6 +129,14 @@ export function spokenScript(madeIn: readonly string[]): HanScript {
 	return madeIn.some((c) => TRADITIONAL_COUNTRIES.has(c)) && !madeIn.some((c) => MAINLAND_COUNTRIES.has(c)) ? 'Hant' : 'Hans';
 }
 
+/** Whether `tracks` hold a full simplified and a full traditional Chinese track in `language`: only then can where a
+ * film was made (spokenScript) change a choice, so only then does the Get page read the countries of a family's work. */
+export function hasScriptPair(tracks: readonly TrackChoice[], language: string): boolean {
+	if (language !== 'zh') return false;
+	const scripts = tracks.filter((t) => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language).map(trackScript);
+	return scripts.includes('Hans') && scripts.includes('Hant');
+}
+
 /** Conservative spoken-language defaults: the plainly labelled track, else the qualified one (labelKind), and no guessing
  * between candidates, except that of a simplified and a traditional Chinese track, the one in the script of where the
  * film was made (spokenScript: simplified when `madeIn` is unknown). Two plain tracks are ambiguous, not a reason to take

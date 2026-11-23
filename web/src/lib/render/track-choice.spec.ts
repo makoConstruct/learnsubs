@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -470,5 +470,20 @@ describe('which of a simplified and a traditional Chinese track', () => {
 			.toMatchObject({ value: 2, rule: 'fullest' });
 		expect(defaultSubtitles(text, 'zh', 'Hant')).toBe(2);
 		expect(defaultSubtitles(text, 'zh')).toBe(1); // the plain player's default, unchanged
+	});
+});
+
+describe('whether a file has a simplified and a traditional Chinese track', () => {
+	it('is so for a simplified and a traditional zh track, by tag or by name', () => {
+		expect(hasScriptPair([track(4, 'chi', '简体中文'), track(5, 'chi', '繁體中文')], 'zh')).toBe(true);
+		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-TW', ''), track(3, 'eng', '')], 'zh')).toBe(true);
+	});
+	it('is not for one track, two of the same script, a partial or unsupported one, or a pair in another language', () => {
+		expect(hasScriptPair([track(4, 'chi', '简体中文')], 'zh')).toBe(false);
+		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-CN', '')], 'zh')).toBe(false);
+		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-Hant', 'Signs')], 'zh')).toBe(false);
+		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-Hant', '', { supported: false })], 'zh')).toBe(false);
+		expect(hasScriptPair([track(1, 'ja-Hans', ''), track(2, 'ja-Hant', '')], 'ja')).toBe(false);
+		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-Hant', '')], 'ja')).toBe(false);
 	});
 });

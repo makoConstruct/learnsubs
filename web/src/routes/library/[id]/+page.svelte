@@ -130,7 +130,7 @@
 		if (!row || !copy) return null;
 		const readable = row.audioTrack === null ? copy.audio.length > 0 : copy.audio.some((a) => a.number === row.audioTrack);
 		if (!readable) return { rows: [], better: null, readable, compatible: row.compatible };
-		const family = { lang: entry.lang as SpokenLanguage, originals, versions: entry.sources };
+		const family = { lang: entry.lang as SpokenLanguage, originals, madeIn: (work?.metadata?.countries ?? []).map((c) => c.id), versions: entry.sources };
 		const file = { audio: copy.audio, text: copy.text.filter((x) => madeFromTrack(copy!.file, x)).map((x) => ({ ...x, supported: true })) };
 		return { rows: versionRows(family, file, viewer, SPOKEN), better: betterVersionTrack(family, file, viewer, SPOKEN), readable, compatible: row.compatible };
 	}
