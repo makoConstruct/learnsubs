@@ -24,8 +24,8 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
+	import { SPOKEN, displayLocales, isSpoken, isTranslationLanguage, languageList, languageName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -33,7 +33,7 @@
 	import { isSubtitleFile, madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
 	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
-	import { dialogueTexts, subtitleLanguage } from '#lib/subs/text-language.ts';
+	import { dialogueTexts, subtitleLanguage, textTraits } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { familyAccess } from '#lib/learnsub/open-entry.ts';
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
@@ -51,7 +51,6 @@
 	import { provide, watchErrors, type HeldFile } from '#lib/report/context.svelte.ts';
 	import { streamSummary } from '#lib/report/streams.ts';
 
-	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = $derived((i18n.tag, languageList(SPOKEN, 'disjunction')));
 	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 
@@ -205,6 +204,14 @@
 		return !r ? undefined : 'failed' in r ? null : r.texts.get(s.number) ?? null;
 	};
 	const subsPending = $derived(readText(srcSubs) === undefined || readText(trSubs) === undefined);
+	// What each text track's dialogue was read as (text-language.ts textTraits: its language and Chinese script), once the
+	// file's tracks are read: between Chinese and Cantonese the text decides (track-choice.ts trackLanguage, scriptOf).
+	const readTraits = $derived.by(() => {
+		const r = tracksRead?.file === picked.file && tracksRead && 'texts' in tracksRead ? tracksRead.texts : null;
+		return new Map([...(r ?? [])].map(([number, text]) => [number, textTraits(text)]));
+	});
+	/** The file's text tracks as the defaults (track-choice.ts) read them: with what their text was read as, once it is. */
+	const textChoices: TrackChoice[] = $derived(textTracks.map((t) => ({ ...t, supported: true, ...readTraits.get(t.number) })));
 	// What the pipeline will make of each subtitle source (analyse.ts), with the other side as chosen: every text track for
 	// either side's list, and the two chosen. Undefined until read here; one with no dialogue can't be chosen.
 	const subText = (s: SubSource) => {
@@ -312,12 +319,12 @@
 	// the countries change a choice only for a Chinese family in a file with a simplified and a traditional track
 	// (hasScriptPair), so it is read only then; otherwise they stay unknown, which chooses the same.
 	const familyEntry = $derived(makingFor ?? found?.entry);
-	const familyWorkId = $derived(familyEntry?.lang === 'zh' && hasScriptPair(textTracks.map((t) => ({ ...t, supported: true })), 'zh') ? familyEntry.workId : undefined);
+	const familyWorkId = $derived(familyEntry?.lang === 'zh' && hasScriptPair(textChoices, 'zh') ? familyEntry.workId : undefined);
 	const familyWork = useQuery(api.library.work, () => familyWorkId ? { id: familyWorkId, display: nativeLanguage.code } : 'skip');
 	const familyMadeIn = (entry: { workId?: string }) =>
 		familyWorkId && entry.workId && familyWork.data?.id === entry.workId ? (familyWork.data.metadata?.countries ?? []).map((c) => c.id) : [];
 	const madeIn = $derived(makingFor ? familyMadeIn(makingFor) : (selectedWork?.metadata?.countries ?? series?.metadata?.countries ?? []).map((c) => c.id));
-	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, stated, madeIn });
+	const choiceInput = () => ({ audio, text: textChoices, spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, stated, madeIn });
 	// The matched family's versions, listed on Found, and whether the file has subtitles a better one could be made from
 	// (better-version.ts): the notice says so above the buttons whenever it does, which counts as /watch having shown it.
 	const foundLayers = useQuery(api.entries.layers, () => (found ? { entryId: found.entry._id } : 'skip'));
@@ -362,10 +369,8 @@
 		pickSubtitles();
 	}
 	function pickSubtitles() {
-		// Translation subtitles are never in the spoken language: when that's the viewer's own, none is chosen for them.
-		const tr = chooseSubtitles({ ...choiceInput(), lang }).trSubs.value;
 		pickSpokenSubtitles();
-		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
+		pickTranslation();
 		trLanguagePick = null;
 	}
 	/** A dub's subtitles in its language are most likely a translation of the original, so it's transcribed unless the viewer chooses otherwise. */
@@ -376,19 +381,33 @@
 		const src = chooseSubtitles({ ...choiceInput(), lang }).srcSubs.value;
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
 	}
+	// Whether the viewer chose the translation (a track, a file or none, or its language): then it isn't picked again.
+	let trChosen = $state(false);
+	/** The translation the defaults choose (translation subtitles are never in the spoken language: when that's the
+	 * viewer's own, none is chosen for them), of the tracks other than the spoken line's: one track as both would be a
+	 * learnsub translated by its own words. */
+	function pickTranslation() {
+		trChosen = false;
+		const spoken = srcSubs.kind === 'track' ? srcSubs.number : null;
+		const tr = chooseSubtitles({ ...choiceInput(), text: textChoices.filter((t) => t.number !== spoken), lang }).trSubs.value;
+		trSubs = tr !== null ? { kind: 'track', number: tr } : { kind: 'none' };
+	}
 	// Choosing the work can settle whether this is a dub, or where it was made, which chooses between a simplified and a
-	// traditional Chinese track, after the file's defaults were picked: unless the viewer has chosen, they're picked again.
+	// traditional Chinese track, and the file's subtitles, once read, say what language and script each is in: all after
+	// the file's defaults were picked. Unless the viewer has chosen them, the spoken subtitles and the translation are
+	// picked again. The texts are read once a file, so this runs once for them.
 	const madeInScript = $derived(spokenScript(madeIn));
-	$effect(() => { dub; madeInScript; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); }); });
-	/** The track chosen: its tag, if it names a spoken language, is what's spoken. An untagged track leaves the language. */
+	$effect(() => { dub; madeInScript; readTraits; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); if (!trChosen) pickTranslation(); }); });
+	/** The track chosen: its language (audioIn: its tag, read with its title where the tag says only Chinese), if a spoken
+	 * one, is what's spoken. An untagged track leaves the language. */
 	function followTrack() {
-		const tag = normalizeLanguage(audio.find((a) => a.number === audioTrack)?.language ?? '');
-		if (isSpoken(tag) && tag !== lang) { lang = tag; pickSubtitles(); }
+		const current = audio.find((a) => a.number === audioTrack), language = current ? audioIn(current) : '';
+		if (isSpoken(language) && language !== lang) { lang = language; pickSubtitles(); }
 	}
 	/** The language chosen: a track in it, if the file has one and this isn't one. Otherwise the track stays, as when the
 	 * viewer is correcting a mis-tagged one. */
 	function followLanguage() {
-		const inLang = (a: AudioTrack) => isLang(a.language, lang!), current = audio.find((a) => a.number === audioTrack);
+		const inLang = (a: AudioTrack) => audioIn(a) === lang, current = audio.find((a) => a.number === audioTrack);
 		if (lang && !(current && inLang(current))) audioTrack = audio.find(inLang)?.number ?? audioTrack;
 		pickSubtitles();
 	}
@@ -410,12 +429,12 @@
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
 		if (s.kind === 'track' && textTracks.some(t => t.number === s.number && unusable(side, t))) return;
-		if (side === 'src') { srcSubs = s; spokenChosen = true; }
-		else { trSubs = s; trLanguagePick = null; }
+		if (side === 'src') { srcSubs = s; spokenChosen = true; if (!trChosen && s.kind === 'track' && trSubs.kind === 'track' && trSubs.number === s.number) pickTranslation(); }
+		else { trSubs = s; trLanguagePick = null; trChosen = true; }
 	};
 	const setSubFile = (side: 'src' | 'tr', file: File) => {
 		if (side === 'src') { srcSubs = { kind: 'file', file }; spokenChosen = true; }
-		else { trSubs = { kind: 'file', file }; trLanguagePick = null; }
+		else { trSubs = { kind: 'file', file }; trLanguagePick = null; trChosen = true; }
 	};
 
 	// A summary that can't be made is left out: it's only for problem reports.
@@ -624,7 +643,7 @@
 {/snippet}
 {#snippet audioSelect(id: string)}
 	<select {id} bind:value={audioTrack} onchange={followTrack} disabled={!!makingFor}>
-		{#each audio as a (a.number)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}</option>{/each}
+		{#each audio as a (a.number)}{@const title = audioTitle(a, audio)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}{title ? ` · ${title}` : ''}</option>{/each}
 	</select>
 {/snippet}
 
@@ -750,7 +769,7 @@
 				{:else if side === 'src' && dub && srcSubs.kind !== 'none'}
 					<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.dubSubtitles')}</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
-					<span class="small" style="display:block"><label for="tr-language">{t('site.listings.translatedInto')}</label> <select id="tr-language" value={trLanguage} onchange={(e) => (trLanguagePick = e.currentTarget.value)}>
+					<span class="small" style="display:block"><label for="tr-language">{t('site.listings.translatedInto')}</label> <select id="tr-language" value={trLanguage} onchange={(e) => { trLanguagePick = e.currentTarget.value; trChosen = true; }}>
 						{#each translationLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></span>
 				{/if}
 			</span>

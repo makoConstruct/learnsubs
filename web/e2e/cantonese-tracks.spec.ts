@@ -1,0 +1,147 @@
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// The Get page's defaults for a Cantonese film's tracks (docs/source-selection.md: an audio track's title, a Chinese
+// subtitle track's text), on files made with ffmpeg and dropped on /get of a running site (PLAYWRIGHT_TEST_BASE_URL,
+// with its Convex backend). Nothing presses Make. CANTONESE_FILM names a real copy of The Last Dance for the last test;
+// CANTONESE_TRACKS_SHOTS a folder for a screenshot of film A's form.
+const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
+
+// "I don't know what you want, but now isn't the time", in written Chinese, simplified and traditional.
+const SIMPLIFIED = '我不知道你想要什么，但现在不是时候。', TRADITIONAL = '我不知道你想要什麼，但現在不是時候。';
+// "I don't know what you want, but now isn't the time; they're all here", in written Cantonese, traditional and
+// simplified (its markers 唔 "not", 佢哋 "they", 喺 "at"; 係 "to be" written 系 in simplified).
+const CANTONESE = '我唔知你想點，但係而家唔係時候，佢哋都喺度。', CANTONESE_SIMPLIFIED = '我唔知你想点，但系而家唔系时候，佢哋都喺度。';
+const ENGLISH = 'I don\'t know what you want, but now isn\'t the time.';
+
+type Track = { language: string; title?: string };
+/** A 4 s Matroska file with these audio tracks (sine tones, AAC) and SRT tracks of 30 cues of one line, 0.1 s apart,
+ * every one of them default, as The Last Dance's are (they carry no FlagDefault): ffmpeg would mark only the first. */
+function film(info: TestInfo, name: string, audio: Track[], subs: (Track & { line: string })[]): string {
+	const dir = info.outputPath(), path = join(dir, `${name}.mkv`);
+	mkdirSync(dir, { recursive: true });
+	const time = (ms: number) => `00:00:0${Math.floor(ms / 1000)},${String(ms % 1000).padStart(3, '0')}`;
+	const srts = subs.map((s, i) => {
+		const srt = join(dir, `${name}-${i}.srt`);
+		writeFileSync(srt, Array.from({ length: 30 }, (_, n) => `${n + 1}\n${time(n * 100)} --> ${time(n * 100 + 90)}\n${s.line}\n`).join('\n'));
+		return srt;
+	});
+	const metadata = (kind: 'a' | 's', tracks: Track[]) => tracks.flatMap((t, i) => [
+		`-metadata:s:${kind}:${i}`, `language=${t.language}`, ...(t.title ? [`-metadata:s:${kind}:${i}`, `title=${t.title}`] : [])]);
+	execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=s=160x90:r=24:d=4',
+		...audio.flatMap((_, i) => ['-f', 'lavfi', '-i', `sine=frequency=${440 + 220 * i}:sample_rate=48000:duration=4`]),
+		...srts.flatMap((srt) => ['-i', srt]),
+		'-map', '0:v', ...audio.flatMap((_, i) => ['-map', `${i + 1}:a`]), ...srts.flatMap((_, i) => ['-map', `${audio.length + 1 + i}:s`]),
+		'-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-c:s', 'srt', '-disposition:s', 'default',
+		...metadata('a', audio), ...metadata('s', subs), path]);
+	return path;
+}
+
+/** /get in English for a viewer learning nothing in particular, with `path` dropped on it, once its form shows. */
+async function drop(page: Page, path: string, timeout = 30_000) {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); localStorage.removeItem('learning-language'); });
+	await page.goto(`${base()}/get`);
+	await page.locator('input[type=file]').first().setInputFiles(path);
+	await expect(page.locator('#lang')).toBeVisible({ timeout });
+}
+/** Once the file's subtitle tracks are read: each track's option then counts its lines. */
+const textsRead = (page: Page, timeout = 30_000) => expect(page.locator('#subs-src option[value^="t"]').first()).toContainText(/lines/, { timeout });
+const selected = (page: Page, id: string) => page.locator(`#${id}`).evaluate((s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '');
+const trackValue = (page: Page, id: string, text: string) => page.locator(`#${id} option`, { hasText: text }).getAttribute('value');
+
+/** What film A and the real film both show: Cantonese, on the track titled 粤语 "Cantonese"; no spoken subtitles (two
+ * audio languages and no work chosen: likely a dub); the traditional written-Chinese track, 繁体, as the translation. */
+async function lastDanceDefaults(page: Page) {
+	await expect(page.locator('#lang')).toHaveValue('yue');
+	const audio = await page.locator('#audio option').allTextContents();
+	expect(audio).toHaveLength(2);
+	expect(audio[0]).toMatch(/ · 粤语$/); // "Cantonese"
+	expect(audio[1]).toMatch(/ · 国语$/); // "Mandarin"
+	await expect(page.locator('#audio')).toHaveValue((await page.locator('#audio option').first().getAttribute('value'))!);
+	await expect(page.locator('#subs-src')).toHaveValue('none');
+	expect(await selected(page, 'subs-tr')).toContain('繁体'); // "traditional"
+	await expect(page.locator('#tr-language')).toHaveValue('zh');
+}
+
+test.describe('a Cantonese film\'s tracks on the Get page', () => {
+	test.setTimeout(60_000);
+
+	test('A, The Last Dance\'s shape: titled audio tracks tell Cantonese from Mandarin, and the traditional track translates', async ({ page }, info) => {
+		const path = film(info, 'last-dance-shape', [{ language: 'chi', title: '粤语' }, { language: 'chi', title: '国语' }],
+			[{ language: 'chi', title: '简体', line: SIMPLIFIED }, { language: 'chi', title: '繁体', line: TRADITIONAL }]);
+		await drop(page, path);
+		await textsRead(page);
+		await lastDanceDefaults(page);
+		if (process.env.CANTONESE_TRACKS_SHOTS) await page.locator('form.form').screenshot({ path: join(process.env.CANTONESE_TRACKS_SHOTS, 'film-a-form.png') });
+		// The Mandarin track says Chinese is spoken; choosing Cantonese goes back to the Cantonese track.
+		await page.locator('#audio').selectOption((await page.locator('#audio option').nth(1).getAttribute('value'))!);
+		await expect(page.locator('#lang')).toHaveValue('zh');
+		await page.locator('#lang').selectOption('yue');
+		await expect(page.locator('#audio')).toHaveValue((await page.locator('#audio option').first().getAttribute('value'))!);
+	});
+
+	test('A: the default translation chosen as the spoken line gives way to the next; one chosen by hand stays', async ({ page }, info) => {
+		const path = film(info, 'last-dance-shape', [{ language: 'chi', title: '粤语' }, { language: 'chi', title: '国语' }],
+			[{ language: 'chi', title: '简体', line: SIMPLIFIED }, { language: 'chi', title: '繁体', line: TRADITIONAL }]);
+		await drop(page, path);
+		await textsRead(page);
+		await page.locator('#subs-src').selectOption((await trackValue(page, 'subs-src', '繁体'))!);
+		expect(await selected(page, 'subs-src')).toContain('繁体');
+		expect(await selected(page, 'subs-tr')).toContain('简体'); // the other written-Chinese track, "simplified"
+		await expect(page.locator('#tr-language')).toHaveValue('zh');
+
+		await drop(page, path);
+		await textsRead(page);
+		await page.locator('#subs-tr').selectOption((await trackValue(page, 'subs-tr', '简体'))!);
+		await page.locator('#subs-src').selectOption((await trackValue(page, 'subs-src', '简体'))!);
+		expect(await selected(page, 'subs-src')).toContain('简体');
+		expect(await selected(page, 'subs-tr')).toContain('简体');
+	});
+
+	test('B: written Cantonese tagged Chinese is the spoken line once its text is read', async ({ page }, info) => {
+		const path = film(info, 'written-cantonese', [{ language: 'chi', title: 'Cantonese' }], [{ language: 'chi', line: CANTONESE }]);
+		await drop(page, path);
+		await expect(page.locator('#lang')).toHaveValue('yue');
+		const value = (await page.locator('#subs-src option[value^="t"]').first().getAttribute('value'))!;
+		await expect.poll(() => page.locator('#subs-src').inputValue()).toBe(value);
+		await expect(page.locator('#subs-tr')).toHaveValue('none'); // it is no longer the written-Chinese translation
+		// Chosen as the translation by hand, its language is the spoken one, which the list of translation languages
+		// leaves out, as for an English track of an English film (below): nothing is selected there.
+		await page.locator('#subs-tr').selectOption(value);
+		await expect(page.locator('#tr-language')).toHaveValue('');
+	});
+
+	test('C: written Cantonese in simplified characters is not the spoken line', async ({ page }, info) => {
+		const path = film(info, 'simplified-cantonese', [{ language: 'chi', title: 'Cantonese' }], [{ language: 'chi', line: CANTONESE_SIMPLIFIED }]);
+		await drop(page, path);
+		await expect(page.locator('#lang')).toHaveValue('yue');
+		await textsRead(page);
+		await expect(page.locator('#subs-src')).toHaveValue('none');
+		await expect(page.locator('#subs-tr')).toHaveValue('none'); // Cantonese, so not a translation of it either
+	});
+
+	test('an English film is as before: its one titled track shows no title, and its own track as translation selects no language', async ({ page }, info) => {
+		const path = film(info, 'english', [{ language: 'eng', title: 'English' }], [{ language: 'eng', line: ENGLISH }]);
+		await drop(page, path);
+		await textsRead(page);
+		await expect(page.locator('#lang')).toHaveValue('en');
+		expect(await page.locator('#audio option').allTextContents()).toEqual([expect.not.stringContaining('English')]);
+		const value = (await page.locator('#subs-src option[value^="t"]').first().getAttribute('value'))!;
+		await expect(page.locator('#subs-src')).toHaveValue(value);
+		await page.locator('#subs-tr').selectOption(value);
+		await expect(page.locator('#tr-language')).toHaveValue('');
+	});
+
+	test('the real film: The Last Dance', async ({ page }) => {
+		const path = process.env.CANTONESE_FILM;
+		test.skip(!path || !existsSync(path), 'CANTONESE_FILM names no file');
+		test.setTimeout(180_000);
+		await drop(page, path!, 120_000);
+		await textsRead(page, 150_000);
+		await lastDanceDefaults(page);
+		mkdirSync('test-results/cantonese-tracks', { recursive: true });
+		await page.locator('form.form').screenshot({ path: 'test-results/cantonese-tracks/last-dance-form.png' });
+	});
+});

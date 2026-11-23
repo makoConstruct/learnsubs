@@ -67,6 +67,14 @@ export function reportedAudioLanguage(t: { language: string; name?: string }): s
 	return variety === 'yue' ? 'yue' : variety === 'zh' ? 'cmn' : 'zh';
 }
 
+/** What the Get page adds to an audio track's label (`#1 · zh · 6 ch`): its title, where another of the file's tracks has
+ * the language the label shows (its tag, normalised), so the two can be told apart. The Last Dance's two tracks, both
+ * tagged Chinese, are titled 粤语 "Cantonese" and 国语 "Mandarin". Undefined for a track alone in its language, or untitled. */
+export function audioTitle(track: { language: string; name?: string }, audio: readonly { language: string; name?: string }[]): string | undefined {
+	const name = track.name?.trim(), language = normalizeLanguage(track.language);
+	return name && audio.some((a) => a !== track && normalizeLanguage(a.language) === language) ? name : undefined;
+}
+
 function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number): number | null {
 	const candidates = tracks.filter((t) => t.supported);
 	return candidates.reduce<TrackChoice | null>((a, b) => !a || score(b) > score(a) ? b : a, null)?.number ?? null;
@@ -379,10 +387,10 @@ type ChoiceInput<L extends string> = {
 	lang?: L | null;
 };
 const UNTAGGED = ['', ...NO_LANGUAGE_CODES];
-/** An audio track's language as chooseTracks reads it: an untagged track's tag as it is ('und', ''), so that it is in no
- * language and only the one being learned claims it; a tagged one's audioTrackLanguage, its title read when the tag says
- * only Chinese. */
-const audioIn = (a: AudioChoice) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
+/** An audio track's language as chooseTracks reads it, and the Get page when the viewer chooses a track or a language: an
+ * untagged track's tag as it is ('und', ''), so that it is in no language and only the one being learned claims it; a
+ * tagged one's audioTrackLanguage, its title read when the tag says only Chinese. */
+export const audioIn = (a: AudioChoice) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
 /** The debugger's note on an audio track's language: where its title, not its tag, gave it, it says so. */
 const audioNote = (a: AudioChoice, language: string) => language === normalizeLanguage(a.language) ? '' : ', by its title';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audioTrackLanguage, reportedAudioLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { audioTitle, audioTrackLanguage, reportedAudioLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -586,6 +586,28 @@ describe('an audio track tagged only Chinese, by its title', () => {
 	it('counts two Chinese tracks of different titles as two languages for the dub test', () => {
 		const audio = [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];
 		expect(chooseTracks({ audio, text: [], spoken: ['zh', 'yue'], native: 'en', learning: null }).dub).toBe(true); // no originals known
+	});
+});
+
+describe('an audio track\'s title on the Get page', () => {
+	it('is shown where another track has the same language, as The Last Dance\'s 粤语 "Cantonese" and 国语 "Mandarin"', () => {
+		const audio = [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];
+		expect(audio.map((a) => audioTitle(a, audio))).toEqual(['粤语', '国语']);
+		// Both are tagged chi on the copy; the label shows the tag as it is, and chi and zh are one language.
+		const copy = [{ number: 1, language: 'chi', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];
+		expect(audioTitle(copy[0], copy)).toBe('粤语');
+	});
+	it('is not shown for a track alone in its language, or one with no title', () => {
+		const anotherWorld = [{ number: 1, language: 'yue' }]; // one untitled Cantonese track
+		expect(audioTitle(anotherWorld[0], anotherWorld)).toBeUndefined();
+		const two = [{ number: 1, language: 'eng', name: 'English' }, { number: 2, language: 'jpn', name: '日本語' }];
+		expect(two.map((a) => audioTitle(a, two))).toEqual([undefined, undefined]);
+		const untitled = [{ number: 1, language: 'zh', name: '' }, { number: 2, language: 'zh', name: '国语' }];
+		expect(untitled.map((a) => audioTitle(a, untitled))).toEqual([undefined, '国语']);
+	});
+	it('is shown for any language, not only Chinese', () => {
+		const audio = [{ number: 1, language: 'jpn', name: 'Main' }, { number: 2, language: 'jpn', name: 'Commentary' }];
+		expect(audio.map((a) => audioTitle(a, audio))).toEqual(['Main', 'Commentary']);
 	});
 });
 
