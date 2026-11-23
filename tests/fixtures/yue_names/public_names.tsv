@@ -1,4 +1,4 @@
-# Hong Kong public figures' names as they are officially written in Chinese and in English: surname, given name, the English name. Written by Claude (2026-11-24) from its own knowledge, no dataset; only people whose two names it was sure of. Used to measure how many real names yue.spelt finds (tests/test_yue.py NamesTest).
+# Hong Kong public figures' names as they are officially written in Chinese and in English: surname, given name, the English name. Written by Claude (2026-11-24) from its own knowledge, no dataset; only people whose two names it was sure of. Used to measure how many real names yue.spelt finds (tests/test_yue.py HongKongSpellingTest).
 林鄭	月娥	Carrie Lam Cheng Yuet-ngor
 曾	蔭權	Donald Tsang Yam-kuen
 梁	振英	Leung Chun-ying

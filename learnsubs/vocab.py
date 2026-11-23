@@ -374,12 +374,13 @@ ASKINGS = 2  # how often each guessed word is asked about
 SECOND = 10  # the seed of the second asking's request (the first has none, and 1 and 2 when it is asked again)
 
 
-def _around(word: str, around: str | None) -> str | None:
-    """`around` (a guess with its neighbours) where it is longer than the word: None where the guess has none."""
-    return around if around is not None and len(around) > len(word) else None
+def _around(word: str, around: tuple[str, str] | None) -> str | None:
+    """The guess with its neighbours (`around`: the words before and after it, "" for none), where it has one: None
+    where it has none."""
+    return around[0] + word + around[1] if around is not None and any(around) else None
 
 
-def _said(word: str, verdict, around: str | None = None) -> list[str] | None:
+def _said(word: str, verdict, around: tuple[str, str] | None = None) -> list[str] | None:
     """One asking's verdict on a guessed word ((whether it is one word, its parts as given), or None), as its parts:
     [word] for one word; [] for not one word with no parts at all; None for no verdict.
 
@@ -389,9 +390,12 @@ def _said(word: str, verdict, around: str | None = None) -> list[str] | None:
     something else than the word, and no verdict on it: of 财报 "financial report", in 第三季度财报之前 "before the
     third quarter's report", it once answered 财报|数据 "report, data".
 
-    around: the guess with the words either side of it (before + word + after), where it was shown between them:
-    parts as long as that, spelling it or not, are a cut of the three (司機|嚟|㗎 for 機嚟 between 司 and 㗎), and
-    never of the word, which is shorter."""
+    around: the words either side of the guess, (before, after), "" for none, where it was shown between them: parts as
+    long as the three, spelling them or not, are a cut of the three (司機|嚟|㗎 for 機嚟 between 司 and 㗎), and never
+    of the word, which is shorter. A cut of the three that leaves both neighbours as they were (its first part is the
+    word before, where there is one, and its last the word after) is a verdict on the word, the parts between: 司|機嚟|㗎
+    keeps it whole and 司|機|嚟|㗎 cuts it, as 機嚟 and 機|嚟 would. Else two askings that agree on the word, one
+    answering with the three, would be no verdict, and the tokenizer's own cut given back would be a re-cut."""
     one, parts = verdict or (None, None)
     if one:
         return [word]
@@ -408,10 +412,14 @@ def _said(word: str, verdict, around: str | None = None) -> list[str] | None:
     for p in parts:
         cut.append(whole[at:at + len(p)])
         at += len(p)
+    if whole != word:  # a cut of the three: of the word where it leaves both neighbours as they were
+        before, after = around
+        if (not before or cut[0] == before) and (not after or cut[-1] == after):
+            return cut[bool(before):len(cut) - bool(after)]
     return cut
 
 
-def judged(lang, word: str, verdicts: list, names, around: str | None = None) -> dict:
+def judged(lang, word: str, verdicts: list, names, around: tuple[str, str] | None = None) -> dict:
     """What becomes of a guessed word by the model's verdicts on it, one from each asking (_said takes them):
     {"parts": itself when it stays one word, "by": "model" or "frequency", "said": what each asking said ("one",
     "split", "around" or None), "edge": the free rule's number, where it had a say}.
@@ -426,9 +434,10 @@ def judged(lang, word: str, verdicts: list, names, around: str | None = None) ->
     175. A word neither asking judged goes by the free rule alone, as every word does when the model can't be asked.
     A split is the first asking's that gave parts, and the dictionary's cut when none did.
 
-    around: the guess with the words either side of it, where it was shown between them (_said). A cut of the three
-    is taken only when every asking gave that same cut: "parts" is it, "by" "model", and each asking "said"
-    "around". Otherwise a cut of the three is no verdict on the word (None), and the rest goes as above."""
+    around: the words either side of the guess, (before, after), where it was shown between them (_said). A cut of the
+    three that leaves both neighbours as they were is a verdict on the word, as above. Any other cut of the three (a
+    re-cut) is taken only when every asking gave that same cut: "parts" is it, "by" "model", and each asking "said"
+    "around". Otherwise a re-cut is no verdict on the word (None), and the rest goes as above."""
     said = [_said(word, v, around) for v in verdicts]
     around = _around(word, around)
 
@@ -511,6 +520,9 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
             guess = guesses.setdefault(g, {"word": g[1] if beside else g, **beside, "places": 0, "line": c.text,
                                            "t0": c.start, "t1": c.end})
             guess["places"] += 1
+    # A language's guesses are all words alone (Mandarin's) or all with their neighbours (Cantonese's): a batch's prompt
+    # is chosen by its guesses, and a mix in one batch would show the words alone the paragraph about neighbours
+    assert len({isinstance(g, tuple) for g in guesses}) < 2, "a language's guesses come with neighbours or never"
     known = KNOWN.format(names=", ".join(names)) if names else ""
     items = list(guesses.items())
     batches = [items[k:k + BATCH] for k in range(0, len(items), BATCH)]
@@ -524,7 +536,7 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     for n, batch in enumerate(batches):
         askings = answers[n * ASKINGS:(n + 1) * ASKINGS]
         for i, (key, guess) in enumerate(batch):
-            around = guess["before"] + guess["word"] + guess["after"] if "before" in guess else None
+            around = (guess["before"], guess["after"]) if "before" in guess else None
             guess.update(judged(lang, guess["word"], [(a or {}).get(i) for a in askings], names, around))
             words[key] = guess["parts"]
     record["words"] = list(guesses.values())

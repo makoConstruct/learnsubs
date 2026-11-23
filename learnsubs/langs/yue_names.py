@@ -227,6 +227,14 @@ SURNAMES: dict[str, tuple[str, ...]] = {
     "湛": ("Cham",),  # unsure: zaam3, by the convention (z as Ch, aam as am); not seen in a name
     "卞": ("Pin",),  # unsure: bin6, by the convention (b as P); not seen in a name
     "翟": ("Chak",),  # unsure: the surname is read zaak6 (dik6 is "pheasant"); Chak by the convention
+    "董": ("Tung",),
+    "涂": ("To",),
+    # 余, 范, 游 and 岳 as a simplified line's traditional copy may write them (han.to_hant: 同余文乐 "with Yu Man-lok" as
+    # 同餘文樂, 范生 "Mr Fan" as 範生, 游天龙 as 遊天龍, 岳生 as 嶽生), so that a supplied simplified source finds them too
+    "餘": ("Yu", "Yue"),
+    "範": ("Fan",),
+    "遊": ("Yau",),
+    "嶽": ("Ngok",),
     "司徒": ("Szeto",),
     "歐陽": ("Au-Yeung",),
     "上官": ("Sheung-Kwun",),  # unsure: rare; by the convention, and how it is joined
@@ -474,7 +482,7 @@ GIVEN: dict[str, tuple[str, ...]] = {
     "娟": ("Kuen",),
     "全": ("Chuen",),
     "學": ("Hok",),
-    "業": ("Yip", "Ip"),
+    "業": ("Yip",),
     "道": ("To",),
     "濤": ("To",),
     "生": ("Sang",),

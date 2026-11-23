@@ -5,7 +5,8 @@ Each part rests on an experiment in work/chinese-support/experiments:
   are cut out whole. F1 82.8 on UD Cantonese-HK; 87 of 199 film-like lines had a split wrong for study.
 - Jyutping over each word (E7): ToJyutping 3.2.0 on the whole line, with a reviewed override list (返 faan1 "back", 咪
   mai6 "isn't it", 唧 zek1, 坐 co5 "sit", and 下 haa5 "a bit" after 23 verbs: 睇下 "have a look") and 呀 read aa3.
-  About 1.3 wrong readings per 100 characters on film (medium confidence; about 2 without the overrides).
+  About 1.3 wrong readings per 100 characters on film (medium confidence; about 2 without the overrides). And words
+  real runs read wrong (_WORDS): the particle 咯 lo3, 行 hong4 "trade" in 行外人 "outsider", 行內人, 同行.
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
@@ -17,10 +18,17 @@ Each part rests on an experiment in work/chinese-support/experiments:
   capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
   志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
   syllables with a hyphen (Chi-bun, Au-Yeung), and the translation's hyphenated words are read as one (HYPHENS).
+- A film's own words (nameable, guessed, unglued, knowing, for vocab.film; E8's simulation of that step, none of whose
+  four changes it measured): the film's names are words wherever they stand, unless one would cut inside a word of the
+  lexicon (PyCantonese's: rime-cantonese's table and HKCanCor's words); each word PyCantonese guessed is shown to the
+  model between its neighbours, which a cut of the three both askings give mends (司|機嚟 to 司機|嚟 "driver" and a
+  particle); a guess nobody judged is cut where its edge is a common word (GLUED, measured on E8's film-like lines);
+  and a surname standing alone before a 2-character name joins it (陳|大文 to 陳大文 "Chan Tai-man").
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
 import re
+from collections import Counter
 
 from . import han, yue_names, zh
 from .yue_numbers import spans
@@ -32,6 +40,13 @@ HYPHENS = True  # a name in a Latin translation may join its syllables with hyph
 
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find")
 _OVERRIDES = {"返": "faan1", "咪": "mai6", "唧": "zek1", "坐": "co5"}
+# Words read wrong in real runs (The Last Dance, two paid excerpts, 2026-11-24): the particle 咯 lo3, read gok1 each
+# time (6 of 6), but in 咯血 "cough blood" and 咯痰 "cough phlegm", left as ToJyutping reads them; 行 hong4 "trade" in
+# 行外人 "outsider to the trade" (read haang4 "walk") and 行內人 "insider", read hang4 after 同 "and" (同行內人: ToJyutping
+# took 同行 tung4 hang4 "travel together"). 同行 is read as Hong Kong mostly means it, "of the same trade" (as
+# rime-cantonese reads it); 行業 "industry", 行情 "market", 銀行 "bank", 一行 and 行家 "people in the trade" were right.
+_WORDS = {"咯": "lo3", "咯血": "gok1 hyut3", "咯痰": "gok1 taam4", "行內": "hong4 noi6", "行外": "hong4 ngoi6",
+          "行內人": "hong4 noi6 jan4", "行外人": "hong4 ngoi6 jan4", "同行": "tung4 hong4"}
 _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學望揾"
 # Words that start with 下 haa6, which stay so after those verbs: "afternoon", "below", "next time", "afternoon"
 # (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next". Not 下邊
@@ -53,7 +68,7 @@ def _converter():
     each such word gets a longer entry after each verb, the word read as ToJyutping reads it."""
     import ToJyutping
     read = lambda text: " ".join(r for _, r in ToJyutping.get_jyutping_list(text))
-    entries = dict(_OVERRIDES)
+    entries = {**_OVERRIDES, **_WORDS}
     for verb in _VERBS_A_BIT:
         said = _OVERRIDES.get(verb) or read(verb)
         entries[verb + "下"] = f"{said} haa5"
@@ -90,17 +105,17 @@ def _analysis(text: str, script: str | None) -> str:
     return folded
 
 
-def _pieces(a: str):
-    """`a` cut into pieces that cover it, each (start, end, kind): "number", "latin", a word of PyCantonese's ("han"),
-    or what is between them ("other"), a run of letters or digits of another script on its own."""
-    import pycantonese
+def _pieces(a: str, cut):
+    """`a` cut into pieces that cover it, each (start, end, kind): "number", "latin", a word of a stretch of Han
+    characters ("han": `cut(start, end)` gives the stretch a[start:end]'s words, PyCantonese's or a film's), or what is
+    between them ("other"), a run of letters or digits of another script on its own."""
     at = 0
     for m in _TOKEN.finditer(a):
         for g in re.finditer(r"[^\W_]+|[\W_]+", a[at:m.start()]):
             yield at + g.start(), at + g.end(), "other"
         if m.lastgroup == "han":
             k = m.start()
-            for word in pycantonese.segment(m.group()):
+            for word in cut(m.start(), m.end()):
                 yield k, k + len(word), "han"
                 k += len(word)
         else:
@@ -110,8 +125,16 @@ def _pieces(a: str):
         yield at + g.start(), at + g.end(), "other"
 
 
-def _words(text: str, script: str | None) -> tuple[list[Word], list[str]]:
-    """The words of `text`, and the letters each gives compare_key. Cut as zh._words cuts: a piece with no letter or
+def _segment(text: str, a: str, start: int, end: int) -> list[str]:
+    """PyCantonese's words of the stretch of Han characters a[start:end] (`a`: `text`'s analysis copy)."""
+    import pycantonese
+    return pycantonese.segment(a[start:end])
+
+
+def _words(text: str, script: str | None, cut=_segment) -> tuple[list[Word], list[str]]:
+    """The words of `text`, and the letters each gives compare_key. Each stretch of Han characters is cut by `cut`
+    (text, its analysis copy, the stretch's start and end -> its words): PyCantonese's (_segment), or a film's
+    (knowing). Cut as zh._words cuts: a piece with no letter or
     digit sticks to the word before it, or leads the first. A word says its core, but where a number span
     (yue_numbers.spans) overlaps it, the span's spoken form: the whole form goes to the first word the span overlaps,
     and the characters of other words inside it say nothing (a span may take in marks, Han characters and Latin words
@@ -122,7 +145,7 @@ def _words(text: str, script: str | None) -> tuple[list[Word], list[str]]:
     latin: list[bool] = []  # which words are Latin words
     places = []  # each word's surface and core in `text`: (start, end, core start, core end)
     lead, lead_at = "", None
-    for start, end, kind in _pieces(a):
+    for start, end, kind in _pieces(a, lambda start, end: cut(text, a, start, end)):
         piece = text[start:end]
         core = _core(piece)
         if not core:
@@ -230,12 +253,248 @@ def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
     return _spelt(texts, keys, None)
 
 
+# ---------- a film's own words (vocab.py) ----------
+# PyCantonese cuts each stretch of Han characters by its words, and glues what it can't match into words that don't
+# exist: on E8's film-like lines it guessed 162 places, mostly a particle or function word glued to its neighbour
+# (機嚟, 走啦, 收個), and it cuts a confident word beside a guess wrongly (佢係咪的士司|機嚟|㗎 "is he a taxi driver?",
+# 司機 "driver" broken). Names it doesn't know it cuts or glues (李|嘉誠, 同梁振英都). vocab.film asks the model about
+# each guess between its neighbours, and the film's words are then: names wherever they stand, each guess as its
+# verdict says (a cut of the three where both askings gave it), and a surname standing alone before its given name.
+
+_PROPER = ("nr", "ns", "nt", "nz", "xnr", "xnt", "xnz")  # HKCanCor's tags for people, places, groups and other names
+
+
+@functools.cache
+def _hkcancor() -> tuple[frozenset[str], frozenset[str], Counter]:
+    """HKCanCor's words, those of them it tags as a name (_PROPER), and how often each character is a word alone."""
+    import pycantonese
+    tokens = pycantonese.hkcancor().tokens()
+    return (frozenset(t.word for t in tokens if t.word), frozenset(t.word for t in tokens if t.pos in _PROPER),
+            Counter(t.word for t in tokens if len(t.word) == 1))
+
+
+@functools.cache
+def _lexicon() -> frozenset[str]:
+    """What PyCantonese knows as words: the keys of its characters-to-Jyutping table (rime-cantonese's) and HKCanCor's
+    words, as E8 counted them (scripts/lexicon.py: 123,834)."""
+    from pycantonese.data.rime_cantonese import CHARS_TO_JYUTPING
+    return frozenset(CHARS_TO_JYUTPING) | _hkcancor()[0]
+
+
+def _proper() -> frozenset[str]:
+    """HKCanCor's words tagged as names (_PROPER): 香港 "Hong Kong", 中環 "Central"."""
+    return _hkcancor()[1]
+
+
+def _nameable(word: str, script: str | None) -> bool:
+    a = _analysis(word, script)
+    return 2 <= len(a) <= 4 and _RUN.fullmatch(a) is not None and (a not in _hkcancor()[0] or a in _proper())
+
+
+def nameable(word: str) -> bool:
+    """Whether a string a film's lines write can be a name the splitter must be told: 2 to 4 Han characters and no word
+    of HKCanCor's unless it is a name there (李嘉誠 "Li Ka-shing", a key of the characters' table; 香港 "Hong Kong";
+    not 大家 "everyone"). Not E8's rule, no word of the lexicon at all: the table has many real names (李嘉誠, 梁振英),
+    which PyCantonese still cuts (李|嘉誠)."""
+    return _nameable(word, None)
+
+
+def _forms(names, script: str | None) -> list[tuple[str, ...]]:
+    """Each name as the lines write it and as their analysis copy has it, longest first."""
+    return sorted({(n, _analysis(n, script)) for n in names if n}, key=lambda f: -len(f[0]))
+
+
+def _named(text: str, a: str, start: int, end: int, forms) -> list[list]:
+    """The words of the stretch a[start:end] of `a` (`text`'s analysis copy): PyCantonese's, with each of the film's
+    names (forms: _forms) a word wherever a line writes it, [start, end, whether it is a name] each.
+
+    The longest name first, then left to right; never over a name already placed, and never where it would cut inside
+    a word of PyCantonese's that is a lexicon word of 2 characters or more (大家|明白 "everyone understands" keeps the
+    name 家明 out). A word PyCantonese guessed is cut at the name's edges (郭文|玥嗎 with 郭文玥: 郭文玥|嗎).
+    Positions, not a search for each word in the line: E8's `with_names` searched, and gave the words back unchanged
+    where one wasn't found."""
+    bounds, k = [start], start
+    for word in _segment(text, a, start, end):
+        k += len(word)
+        bounds.append(k)
+    lexical = [(s, e) for s, e in zip(bounds, bounds[1:]) if e - s > 1 and a[s:e] in _lexicon()]
+    taken, places = set(), []
+    for form in forms:
+        n = len(form[0])
+        for s in range(start, end - n + 1):
+            if ((text[s:s + n] in form or a[s:s + n] in form) and not taken.intersection(range(s, s + n))
+                    and not any(ws < s < we or ws < s + n < we for ws, we in lexical)):
+                taken.update(range(s, s + n))
+                places.append((s, s + n))
+    cuts = set(bounds)
+    for s, e in places:
+        cuts = (cuts - set(range(s + 1, e))) | {s, e}
+    cuts = sorted(cuts)
+    return [[s, e, (s, e) in places] for s, e in zip(cuts, cuts[1:])]
+
+
+def _is_guess(a: str, word: list) -> bool:
+    """Whether a word of _named's is one PyCantonese guessed: 2 characters or more, no name, no lexicon word."""
+    s, e, name = word
+    return e - s > 1 and not name and a[s:e] not in _lexicon()
+
+
+def _beside(words: list, i: int) -> tuple[int | None, int | None]:
+    """The words either side of words[i] in its stretch (their places), None at an edge or where it is a name."""
+    return (i - 1 if i and not words[i - 1][2] else None,
+            i + 1 if i + 1 < len(words) and not words[i + 1][2] else None)
+
+
+def _guessed(text: str, names, script: str | None) -> list[tuple[str, str, str]]:
+    a, forms, out = _analysis(text, script), _forms(names, script), []
+    for m in _TOKEN.finditer(a):
+        if m.lastgroup != "han":
+            continue
+        words = _named(text, a, m.start(), m.end(), forms)
+        for i, word in enumerate(words):
+            if _is_guess(a, word):
+                before, after = (text[words[j][0]:words[j][1]] if j is not None else "" for j in _beside(words, i))
+                out.append((before, text[word[0]:word[1]], after))
+    return out
+
+
+def guessed(text: str, names=()) -> list[tuple[str, str, str]]:
+    """The words of `text` PyCantonese guessed (in no lexicon: _lexicon), once the film's `names` are words, each
+    between the words beside it in its stretch of Han characters, as the line writes them: (before, word, after), ""
+    at an edge or where the word beside it is a name. 佢係咪的士司機嚟㗎 "is he a taxi driver?" gives (司, 機嚟, 㗎)."""
+    return _guessed(text, names, None)
+
+
+# A guessed word nobody judged is cut when the commoner of its first and last characters is a word alone in HKCanCor
+# more often than this. Tuned on the set it is reported on, E8's 199 settled film-like lines (Tatoeba: written lines,
+# not transcripts; work/chinese-varieties-4b/glued): of the 179 places guessed there, 102 glue words together (a firm
+# boundary of the reference inside) and 64 are words. At 28, 89 glues are cut and 25 words kept (114 of 166 right, the
+# best, as at 16: 92 and 22, which cuts 2 more words where the reference keeps them whole). It is a weak sign: 13 to 30
+# all give 112 to 114. On UD's 80 lines, which did not choose it, 32 of 42 glues are cut and 3 of 7 words kept (16 to 28
+# the same). HKCanCor writes some particles otherwise than films do (來 for 嚟, 喇 for 啦, 𡃉 for 㗎), so those are
+# rare there: 機嚟 is cut by 機 (65), 走啦 by 走 (70), 無辜㗎 by 㗎 (56).
+GLUED = 28
+
+
+def _cut(a: str, own) -> list[int]:
+    """`a` by forward maximum matching over the lexicon and the film's names (`own`): the longest word of up to 4
+    characters at each place, one character where none is."""
+    lengths, at = [], 0
+    while at < len(a):
+        n = next((n for n in (4, 3, 2) if at + n <= len(a) and (a[at:at + n] in _lexicon() or a[at:at + n] in own)), 1)
+        lengths.append(n)
+        at += n
+    return lengths
+
+
+def _unglue(a: str, own, sure: bool = False) -> tuple[list[int], int]:
+    """unglued, of a word in analysis form: the lengths of its parts, and the number."""
+    alone = _hkcancor()[2]
+    edge = max(alone[a[0]], alone[a[-1]])
+    return (_cut(a, own) if sure or edge > GLUED else [len(a)]), edge
+
+
+def _at(word: str, lengths) -> list[str]:
+    parts, at = [], 0
+    for n in lengths:
+        parts.append(word[at:at + n])
+        at += n
+    return parts
+
+
+def _unglued(word: str, names, sure: bool, script: str | None) -> tuple[list[str], int]:
+    lengths, edge = _unglue(_analysis(word, script), {f for form in _forms(names, script) for f in form}, sure)
+    return _at(word, lengths), edge
+
+
+def unglued(word: str, names=(), sure: bool = False) -> tuple[list[str], int]:
+    """What becomes of a guessed word nobody judged, and the number it was decided on: how often HKCanCor has the
+    commoner of its first and last characters as a word alone. Over GLUED, the word is taken for neighbours glued
+    together and cut by forward maximum matching over the lexicon and the film's `names` (機嚟 as 機|嚟, 無辜㗎 as
+    無辜|㗎); otherwise it stays whole. sure: it is known not to be one word, and is cut whatever the number."""
+    return _unglued(word, names, sure, None)
+
+
+def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dict) -> list[str]:
+    """A film's words of the stretch a[start:end] (knowing): _named's, each guess as its verdict says, then a surname
+    joined to its given name."""
+    words = _named(text, a, start, end, forms)
+    cuts = {s for s, _, _ in words} | {end}
+    took, whole = set(), set()  # the words a re-cut took; the places of 2-character guesses kept whole by a verdict
+    for i, word in enumerate(words):
+        if not _is_guess(a, word) or i in took:  # a guess an earlier re-cut took is left as it made it
+            continue
+        s, e, _ = word
+        b, f = _beside(words, i)
+        key = tuple(text[words[j][0]:words[j][1]] if j is not None else "" for j in (b, i, f))
+        parts = verdicts.get(key)
+        lengths = [len(p) for p in parts] if isinstance(parts, list) and parts and all(
+            isinstance(p, str) and p for p in parts) else None
+        s0, e0 = words[b][0] if b is not None else s, words[f][1] if f is not None else e
+        if lengths and (s0, e0) != (s, e) and sum(lengths) == e0 - s0:  # a cut of the three
+            first, last = lengths[0] if b is not None else 0, lengths[-1] if f is not None else 0
+            if (b is None or first == s - s0) and (f is None or last == e0 - e):  # both neighbours kept: of the word
+                lengths = lengths[b is not None:len(lengths) - (f is not None)]
+            elif not took.intersection({b, f}):
+                cuts = (cuts - set(range(s0 + 1, e0))) | {s0 + sum(lengths[:k]) for k in range(len(lengths))}
+                took.update(j for j in (b, i, f) if j is not None)
+                continue
+            else:  # its neighbour is no longer as it was asked about: its re-cut is no verdict on the word
+                lengths = None
+        if not lengths or sum(lengths) != e - s:
+            lengths = _unglue(a[s:e], own)[0]
+        elif lengths == [2]:
+            whole.add((s, e))
+        cuts |= {s + sum(lengths[:k]) for k in range(len(lengths))}
+    cuts = sorted(cuts)
+    names = {(s, e) for s, e, name in words if name}
+    out = []
+    for s, e in zip(cuts, cuts[1:]):
+        if (out and e - s == 2 and ((s, e) in names or (s, e) in whole) and (out[-1][0], s) not in names
+                and (a[out[-1][0]:s] in yue_names.SURNAMES or text[out[-1][0]:s] in yue_names.SURNAMES)
+                and e - out[-1][0] <= 4):
+            out[-1][1] = e  # 陳|大文 "Chan Tai-man" as one word
+        else:
+            out.append([s, e])
+    return [a[s:e] for s, e in out]
+
+
+def _knowing(names: dict, words: dict | None, script: str | None):
+    forms = _forms(names, script)
+    own = {f for form in forms for f in form}
+    verdicts = dict(words or {})
+    return lambda text: _words(text, script, lambda text, a, start, end: _film_cut(
+        text, a, start, end, forms, own, verdicts))[0]
+
+
+def knowing(names: dict, words: dict | None = None):
+    """`tokenize` for a film whose own words are known (vocab.py), with its readings and the aligner's letters as
+    tokenize gives them. Each stretch of Han characters is PyCantonese's words, with, in order:
+
+    names: each a word wherever it stands, the longest first, except where it would cut inside a lexicon word of
+    PyCantonese's (_named). Their spellings are not read: a name's reading is its characters' (Mandarin follows the
+    spelling, zh.knowing).
+    words: the words guessed (guessed), keyed (before, word, after), each with its parts: a cut of the three re-cuts
+    them (司|機嚟|㗎 to 司機|嚟|㗎); else the word is cut or kept, left to right. A guess an earlier re-cut took is
+    left as it made it, and one whose neighbour it took is not re-cut (its verdict on the word still is). A guess not
+    in `words`, or whose parts don't fit, goes by unglued.
+    Then a surname (yue_names.SURNAMES) standing alone just before a name of 2 characters, or a guess of 2 its verdict
+    kept whole, is one word with it (陳|大文 "Chan Tai-man" to 陳大文), never over 4 characters. Numbers and Latin
+    words are cut as tokenize cuts them."""
+    return _knowing(names, words, None)
+
+
 def in_script(script: str) -> dict:
-    """tokenize and compare_key for text written in `script` (langs.in_script): "Hant" as they are; "Hans", a supplied
-    simplified source, read through a same-length traditional copy, the words keeping the characters as written."""
-    if script != "Hans":
-        return {"tokenize": tokenize, "compare_key": compare_key}
-    return {"tokenize": lambda text: _words(text, script)[0], "compare_key": lambda text: _key(text, script)}
+    """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
+    and the film's rules (spelt, nameable, guessed, unglued, knowing), each reading the line's analysis copy (_analysis):
+    "Hant" as it is written; "Hans", a supplied simplified source, through a same-length traditional copy, the words
+    keeping the characters as written."""
+    return {"tokenize": lambda text: _words(text, script)[0], "compare_key": lambda text: _key(text, script),
+            "spelt": lambda texts, keys: _spelt(texts, keys, script),
+            "nameable": lambda word: _nameable(word, script),
+            "guessed": lambda text, names=(): _guessed(text, names, script),
+            "unglued": lambda word, names=(), sure=False: _unglued(word, names, sure, script),
+            "knowing": lambda names, words=None: _knowing(names, words, script)}
 
 
 # What a transcript keeps of Qwen3-ASR's answer for a chunk (E1b, scripts/qwen_usable.py `guard`): Qwen sometimes loops

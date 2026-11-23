@@ -410,7 +410,7 @@ class HongKongSpellingTest(unittest.TestCase):
     """The table against the Hong Kong Government's convention (yue_names.hk), and real names found by yue.spelt."""
     FIX = Path(__file__).parent / "fixtures" / "yue_names"
     # Spellings the rule does not give from any reading of the character: Hong Kong's own exceptions, kept in the table
-    EXCEPTIONS = {("李", "Li"), ("吳", "Ng"), ("伍", "Ng"), ("羅", "Law"), ("蔡", "Choy"), ("葉", "Ip"), ("業", "Ip"),
+    EXCEPTIONS = {("李", "Li"), ("吳", "Ng"), ("伍", "Ng"), ("羅", "Law"), ("蔡", "Choy"), ("葉", "Ip"),
                   ("周", "Chow"), ("鄒", "Chow"), ("盧", "Lou"), ("易", "Yick"), ("廖", "Liao"), ("蔣", "Chiang"),
                   ("佘", "Sheh"), ("志", "Chee"), ("志", "Che"), ("智", "Chee"), ("家", "Kar"), ("嘉", "Kar"),
                   ("寶", "Bo"), ("保", "Bo"), ("炳", "Bing"), ("麒", "Ki"), ("斌", "Bun"), ("彬", "Bun"), ("孟", "Man"),
@@ -436,7 +436,7 @@ class HongKongSpellingTest(unittest.TestCase):
             return {"".join(p) for p in itertools.product(*[[f for r in rs for f in yue_names.hk(r)] for rs in readings])}
         off = {(chars, s) for table in (yue_names.SURNAMES, yue_names.GIVEN) for chars, spelt in table.items()
                for s in spelt if re.sub("[^a-z]", "", s.lower()) not in forms(chars)}
-        self.assertEqual(off, self.EXCEPTIONS)  # 497 of 526 spellings are the rule's
+        self.assertEqual(off, self.EXCEPTIONS)  # 525 of 553 spellings are the rule's
 
     def test_real_names_are_found_by_their_english_spellings(self):
         # 178 Hong Kong public figures (fixtures/yue_names/public_names.tsv), 173 with a given name of two characters or
@@ -478,3 +478,227 @@ class HongKongSpellingTest(unittest.TestCase):
         found = [(lines[i][a:b], key) for i, a, b, key in yue.spelt(lines, keys)]
         self.assertEqual(len(lines), 16162)
         self.assertLessEqual(len(found), 5, found)
+
+    def test_董_and_涂_are_surnames_and_業_is_not_ip(self):
+        from learnsubs.langs import yue_names
+        self.assertEqual((yue_names.SURNAMES["董"], yue_names.SURNAMES["涂"]), (("Tung",), ("To",)))  # Tung Chee-hwa
+        self.assertNotIn("ip", yue_names.spellings("業"))  # no Hong Kong name we can name writes 業 "trade" Ip
+
+    def test_a_simplified_line_finds_surnames_its_traditional_copy_writes_otherwise(self):
+        """A simplified line is read through its traditional copy, which writes 余 Yu as 餘 "remaining" in 同余文乐
+        "with Yu Man-lok", 游 Yau as 遊 "roam", 范 Fan as 範 in 范生 "Mr Fan", 岳 Ngok as 嶽 in 岳生: those forms
+        spell the surname too. 郁 Yuk stays 郁 in this converter's copy."""
+        from learnsubs import langs, vocab
+        from learnsubs.text import Cue
+        spelt = langs.in_script(langs.get("yue"), "Hans").spelt
+        for line, english, name in (("同余文乐倾偈", "Yu Man-lok", "余文乐"), ("同游天龙倾偈", "Yau Tin-lung", "游天龙"),
+                                    ("范生同范志伟", "Fan Chi-wai", "范志伟"), ("岳生今日", "Ngok", None),
+                                    ("我见到郁达夫。", "Yuk Tat-fu", "郁达夫")):
+            keys = set(vocab.spellings([Cue(0, 1000, f"I met {english} and Mr Ngok Sang.")], hyphens=True)[0])
+            found = {line[a:b] for _, a, b, _ in spelt([line], keys)}
+            self.assertIn(name or "岳生", found, line)
+
+
+class FilmWordsTest(unittest.TestCase):
+    """A Cantonese film's own words (yue.py: nameable, guessed, unglued, knowing; vocab.film). Every cut of
+    PyCantonese's below was printed by PyCantonese 5.0.0 on 2026-11-24."""
+    cut = staticmethod(lambda tokenize, text: "|".join(w.core for w in tokenize(text)))
+
+    @classmethod
+    def setUpClass(cls):
+        global yue
+        from learnsubs.langs import yue
+
+    def test_lexicon_is_e8_s(self):
+        lines = Path("/Users/jmz/git/learnsubs/work/chinese-support/experiments/e8-segmentation/out/pyc_lexicon.txt")
+        if not lines.exists():  # outside the tree: checked on the machine that has it
+            self.skipTest("E8's lexicon file is not on this machine")
+        self.assertEqual(yue._lexicon(), frozenset(w for w in lines.read_text(encoding="utf-8").split("\n") if w))
+        self.assertEqual(len(yue._lexicon()), 123_834)
+
+    def test_proper_nouns_are_hkcancor_s_names(self):
+        self.assertIn("香港", yue._proper())  # Hong Kong, tagged ns
+        self.assertNotIn("大家", yue._proper())  # "everyone"
+
+    def test_nameable(self):
+        for word, ok in (("李嘉誠", True), ("郭志斌", True), ("香港", True), ("大家", False), ("我", False),
+                         ("郭志斌話事人", False)):  # Li Ka-shing, Kwok Chi-bun, Hong Kong, "everyone", "I", too long
+            self.assertEqual(yue.nameable(word), ok, word)
+
+    def test_guessed_words_come_with_their_neighbours(self):
+        self.assertEqual(yue.guessed("佢係咪的士司機嚟㗎"), [("司", "機嚟", "㗎")])     # "is he a taxi driver?"
+        self.assertEqual(yue.guessed("李嘉誠同梁振英都係香港人", {"李嘉誠": "", "梁振英": ""}), [])  # names are words
+        # a neighbour that is a name is none: "brother Man", with 文哥 a name
+        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，"), [("係", "哈魯", "文哥"), ("哈魯", "文哥", "")])
+        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，", {"文哥": ""}), [("係", "哈魯", "")])
+
+    def test_a_recut_mends_a_confident_cut(self):
+        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
+        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司機|嚟|㗎")
+        self.assertEqual(self.cut(yue.tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機嚟|㗎")  # plain, as 4a
+
+    def test_names_the_lexicon_knows_are_words(self):
+        tokenize = yue.knowing({"李嘉誠": "", "梁振英": ""}, {})
+        self.assertEqual(self.cut(tokenize, "李嘉誠同梁振英都係香港人"), "李嘉誠|同|梁振英|都|係|香港人")
+        self.assertEqual(self.cut(yue.knowing({"郭志斌": ""}, {}), "郭志斌話"), "郭志斌|話")  # "Kwok Chi-bun says"
+
+    def test_a_name_never_cuts_inside_a_dictionary_word(self):
+        self.assertEqual(self.cut(yue.knowing({"家明": "kaming"}, {}), "大家明白"), "大家|明白")  # "everyone understands"
+
+    def test_a_surname_joins_its_given_name(self):
+        self.assertEqual(self.cut(yue.knowing({"大文": "taiman"}, {}), "陳大文今日"), "陳大文|今日")  # "Chan Tai-man today"
+        kept = yue.knowing({}, {("陳", "大文", "今日"): ["大文"]})
+        self.assertEqual(self.cut(kept, "陳大文今日"), "陳大文|今日")
+        # not a guess with no verdict (the free rule cuts 大|文 by 大 "big", 174), nor one the model cut, nor after a
+        # character that is no surname
+        self.assertEqual(self.cut(yue.knowing({}, {}), "陳大文今日"), "陳|大|文|今日")
+        self.assertEqual(self.cut(yue.knowing({}, {("陳", "大文", "今日"): ["大", "文"]}), "陳大文今日"), "陳|大|文|今日")
+        self.assertEqual(self.cut(yue.knowing({"大文": ""}, {}), "我大文今日"), "我|大文|今日")
+
+    def test_a_glued_particle_is_split_by_the_free_rule(self):
+        # written after Step 1: if the measured GLUED keeps one of these whole, report it; don't move GLUED to fit
+        for word, parts in (("機嚟", ["機", "嚟"]), ("走啦", ["走", "啦"]), ("無辜㗎", ["無辜", "㗎"])):  # particles 嚟, 啦, 㗎
+            self.assertEqual(yue.unglued(word)[0], parts, word)
+        self.assertEqual(yue.unglued("機嚟", sure=True)[0], ["機", "嚟"])
+        # HKCanCor writes 嚟 "come" as 來: the number is its other character's, 機 "machine" (65)
+        self.assertEqual(yue.unglued("機嚟"), (["機", "嚟"], 65))
+        self.assertEqual(yue.unglued("雙髀"), (["雙髀"], 3))  # "both thighs": a word, kept
+        self.assertEqual(yue.unglued("雙髀", sure=True)[0], ["雙", "髀"])
+        self.assertEqual(yue.unglued("陳大文", {"大文": ""}, sure=True)[0], ["陳", "大文"])  # the film's names are words
+
+    def test_readings_follow_the_film_s_words(self):
+        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
+        self.assertEqual([w.above for w in tokenize("佢係咪的士司機嚟㗎")][4:6], ["si1 gei1", "lai4"])
+
+    # The riskiest places
+
+    def test_a_name_across_two_guessed_words_cuts_them(self):
+        # PyCantonese: 郭文|玥嗎, neither a lexicon word: "Kwok Man-yuet?"
+        self.assertEqual(self.cut(yue.knowing({"郭文玥": ""}, {}), "郭文玥嗎"), "郭文玥|嗎")
+        # 叫|我志斌得啦 "just call me Chi-bun": the guess left, 得啦, goes by the free rule
+        self.assertEqual(self.cut(yue.knowing({"志斌": ""}, {}), "叫我志斌得啦"), "叫|我|志斌|得|啦")
+
+    def test_a_name_beside_a_number(self):
+        tokenize = yue.knowing({"郭志斌": ""}, {})
+        self.assertEqual([(w.core, w.above) for w in tokenize("2個郭志斌")],
+                         [("2", "loeng5"), ("個", "go3"), ("郭志斌", "gwok3 zi3 ban1")])
+        self.assertEqual(self.cut(tokenize, "郭志斌2個"), "郭志斌|2|個")
+
+    def test_the_longest_name_first_and_never_over_another(self):
+        tokenize = yue.knowing({"郭志斌": "", "志斌": "", "斌哥": ""}, {})
+        self.assertEqual(self.cut(tokenize, "郭志斌哥"), "郭志斌|哥")
+        self.assertEqual(self.cut(tokenize, "斌哥同志斌"), "斌哥|同|志斌")  # "brother Bun and Chi-bun"
+
+    def test_adjacent_guesses_whose_windows_overlap(self):
+        """Real lines of The Last Dance, as Qwen heard them. 到時正正經經著套西裝 "then dress properly in a suit":
+        PyCantonese 到時|正正經|經著|套|西裝, two guesses side by side. The first's re-cut takes the second's word."""
+        line = "到時正正經經著套西裝。"
+        self.assertEqual(yue.guessed(line), [("到時", "正正經", "經著"), ("正正經", "經著", "套")])
+        tokenize = yue.knowing({}, {("到時", "正正經", "經著"): ["到時", "正正經經", "著"],
+                                    ("正正經", "經著", "套"): ["正正經經著", "套"]})
+        self.assertEqual(self.cut(tokenize, line), "到時|正正經經|著|套|西裝")
+        # 做婚禮同做喪禮 "doing a wedding or a funeral": 做婚|禮同|做喪禮, three in a row. The first re-cut takes the
+        # second, and the third's neighbour: its re-cut is no verdict any more, its cut of the word still is.
+        line = "做婚禮同做喪禮，喂。"
+        self.assertEqual(self.cut(yue.tokenize, line), "做婚|禮同|做喪禮|喂")
+        verdicts = {("", "做婚", "禮同"): ["做", "婚禮", "同"], ("做婚", "禮同", "做喪禮"): ["禮", "同"],
+                    ("禮同", "做喪禮", ""): ["做喪禮"]}
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做喪禮|喂")
+        verdicts[("禮同", "做喪禮", "")] = ["禮", "同做", "喪禮"]  # no verdict now: the free rule cuts it (做, 615)
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做|喪禮|喂")
+        # without the first, each goes by its own verdict, left to right
+        del verdicts[("", "做婚", "禮同")]
+        verdicts[("禮同", "做喪禮", "")] = ["做喪禮"]
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做喪禮|喂")
+
+    def test_a_cut_of_the_three_that_keeps_its_neighbours_is_a_cut_of_the_word(self):
+        """咪就行外人同行內人嘅分別咯 "that's the difference between an outsider and an insider to the trade":
+        PyCantonese 咪|就|行外人|同行內人|嘅|分別|咯."""
+        line = "咪就行外人同行內人嘅分別咯。"
+        verdicts = {("就", "行外人", "同行內人"): ["就", "行外人", "同行內人"],  # the tokenizer's own cut, given back
+                    ("行外人", "同行內人", "嘅"): ["行外人", "同", "行內人", "嘅"]}
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "咪|就|行外人|同|行內人|嘅|分別|咯")
+
+    def test_a_recut_as_long_as_the_three_is_cut_at_its_lengths(self):
+        # the model mends a character as it answers: 机 simplified for 機
+        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司机", "嚟", "㗎"]})
+        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司機|嚟|㗎")
+        # parts of neither length go by the free rule: 機嚟 is cut by it
+        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟"]})
+        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
+
+    def test_a_guess_not_judged_goes_by_the_free_rule(self):
+        self.assertEqual(self.cut(yue.knowing({}, {}), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
+        self.assertEqual(self.cut(yue.knowing({}), "我哋去音樂會"), "我哋|去|音樂|會")  # no guess: as PyCantonese cut it
+
+    def test_a_line_with_no_film_words_is_cut_as_tokenize_cuts_it(self):
+        tokenize = yue.knowing({"郭志斌": ""}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
+        for line in ("佢哋喺邊度？", "我有2個仔", "阿John話close file", "3：15見", "$20"):
+            self.assertEqual([(w.surface, w.core, w.above, w.roman) for w in tokenize(line)],
+                             [(w.surface, w.core, w.above, w.roman) for w in yue.tokenize(line)], line)
+
+    def test_a_simplified_line(self):
+        """A supplied simplified source: each rule reads the traditional copy, and the words keep the characters as
+        written (佢系咪的士司机嚟㗎 "is he a taxi driver?")."""
+        from learnsubs import langs
+        hans = langs.in_script(langs.get("yue"), "Hans")
+        line = "佢系咪的士司机嚟㗎"
+        self.assertEqual(hans.guessed(line), [("司", "机嚟", "㗎")])
+        self.assertEqual(yue.guessed(line), [("佢", "系咪", "的士"), ("司", "机嚟㗎", "")])  # read as written: not so
+        tokenize = hans.knowing({}, {("司", "机嚟", "㗎"): ["司机", "嚟", "㗎"]})
+        self.assertEqual([(w.core, w.above) for w in tokenize(line)][4:6], [("司机", "si1 gei1"), ("嚟", "lai4")])
+        self.assertEqual(hans.unglued("机嚟"), (["机", "嚟"], 65))
+        self.assertTrue(hans.nameable("郭志斌"))
+        self.assertFalse(hans.nameable("大家"))
+        self.assertEqual(self.cut(hans.knowing({"李嘉诚": ""}, {}), "李嘉诚话"), "李嘉诚|话")  # "Li Ka-shing says"
+        self.assertEqual(self.cut(hans.knowing({"大文": ""}, {}), "陈大文今日"), "陈大文|今日")  # 陈 as 陳, a surname
+
+    def test_the_language_has_the_rules(self):
+        from learnsubs import langs
+        lang = langs.get("yue")
+        self.assertEqual((lang.knowing, lang.guessed, lang.unglued, lang.nameable), (yue.knowing, yue.guessed,
+                                                                                    yue.unglued, yue.nameable))
+        hant = langs.in_script(lang, "Hant")
+        self.assertEqual(self.cut(hant.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}), "佢係咪的士司機嚟㗎"),
+                         "佢|係|咪|的士|司機|嚟|㗎")
+
+    def test_a_film_of_1500_lines_is_split_quickly(self):
+        """knowing's tokenize runs once a line in a job: 1,500 of HKCanCor's lines, with 60 names and 300 judged
+        words (each kept whole: so every guess is looked up). Measured 2026-11-24: about 1 s, as tokenize's own."""
+        import pycantonese
+        lines = ["".join(w for w in words if w) for words in pycantonese.hkcancor().words(by_utterance=True)]
+        lines = [l for l in lines if len(l) > 5]
+        given = "斌明文華強偉輝傑欣詩慧國家嘉俊志生日一大芬嫻娥堅謙堯鵬茂霞蓉瑤菁鈞茵昕杰鈺嫣根柱燊泰驊樺嬅寰寵應影珮帆臻創奕憶伊起汶嶺達"
+        names = {f"郭{c}": "" for c in given[:60]}
+        words = {}
+        for line in lines:
+            for g in yue.guessed(line, names):
+                words.setdefault(g, [g[1]])
+            if len(words) >= 300:
+                break
+        words = dict(list(words.items())[:300])
+        self.assertEqual((len(names), len(words)), (60, 300))
+        tokenize = yue.knowing(names, words)
+        start = time.perf_counter()
+        for line in lines[:1500]:
+            tokenize(line)
+        self.assertLess(time.perf_counter() - start, 10)
+
+
+class ReadingsTest(unittest.TestCase):
+    """Words real runs read wrong (yue._WORDS): The Last Dance, two paid excerpts, 2026-11-24."""
+
+    def test_the_particle_咯_is_lo3(self):
+        from learnsubs.langs import yue
+        self.assertEqual(yue.jyutping("佢知就得咯。")[4], "lo3")  # "as long as he knows, that's fine"
+        self.assertEqual(yue.jyutping("咯血")[0], "gok1")  # "cough blood": as ToJyutping reads it
+        self.assertEqual(yue.jyutping("咯痰")[0], "gok1")  # "cough phlegm"
+
+    def test_行_is_the_trade_in_its_words(self):
+        from learnsubs.langs import yue
+        line = "咪就行外人同行內人嘅分別咯。"  # "that's the difference between an outsider and an insider to the trade"
+        self.assertEqual([yue.jyutping(line)[i] for i in (2, 5, 6)], ["hong4", "tung4", "hong4"])
+        self.assertEqual(yue.jyutping("我哋同行")[3], "hong4")  # "we're in the same trade"
+        for word, reading in (("行業", "hong4"), ("行情", "hong4"), ("銀行", "hong4"), ("行家", "hong4"),
+                              ("行街", "haang4"), ("進行", "hang4")):  # left as ToJyutping reads them
+            self.assertEqual(yue.jyutping(word)[word.index("行")], reading, word)
