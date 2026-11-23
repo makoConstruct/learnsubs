@@ -455,6 +455,12 @@
 		"email.signIn.button": "登入",
 		"email.signIn.note": "如果你冇要求過呢封電郵，唔好撳條連結。"
 	},
+	"zh-Hant": {
+		"email.signIn.subject": "登入 Learnsubs Archive",
+		"email.signIn.intro": "點選此連結即可登入 Learnsubs Archive。",
+		"email.signIn.button": "登入",
+		"email.signIn.note": "如果你沒有要求寄送這封郵件，請不要點選此連結。"
+	},
 	"zh": {
 		"email.signIn.subject": "登录 Learnsubs Archive",
 		"email.signIn.intro": "点击此链接即可登录 Learnsubs Archive。",

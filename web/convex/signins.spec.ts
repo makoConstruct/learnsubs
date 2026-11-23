@@ -4,6 +4,8 @@ import { convexTest, type TestConvex } from 'convex-test';
 import { api, internal } from './_generated/api';
 import schema from './schema';
 import { IP_DAILY, ipKey, linkEmail } from './signins';
+import zh from '../src/lib/i18n/messages/zh.json';
+import zhHant from '../src/lib/i18n/messages/zh-Hant.json';
 
 // Sign-in links: the per-IP limit, the permit the email provider takes, and one user per email.
 vi.mock('./r2', () => ({ r2: {} }));
@@ -128,5 +130,15 @@ describe('sign-in links', () => {
 		expect(email.subject).toBe('Sign in to The Learnsubs Archive');
 		expect(email.text).toContain('don’t click the link');
 		expect(email.html).toContain('href="https://site.test/you?code=x&#38;y=&#60;z&#62;"');
+	});
+
+	it('writes a traditional Chinese reader\'s email from zh-Hant, with none of zh\'s simplified text', () => {
+		const email = linkEmail('https://site.test/you?code=x', 'zh-Hant');
+		expect(email.subject).toBe(zhHant['email.signIn.subject']);
+		expect(email.text).toContain(zhHant['email.signIn.note']);
+		const all = `${email.subject}\n${email.text}\n${email.html}`;
+		for (const [key, simplified] of Object.entries(zh).filter(([key]) => key.startsWith('email.'))) {
+			expect(all, key).not.toContain(simplified);
+		}
 	});
 });
