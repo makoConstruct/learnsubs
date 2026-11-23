@@ -36,6 +36,24 @@ describe('the Latin script choice', () => {
 	});
 });
 
+describe('the Chinese script choice', () => {
+	it('is unset until the viewer touches it', async () => {
+		expect((await picked({})).chosenChineseScript()).toBeUndefined();
+		expect((await picked({ chineseScript: 'maybe' })).chosenChineseScript()).toBeUndefined();
+	});
+	it('is kept in this browser and read back', async () => {
+		const kept: Record<string, string> = {};
+		(await picked(kept)).setChineseScript('Hant');
+		expect(kept).toEqual({ chineseScript: 'Hant' });
+		expect((await picked(kept)).chosenChineseScript()).toBe('Hant');
+	});
+	it.each([['no storage', null], ['a private window', 'throws' as const]])('still switches with %s', async (_, storage) => {
+		const p = await picked(storage);
+		p.setChineseScript('Hans');
+		expect(p.chosenChineseScript()).toBe('Hans');
+	});
+});
+
 describe('the reading-aid switches', () => {
 	it('are unset until the viewer touches them, and go by whether the language is their own', async () => {
 		const p = await picked({});

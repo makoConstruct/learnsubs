@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, scriptFont, transcriberOf } from './languages';
+import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, scriptFont, scriptOfTag, transcriberOf } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -102,5 +102,25 @@ describe('fonts and tags for a Chinese script', () => {
 		expect(langTag('ja', undefined)).toBe('ja');
 		expect(langTag('yue', 'Hant')).toBe('yue');
 		expect(langTag('', 'Hant')).toBe('');
+	});
+});
+
+describe('the Chinese script of a tag', () => {
+	it('is its script subtag, else its region', () => {
+		expect(['zh-Hans', 'zh-CN', 'zh_SG', 'cmn-Hans', 'zh-Hans-HK', 'yue-Hans'].map((t) => scriptOfTag(t))).toEqual(Array(6).fill('Hans'));
+		expect(['zh-Hant', 'zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant-TW', 'zh-Hant-CN', 'yue-HK'].map((t) => scriptOfTag(t))).toEqual(Array(7).fill('Hant'));
+		expect(['zh', 'yue', 'en-US', 'zh-yue', ''].map((t) => scriptOfTag(t))).toEqual(Array(5).fill(undefined));
+	});
+	it('gives a reader of Chinese their script until they choose one, and nobody else one', () => {
+		expect(['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'zh-Hant-HK'].map((t) => readerScriptOf('zh', t))).toEqual(Array(5).fill('Hant'));
+		expect(['zh-CN', 'zh-SG', 'zh', undefined].map((t) => readerScriptOf('zh', t))).toEqual(Array(4).fill('Hans'));
+		expect(['yue-HK', 'yue', 'yue-CN', undefined].map((t) => readerScriptOf('yue', t))).toEqual(Array(4).fill('Hant'));
+		expect(readerScriptOf('yue', 'yue-Hans')).toBe('Hans');
+		expect(readerScriptOf('en', 'en-US')).toBeNull();
+		expect(readerScriptOf('ja', 'zh-TW')).toBeNull();
+	});
+	it('isChinese is the languages written in either Han script', () => {
+		expect(['zh', 'yue'].map(isChinese)).toEqual([true, true]);
+		expect(['ja', 'sr', '', undefined, null].map(isChinese)).toEqual([false, false, false, false, false]);
 	});
 });

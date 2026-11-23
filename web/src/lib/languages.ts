@@ -3,13 +3,16 @@
  * pipeline can transcribe and align (learnsubs/langs/). Translation languages are the ones a viewer can read
  * glosses in. */
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
+import type { HanScript } from './learnsub/v3';
 
 /** A reading aid of a spoken language, as its record has it: `id` names its label in the catalogue (site.reading.<id>),
  * `draw` is how the aid over a word is drawn, `by` who writes it ('llm': a model, which costs per source character). */
 interface Aid { id: string; draw?: string; by: string }
 /** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py). */
 interface Spoken { iso3: string; transcriber?: string; aids?: { above?: Aid; below?: Aid } }
-export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
+/** `script` is the language's default script, assumed where a text records none; `scripts`, where given, the scripts its
+ * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese). */
+export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; scripts?: string[]; rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
 
@@ -62,6 +65,33 @@ export function scriptFont(font: string, code: string | null | undefined, script
  * back to traditional glyphs too, and the plain code where the script is the language's own or not known. */
 export const langTag = (code: string, script?: string | null) =>
 	code && script && script !== info(code)?.script ? `${code}-${script}` : code;
+
+/** Whether `code`'s text may be in either Han script, simplified or traditional (its record has `scripts`: Chinese and
+ * Cantonese). */
+export const isChinese = (code: string | null | undefined) => !!code && !!info(code)?.scripts;
+
+/** A tag's subtags after its primary one, lower-case, `_` read as `-` ('zh_Hant-TW' → ['hant', 'tw']). */
+const subtagsOf = (tag: string) => tag.trim().toLowerCase().split(/[-_]/).slice(1);
+/** The Han script a tag names: its script subtag ('zh-Hans', 'zh-Hant-CN'), else its region ('zh-CN' and 'zh-SG'
+ * simplified; 'zh-TW', 'zh-HK' and 'zh-MO' traditional). Undefined when it names neither ('zh', 'en-US', 'zh-yue'). It
+ * says nothing of the language: a viewer's script is readerScriptOf, a subtitle track's render/track-choice.ts
+ * trackScript. */
+export function scriptOfTag(tag: string): HanScript | undefined {
+	const subtags = subtagsOf(tag);
+	for (const [script, codes] of [['Hans', ['hans']], ['Hant', ['hant']], ['Hans', ['cn', 'sg']], ['Hant', ['tw', 'hk', 'mo']]] as const)
+		if (subtags.some((s) => (codes as readonly string[]).includes(s))) return script;
+	return undefined;
+}
+/** The script a reader of `code` reads Chinese in, from their browser's `tag` for it, until they choose one
+ * (picked.svelte.ts chosenChineseScript): for Chinese, the tag's script (scriptOfTag; traditional for Taiwan, Hong Kong,
+ * Macau or Hant), else simplified; for Cantonese, traditional (its record's `script`, which a model always writes it
+ * in) unless the tag's script subtag says simplified ('yue-Hans'): a region alone ('yue-CN') does not.
+ * Null for a reader of any other language: every Chinese text is shown to them as written. */
+export function readerScriptOf(code: string, tag?: string): HanScript | null {
+	if (code === 'zh') return (tag && scriptOfTag(tag)) || 'Hans';
+	if (code === 'yue') return tag && subtagsOf(tag).includes('hans') ? 'Hans' : 'Hant';
+	return null;
+}
 
 /** Languages written right to left, spoken or translation. */
 export const isRtl = (lang: string | null | undefined) => !!lang && !!info(lang)?.rtl;

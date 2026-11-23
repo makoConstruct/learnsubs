@@ -2,17 +2,20 @@
  * - native: what translations and glosses are written in. Until they choose, the first of the browser's preferred
  *   languages (Accept-Language / navigator.languages) that glosses can be written in.
  * - learning: the language they're learning, or null for none in particular (the default). */
-import { latinScript } from './picked.svelte.ts';
+import { chosenChineseScript, latinScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { isTranslationLanguage, normalizeLanguage } from './languages';
+import { isTranslationLanguage, normalizeLanguage, readerScriptOf } from './languages';
+import type { HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
 
+/** The browser's preferred language tags as it gives them ('zh-TW', 'en-US'), most preferred first. */
+const browserTags = (): readonly string[] =>
+	(typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]).filter(Boolean);
 /** The browser's preferred languages, most preferred first, as primary subtags without repeats. */
-export const browserLanguages = (): string[] => {
-	const tags = typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
-	return [...new Set(tags.filter(Boolean).map(normalizeLanguage))];
-};
+export const browserLanguages = (): string[] => [...new Set(browserTags().map(normalizeLanguage))];
+/** The first of the browser's tags for language `code` ('zh-TW' for 'zh'), which may say its script or region. */
+export const browserTag = (code: string): string | undefined => browserTags().find((tag) => normalizeLanguage(tag) === code);
 const fromBrowser = () => browserLanguages().find(isTranslationLanguage) ?? 'en';
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -43,6 +46,20 @@ export function setLearningLanguage(code: string | null) {
 	learningLanguage.code = code;
 	write(LEARNING, code);
 }
+
+/** The script the viewer reads Chinese in: the one they chose (picked.svelte.ts chosenChineseScript), else the one their
+ * language and their browser's tag for it give (languages.ts readerScriptOf: for a Taiwan, Hong Kong or Macau Chinese
+ * reader traditional, for other Chinese readers simplified, for Cantonese traditional unless the tag says Hans), and
+ * null for a viewer who reads neither and hasn't chosen. Its reactive inputs are $state (the choice and nativeLanguage),
+ * so what reads it follows either; the browser's tags are read as they are, as fromBrowser reads them. */
+export const readerScript = (): HanScript | null =>
+	chosenChineseScript() ?? readerScriptOf(nativeLanguage.code, browserTag(nativeLanguage.code));
+/** The scripts the player reads in, of those a text may be stored in two of: 'Latn' when the viewer reads Latin
+ * (picked.svelte.ts latinScript), then readerScript when there is one. */
+export const scriptsRead = (): string[] => {
+	const han = readerScript();
+	return [...(latinScript() ? ['Latn'] : []), ...(han ? [han] : [])];
+};
 
 /** A language's name in itself and in English, e.g. 'Deutsch' and 'German'. */
 export function languageNames(code: string): { own: string; english: string } {

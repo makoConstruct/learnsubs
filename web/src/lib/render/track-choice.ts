@@ -1,4 +1,4 @@
-import { info, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage } from '../languages';
+import { info, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
@@ -91,12 +91,11 @@ export function likelyDub(language: string, originals: readonly string[], audio:
 
 const SIMPLIFIED = /简|簡[体體中]|(?<![a-z])(?:chs|sc|simplified|gbk?)(?![a-z])/i;
 const TRADITIONAL = /繁|正體|(?<![a-z])(?:cht|tc|traditional|big5)(?![a-z])/i;
-/** The Chinese script a track says it is in: from its tag's script or region subtag ('zh-Hans', 'zh-TW'), else from its
- * name ('简体中文', '繁體中文', 'CHS'). Undefined when neither says, or the name says both ('简繁双语'). */
+/** The Chinese script a track says it is in: from its tag's script or region subtag ('zh-Hans', 'zh-TW': scriptOfTag),
+ * else from its name ('简体中文', '繁體中文', 'CHS'). Undefined when neither says, or the name says both ('简繁双语'). */
 export function trackScript(t: { language: string; name?: string }): 'Hans' | 'Hant' | undefined {
-	const subtags = t.language.trim().toLowerCase().split(/[-_]/).slice(1);
-	for (const [script, codes] of [['Hans', ['hans']], ['Hant', ['hant']], ['Hans', ['cn', 'sg']], ['Hant', ['tw', 'hk', 'mo']]] as const)
-		if (subtags.some((s) => (codes as readonly string[]).includes(s))) return script;
+	const tagged = scriptOfTag(t.language);
+	if (tagged) return tagged;
 	const name = (t.name ?? '').normalize('NFKC'), hans = SIMPLIFIED.test(name), hant = TRADITIONAL.test(name);
 	return hans === hant ? undefined : hans ? 'Hans' : 'Hant';
 }

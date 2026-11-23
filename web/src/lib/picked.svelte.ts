@@ -1,3 +1,5 @@
+import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
+
 /** What the visitor brought, kept while they move between pages. The video never leaves the browser, but its
  * fingerprint is looked up in the archive, per audio track (entries.byFile), as soon as it's chosen on the Get and Watch
  * pages (a watching session's controller is asked first, and a video this browser remembered isn't looked up); a job
@@ -49,4 +51,15 @@ export const latinScript = () => script.latin ?? true;
 export function setLatinScript(on: boolean) {
 	script.latin = on;
 	try { localStorage.setItem('latinScript', String(on)); } catch { /* private window */ }
+}
+
+/** The script the viewer chose to read Chinese in, simplified or traditional (design: "The reader's script"). Kept in
+ * this browser; untouched, it is unset, and native-language.svelte.ts readerScript derives one from the viewer's
+ * language and their browser's tag for it. Anything else kept there reads as unset. */
+const keptHan = (() => { try { return localStorage.getItem('chineseScript'); } catch { return null; } })();
+const han: { script?: HanScript } = $state({ script: HAN_SCRIPTS.find((s) => s === keptHan) });
+export const chosenChineseScript = () => han.script;
+export function setChineseScript(script: HanScript) {
+	han.script = script;
+	try { localStorage.setItem('chineseScript', script); } catch { /* private window */ }
 }
