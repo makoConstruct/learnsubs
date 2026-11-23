@@ -77,6 +77,12 @@ export function textTraits(text: string): { textLanguage?: string; textScript?: 
 	const lines = dialogueTexts(text), textLanguage = languageFromText(lines), textScript = hanScript(lines);
 	return { ...(textLanguage ? { textLanguage } : {}), ...(textScript ? { textScript } : {}) };
 }
+/** Subtitle tracks with what their dialogue was read as (textTraits), where `texts` holds a track's text by its number;
+ * a track whose text isn't there is left as it is. How the Get page and the debugger (scripts/choose-tracks.ts) give
+ * track-choice.ts the tracks a file's texts were read from, so both choose alike. */
+export function withTextTraits<T extends { number: number }>(tracks: readonly T[], texts: ReadonlyMap<number, string>): T[] {
+	return tracks.map((t) => { const text = texts.get(t.number); return text === undefined ? t : { ...t, ...textTraits(text) }; });
+}
 
 /** A subtitle file's or track's language: its tag, its name (a file's, `film.fr.srt` or `Film French.srt`), its text,
  * else `fallback`. Only a language a translation can be in counts. Where the tag, the track's name or the file's name

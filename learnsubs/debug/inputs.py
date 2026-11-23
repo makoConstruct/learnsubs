@@ -1,12 +1,14 @@
 """A local film's tracks, the site's choice among them, and what a job would be given from it.
 
-probe reads the tracks with ffprobe in the shape the site's TrackChoice takes; choose runs the Get page's own rules
-(chooseTracks, web/src/lib/render/track-choice.ts) through web/scripts/choose-tracks.ts; extract writes the chosen
+probe reads the tracks with ffprobe in the shape the site's TrackChoice takes; texts reads the text subtitle tracks'
+text, as the Get page reads a file's tracks before it chooses; choose runs the Get page's own rules (chooseTracks,
+web/src/lib/render/track-choice.ts, with those texts) through web/scripts/choose-tracks.ts; extract writes the chosen
 audio as the browser uploads it (24 kbps mono Opus), the 16 kHz mono WAV the job makes of that, and the chosen subtitle
 tracks in their own format, cut to a clip if one is given."""
 import json
 import shutil
 import subprocess
+import tempfile
 import wave
 from pathlib import Path
 
@@ -48,17 +50,46 @@ def probe(film: Path) -> dict:
     return tracks
 
 
+def texts(film: Path, tracks: dict) -> dict[int, str]:
+    """The text of each of the film's text subtitle tracks (probe's), by its number, read before the choice as the Get
+    page reads them: a Chinese track's text decides whether it is written Chinese or written Cantonese. One ffmpeg pass
+    for all of them; if that fails, each alone. An image track, and one that can't be extracted, is left out."""
+    wanted = [t for t in tracks["text"] if t["supported"]]
+    if not wanted:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="learnsubs-texts-") as tmp:
+        def out(t: dict) -> list:
+            fmt, codec = SUBS_OUT[t["codec"]]
+            return ["-map", f"0:s:{t['number']}", "-c:s", codec, "-f", fmt, Path(tmp) / str(t["number"])]
+        try:
+            ffmpeg("-i", film, *(a for t in wanted for a in out(t)))
+        except subprocess.CalledProcessError:
+            for t in wanted:
+                try:
+                    ffmpeg("-i", film, *out(t))
+                except subprocess.CalledProcessError:
+                    (Path(tmp) / str(t["number"])).unlink(missing_ok=True)
+        return {t["number"]: path.read_text(encoding="utf-8", errors="replace")
+                for t in wanted if (path := Path(tmp) / str(t["number"])).is_file()}
+
+
 def choose(tracks: dict, *, native: str, learning: str | None, lang: str | None = None,
-           originals: list[str] | None = None) -> dict:
+           originals: list[str] | None = None, stated: list[str] | None = None, made_in: list[str] | None = None,
+           texts: dict[int, str] | None = None) -> dict:
     """The site's defaults for these tracks (chooseTracks' TrackDecisions): the spoken language, the audio track and
     both subtitles, each with the rule that decided it and what it looked at. `lang`, if given, is taken as chosen.
-    `originals`: the languages the work was made in, when they are known, as the Get page knows them from the work
-    (without them, a film with audio in two languages may be a dub, and its spoken-language subtitles aren't chosen)."""
+    `originals`: the languages the work was made in, when they are known, as the Get page knows them from the work's
+    native titles (without them, a film with audio in two languages may be a dub, and its spoken-language subtitles
+    aren't chosen); `stated`: the languages Wikidata states it was made in (its originalLanguages), which decide over
+    `originals`; `made_in`: its countries of origin by Wikidata id (Q8646 Hong Kong), which choose between a simplified
+    and a traditional Chinese track. `texts`: the subtitle tracks' text by number (texts()); without them a track whose
+    text would decide its language is chosen by its tag."""
     request = {"audio": tracks["audio"], "text": tracks["text"], "native": native, "learning": learning}
     if lang is not None:
         request["lang"] = lang
-    if originals is not None:
-        request["originals"] = originals
+    for key, value in (("originals", originals), ("stated", stated), ("madeIn", made_in), ("texts", texts)):
+        if value is not None:
+            request[key] = value
     run = subprocess.run(["node", "--import", "tsx", "scripts/choose-tracks.ts"], cwd=WEB, input=json.dumps(request),
                          capture_output=True, text=True)
     if run.returncode:

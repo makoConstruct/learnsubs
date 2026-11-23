@@ -5,7 +5,7 @@ tracks, a new run, and a translation's pages made again with other limits.
                                           stopped before or outside its jobs (its manifest's launch.error)
     GET  /runs/<run>/bundle[.<n>]/<path>  a file of the run's newest bundle, or of bundle.<n>
     GET  /runs/<run>/audio                its audio (inputs/audio.opus), with Range requests
-    POST /probe {"film", "native"?, "learning"?, "lang"?, "originals"?}
+    POST /probe {"film", "native"?, "learning"?, "lang"?, "originals"?, "stated"?, "madeIn"?}
                                           {"tracks", "decisions"}: the film's tracks and the site's choice among them
     POST /runs {"film", "run"?, ...}      starts a run (the fields are launch.py's; srcSubs and trSubs null for none;
                                           relay, cap and minutes for the relay's grant, minted before it answers):
@@ -70,7 +70,7 @@ class Debugger:
         film = body.get("film")
         if not isinstance(film, str) or not Path(film).expanduser().is_file():
             raise launch.Refused(f"no film at {film!r}")
-        asked = {k: body[k] for k in ("native", "learning", "lang", "originals") if body.get(k) is not None}
+        asked = {k: body[k] for k in ("native", "learning", "lang", *launch.LISTS) if body.get(k) is not None}
         for k, v in asked.items():
             if not isinstance(v, launch.TYPES[k]):
                 raise launch.Refused(f"{k} can't be {v!r}")

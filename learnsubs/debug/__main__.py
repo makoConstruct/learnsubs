@@ -62,6 +62,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--originals", type=lambda v: [c for c in v.split(",") if c],
                    help="the languages the work was made in, as ja,en: without them a film with audio in two languages "
                         "may be a dub, and no spoken-language subtitles are chosen")
+    p.add_argument("--stated", type=lambda v: [c for c in v.split(",") if c],
+                   help="the languages Wikidata states the work was made in (its original languages), as yue: they "
+                        "decide over --originals whether the audio is a dub")
+    p.add_argument("--made-in", dest="madeIn", type=lambda v: [c for c in v.split(",") if c], metavar="QIDS",
+                   help="the work's countries of origin, by Wikidata id, as Q8646 (Hong Kong): they choose between a "
+                        "simplified and a traditional Chinese track")
     p.add_argument("--audio-track", dest="audioTrack", type=int, metavar="N", help="the audio track, from 0")
     p.add_argument("--src-subs", dest="srcSubs", type=subtitles, metavar="N|FILE|none",
                    help="the spoken-language subtitles: a track's number among the film's subtitles, from 0, a file, "

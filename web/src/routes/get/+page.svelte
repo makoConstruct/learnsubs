@@ -33,7 +33,7 @@
 	import { isSubtitleFile, madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
 	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
-	import { dialogueTexts, subtitleLanguage, textTraits } from '#lib/subs/text-language.ts';
+	import { dialogueTexts, subtitleLanguage, withTextTraits } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
 	import { familyAccess } from '#lib/learnsub/open-entry.ts';
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
@@ -204,14 +204,11 @@
 		return !r ? undefined : 'failed' in r ? null : r.texts.get(s.number) ?? null;
 	};
 	const subsPending = $derived(readText(srcSubs) === undefined || readText(trSubs) === undefined);
-	// What each text track's dialogue was read as (text-language.ts textTraits: its language and Chinese script), once the
-	// file's tracks are read: between Chinese and Cantonese the text decides (track-choice.ts trackLanguage, scriptOf).
-	const readTraits = $derived.by(() => {
-		const r = tracksRead?.file === picked.file && tracksRead && 'texts' in tracksRead ? tracksRead.texts : null;
-		return new Map([...(r ?? [])].map(([number, text]) => [number, textTraits(text)]));
-	});
+	// The file's text tracks' texts, once read: what each one's dialogue was read as (text-language.ts withTextTraits: its
+	// language and Chinese script) decides between Chinese and Cantonese (track-choice.ts trackLanguage, scriptOf).
+	const textsRead = $derived(tracksRead?.file === picked.file && tracksRead && 'texts' in tracksRead ? tracksRead.texts : null);
 	/** The file's text tracks as the defaults (track-choice.ts) read them: with what their text was read as, once it is. */
-	const textChoices: TrackChoice[] = $derived(textTracks.map((t) => ({ ...t, supported: true, ...readTraits.get(t.number) })));
+	const textChoices: TrackChoice[] = $derived(withTextTraits(textTracks.map((t) => ({ ...t, supported: true })), textsRead ?? new Map()));
 	// What the pipeline will make of each subtitle source (analyse.ts), with the other side as chosen: every text track for
 	// either side's list, and the two chosen. Undefined until read here; one with no dialogue can't be chosen.
 	const subText = (s: SubSource) => {
@@ -402,7 +399,7 @@
 	// picked again. The texts are read once a file, so this runs once for them. Not while making: Make took the choices
 	// as they were when pressed, and the form shows what it took; if it stops there, the texts are applied then.
 	const madeInScript = $derived(spokenScript(madeIn));
-	$effect(() => { dub; madeInScript; readTraits; if (making) return; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); if (!trChosen) pickTranslation(); }); });
+	$effect(() => { dub; madeInScript; textsRead; if (making) return; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); if (!trChosen) pickTranslation(); }); });
 	/** The spoken subtitles the viewer chose (a row on Found counts): a default translation is chosen again beside them,
 	 * since it was chosen leaving out the spoken track before. One chosen by hand stays, even on the same track. */
 	function chooseSpoken(s: SubSource) {

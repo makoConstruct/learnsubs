@@ -7,11 +7,11 @@ the run's last job when they would be the same), the job run (run.run) in a thre
 grows, at most once a second, and once at the end with the run's state.
 
 What a run is asked (the command line's flags, the fields of the server's POST /runs) is a dict of these, each only when
-given: lang, native, learning, originals (a list of codes), audioTrack, srcSubs and trSubs (a track's number among the
-film's subtitles, a file's path, or None for none), trLanguage, target, targetRegion (one of target's regions, in whose
-words the gloss is written), source, from and to (seconds), run (its name), localAlign, hybrid ("module:function"),
-relay, and cap (dollars) and minutes, the relay's grant's, and offline (nothing is paid for: run.run's offline; never
-with relay).
+given: lang, native, learning, originals, stated and madeIn (lists of codes; madeIn's are Wikidata ids), audioTrack,
+srcSubs and trSubs (a track's number among the film's subtitles, a file's path, or None for none), trLanguage, target,
+targetRegion (one of target's regions, in whose words the gloss is written), source, from and to (seconds), run (its
+name), localAlign, hybrid ("module:function"), relay, and cap (dollars) and minutes, the relay's grant's, and offline
+(nothing is paid for: run.run's offline; never with relay).
 
 With relay, Launch mints the grant as it starts (relay_client.grant) and the run's paid calls go through the relay
 (relay_client.relayed), its alignment too unless localAlign; the options record the grant's cap and expiry, never its
@@ -34,10 +34,11 @@ REPO = Path(__file__).resolve().parents[2]
 SOURCES = ("subtitles", "transcript", "both")
 DECISIONS = ("lang", "audioTrack", "srcSubs", "trSubs", "source")  # what selection decides and the user may change
 NUMBER, SUBS = (int, float), (int, str, type(None))
-TYPES = {"lang": str, "native": str, "learning": str, "originals": list, "audioTrack": int, "srcSubs": SUBS,
-         "trSubs": SUBS, "trLanguage": str, "target": str, "targetRegion": str, "source": str, "from": NUMBER,
-         "to": NUMBER, "run": str, "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER,
-         "offline": bool}
+TYPES = {"lang": str, "native": str, "learning": str, "originals": list, "stated": list, "madeIn": list,
+         "audioTrack": int, "srcSubs": SUBS, "trSubs": SUBS, "trLanguage": str, "target": str, "targetRegion": str,
+         "source": str, "from": NUMBER, "to": NUMBER, "run": str, "localAlign": bool, "hybrid": str, "relay": bool,
+         "cap": NUMBER, "minutes": NUMBER, "offline": bool}
+LISTS = ("originals", "stated", "madeIn")  # what the work is known by: the Get page's originals, stated and madeIn
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a run's name: a directory of the runs root
 BUILD_EVERY_S = 1.0
 
@@ -75,14 +76,17 @@ def slug(stem: str) -> str:
 
 def select(film: Path, asked: dict) -> dict:
     """The `select` stage's data: the film's tracks (inputs.probe), the site's decisions for them (inputs.choose, for a
-    viewer of `native`, default "en", learning `learning`, default `lang`; with a `lang` other than its own, the rest
-    decided for that language), the decisions the user changed to another value than the decision's own (`overrides`)
-    and what the run uses (`chosen`: lang, audioTrack, srcSubs, trSubs, and source, by default "subtitles" when
-    spoken-language subtitles are chosen, else "transcript")."""
+    viewer of `native`, default "en", learning `learning`, default `lang`, of a work known by `originals`, `stated` and
+    `madeIn`, with the text subtitle tracks' text read first, inputs.texts, as the Get page reads them; with a `lang`
+    other than its own, the rest decided for that language), the decisions the user changed to another value than the
+    decision's own (`overrides`) and what the run uses (`chosen`: lang, audioTrack, srcSubs, trSubs, and source, by
+    default "subtitles" when spoken-language subtitles are chosen, else "transcript")."""
     tracks = inputs.probe(film)
+    texts = inputs.texts(film, tracks)
     ask = lambda lang: inputs.choose(tracks, native=asked.get("native") or "en",
                                      learning=asked.get("learning") or asked.get("lang"), lang=lang,
-                                     originals=asked.get("originals"))
+                                     originals=asked.get("originals"), stated=asked.get("stated"),
+                                     made_in=asked.get("madeIn"), texts=texts)
     decisions = ask(None)
     overrides = {}
     if asked.get("lang") is not None and asked["lang"] != decisions["lang"]["value"]:
@@ -113,7 +117,7 @@ def plan(film, asked: dict, runs: Path) -> dict:
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
         if not isinstance(v, TYPES[k]) or isinstance(v, bool) and TYPES[k] is not bool or \
-                k == "originals" and not all(isinstance(c, str) for c in v):
+                k in LISTS and not all(isinstance(c, str) for c in v):
             raise Refused(f"{k} can't be {v!r}")
     asked = {**asked, **{k: str(Path(v).expanduser().resolve()) for k, v in asked.items()
                          if k in ("srcSubs", "trSubs") and isinstance(v, str)}}
@@ -192,7 +196,8 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
     options = {"lang": lang, "target": target, **({} if region is None else {"targetRegion": region}),
                "trLanguage": tr_language, "source": source,
                "hybrid": asked.get("hybrid"), "relay": relay, "native": native,
-               "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
+               "learning": asked.get("learning") or asked.get("lang"),
+               **{k: asked.get(k) for k in LISTS},
                "align": "relay" if relay and not asked.get("localAlign") else "local",
                **({"offline": True} if asked.get("offline") else {})}
     grant = {"cap_usd": asked.get("cap", DEFAULT_CAP_USD), "minutes": asked.get("minutes", DEFAULT_MINUTES)} \

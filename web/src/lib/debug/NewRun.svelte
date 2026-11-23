@@ -7,7 +7,7 @@
 	// source, a clip and a name, then POST /runs. Every field left as the site chose it is left out of the request.
 	let { onstarted }: { onstarted: (run: string) => void } = $props();
 
-	let film = $state(''), lang = $state(''), originals = $state('');
+	let film = $state(''), lang = $state(''), originals = $state(''), stated = $state(''), madeIn = $state('');
 	let probed = $state<{ film: string; result: Probe } | null>(null), probing = $state(false), error = $state('');
 	// A subtitle choice: a track's number, 'none' or 'file' (the path in its own field).
 	let audio = $state<number | null>(null), src = $state('none'), tr = $state('none'), srcFile = $state(''), trFile = $state('');
@@ -19,7 +19,10 @@
 	const MAX_CAP = 50;
 	let relay = $state(false), cap = $state<number | null>(5), localAlign = $state(false);
 
-	const codes = () => originals.split(/[\s,]+/).filter(Boolean);
+	const list = (v: string) => v.split(/[\s,]+/).filter(Boolean);
+	// What the work is known by, as the Get page knows it once the work is chosen (launch.py's LISTS): each only when given.
+	const known = () => ({ ...(list(originals).length && { originals: list(originals) }), ...(list(stated).length && { stated: list(stated) }),
+		...(list(madeIn).length && { madeIn: list(madeIn) }) });
 	let asked = 0;
 	async function probe() {
 		const path = film.trim();
@@ -27,7 +30,7 @@
 		const mine = ++asked;
 		probing = true; error = '';
 		try {
-			const result = await probeFilm({ film: path, ...(lang && { lang }), ...(codes().length && { originals: codes() }) });
+			const result = await probeFilm({ film: path, ...(lang && { lang }), ...known() });
 			if (mine !== asked) return;
 			probed = { film: path, result };
 			const d = result.decisions, pick = (v: number | null) => (v === null ? 'none' : String(v));
@@ -53,7 +56,7 @@
 		if (!probed) return;
 		const d = probed.result.decisions, body: Record<string, unknown> = { film: probed.film };
 		if (lang) body.lang = lang;
-		if (codes().length) body.originals = codes();
+		Object.assign(body, known());
 		if (audio !== d.audioTrack.value) body.audioTrack = audio;
 		if (srcSubs !== d.srcSubs.value) body.srcSubs = srcSubs;
 		if (trSubs !== d.trSubs.value) body.trSubs = trSubs;
@@ -113,6 +116,8 @@
 		</select>
 	</label>
 	<label>originals <input type="text" bind:value={originals} placeholder="ja, en" size="10" onchange={() => void probe()} /></label>
+	<label>stated <input type="text" bind:value={stated} placeholder="yue" size="6" onchange={() => void probe()} /></label>
+	<label>made in <input type="text" bind:value={madeIn} placeholder="Q8646" size="8" onchange={() => void probe()} /></label>
 </form>
 
 {#if error}<p class="error">{error}</p>{/if}

@@ -49,6 +49,11 @@ def cues(path):
     return [(e.start, e.end, e.text) for e in pysubs2.load(str(path))]
 
 
+def cues_of(text):
+    import pysubs2
+    return [e.text for e in pysubs2.SSAFile.from_string(text)]
+
+
 @unittest.skipUnless(HAS_FFMPEG, "needs ffmpeg and ffprobe")
 class InputsTest(unittest.TestCase):
     def setUp(self):
@@ -103,6 +108,70 @@ class InputsTest(unittest.TestCase):
         self.assertEqual((chosen["lang"]["value"], chosen["lang"]["rule"], chosen["audioTrack"]["value"]), ("ja", "untagged-learning", 0))
         self.assertIsNone(chosen["srcSubs"]["value"])
         self.assertIsNone(chosen["trSubs"]["value"])
+
+    def written_cantonese_film(self):
+        """A Cantonese film as Hong Kong releases tag one: audio `chi` titled 粤语 "Cantonese", and one subtitle track
+        tagged `chi`, untitled, whose text is written Cantonese in traditional characters."""
+        lines = ["我唔知你想點。", "但係而家唔係時候。", "佢哋都喺度。", "你食咗飯未呀？"]
+        # "I don't know what you want." "But now is not the time." "They are all here." "Have you eaten yet?"
+        # Enough of them for the text to say what it is in (languageFromText reads none from six lines).
+        (self.dir / "yue.srt").write_text(srt([(i * 250, i * 250 + 200, lines[i % 4]) for i in range(24)]),
+                                          encoding="utf-8")
+        film = self.dir / "cantonese.mkv"
+        ffmpeg("-f", "lavfi", "-i", "sine=duration=6", "-i", self.dir / "yue.srt", "-map", "0", "-map", "1", *PCM,
+               "-c:s", "srt", "-metadata:s:a:0", "language=chi", "-metadata:s:a:0", "title=粤语",
+               "-metadata:s:s:0", "language=chi", film)
+        return film
+
+    def test_texts_reads_every_text_track_and_leaves_out_what_it_cannot(self):
+        texts = inputs.texts(self.film, probe(self.film))
+        self.assertEqual(sorted(texts), [0, 1])
+        self.assertEqual(cues_of(texts[0]), [t for _, _, t in JA])
+        self.assertEqual(cues_of(texts[1]), [t for _, _, t in EN])
+        tracks = probe(self.film)
+        tracks["text"][1] |= {"codec": "hdmv_pgs_subtitle", "supported": False}  # an image track isn't read
+        self.assertEqual(sorted(inputs.texts(self.film, tracks)), [0])
+        # A track ffmpeg can't extract fails the one pass: each is then extracted alone, and that one left out.
+        tracks = probe(self.film)
+        tracks["text"].append({**tracks["text"][1], "number": 5})
+        self.assertEqual(sorted(inputs.texts(self.film, tracks)), [0, 1])
+        self.assertEqual(inputs.texts(self.bare, probe(self.bare)), {})
+
+    @unittest.skipUnless(HAS_NODE, "needs node and web/node_modules")
+    def test_choose_reads_a_chinese_tracks_text_as_the_get_page_does(self):
+        film = self.written_cantonese_film()
+        tracks = probe(film)
+        # By its tag alone, the track is written Chinese: a Cantonese film's translation, and it is transcribed.
+        chosen = choose(tracks, native="en", learning=None)
+        self.assertEqual((chosen["lang"]["value"], chosen["srcSubs"]["value"]), ("yue", None))
+        self.assertEqual((chosen["trSubs"]["value"], chosen["trSubs"]["rule"]), (0, "written-chinese"))
+        # Its text says written Cantonese: the spoken line, as the Get page takes it once it has read the track.
+        chosen = choose(tracks, native="en", learning=None, texts=inputs.texts(film, tracks))
+        self.assertEqual((chosen["srcSubs"]["value"], chosen["srcSubs"]["rule"]), (0, "only-plain"))
+        self.assertEqual(chosen["srcSubs"]["considered"], [{"number": 0, "score": None, "note": "plain"}])
+        self.assertEqual((chosen["trSubs"]["value"], chosen["trSubs"]["rule"]), (None, "none"))
+
+    @unittest.skipUnless(HAS_NODE, "needs node and web/node_modules")
+    def test_choose_takes_what_wikidata_states_and_where_the_work_was_made(self):
+        # The Last Dance's copy (work/chinese-support/media/last-dance.mka, by ffprobe): audio `chi` titled 粤语
+        # "Cantonese" and 国语 "Mandarin"; subtitles `chi` titled 简体 "simplified" and 繁体 "traditional".
+        track = lambda n, name: {"number": n, "language": "chi", "name": name, "isDefault": True, "commentary": False,
+                                 "description": False}
+        tracks = {"audio": [track(0, "粤语") | {"original": False}, track(1, "国语") | {"original": False}],
+                  "text": [track(0, "简体") | {"isForced": False, "supported": True},
+                           track(1, "繁体") | {"isForced": False, "supported": True}]}
+        # Two audio languages and nothing known of the work: its Cantonese may be a dub.
+        self.assertTrue(choose(tracks, native="en", learning=None)["dub"])
+        # Wikidata states Cantonese (P364 Q7033959, Yue Chinese): the Cantonese track is the original; Mandarin isn't.
+        chosen = choose(tracks, native="en", learning=None, stated=["yue"])
+        self.assertEqual((chosen["lang"]["value"], chosen["audioTrack"]["value"], chosen["dub"]), ("yue", 0, False))
+        self.assertEqual((chosen["trSubs"]["value"], chosen["trSubs"]["rule"]), (1, "written-chinese"))
+        self.assertTrue(choose(tracks, native="en", learning=None, stated=["cmn"])["dub"])
+        # Of a simplified and a traditional track, the spoken line of a Mandarin film is in its country's script.
+        mandarin = lambda **known: choose(tracks, native="en", learning="zh", lang="zh", originals=["zh"], **known)["srcSubs"]
+        self.assertEqual((mandarin()["value"], mandarin()["rule"]), (0, "simplified"))
+        hong_kong = mandarin(made_in=["Q8646"])
+        self.assertEqual((hong_kong["value"], hong_kong["rule"]), (1, "traditional"))
 
     def test_extract_cuts_a_clip_so_it_starts_at_0(self):
         out = self.dir / "inputs"

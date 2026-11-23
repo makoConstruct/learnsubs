@@ -32,7 +32,7 @@ export type Manifest = {
 	 * a grant of capUsd dollars that expires (ISO). */
 	options: {
 		lang?: string; target?: string; targetRegion?: string; trLanguage?: string; source?: string; hybrid?: string | null; native?: string;
-		learning?: string | null; originals?: string[] | null; align?: 'local' | 'relay' | null; relay?: boolean; capUsd?: number; expires?: string;
+		learning?: string | null; originals?: string[] | null; stated?: string[] | null; madeIn?: string[] | null; align?: 'local' | 'relay' | null; relay?: boolean; capUsd?: number; expires?: string;
 	} & Record<string, unknown>;
 	engines: Record<string, string>; audio: string | null; variants: string[]; stages: Stage[];
 	relations: Record<string, Relation[]>;
@@ -87,8 +87,9 @@ export const loadManifest = (run: string, n?: number, signal?: AbortSignal) => c
 export const loadStage = (run: string, n: number, file: string, signal?: AbortSignal) => call<StageFile>(`${bundlePath(run, n)}/${file}`, { signal });
 const post = <T>(path: string, body: unknown) =>
 	call<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-/** The film's tracks and the site's choice among them, for a viewer learning `lang` of a work made in `originals`. */
-export const probe = (body: { film: string; lang?: string; originals?: string[] }) => post<Probe>('/probe', body);
+/** The film's tracks and the site's choice among them, for a viewer learning `lang` of a work known by `originals` (its
+ * native titles' languages), `stated` (the languages Wikidata states it was made in) and `madeIn` (its countries). */
+export const probe = (body: { film: string; lang?: string; originals?: string[]; stated?: string[]; madeIn?: string[] }) => post<Probe>('/probe', body);
 /** A translation's pages made again on the bundle's job's layers, with `limits` over the player's defaults (as
  * learnsubs/debug/pages.py paginate answers). */
 export const paginate = (run: string, body: { variant: string; translation: Translation; limits: Record<string, unknown>; n?: number }) =>

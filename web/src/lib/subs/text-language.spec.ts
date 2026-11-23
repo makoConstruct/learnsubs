@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dialogueTexts, languageFromText, subtitleLanguage, textTraits } from './text-language';
+import { dialogueTexts, languageFromText, subtitleLanguage, textTraits, withTextTraits } from './text-language';
 
 const lines = (text: string) => Array.from({ length: 30 }, () => text);
 
@@ -89,6 +89,16 @@ describe('textTraits', () => {
 		expect(textTraits(ass)).toEqual({ textLanguage: 'yue', textScript: 'Hant' });
 		const vtt = 'WEBVTT\n\n' + Array.from({ length: 30 }, (_, i) => `00:00:${String(i + 10).padStart(2, '0')}.000 --> 00:00:${String(i + 10).padStart(2, '0')}.900\n我不知道你想要什么，但现在不是时候。\n`).join('\n'); // written Chinese, simplified
 		expect(textTraits(vtt)).toEqual({ textLanguage: 'zh', textScript: 'Hans' });
+	});
+	it('sets each track\'s traits from its text, by number, and leaves a track with no text as it is (withTextTraits)', () => {
+		const tracks = [{ number: 3, language: 'chi', name: '' }, { number: 4, language: 'chi', name: '' }, { number: 5, language: 'eng', name: '' }];
+		const texts = new Map([[3, srt('我唔知你想點，但係而家唔係時候，佢哋都喺度。')], [5, srt('I don’t know what you want from me, but this is not the way to do it.')]]);
+		expect(withTextTraits(tracks, texts)).toEqual([
+			{ number: 3, language: 'chi', name: '', textLanguage: 'yue', textScript: 'Hant' }, // written Cantonese, as above
+			{ number: 4, language: 'chi', name: '' },
+			{ number: 5, language: 'eng', name: '', textLanguage: 'en' },
+		]);
+		expect(withTextTraits(tracks, new Map())).toEqual(tracks);
 	});
 	it('leaves out what it cannot tell', () => {
 		expect(textTraits('')).toEqual({});

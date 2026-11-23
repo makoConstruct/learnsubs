@@ -103,11 +103,16 @@ uv run python -m learnsubs.debug FILM --job=ID                           # a job
 ```
 
 The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
-`--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and `--originals=ja,en`
-(the languages the work was made in: without them a film with audio in two languages may be a dub, and no
-spoken-language subtitles are chosen). Supplied subtitles are aligned on the CPU (about half the audio's length). A run
-prints the choice it starts on and, at a terminal, asks first (`--yes` doesn't); then it prints its stages as they
-change, its bundle, whether it is sound and what it spent.
+`--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and what the Get page
+knows of the work once it is chosen: `--originals=ja,en` (the languages of its native titles: without them a film with
+audio in two languages may be a dub, and no spoken-language subtitles are chosen), `--stated=yue` (the languages
+Wikidata states it was made in, which decide over `--originals`) and `--made-in=Q8646` (its countries of origin by
+Wikidata id, which choose between a simplified and a traditional Chinese track). Before choosing, the debugger reads
+the text of every text subtitle track, as the Get page does, so a Chinese track's text decides whether it is written
+Chinese or written Cantonese; an image track, or one that can't be extracted, is chosen by its tag. Supplied
+subtitles are aligned on the CPU (about half the audio's length). A run prints the choice it starts on and, at a
+terminal, asks first (`--yes` doesn't); then it prints its stages as they change, its bundle, whether it is sound and
+what it spent.
 
 `--offline` pays for nothing, and needs no key: a paid answer is taken from the run's cache (`paid/`: one file an
 answer, by its whole request), and a request that isn't there is not sent. The stage that needed it fails, saying how
@@ -171,10 +176,10 @@ pages, the pairs that aren't equal and every decision made there.
 `corpus` works on the film list, `corpus.json` in the films' directory (`$LEARNSUBS_MEDIA`, else `/Volumes/aux/test_media`;
 outside git): an entry a film with its run's `name`, its `film` file, its `lang`, a `state` (`held-out` until a round
 has audited it, then `tuned`), `vendor` and `format` (the coverage map is language by vendor by format), free
-`notes`, and whatever its run must be told (`originals`, `srcSubs`, `trSubs`, `audioTrack`, `target`, ...). `corpus
-run` makes each film from both sources into its run, one after another, and starts none once the films before it
-have spent the budget (`--budget`; $3 for a paid run unless it says another); it never writes the list. `corpus
-decisions` is `decisions` over every film, the held-out films first: with `--rule`, that rule's decisions on each
+`notes`, and whatever its run must be told (`originals`, `stated`, `madeIn`, `srcSubs`, `trSubs`, `audioTrack`,
+`target`, ...). `corpus run` makes each film from both sources into its run, one after another, and starts none once
+the films before it have spent the budget (`--budget`; $3 for a paid run unless it says another); it never writes the
+list. `corpus decisions` is `decisions` over every film, the held-out films first: with `--rule`, that rule's decisions on each
 film; without, every rule's count by film (rules as rows, films as columns), which is the table of what each rule did
 on the held-out films; with `--against=prev`, what each film's newest job made and unmade.
 

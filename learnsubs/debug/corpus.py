@@ -14,9 +14,9 @@ one entry a film: "name" (its run's), "film" (the file, from that directory), "l
 ("held-out": no round has audited it yet, as a new film always is; "tuned": one has, and rules may have been tuned on
 it), and optionally "vendor" and "format" (who made its spoken-language subtitles and how they are written: with
 "lang", the coverage map's three sides), "notes" (free: what it is there to exercise), and whatever a run of it needs
-to be told, by launch.py's names (RUN_OPTIONS: "originals", "srcSubs", "trSubs", "audioTrack", "target", "native",
-...; a subtitle file is named from the films' directory). It is the only thing a round keeps, and these commands
-never write it: marking a film tuned is the orchestrator's edit.
+to be told, by launch.py's names (RUN_OPTIONS: "originals", "stated", "madeIn", "srcSubs", "trSubs", "audioTrack",
+"target", "native", ...; a subtitle file is named from the films' directory). It is the only thing a round keeps, and
+these commands never write it: marking a film tuned is the orchestrator's edit.
 
 `run` makes each film named (default: all) from both sources into its run, a new job in the run's directory that
 reuses its paid answers, one after another, printing as the single-run command does; it starts no film once the films
@@ -42,8 +42,8 @@ from . import query, reading, score
 STATES = ("held-out", "tuned")
 ROUND_BUDGET_USD = 3.0  # what a round's paid runs may spend unless the owner sets another (the design's "Budget")
 # What an entry may tell its run, by launch.py's names. Not the run's name, its source (both), nor how it is paid.
-RUN_OPTIONS = ("lang", "native", "learning", "originals", "audioTrack", "srcSubs", "trSubs", "trLanguage", "target",
-               "from", "to", "localAlign")
+RUN_OPTIONS = ("lang", "native", "learning", "originals", "stated", "madeIn", "audioTrack", "srcSubs", "trSubs",
+               "trLanguage", "target", "from", "to", "localAlign")
 FIELDS = ("name", "film", "state", "vendor", "format", "notes", *RUN_OPTIONS)
 
 

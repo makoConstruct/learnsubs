@@ -105,7 +105,7 @@
 		if (!manifest || !selection || cannotAgain) return;
 		const o = manifest.options, clip = manifest.film.clip, { chosen } = selection;
 		const body: Record<string, unknown> = Object.fromEntries(Object.entries({
-			target: o.target, targetRegion: o.targetRegion, trLanguage: o.trLanguage, native: o.native, learning: o.learning, originals: o.originals,
+			target: o.target, targetRegion: o.targetRegion, trLanguage: o.trLanguage, native: o.native, learning: o.learning, originals: o.originals, stated: o.stated, madeIn: o.madeIn,
 			...(o.align === 'local' && { localAlign: true }), ...(o.relay && { relay: true, cap: o.capUsd }),
 			...(clip && { from: clip[0] / 1000, to: clip[1] / 1000 }), hybrid: o.hybrid, ...selection.overrides
 		}).filter(([, v]) => v !== null && v !== undefined));
