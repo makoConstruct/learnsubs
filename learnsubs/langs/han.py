@@ -31,6 +31,9 @@ proposed and did not apply. Where they differ from its code:
   characters right and 14 wrong; narrowing 大 changed neither count (no 嚇大 or 吓大 occurs in them), and rule 12's
   five characters, guarded after wider text (see the rule), made 35 more right and none wrong.
 With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
+Rule 4 is the experiment's turned round (搵 to 揾 "look for", as CantoCaptions writes it), and SPELLINGS follow the
+twelve: the conventions' spellings of other words (唔使 "no need", 傾偈 "chat"; see the list). A Cantonese gloss gets
+rule 4 and SPELLINGS alone (cantonese_spellings).
 Every rule replaces one code point by one (𠮶, outside the Basic Multilingual Plane, by 嗰), so a line keeps its
 length."""
 import re
@@ -59,12 +62,15 @@ _ZHU = ("著作权 著作權 著名 著称 著稱 著述 著者 显著 顯著 �
 # subtitles (Link Click's songs, ♪stop thinkin’ bout it♪), and a line all in English keeps its own quotation marks.
 _CURLY = str.maketrans("「」『』", "“”‘’")
 _CORNER = str.maketrans("“”", "「」")
-# In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 and 搵 (rules 3 and 4).
+# In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 (rule 3).
 CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept
     (r"(?<![聯維牽])繫(?![鞋帶])", "係"),  # "to be"; 聯繫 "contact", 繫鞋帶 "tie shoelaces" kept
     ("\U00020BB6", "嗰"),  # 𠮶 "that"
-    ("揾", "搵"),  # "find"
+    # "look for": s2tw writes 搵, CantoCaptions 揾, as HKCanCor does (260 to none; UD, Tatoeba and HKEval write 搵). The
+    # rule was 揾 to 搵 until 2026-11-24. On the film-like lines word splitting is measured on, 揾 changed no count,
+    # though PyCantonese cut 揾|到 "found", 揾|人, 揾|吓 on 3 of them, where it keeps 搵到, 搵人, 搵吓 whole
+    ("搵", "揾"),
     (r"曬(?![太乾衫黑傷])", "晒"),  # "all, completely"; 曬太陽 "sunbathe" kept
     # "huh?" and "a bit"; "scare" kept after 驚 恐 威 and before what follows "scare" (我 "me", 一 in 嚇一跳 "gave a
     # start", 死 in 嚇死 "scared to death", 走 in 嚇走 "scare away", 大 in 嚇大 "scared into growing up" but not in 大家
@@ -90,6 +96,34 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     # wrong (57 still left). 呢 and 嗰 keep the rule unguarded: 呢隻係 "this one is" is real.
     (r"(?<=[呢嗰])只|(?<=[哩咗邊成住])只(?![有係要不可怕能])|(?<![萬唯之]一)(?<=一)只", "隻"),
 ))
+# Then written Cantonese as the CantoCaptions conventions spell it (github.com/notHulK11/CantoCaptions, README "Other
+# Required CantoCaptions Conventions", read 2026-11-24; its spellings followed, none of its text used): the rows that
+# put one character for one, measured 2026-11-24 (work/cantonese-followups/conventions) on the three transcripts of
+# The Last Dance and Another World, HKCanCor, UD Cantonese-HK and wider text (WSYue-eval, Tatoeba, HKEval,
+# rime-cantonese), every hit read up to 50 a rule: none of these replaced a different word, none changed a reading
+# (ToJyutping reads both forms alike), and none occurs in the film-like lines word splitting is measured on. None
+# occurs in the three transcripts either: Qwen writes the conventions' form already, or neither. Left out: 俾 to 畀
+# "give" (PyCantonese glued 畀 to its neighbours, 2 more film-like lines cut wrong in each of two askings), 宜家 to 而家
+# "now" (宜家 is also IKEA), 依家 to 而家 and 姐係, 啫係, 唧係 to 即係 "that is" (read ji1 and ze1 or zek1, as said, where
+# the conventions' forms read ji4 and zik1; 家姐係 "elder sister is", 啫係嘛 the particle then "right?"), 她 to 他 and
+# 妳, 您 to 你 (in names: 宜妳內衣, 您好地中海餐廳), 渠 to 佢 (渠道 "channel"), and the rows that depend on the word
+# (搞 or 攪: 攪拌 "stir"; 抖 or 唞: 發抖 "tremble"; 便 or 邊, 督 or 篤, 只不過 or 之不過).
+SPELLINGS = tuple((re.compile(pattern), replacement) for pattern, replacement in (
+    (r"(?<=唔)駛", "使"),  # 唔使 "no need" (HKCanCor 120 to none; Tatoeba, HKEval, rime 36 hits)
+    (r"剩(?=係)", "淨"),  # 淨係 "only" (HKCanCor 63 to 2)
+    (r"(?<=傾)計(?![劃畫])", "偈"),  # 傾偈 "chat" (HKCanCor 13 to 4); 傾計劃 "discuss the plan" kept
+    ("癐", "攰"),  # "tired" (HKCanCor 6 to 1)
+    ("喐", "郁"),  # "move" (HKCanCor 13 to none)
+    ("㩒", "撳"),  # "press" (HKCanCor 17 to none)
+    (r"(?<=爹)[地啲]", "哋"),  # 爹哋 "daddy"
+    # 唔止, 唔單止 "not only" (HKCanCor 10 to 6); 隻 too after 唔單, where s2tw makes 唔单只 唔單隻 (WSYue-eval, 2)
+    (r"(?<=唔)只|(?<=唔單)[只隻]", "止"),
+    (r"衹(?=係)|(?<!神)祇(?=係)", "只"),  # 只係 "only" (UD 5 祇係, all "only"); 神祇係 "a deity is" kept
+    ("証", "證"),  # "proof, certificate" (HKCanCor 16 to 8)
+    (r"惟(?=有)", "唯"),  # 唯有 "can only"
+    (r"(?<=打)搞", "攪"),  # 打攪 "disturb" (打攪晒 "sorry to bother you")
+))
+_GLOSSED = (CANTONESE[3], *SPELLINGS)
 
 
 def particle_zhe(text: str) -> str:
@@ -125,14 +159,24 @@ def to_hans(text: str) -> str:
 def to_hant(text: str, cantonese: bool = False) -> str:
     """Simplified `text` in traditional characters as Taiwan writes them (`s2tw`), and in a line with a Han character
     double curly quotation marks as corner brackets (“” to 「」; ‘’ stay, see _CORNER). With `cantonese`, then
-    CANTONESE's rules. The same length in code points."""
+    CANTONESE's rules and SPELLINGS. The same length in code points."""
     out = _S2TW.convert(text)
     if any(unicodedata.name(c, "").startswith("CJK UNIFIED") for c in out):
         out = out.translate(_CORNER)
     if cantonese:
-        for pattern, replacement in CANTONESE:
+        for pattern, replacement in (*CANTONESE, *SPELLINGS):
             out = pattern.sub(replacement, out)
     return out
+
+
+def cantonese_spellings(text: str) -> str:
+    """Traditional Cantonese `text` (a gloss a model wrote) with rule 4 and SPELLINGS, the conventions' spellings,
+    and nothing else: no conversion, and none of CANTONESE's rules that mend s2tw's choices. `text` itself where none
+    applies. The same length."""
+    out = text
+    for pattern, replacement in _GLOSSED:
+        out = pattern.sub(replacement, out)
+    return text if out == text else out
 
 
 def mend_simplified(text: str) -> str:

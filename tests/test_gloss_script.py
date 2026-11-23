@@ -463,6 +463,15 @@ class MendedTest(unittest.TestCase):
                 again, _, _ = self.glossed("zh", ["unused"] * 5, region="TW", cache=cache)
             self.assertEqual((again, dict(unsent)), (self.MENDED, {}))
 
+    def test_a_cantonese_gloss_is_spelt_as_cantocaptions_writes_it_and_cached_as_answered(self):
+        # "where can I find someone to chat with?", "no need": han.cantonese_spellings after the checks; a Mandarin
+        # gloss's 惟有 "can only" stays
+        lines, spelt = ["去邊度搵人傾計？", "唔駛。"], ["去邊度揾人傾偈？", "唔使。"]
+        with tempfile.TemporaryDirectory() as cache:
+            out, cached, _ = self.glossed("yue", lines, cache=cache)
+            self.assertEqual((out, cached), (spelt, [lines]))
+        self.assertEqual(self.glossed("zh", ["我惟有走。"], region="TW")[0], ["我惟有走。"])
+
     def test_no_other_gloss_passes_through_it(self):
         for target, lines in (("zh", ["真的很难过。", "看不见它们。"]), ("en", ["Really upset.", "Can't see them."]),
                               ("yue", ["真係好难過。", "睇唔见佢哋。"])):

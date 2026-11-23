@@ -54,8 +54,9 @@ ENGINES = {
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
-    # (langs/han.py to_hant, cantonese=True)
-    "heard": "guards-1 hant-yue-1",
+    # (langs/han.py to_hant, cantonese=True); 2: with 揾 "look for" and the other CantoCaptions spellings
+    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵
+    "heard": "guards-1 hant-yue-2",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
@@ -108,8 +109,9 @@ ENGINES = {
     # only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
-    # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety)
-    "gloss": "prompt-2 turns-1 script-2 variety-1",
+    # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety). spell-yue-1: a
+    # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈)
+    "gloss": "prompt-2 turns-1 script-2 variety-1 spell-yue-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's

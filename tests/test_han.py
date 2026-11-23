@@ -100,7 +100,7 @@ class CantoneseRulesTest(unittest.TestCase):
                  ("系统", "系統"), ("体系", "體系"), ("派系", "派系"),  # "system", "system", "faction": 系 kept
                  ("联系", "聯繫"), ("关系", "關係"),  # "contact" keeps 繫; "relation" is 係 already
                  ("系咪", "係咪"),              # "isn't it"
-                 ("𠮶个", "嗰個"), ("揾工", "搵工"),  # "that one", "look for work"
+                 ("𠮶个", "嗰個"), ("揾工", "揾工"),  # "that one", "look for work"
                  ("做晒", "做晒"), ("晒太阳", "曬太陽"),  # "all done"; "sunbathe" keeps 曬
                  ("等吓", "等吓"), ("吓一跳", "嚇一跳"),  # "wait a bit"; "gave a start" keeps 嚇 "scare"
                  ("郁手", "郁手"), ("忧郁", "憂鬱"),  # "make a move"; "melancholy" keeps 鬱
@@ -222,12 +222,12 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("呢只系", "呢隻係")])                     # "this one is"
 
     def test_every_rule_replaces_one_code_point_by_one(self):
-        # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant
-        # rules 3 and 4 find nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is replaced as one.
+        # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰, so through to_hant rule 3
+        # finds nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is replaced as one.
         cases = [("真系", "真係"),      # "really"
                  ("即繫", "即係"),      # "that is"
                  ("𠮶個", "嗰個"),      # "that one"
-                 ("揾工", "搵工"),      # "look for work"
+                 ("搵工", "揾工"),      # "look for work": s2tw writes 搵, CantoCaptions 揾
                  ("做曬", "做晒"),      # "all done"
                  ("幫嚇我", "幫吓我"),  # "help me out": the verb before it outweighs 我 after
                  ("唔好鬱", "唔好郁"),  # "don't move"
@@ -238,6 +238,61 @@ class CantoneseRulesTest(unittest.TestCase):
                  ("同一只", "同一隻")]  # "the same one"
         self.assertEqual(len(han.CANTONESE), len(cases))
         for (pattern, replacement), (before, after) in zip(han.CANTONESE, cases):
+            with self.subTest(pattern.pattern):
+                self.assertEqual(pattern.sub(replacement, before), after)
+                self.assertEqual(len(after), len(before))
+
+
+class CantoCaptionsSpellingsTest(unittest.TestCase):
+    """Written Cantonese as the CantoCaptions conventions spell it (han.SPELLINGS, after CANTONESE in to_hant, and with
+    rule 4 the whole of han.cantonese_spellings, for a gloss): each a word's one form for another, measured
+    2026-11-24 (work/cantonese-followups/conventions)."""
+
+    CASES = [("唔驶客气", "唔使客氣"),          # "you're welcome": 唔駛 "no need"
+             ("剩系我讲", "淨係我講"),          # "only I speak"
+             ("同你倾计", "同你傾偈"),          # "chat with you"
+             ("倾计划", "傾計劃"),              # "discuss the plan": 計劃 kept
+             ("好癐", "好攰"),                  # "very tired"
+             ("唔好喐", "唔好郁"),              # "don't move"
+             ("㩒掣", "撳掣"),                  # "press the button"
+             ("爹地", "爹哋"), ("爹啲", "爹哋"),  # "daddy"
+             ("唔只十蚊", "唔止十蚊"),          # "not only ten dollars"
+             ("唔单只系钱", "唔單止係錢"),      # "not only money": s2tw writes 唔單隻
+             ("衹系", "只係"), ("祇系咁", "只係咁"),  # "only", "just like that"
+             ("神祇系", "神祇係"),              # "a deity is": 神祇 kept
+             ("火车証", "火車證"),              # "rail pass"
+             ("惟有", "唯有"),                  # "can only"
+             ("打搞晒", "打攪晒")]              # "sorry to bother you"
+
+    def test_each_spelling_through_to_hant(self):
+        for simplified, traditional in self.CASES:
+            with self.subTest(simplified):
+                self.assertEqual(han.to_hant(simplified, cantonese=True), traditional)
+                self.assertEqual(len(traditional), len(simplified))
+
+    def test_mandarin_keeps_its_own(self):
+        for line in ("惟有", "傾計", "証明", "爹地"):
+            self.assertEqual(han.to_hant(line), OpenCC("s2tw").convert(line))
+
+    def test_the_words_left_as_they_are(self):
+        # Measured and left out: 俾 "give" (as 畀, PyCantonese glued it to its neighbours on the film-like lines), 依家
+        # "now" (read ji1, which 而家 is not), 她 and 妳 (in shop names: 宜妳內衣), 渠 (渠道 "channel")
+        for line in ("俾我", "依家", "她", "妳", "渠道"):
+            self.assertEqual(han.to_hant(line, cantonese=True), line)
+
+    def test_a_gloss_gets_the_spellings_alone(self):
+        # Rule 4 and SPELLINGS, nothing of s2tw or the other rules: a simplified character, 系 "system" stay
+        self.assertEqual(han.cantonese_spellings("佢搵我傾計"), "佢揾我傾偈")  # "he came to me for a chat"
+        self.assertEqual(han.cantonese_spellings("体系，唔只"), "体系，唔止")
+        self.assertEqual(han.cantonese_spellings("傾計劃"), "傾計劃")
+        line = "我哋去飲茶"
+        self.assertIs(han.cantonese_spellings(line), line)
+
+    def test_every_spelling_replaces_one_code_point_by_one(self):
+        cases = [("唔駛", "唔使"), ("剩係", "淨係"), ("傾計", "傾偈"), ("癐", "攰"), ("喐", "郁"), ("㩒", "撳"),
+                 ("爹地", "爹哋"), ("唔只", "唔止"), ("衹係", "只係"), ("証", "證"), ("惟有", "唯有"), ("打搞", "打攪")]
+        self.assertEqual(len(han.SPELLINGS), len(cases))
+        for (pattern, replacement), (before, after) in zip(han.SPELLINGS, cases):
             with self.subTest(pattern.pattern):
                 self.assertEqual(pattern.sub(replacement, before), after)
                 self.assertEqual(len(after), len(before))

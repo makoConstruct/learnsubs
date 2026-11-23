@@ -232,6 +232,8 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
         # Taiwan's: a simplified character the batch's check let through, made traditional (the cache keeps the
         # model's own text, so a replay mends it again)
         lines = [han.mend_simplified(s) for s in lines]
+    if tr.code == "yue":  # Cantonese as CantoCaptions spells it (揾 "look for", 傾偈 "chat"), mended so as above
+        lines = [han.cantonese_spellings(s) for s in lines]
     subs = pysubs2.SSAFile()
     for c, text in zip(cues, lines):
         if text:
