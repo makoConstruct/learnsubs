@@ -315,6 +315,13 @@ class MendSimplified(unittest.TestCase):
         with patch.object(han, "to_hant", lambda line, cantonese=False: line + "。"):
             self.assertEqual(han.mend_simplified("真的很难過"), "真的很难過")
 
+    def test_a_simplified_copy_of_another_length_keeps_the_line(self):
+        # to_hans one code point longer, and a to_hant that would hand back a line of the original length: without
+        # the guard on to_hans every character after the first would be taken from the wrong position.
+        with patch.object(han, "to_hans", lambda line: "「" + line), \
+                patch.object(han, "to_hant", lambda line, cantonese=False: line[:-1]):
+            self.assertEqual(han.mend_simplified("真的很难過"), "真的很难過")
+
 
 class Rendering(unittest.TestCase):
     def test_each_way(self):

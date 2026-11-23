@@ -18,7 +18,8 @@ its licence asks for.
 ## OpenCC
 
 - What: which characters only simplified Chinese writes and which only traditional, by which a gloss asked for in one
-  and written in the other is told (`langs.wrong_script`). `learnsubs/langs/han_scripts.json` is derived by
+  and written in the other is told (`langs.wrong_script`), a layer's script is decided (`han.script_of`) and a Taiwan
+  gloss's stray simplified characters are found (`han.mend_simplified`). `learnsubs/langs/han_scripts.json` is derived by
   `learnsubs/han_scripts.py` from OpenCC's character tables (STCharacters, TSCharacters, TWVariants, HKVariants) in
   its source's `data/dictionary`; the release they were taken from is named in that file's `source`.
 - Source: OpenCC (Open Chinese Convert), by Carbo Kuo (BYVoid) and its contributors, <https://github.com/BYVoid/OpenCC>.

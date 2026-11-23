@@ -377,15 +377,16 @@ the aligner's time, which a transcribed job in other languages does not have.
 
 As built (2026-11-24): the paragraph above already describes the timing as built (it was rewritten while building),
 and two things were added since. A word the film's own tokenizer later cuts out of a word the aligner timed (the
-vocabulary step's names and verdicts, below) takes its characters' share of that word's time: on the two excerpts above
-87 of 592 and 73 of 591 words were re-timed, and no two words of a line start together. And a third excerpt, The Last
-Dance 2153–2453 s, which no timing change was judged on: 94.0% of 414 word starts within 100 ms and 98.8% within 300
-ms, 3.6% of words (22 of 615) with no time of their own, the longest line 4.70 s; worse than the experiment's 94.2% and
-3.1%. All the excerpts' figures within 100 and 300 ms were measured before the tokenizer's re-timing was added (the first
-two in a free replay with stage 4a's final timing code, the third on stage 4c's paid run) and were not measured again
-after it; with it, the same words stayed untimed, the longest lines did not change, and no line went over 7 s.
-One word there, 你 "you", was timed 4.0 s early across a pause and took its line's cut with it. Three words the cap
-shortened in Another World may really be that long (嗬啊！ "huh!"): nobody listened.
+vocabulary step's names and verdicts, below) takes its characters' share of that word's time: on the two excerpts
+above 87 of 592 and 73 of 591 words were re-timed, and no two words of a line start together. And a third excerpt, The
+Last Dance 2153–2453 s, which no timing change was judged on: 94.0% of 414 word starts within 100 ms and 98.8% within
+300 ms, 3.6% of words (22 of 615) with no time of their own, the longest line 4.70 s; about equal to the experiment's
+94.2% within 100 ms (one word in 414) and worse than its 3.1% untimed. All the excerpts' figures within 100 and 300 ms
+were measured before the tokenizer's re-timing was added (the first two in a free replay with stage 4a's final timing
+code, the third on stage 4c's paid run) and were not measured again after it; with it, the same words stayed untimed,
+the longest lines did not change, and no line went over 7 s. One word there, 你 "you", was timed 4.0 s early across a
+pause and took its line's cut with it. Three words the cap shortened in Another World may really be that long (嗬啊！
+"huh!"): nobody listened.
 
 ### Words, readings, numbers
 
@@ -479,10 +480,10 @@ shortened in Another World may really be that long (嗬啊！ "huh!"): nobody li
     their own traditional text made simplified and back: Cantonese words lost per 1,000 Han characters 29.8 with
     `s2tw` alone and 0.19 with the rules (UD), 59.2 and 0.11 (HKCanCor); every wrong character, 0.84 per 1,000 on UD,
     inside `s2tw`'s range on Mandarin subtitles (0.66 to 1.19), and 1.46 on HKCanCor, above it; no line changed
-    length. What this does not
-    measure: genuine simplified Cantonese subtitles, none of which was found, with their sound-alike spellings (系 for
-    喺 "at", 左 for 咗 "done") and the standard words the rules would misfire on (晒衣服 "sun-dry clothes", 中文系
-    "Chinese department"); rules 9 to 11 are barely exercised; and the figures predate the changes to rules 6 and 12.
+    length. What this does not measure: genuine simplified Cantonese subtitles, none of which was found, with their
+    sound-alike spellings (系 for 喺 "at", 左 for 咗 "done") and the standard words the rules would misfire on (晒衣服
+    "sun-dry clothes", 中文系 "Chinese department"); rules 9 to 11 are barely exercised; and the figures predate the
+    changes to rules 6 and 12.
 - **Dubs.** A film whose original language is known only from a title tagged `zh` is not judged a dub for having
   `yue` audio, or the reverse; Wikidata's original-language statement, where present, decides.
 
@@ -607,12 +608,14 @@ What the runs now show (on film, unless said otherwise):
   every line's simplified rendering keeps its length.
 - Timing on the chosen transcriber's own text, the gap the design named: 89.1%, 98.3% and 94.0% of word starts within
   100 ms of MAI's character times on the three excerpts, against the experiment's 94.2% on another recogniser's text:
-  the first and the third are worse. Measured before stage 4b re-timed words the film's own tokenizer cuts out of a
-  timed word, and not measured again after it.
+  the first is worse, and the third about equal (one word in 414). Measured before stage 4b re-timed words the film's
+  own tokenizer cuts out of a timed word, and not measured again after it.
 - Transcription on the pipeline's chunks: 24.5%, 9.3% and 11.2% of characters wrong; the first is worse than its base
   rates (19.5% over six clips of the film; 23.7% for the same clip in the experiment).
 - The traditional Mandarin path on one excerpt of Link Click: the same words, readings and verdicts as the same
-  excerpt made from the simplified track, on the 87 lines the two store alike.
+  excerpt made from the simplified track, on the 87 lines the two store alike. The aligner fitted the traditional
+  track a little worse (local fit 0.875 against 0.925), put down to the two official tracks' separate timing: an
+  inference no run tested.
 - The Taiwan gloss's wording, its script check, its names fault (3 runs in 8) and the mend of stray simplified
   characters, on one ten-minute excerpt of one English series.
 - The gloss check's false alarms on a real Cantonese gloss: 1 in 17 batches, worse than the experiment's 1 in 48.
