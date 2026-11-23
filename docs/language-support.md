@@ -629,6 +629,21 @@ checks for it. The judgements are Claude's, a non-fluent reader's; no fluent spe
 glosses. Notes written in English and Chinese only: the other 76 translation languages are told the labels the
 fallback asks for.
 
+**Labels in another form** (2026-11-24, on the saved answers only, no new asking: `work/cantonese-followups/notes/
+formcheck.py`). With notes, a batch now and then writes a noted word's label in another form. On every asking of the
+work above into Chinese (2,572 noted tokens, both excerpts, every wording tried) 7.0% were: 117 a label with the
+particle or a word glued to it (啊[感叹] "ah [exclamation]", 的[修饰] "of [modifier]") and 62 a label without its
+brackets (断言 "assertion"); into Japanese 25 of 152 (の[断定], ［断定］ in full-width brackets); into English none of 753.
+In the other spoken languages with notes: Mandarin into English 3 of 158 (Link Click), Japanese into Korean 43 of 386
+(의 [소유] "of [possessive]", an evaluation film). A label the request was told, in any of those forms, is now mended
+to the label as told (`wordgloss._mended`) as the answer is read: 179 into Chinese (62 without brackets, 117 with text
+glued), 18 into Japanese (7 brackets, 11 glued), 3 Mandarin, 29 Korean; none of a told label is left. Of 43 mended
+glosses read, none was made worse; what is lost is the particle repeated, or the Mandarin word (的) or Korean particle
+(의) beside the label. Left as written: a label the note doesn't list, often a fine gloss (喎 [question] on a question,
+と [Absicht] "intention"), and a word glued to such a label (14 Korean, 도 [덧붙임]; 7 into Japanese, whose told labels
+were inferred from the answers' commonest, as Japanese has no notes written). Asking again whenever a label is not a
+told one would have fired on up to 57% of a language's batches, mostly over fine glosses. The judgements are Claude's.
+
 **CantoCaptions' conventions** (2026-11-24, `work/cantonese-followups/conventions/`, its `report.md` for every table).
 The conventions of the CantoCaptions subtitle project (ATTRIBUTIONS.md) were measured, each candidate on the three
 transcripts (The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s; 2,433 Han characters), HKCanCor,

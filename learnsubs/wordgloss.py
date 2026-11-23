@@ -32,6 +32,15 @@ one of the note's labels in English, and not one the language writes the same, i
 with any is asked again with the seeds, and when each has some, the one with the fewest is taken as it is. A label
 on a word without a note, and a word in English, are not judged: nothing says what the language would have written.
 
+A noted word's label is also written in other forms now and then, a batch at a time: in other brackets (［断定］),
+without its brackets (断言), or with a word glued or spaced before or after it (的[修饰], 吧 [suggestion], 의 [소유]).
+Each such gloss is mended to the label as the request was told it (_mended), when the answer is read, so the cache
+keeps the answer as it came. Nothing else changes: a label the note doesn't list (喎 [question] on a question) is
+often a fine gloss and stays as written, as does a plain word. On the saved answers of 2026-11-24 these forms were 7.0%
+of the noted tokens into Chinese (Cantonese) and 11% into Korean (Japanese), and a check that asked again for any
+label the note doesn't list would have fired on up to 57% of batches, most of them on fine glosses; so the forms are
+mended, not asked about again.
+
 Glosses are best effort: a unit that never gets a line that is taken, and the units of a request that fails (a
 transport failure after gloss.post's retries, a refusal, or an offline run that lacks the answer), get none, and
 nothing is raised for them. None are asked for a translation of unknown language or in the spoken language itself
@@ -242,6 +251,51 @@ def _lapses(english, units, lines) -> int:
                for w, g in zip(u["src_words"], glosses))
 
 
+_OTHER_BRACKETS = str.maketrans("［］【】（）", "[][]()")
+
+
+def _mend(gloss: str, told: set[str]) -> tuple[str, int]:
+    """A noted word's gloss with a label the request was told (`told`, each in square brackets) mended to that label
+    as told, and which way (_mended): 1, the label in other brackets (［断定］, (assertion)); 2, the label without
+    brackets; 3, the label with other text glued or spaced before or after it (的[修饰], of [modifier]). Otherwise
+    the gloss as it is, and 0: a label the note doesn't list, a plain word, a gloss holding two told labels."""
+    if gloss in told:
+        return gloss, 0
+    plain = gloss.strip().translate(_OTHER_BRACKETS)
+    if (m := re.fullmatch(r"[\[(]([^\[\]()]+)[\])]", plain)) and f"[{m.group(1).strip()}]" in told:
+        return f"[{m.group(1).strip()}]", 1
+    if f"[{plain}]" in told:
+        return f"[{plain}]", 2
+    inside = [label for label in told if label in plain.replace("(", "[").replace(")", "]")]
+    if len(inside) == 1:
+        return inside[0], 3
+    return gloss, 0
+
+
+def _mended(lang, units, lines, told, counts=None) -> list[list[str] | None]:
+    """lines, a list a unit (None for one without glosses), with the gloss of each spoken word that is a noted word
+    whose note the request was told (`told`, _told) mended as _mend says, with the labels as the request was told them
+    (in the translation's language, a region's rendering included). A noted word is one `lang.noted` gives at its
+    place, its neighbours beside it (Cantonese 呢 "this" before a measure word has no note); a word glued to a
+    particle (得啦) is none. counts: incremented at each way of mending, when given."""
+    out = []
+    for u, glosses in zip(units, lines):
+        cores = [w["core"] for w in u["src_words"]]
+        if glosses is None or not lang.noted or not (notes := lang.noted(cores)):
+            out.append(glosses)
+            continue
+        glosses = list(glosses)
+        for k, core in enumerate(cores):
+            own = notes.get(core)
+            if own is None or own not in told or core not in lang.noted(cores[max(k - 1, 0):k + 2]):
+                continue
+            glosses[k], way = _mend(glosses[k], {g for g, _ in noted.roles(told[own]) if g.startswith("[")})
+            if counts is not None and way:
+                counts[way] = counts.get(way, 0) + 1
+        out.append(glosses)
+    return out
+
+
 def _in_script(tr, lines) -> list[list[str] | None] | None:
     """lines without the glosses of each unit whose line is in another script on its own (langs.wrong_script), a
     unit already without (None) staying so; None when the lines left are in another script together."""
@@ -361,7 +415,7 @@ async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, fl
         told = await _told(client, sem, lang, tr, todo, tally, failed)
         parts = await asyncio.gather(*(_batch(client, sem, lang, tr, todo[k:k + BATCH], told, tally, failed)
                                        for k in range(0, len(todo), BATCH)))
-    answers = [a for p in parts for a in p]
+    answers = _mended(lang, todo, [a for p in parts for a in p], told)  # the cache keeps each answer as it came
     if tr.region is not None and tr.script == "Hant":  # Taiwan's, mended as its line gloss is (gloss.gloss_srt)
         answers = [None if a is None else [han.mend_simplified(g) for g in a] for a in answers]
     out = {str(u["id"]): a for u, a in zip(todo, answers, strict=True) if a is not None}
