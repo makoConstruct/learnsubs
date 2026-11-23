@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SPOKEN } from '../languages';
 import { audioTitle, audioTrackLanguage, reportedAudioLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
@@ -819,5 +820,47 @@ describe('a subtitle track\'s script, for every choice made by it', () => {
 		expect(cantonese('', 'Hans', 'ja')).toBeNull(); // read as Japanese: in zh by its tag, not a Cantonese candidate
 		expect([chooseSubtitles({ text: [track(4, 'yue', '简体', { textLanguage: 'ja', textScript: 'Hant' })], audio: [], spoken: ['yue'], native: 'en', learning: null, lang: 'yue' }).srcSubs.value,
 			chooseSubtitles({ text: [track(4, 'yue', '简体')], audio: [], spoken: ['yue'], native: 'en', learning: null, lang: 'yue' }).srcSubs.value]).toEqual([null, null]);
+	});
+});
+
+describe('the real track lists of The Last Dance and Another World', () => {
+	// As the browser reads the media server's files (work/tekapo-zh-subs/mkv.jsonl, 2026-11-23): audio numbered from 1
+	// among audio tracks, with BCP 47's primary subtag (mediabunny); subtitles by Matroska track number (mkv.ts).
+	const lastDance = {
+		audio: [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }],       // "Cantonese", "Mandarin"
+		text: [track(4, 'zh', '简体', { isDefault: true }), track(5, 'zh', '繁体', { isDefault: true })],       // "simplified", "traditional"
+	};
+	const anotherWorld = {
+		audio: [{ number: 1, language: 'yue', name: '' }],
+		text: [track(3, 'en-US', '', { isDefault: true }), track(4, 'es-419', ''), track(5, 'fr-FR', '')],
+	};
+	const viewer = { spoken: SPOKEN, native: 'en', learning: null };
+	// Wikidata (2026-11-23): The Last Dance's titles 破·地獄 (zh-hant) and The Last Dance (en), P364 Yue Chinese, P495 Hong Kong.
+	const work = { originals: ['zh-hant', 'en'], madeIn: ['Q8646'], stated: ['yue'] };
+	const rules = (c: ReturnType<typeof chooseTracks>) => [c.lang, c.audioTrack, c.srcSubs, c.trSubs].map((d) => [d.value, d.rule]);
+	it('takes The Last Dance as Cantonese, on its Cantonese track, transcribed, with its traditional track as the translation', () => {
+		const c = chooseTracks({ ...lastDance, ...viewer, ...work });
+		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [5, 'written-chinese']]);
+		expect(c.dub).toBe(false);
+	});
+	it('does the same before its work is chosen, when two audio languages may mean a dub', () => {
+		const c = chooseTracks({ ...lastDance, ...viewer });
+		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'dub'], [5, 'written-chinese']]);
+	});
+	it('takes its Mandarin track, when Chinese is chosen, as the dub Wikidata says it is', () => {
+		const c = chooseTracks({ ...lastDance, ...viewer, ...work, lang: 'zh' });
+		expect(rules(c)).toEqual([['zh', 'given'], [2, 'in-language'], [null, 'dub'], [null, 'none']]);
+	});
+	it('takes Another World as Cantonese, transcribed, with its English subtitles as the translation', () => {
+		const c = chooseTracks({ ...anotherWorld, ...viewer, madeIn: ['Q8646'] });
+		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [3, 'fullest']]);
+	});
+	it('reads the local copies as the debugger does (ffprobe: from 0, no BCP 47)', () => {
+		const ld = { audio: [{ number: 0, language: 'chi', name: '粤语' }, { number: 1, language: 'chi', name: '国语' }],
+			text: [track(0, 'chi', '简体', { isDefault: true }), track(1, 'chi', '繁体', { isDefault: true })] };
+		expect(rules(chooseTracks({ ...ld, ...viewer }))).toEqual([['yue', 'first-foreign'], [0, 'in-language'], [null, 'dub'], [1, 'written-chinese']]);
+		// Another World's copy lost its yue tag (E0 "Limits"): only the viewer's choice makes it Cantonese.
+		const aw = { audio: [{ number: 0, language: 'chi', name: '' }], text: [track(0, 'eng', '', { isDefault: true })] };
+		expect(chooseTracks({ ...aw, ...viewer }).lang.value).toBe('zh');
 	});
 });
