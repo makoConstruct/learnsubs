@@ -22,7 +22,7 @@
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
-	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage, readerRegion } from '#lib/native-language.svelte.ts';
 	import { AnotherCopyError, openEntry, openForViewer } from '#lib/learnsub/open-entry.ts';
 	import { chosenAt, opening, rememberedSource, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { levelGlyphs } from '#lib/learnsub/level.ts';
@@ -91,7 +91,7 @@
 	let choice = 0;
 	let error = $state('');
 	// A source with no translation yet plays as its video, with a gloss on offer below.
-	const learnsub = $derived(timings && hasTranslation(timings) ? rebuild(timings, defaultTranslation(timings, nativeLanguage.code)).learnsub : null);
+	const learnsub = $derived(timings && hasTranslation(timings) ? rebuild(timings, defaultTranslation(timings, nativeLanguage.code, undefined, readerRegion())).learnsub : null);
 	const ready = $derived(timings !== null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
 	const plain = $derived(no === null);

@@ -102,6 +102,18 @@ describe('the next film', () => {
 		await expect(learnsubFilm(client, file, 'fp1', { ...match, no: 8 }, 'fr')).rejects.toThrow(t('watch.error.noTimings'));
 	});
 
+	it('learnsubFilm picks the Taiwan gloss for a viewer whose browser names Taiwan, and the mainland one for others', async () => {
+		const gloss = (text: string, region?: string) => ({ ...translation('zh', text), kind: 'gloss' as const, ...(region && { region }) });
+		opens({ ...timings, translations: [gloss('你好'), gloss('您好', 'TW')] });
+		const surfaces = async (region?: string) => {
+			const { meta } = await learnsubFilm(client, file, 'fp1', match, 'zh', region);
+			if ('kind' in meta && meta.kind === 'plain') throw new Error('not a learnsub');
+			return meta.learnsub.units[0].tr_words.map((w) => w.surface);
+		};
+		expect(await surfaces('TW')).toEqual(['您好']);
+		expect(await surfaces()).toEqual(['你好']);
+	});
+
 	it("learnsubFilm opens the family's sources for the viewer", async () => {
 		opens(timings);
 		family = [{ _id: 's1', kind: 'subtitles', level: 3, mine: false, createdAt: 2, anchorOffsetSeconds: 0, cues: 1, words: 1, translations: [] }];

@@ -14,7 +14,7 @@
 	import type { Timings } from '#lib/render/timings.ts';
 	import { defaultTranslation, hasTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
-	import { nativeLanguage, scriptsRead } from '#lib/native-language.svelte.ts';
+	import { nativeLanguage, readerRegion, scriptsRead } from '#lib/native-language.svelte.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
 	import { chosenAt, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -93,8 +93,9 @@
 		})();
 	});
 	let selection = $state(0);
-	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code); });
-	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code) : selection);
+	const region = $derived(readerRegion());
+	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code, undefined, region); });
+	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code, undefined, region) : selection);
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
 	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
 	const built = $derived(
@@ -205,7 +206,7 @@
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}
-						<label>{t('make.job.translation')} <select bind:value={selection}>{#each timings.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language), kind: x.kind })}</option>{/each}</select></label>
+						<label>{t('make.job.translation')} <select bind:value={selection}>{#each timings.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language, x.region), kind: x.kind })}</option>{/each}</select></label>
 					{/if}
 				{/snippet}
 			</DownloadMenu>

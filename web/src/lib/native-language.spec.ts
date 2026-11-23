@@ -58,3 +58,12 @@ describe('the script a viewer reads Chinese in', () => {
 		expect((await viewer(['en-US'], { latinScript: 'false' })).scriptsRead()).toEqual([]);
 	});
 });
+
+describe('the region a viewer reads their language\'s words in', () => {
+	it.each([
+		[['zh-TW'], 'TW'], [['zh', 'zh-TW'], 'TW'],
+		[['zh-HK'], undefined], [['zh-CN'], undefined], [['en-US', 'zh-TW'], undefined], // the last reads English
+	])('is the region of a browser that prefers %j', async (languages, region) => {
+		expect((await viewer(languages)).readerRegion()).toBe(region);
+	});
+});

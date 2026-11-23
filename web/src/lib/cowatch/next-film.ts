@@ -44,10 +44,11 @@ export async function plainFilm(file: File): Promise<NextFilm> {
 	return { meta: { kind: 'plain', title: file.name, ...(audioTrack !== null && { audioTrack }), subtitles }, duration: seconds };
 }
 
-/** The matched entry's learnsub, opened with this file, in the viewer's translation: on the version /watch would open,
+/** The matched entry's learnsub, opened with this file, in the viewer's translation (in `region`'s words where it has
+ * one: native-language.svelte.ts readerRegion): on the version /watch would open,
  * or, where it would ask which, on the first it would offer, as a room's next film opens with nothing asked. A source with
  * no translation yet is the plain film, in the track it was made from, as /watch plays it. */
-export async function learnsubFilm(client: ConvexClient, file: File, fp: string, match: ArchiveMatch, native: string): Promise<NextFilm> {
+export async function learnsubFilm(client: ConvexClient, file: File, fp: string, match: ArchiveMatch, native: string, region?: string): Promise<NextFilm> {
 	const entry = await client.query(api.entries.byNo, { no: match.no });
 	if (!entry) throw new Error(t('watch.error.noTimings'));
 	const seconds = await duration(file), choices = await audio(file);
@@ -58,7 +59,7 @@ export async function learnsubFilm(client: ConvexClient, file: File, fp: string,
 	const audioTrack = matchedAudioTrack ?? timings.audioTrack ?? defaultAudio(choices, timings.lang);
 	if (!hasTranslation(timings))
 		return { meta: { kind: 'plain', title: entry.title, ...(audioTrack !== null && { audioTrack }), subtitles: [] }, duration: seconds };
-	const { learnsub } = rebuild(timings, defaultTranslation(timings, native));
+	const { learnsub } = rebuild(timings, defaultTranslation(timings, native, undefined, region));
 	return { meta: { learnsub: { ...learnsub, ...(audioTrack !== null && { audioTrack }),
 		subtitleOffsetSeconds: timings.subtitleOffsetSeconds ?? 0 }, lang: timings.lang, title: entry.title }, duration: seconds };
 }

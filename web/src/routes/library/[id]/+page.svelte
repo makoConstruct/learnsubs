@@ -225,7 +225,7 @@
 				<tbody>{#each recordings as entry (entry._id)}{@const mine = yours(entry)}{@const rows = entry.sources.length || 1}{#each entry.sources.length ? entry.sources : [null] as source, i (source?._id ?? entry._id)}<tr id={i === 0 ? `entry-${entry.no}` : undefined} data-entry={entry.no} class:more={i > 0} class:inner={i < rows - 1} class:held={!!mine}>
 					{#if i === 0}<td class="n" rowspan={rows}>{entryNo(entry.no)}</td><td rowspan={rows}><LanguageName code={entry.lang} {originals} /></td>{/if}
 					<td class="version">{#if source}<LevelMark level={source.level} />{versionLabel(source)}{#if source.by}{@render credit(source.by, [source._id])}{/if}{/if}</td>
-					<td class="translations">{#if source}{#each source.translations as x, j (x._id)}{j ? ', ' : ''}{t('translation.label', { kind: x.kind, language: languageName(x.language) })}{#if x.by}{@render credit(x.by, [x._id])}{/if}{/each}{/if}</td>
+					<td class="translations">{#if source}{#each source.translations as x, j (x._id)}{j ? ', ' : ''}{t('translation.label', { kind: x.kind, language: languageName(x.language, x.region) })}{#if x.by}{@render credit(x.by, [x._id])}{/if}{/each}{/if}</td>
 					{#if i === 0}<td class="num" rowspan={rows}>{entry.minutes}</td><td class="num" rowspan={rows}>{fmtN(entry.words)}</td>{/if}
 				</tr>{/each}
 				<!-- The viewer's copy fits this recording: Watch, and what the file can add a version from, as /get's Found

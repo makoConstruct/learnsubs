@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateTimings, defaultTranslation, hasBothKinds, hasTranslation, type Timings } from './versions';
+import { validateTimings, defaultTranslation, hasBothKinds, hasTranslation, type Timings, type Translation } from './versions';
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
@@ -175,6 +175,17 @@ describe('v3 translations in any language', () => {
 		expect(defaultTranslation(both, 'en', 'gloss')).toBe(1);
 		expect(defaultTranslation(both, 'en', 'subtitles')).toBe(0);
 		expect(defaultTranslation({ translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'de' }] }, 'en', 'gloss')).toBe(0);
+	});
+	const film = (...ts: [Translation['kind'], string, string?][]) => ({ translations: ts.map(([kind, language, region]) => ({ kind, language, ...(region && { region }) })) });
+	it('gives a viewer whose browser names Taiwan the Taiwan gloss, and anyone else the mainland one', () => {
+		const both = film(['gloss', 'zh', 'TW'], ['gloss', 'zh']);
+		expect(defaultTranslation(both, 'zh', 'gloss', 'TW')).toBe(0);
+		expect(defaultTranslation(both, 'zh', 'gloss')).toBe(1);
+		expect(defaultTranslation(both, 'en')).toBe(1);                                           // reads no Chinese: the mainland one
+		expect(defaultTranslation(film(['gloss', 'zh']), 'zh', 'gloss', 'TW')).toBe(0);           // only the mainland one
+		expect(defaultTranslation(film(['gloss', 'en'], ['gloss', 'zh', 'TW']), 'zh')).toBe(1);   // only the Taiwan one
+		expect(defaultTranslation(film(['gloss', 'zh', 'TW'], ['subtitles', 'zh']), 'zh', 'subtitles', 'TW')).toBe(1); // the kind preferred comes first
+		expect(defaultTranslation(film(['gloss', 'de'], ['gloss', 'zh', 'TW']), 'de', 'gloss', 'TW')).toBe(0);         // language before region
 	});
 });
 describe('a translation\'s region (learnsubs/timings.py validate_v3)', () => {

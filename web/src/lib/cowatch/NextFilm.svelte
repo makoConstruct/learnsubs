@@ -3,7 +3,7 @@
 	import type { Snippet } from 'svelte';
 	import DropZone from '../DropZone.svelte';
 	import { t } from '../i18n/index.svelte';
-	import { nativeLanguage } from '../native-language.svelte';
+	import { nativeLanguage, readerRegion } from '../native-language.svelte';
 	import VideoDrop, { type Dropped } from '../render/VideoDrop.svelte';
 	import { VIDEO_TYPES } from '../saveas';
 	import { learnsubFilm, plainFilm, sameFilm, type NextFilm } from './next-film';
@@ -22,7 +22,7 @@
 
 <VideoDrop enabled={session.canControl} page same={(fp) => sameFilm(session.film, fp, session.me!)} {children}
 	onplay={async (p, signal) => putOn(p, await plainFilm(p.file), signal)}
-	onmatch={async (p, match, signal) => putOn(p, await learnsubFilm(client, p.file, p.fp, match, nativeLanguage.code), signal)}>
+	onmatch={async (p, match, signal) => putOn(p, await learnsubFilm(client, p.file, p.fp, match, nativeLanguage.code, readerRegion()), signal)}>
 	{#snippet choose(pick)}
 		<div class="choose"><DropZone inline accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => pick(fs[0])}>{t('cowatch.view.choose')}</DropZone></div>
 	{/snippet}

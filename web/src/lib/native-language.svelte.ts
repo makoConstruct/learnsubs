@@ -4,7 +4,7 @@
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, latinScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { isTranslationLanguage, normalizeLanguage, readerScriptOf, scriptOfTag } from './languages';
+import { isTranslationLanguage, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag } from './languages';
 import type { HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -59,6 +59,13 @@ export function setLearningLanguage(code: string | null) {
  * so what reads it follows either; the browser's tags are read as they are, as fromBrowser reads them. */
 export const readerScript = (): HanScript | null =>
 	chosenChineseScript() ?? readerScriptOf(nativeLanguage.code, browserTag(nativeLanguage.code));
+/** The region whose words the viewer reads their language in ('TW'), from their browser's tag for it (languages.ts
+ * regionOfTag), else undefined: a gloss in that region's words is shown them first (learnsub/versions.ts
+ * defaultTranslation). Reactive as readerScript is, through nativeLanguage. */
+export const readerRegion = (): string | undefined => {
+	const tag = browserTag(nativeLanguage.code);
+	return tag && regionOfTag(tag);
+};
 /** The scripts the player reads in, of those a text may be stored in two of: 'Latn' when the viewer reads Latin
  * (picked.svelte.ts latinScript), then readerScript when there is one. */
 export const scriptsRead = (): string[] => {

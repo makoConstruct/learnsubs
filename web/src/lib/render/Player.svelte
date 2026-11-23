@@ -29,7 +29,7 @@
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
-	import { nativeLanguage, scriptsRead } from '../native-language.svelte.ts';
+	import { nativeLanguage, readerRegion, scriptsRead } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
@@ -128,11 +128,13 @@
 	// Not reactive: read when a film opens or "Show both" changes, written when the viewer picks.
 	const preference = loadTranslationPreference();
 	const bothKinds = $derived(!!learnsub && hasBothKinds(learnsub, nativeLanguage.code));
+	// The region whose words the viewer reads their language in: a Taiwan reader opens on the Taiwan gloss.
+	const region = $derived(readerRegion());
 	function showTranslations(both: boolean) {
-		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone) : 0;
+		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone, region) : 0;
 		showBoth = both;
 	}
-	const translationName = (i: number) => { const x = learnsub?.translations[i]; return x ? t('translation.label', { language: languageName(x.language), kind: x.kind }) : ''; };
+	const translationName = (i: number) => { const x = learnsub?.translations[i]; return x ? t('translation.label', { language: languageName(x.language, x.region), kind: x.kind }) : ''; };
 	/** Keeps the lower translation's kind as how films open, alone or under another. */
 	const keptKind = () => { const kind = learnsub?.translations[selectedTranslation]?.kind; return kind && (showBoth ? { lower: kind } : { alone: kind }); };
 	/** Shows the other translation at the picture's top, or takes it away: the lower one stays. Kept from a film with both

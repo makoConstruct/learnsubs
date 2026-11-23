@@ -12,9 +12,11 @@ export const hasTranslation = (t: Pick<Timings, 'translations'>) => t.translatio
 /** Code points of a track's text: what a job's estimate counts of it (subs/analyse.ts `chars`, job.dialogue_chars). */
 export const textChars = (track: { texts?: readonly (string | null)[] }) => (track.texts ?? []).reduce((n, text) => n + [...(text ?? '')].length, 0);
 /** Which translation a viewer reads: one in their language, of the kind they prefer (the maker's subtitles unless they
- * chose our gloss); else the first. */
-export function defaultTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string, kind: Translation['kind'] = 'subtitles'): number {
-	const rank = (x: Pick<Translation, 'kind' | 'language'>) => (x.language === viewer ? 0 : 2) + (x.kind === kind ? 0 : 1);
+ * chose our gloss), in their `region`'s words (native-language.svelte.ts readerRegion: a Taiwan reader's gloss), or
+ * without a region for a viewer who has none; the language first, then the kind, then the region; else the first. */
+export function defaultTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language' | 'region'>[] }, viewer: string, kind: Translation['kind'] = 'subtitles', region?: string): number {
+	const rank = (x: Pick<Translation, 'kind' | 'language' | 'region'>) =>
+		(x.language === viewer ? 0 : 4) + (x.kind === kind ? 0 : 2) + ((x.region ?? undefined) === region ? 0 : 1);
 	return t.translations.reduce((best, x, i) => rank(x) < rank(t.translations[best]) ? i : best, 0);
 }
 /** Whether the viewer has both kinds in their language: our gloss and the maker's subtitles. Only then are two shown by default. */

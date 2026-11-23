@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
 import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
-	sameTranslation, scriptFont, scriptLabel, scriptOfTag, transcriberOf, translationKey, translationTag } from './languages';
+	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -144,6 +144,10 @@ describe('the Chinese script of a tag', () => {
 });
 
 describe('a translation\'s region', () => {
+	it('is read from a tag whose region is one of its language\'s', () => {
+		expect(['zh-TW', 'zh-Hant-TW', 'zh_tw'].map(regionOfTag)).toEqual(['TW', 'TW', 'TW']);
+		expect(['zh', 'zh-HK', 'zh-Hant', 'en-TW', 'yue-TW'].map(regionOfTag)).toEqual(Array(5).fill(undefined));
+	});
 	it('names a region of a language, and reads its tag', () => {
 		expect(isRegion('zh', 'TW')).toBe(true);
 		for (const [l, r] of [['zh', 'HK'], ['de', 'TW'], ['yue', 'TW'], ['zh', 'tw'], ['zh', '']]) expect(isRegion(l, r)).toBe(false);

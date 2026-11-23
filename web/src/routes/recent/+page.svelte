@@ -41,7 +41,7 @@
 				<td class="dim">{e.media ? t(`site.work.kind.${e.media.kind}`) : ''}</td>
 				<td><LanguageName code={e.lang} originals={originalLanguagesOf(e.media?.titles)} /></td>
 				<td class="version"><LevelMark level={version.level} />{versionLabel(version)}</td>
-				<td>{version.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}</td>
+				<td>{version.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language, x.region) })).join(', ')}</td>
 				<td class="num">{e.minutes}</td><td class="num">{fmtN(version.words)}</td>
 			</tr>{/each}</tbody>
 		</table></div>

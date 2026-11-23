@@ -27,7 +27,7 @@
 	const layers = useQuery(api.entries.layers, () => (entry.data ? { entryId: entry.data._id } : 'skip'));
 	let sources = $derived(layers.data?.sources ?? []);
 	type Listed = (typeof sources)[number];
-	const cueCounts = (s: Listed) => [t('site.entry.cuesSpoken', { n: fmtN(s.cues) }), ...s.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language), kind: x.kind }) }))].join(' · ');
+	const cueCounts = (s: Listed) => [t('site.entry.cuesSpoken', { n: fmtN(s.cues) }), ...s.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language, x.region), kind: x.kind }) }))].join(' · ');
 	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
 	let error = $state('');

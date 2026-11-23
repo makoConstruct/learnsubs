@@ -26,7 +26,7 @@
 			<button type="button" class="version" class:best={i === 0} onclick={() => onchoose(version._id)}>
 				<LevelMark level={version.level} />
 				<span class="label">{versionLabel(version)}</span>
-				{#if version.translations.length}<span class="translations">{version.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language) })).join(', ')}</span>{/if}
+				{#if version.translations.length}<span class="translations">{version.translations.map((x) => t('translation.label', { kind: x.kind, language: languageName(x.language, x.region) })).join(', ')}</span>{/if}
 				<PointingHand />
 			</button>
 		{/each}
