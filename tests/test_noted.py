@@ -26,7 +26,8 @@ def german_le(**changed):
 
 class EnglishNotesTest(unittest.TestCase):
     def test_the_spoken_languages_notes_are_read_from_their_modules(self):
-        self.assertEqual({code: "".join(notes) for code, notes in noted.english().items()}, {"zh": "的了吧呢就才都还", "ja": "のにがとでもか"})
+        self.assertEqual({code: "".join(notes) for code, notes in noted.english().items()},
+                         {"zh": "的了吧呢就才都还", "yue": "嘅㗎啊啦咯喎啫嘛呢嚟", "ja": "のにがとでもか"})
         self.assertEqual(noted.english()["ja"]["が"], langs.get("ja").noted(["が"])["が"])
 
     def test_a_note_is_its_roles_each_a_gloss_a_dash_and_when(self):
@@ -134,7 +135,7 @@ class ToldTest(unittest.TestCase):
         self.assertEqual(noted.behind("de", {}), every)
         self.assertEqual(noted.behind("de", {"zh": {"了": german_le()}}), [w for w in every if w != "zh 了"])
         self.assertEqual(noted.behind("de", {"zh": {"了": german_le() | {"en": "older English"}}}), every)
-        self.assertEqual(noted.behind("zh", {}), [w for w in every if w.startswith("ja ")])  # not its own language's
+        self.assertEqual(noted.behind("zh", {}), [w for w in every if not w.startswith("zh ")])  # not its own language's
 
     def test_only_notes_written_from_the_english_as_it_is_with_nothing_wrong_are_told(self):
         file = {"zh": {"了": german_le(), "的": {"en": "older English", "roles": [["[a]", "b"]]},
@@ -152,10 +153,10 @@ class ToldTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(noted, "DIR", Path(temp)), contextlib.redirect_stdout(io.StringIO()) as out:
             (Path(temp) / "de.json").write_text(json.dumps({"zh": {"了": {"roles": german_le()["roles"]}}}, ensure_ascii=False))
             self.assertEqual(noted.main(["de"]), 0)
-            self.assertIn("de: 0 problems; 15 behind (zh 的, zh 了,", out.getvalue())
+            self.assertIn("de: 0 problems; 25 behind (zh 的, zh 了,", out.getvalue())
             self.assertEqual(noted.main(["--stamp", "de"]), 0)
             self.assertEqual(json.loads((Path(temp) / "de.json").read_text())["zh"]["了"]["en"], LE)
-            self.assertIn("de: 0 problems; 14 behind (zh 的, zh 吧,", out.getvalue())
+            self.assertIn("de: 0 problems; 24 behind (zh 的, zh 吧,", out.getvalue())
             (Path(temp) / "de.json").write_text(json.dumps({"zh": {"了": {"roles": []}}}))
             self.assertEqual(noted.main(["de"]), 1)
             self.assertIn("  zh 了: 0 roles, the English note has 2", out.getvalue())

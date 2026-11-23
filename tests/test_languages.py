@@ -128,8 +128,31 @@ class NotedWordsTest(unittest.TestCase):
         self.assertEqual(noted(["還", "沒", "吃"]), {"還": noted(["还"])["还"]})
         self.assertTrue(noted(["了"])["了"].startswith("[completed] — "))
 
+    def test_cantonese_words_have_notes_their_other_spellings_share_and_are_kept_as_written(self):
+        noted = langs.get("yue").noted
+        self.assertEqual(sorted(w for w in "嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟 畀 俾 咗 緊 過 都 就 咪 咩 係 嘢".split() if noted([w])),
+                         sorted("嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟".split()))
+        self.assertEqual(list(noted(["佢", "話", "唔", "嚟", "喎", "畀", "我", "嘅"])), ["嚟", "喎", "嘅"])
+        # a transcript's characters carry no tone, and a particle's other spellings play the same roles: one note each
+        for spelling, word in (("喇", "啦"), ("囉", "咯"), ("囖", "咯"), ("呀", "啊"), ("吖", "啊"), ("噃", "喎"), ("唧", "啫"),
+                               ("嘎", "㗎")):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(noted(["好", spelling]), {spelling: noted([word])[word]})
+        self.assertTrue(noted(["嘅"])["嘅"].startswith("[possessive] — "))
+        self.assertEqual(noted(["好", "嘅", "嘢"]), {"嘅": noted(["嘅"])["嘅"]})
+        self.assertEqual(noted(["食", "飯"]), {})
+        # a supplied simplified source is read as tokenize reads it (in_script): its 啰 is 囉
+        self.assertEqual(langs.in_script(langs.get("yue"), "Hans").noted(["係", "啰"]), {"啰": noted(["咯"])["咯"]})
+
+    def test_cantonese_notes_are_all_labels_which_every_translation_language_can_be_told(self):
+        # a translation language without the notes written is told notes whose roles are all labels (wordgloss._labels)
+        for word in "嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟".split():
+            with self.subTest(word=word):
+                self.assertTrue(all(role.startswith("[") for role in langs.get("yue").noted([word])[word].split("; ")))
+
     def test_every_role_of_a_note_is_a_gloss_a_dash_and_when(self):
-        for code, words in (("ja", "の に が と で も か"), ("zh", "的 了 吧 呢 就 才 都 还")):
+        for code, words in (("ja", "の に が と で も か"), ("zh", "的 了 吧 呢 就 才 都 还"),
+                            ("yue", "嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟")):
             for w in words.split():
                 for role in langs.get(code).noted([w])[w].split("; "):
                     with self.subTest(w=w, role=role):

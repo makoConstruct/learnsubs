@@ -2,9 +2,9 @@
 
 The word glosses (`learnsubs/wordgloss.py`) are told **notes** for the words of grammar that play several roles: for
 each role, the gloss to write and when the word plays it. A spoken language's module holds them in English (`_NOTES`
-and `noted` in `learnsubs/langs/ja.py` and `zh.py`), and `learnsubs/langs/noted/<code>.json` holds them in each of the
-77 translation languages. This is how to add notes for another word or another spoken language without repeating
-the mistake the first set made.
+and `noted` in `learnsubs/langs/ja.py`, `zh.py` and `yue.py`), and `learnsubs/langs/noted/<code>.json` holds them in
+each of the 77 translation languages. This is how to add notes for another word or another spoken language without
+repeating the mistake the first set made.
 
 ## The mistake to avoid
 
@@ -59,6 +59,24 @@ A role that is a word of its own in any language (and, but, or, if, also, still,
    spaced dash inside a role: each of those was copied into the answers or broke their form when it was tried.
 6. **Add a note only for a word whose glosses are wrong or uneven without one.** A note changes the glosses of
    other words in the same request a little, and most words of grammar are glossed rightly without help.
+
+## Cantonese: a character that doesn't say its tone
+
+Cantonese's notes (`_NOTES` in `learnsubs/langs/yue.py`) are for its sentence-final particles, 嘅 and 嚟. Their uses
+are a reference grammar's (Matthews and Yip), checked against CantoCaptions' notes on how the particles differ
+(github.com/notHulK11/CantoCaptions, which states no licence: its facts are used, none of its text). A
+transcript's particles come from a speech recogniser that writes no tone: it writes 啊 for aa1, aa3 and aa4 alike,
+and 啦 for laa1 (a suggestion) and laa3 (a change of state). So:
+
+- **A role is told by its context in the line, never by its tone or its spelling.** "Closing a request, a suggestion
+  or a command", not "laa1".
+- **A particle's note covers the uses of the characters commonly written for it**, and those spellings are told the
+  same note (`_SPELLINGS`: 喇 is told 啦's, 囉 and 囖 咯's, 呀 and 吖 啊's, 唧 啫's, 嘎 㗎's, 噃 喎's). Subtitles that
+  do write the tone are read with the same roles. A request whose lines have two spellings of one note tells it once,
+  under both (`啦, 喇: ...`).
+- **Every role is a label.** A note with a word among its glosses is not told to a translation language that hasn't
+  written it (`wordgloss._labels`), which is 76 of them. A particle that has a meaning of its own in its line (呢
+  "this", 嚟 "come") needs no role for it: the notes' preamble tells the model to gloss that meaning.
 
 ## Measuring
 

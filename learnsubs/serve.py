@@ -115,8 +115,9 @@ ENGINES = {
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
     # language has them written (langs/noted.py). script-1: a Chinese translation whose lines are in the script its
     # glosses weren't asked for in (a film's traditional subtitles, glossed in simplified) stores them in its own, as
-    # its lines are (layers._han_script); until then they were stored as they came
-    "glosses": "words-2 script-1",
+    # its lines are (layers._han_script); until then they were stored as they came. words-3: Cantonese's words of
+    # several roles (嘅, 㗎, 啊, 啦 and the other sentence-final particles) are asked about with their roles too
+    "glosses": "words-3 script-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

@@ -588,6 +588,24 @@ written Chinese, 27 natural, 3 stiff. The check passes the detector's `neutral` 
 as `cantonese`: without it, 41 of 109 single transcript lines were asked again for nothing; the cost is that written
 Chinese with no telling word passes in short batches (41 of 123 single lines, 5 of 61 pairs, none at 6 lines or more).
 
+**Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
+Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93
+particle tokens in two askings into Chinese, 34 and 26 of 78 into English; on 2153–2453 s, 73 of 105 and 40 of 114
+in one asking each. 嘅 had five labels in one clip. Cantonese now has notes (`yue.py`, `docs/word-gloss-notes.md`) for
+嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟, every role a label, with the other spellings of each told the same note (喇 啦's, 呀 吖
+啊's and so on); 畀 "give, let, by" was tried and dropped (its glosses as right without a note). With them, 0 bare
+labels in every asking (Japanese, told the labels as the fallback gives them: 9 of 78 before, 0 after). Tokens
+judged right / wrong / unsure, before → after (two askings each on the first excerpt, one on the second): into
+Chinese 32/2/4 and 29/2/1 → 78/8/7 and 77/9/7 of 93, and 30/2/0 of 105 → 93/7/14 of 114 (a unit unglossed before);
+into English 36/8/0 and 42/10/0 → 73/1/4 and 73/2/3 of 78, and 54/13/7 → 95/4/15 of 114. The rest before were bare
+labels or the particle repeated; a gloss that is the Mandarin or English word for the use (的, 吧, 罢了 "that's all")
+counts as right. Still wrong after: 嘅 closing a line labelled a modifier (左右佢嘅喎 "can't sway him, you know"), 喎
+objecting labelled hearsay, 啊 after a topic labelled an exclamation. Glosses of the words without notes changed 7.9% (Chinese) and 18.6% (English) between before and after,
+against 8.3% and 14.7% between the two askings before; no unit was left without glosses after (1 of 633 before). The
+requests cost about 14% more ($0.021 to $0.024 per 1,000 units). The judgements are Claude's, a non-fluent reader's;
+no fluent speaker checked the notes or the glosses. Notes written in English and Chinese only: the other 76
+translation languages are told the labels the fallback asks for.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as

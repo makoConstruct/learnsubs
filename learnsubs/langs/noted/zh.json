@@ -243,5 +243,169 @@
    ],
    "en": "[question] — closing a question (行くか); or — between alternatives (犬か猫, とか); some- — after a question word (誰か, 何か); whether — closing a question inside a sentence (行くか分からない); maybe — before も (かも)"
   }
+ },
+ "yue": {
+  "嘅": {
+   "roles": [
+    [
+     "[所属]",
+     "只用在名词之前，前面是拥有它的名词或代词 (我嘅書, 佢嘅車)"
+    ],
+    [
+     "[修饰]",
+     "只用在名词之前，前面是修饰它的形容词、数量、短语或小句 (好靚嘅衫, 我買嘅嘢, 落雨嘅時候)"
+    ],
+    [
+     "[名词化]",
+     "后面没有名词，代指所说的人或事物，那个人或事物可以补在它后面 (呢本係我嘅, 紅色嘅好睇)"
+    ],
+    [
+     "[肯定]",
+     "用作陈述句的最后一个词，或用在结束句子的语气词之前，常在係、會或唔會之后，表示事情就是如此 (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
+    ]
+   ],
+   "en": "[possessive] — only before a noun, after a noun or pronoun that owns it (我嘅書, 佢嘅車); [modifier] — only before a noun, after an adjective, an amount, a phrase or a clause that describes it (好靚嘅衫, 我買嘅嘢, 落雨嘅時候); [nominalizer] — with no noun after it, standing for the thing or person meant, which could be named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — as the last word of a statement or before a particle that closes it, often after 係, 會 or 唔會, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
+  },
+  "㗎": {
+   "roles": [
+    [
+     "[肯定]",
+     "用在陈述句末尾，强调或解释一个事实，可单用，也可用在啦、喎或嘛之前 (呢度好貴㗎, 佢唔食辣㗎)"
+    ],
+    [
+     "[疑问]",
+     "用在疑问句末尾 (點解㗎, 你係咪老師㗎, 邊個講㗎)"
+    ]
+   ],
+   "en": "[assertion] — closing a statement of a fact the speaker stresses or explains, alone or before 啦, 喎 or 嘛 (呢度好貴㗎, 佢唔食辣㗎); [question] — closing a question (點解㗎, 你係咪老師㗎, 邊個講㗎)"
+  },
+  "啊": {
+   "roles": [
+    [
+     "[疑问]",
+     "用在疑问句末尾，有没有疑问词都可以 (你去邊啊, 幾時返啊, 你唔記得啊)"
+    ],
+    [
+     "[感叹]",
+     "用在感叹、抗议或急切的命令末尾 (好痛啊, 唔好啊, 快啲走啊)"
+    ],
+    [
+     "[缓和]",
+     "用在平静的陈述、回答或请求末尾，使语气不那么生硬 (我今日好忙啊, 係啊, 食多啲啊)"
+    ],
+    [
+     "[停顿]",
+     "用在话题、所呼唤的名字或前一个小句之后，接着说句子的其余部分，其余部分可能在下一行 (阿明啊, 呢件事啊, 如果你唔去啊)"
+    ],
+    [
+     "[叹词]",
+     "单独用在一行的开头，表示惊讶或想起什么的声音 (啊，係你)"
+    ]
+   ],
+   "en": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); [exclamation] — closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); [softening] — closing a calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); [pause] — after a topic, a name called or a first clause, before the rest of the sentence, which may be in the next line (阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of surprise or of remembering (啊，係你)"
+  },
+  "啦": {
+   "roles": [
+    [
+     "[新情况]",
+     "用在陈述句末尾，表示变化、已经做完或决定了的事，或时候到了，常与咗、而家或已經连用 (我返嚟喇, 食咗飯啦, 夠鐘喇)"
+    ],
+    [
+     "[建议]",
+     "用在请求、建议或命令末尾 (一齊去啦, 坐低啦, 唔好嘈啦)"
+    ],
+    [
+     "[应允]",
+     "用在好或得之后，表示让步或答应 (好啦, 得啦)"
+    ],
+    [
+     "[显然]",
+     "用在说话人认为显而易见或对方应当知道的陈述末尾，常在㗎之后或与梗係连用 (梗係佢啦, 你知㗎啦)"
+    ]
+   ],
+   "en": "[new situation] — closing a statement of a change, of something now done or decided, or of a time come, often with 咗, 而家 or 已經 (我返嚟喇, 食咗飯啦, 夠鐘喇); [suggestion] — closing a request, a suggestion or a command (一齊去啦, 坐低啦, 唔好嘈啦); [agreement] — after 好 or 得, giving in or saying yes (好啦, 得啦); [obviousness] — closing a statement the speaker takes as plain or as known, often after 㗎 or with 梗係 (梗係佢啦, 你知㗎啦)"
+  },
+  "咯": {
+   "roles": [
+    [
+     "[显然]",
+     "用在陈述句末尾，表示事情理所当然如此，或说话人认为显而易见的办法，常与咪或就连用 (咪得囉, 噉就算咯, 搭的士囉)"
+    ],
+    [
+     "[应允]",
+     "用在係或好之后，表示同意 (係囉, 好囉)"
+    ],
+    [
+     "[新情况]",
+     "用在陈述句末尾，表示变化或已经做完的事 (夠鐘咯, 我走咯)"
+    ]
+   ],
+   "en": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds obvious, often with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new situation] — closing a statement of a change or of something now done (夠鐘咯, 我走咯)"
+  },
+  "喎": {
+   "roles": [
+    [
+     "[转述]",
+     "用在转述别人所说的话的末尾，表示这话是从别人那里听来的，常在話或聽講之后 (佢話唔嚟喎, 聽講好貴喎)"
+    ],
+    [
+     "[提醒]",
+     "用在说话人要对方留意的话末尾，如警告或异议 (小心啲喎, 噉唔得喎, 記得帶遮噃)"
+    ],
+    [
+     "[意外]",
+     "用在说话人刚发现或刚想起、出乎意料的事末尾，带有惊讶的语气 (原來係你喎, 好好食喎, 係喎)"
+    ]
+   ],
+   "en": "[hearsay] — closing what someone else said, passed on, often after 話 or 聽講 (佢話唔嚟喎, 聽講好貴喎); [reminder] — closing a point the speaker wants the listener to take note of, a warning or an objection (小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just noticed or just remembered that the speaker did not expect (原來係你喎, 好好食喎, 係喎)"
+  },
+  "啫": {
+   "roles": [
+    [
+     "[而已]",
+     "用在把事情往小里说的陈述句末尾，表示不过如此 (講笑啫, 一陣啫, 少少錢啫)"
+    ],
+    [
+     "[质问]",
+     "用在问句末尾，问句常带點解或咩，表示质问对方或不把事情当回事 (點解唔早啲講啫, 驚咩啫)"
+    ]
+   ],
+   "en": "[only] — closing a statement that plays something down, as no more than that (講笑啫, 一陣啫, 少少錢啫); [challenge] — closing a question, often one with 點解 or 咩, that challenges the listener or makes light of the matter (點解唔早啲講啫, 驚咩啫)"
+  },
+  "嘛": {
+   "roles": [
+    [
+     "[显然]",
+     "用在陈述句末尾，表示事情明摆着如此，常是对方应当明白的理由 (佢係老闆嘛, 我講咗㗎嘛)"
+    ],
+    [
+     "[确认]",
+     "用在係或啱之后结束问句，请对方表示同意 (係嘛, 啱嘛)"
+    ]
+   ],
+   "en": "[obviousness] — closing a statement as plainly so, often a reason the listener should see (佢係老闆嘛, 我講咗㗎嘛); [confirmation] — after 係 or 啱 closing a question, asking the listener to agree (係嘛, 啱嘛)"
+  },
+  "呢": {
+   "roles": [
+    [
+     "[疑问]",
+     "用在疑问句末尾，常有疑问词，或用在所问的人或事物之后 (點算呢, 你呢, 邊個呢)"
+    ],
+    [
+     "[停顿]",
+     "用在句中的话题或前一个小句之后，接着说其余部分 (我呢, 其實呢, 你肯幫手呢)"
+    ]
+   ],
+   "en": "[question] — closing a question, often with a question word, or after a person or thing asked about (點算呢, 你呢, 邊個呢); [pause] — after a topic or a first clause in mid-sentence, before the rest (我呢, 其實呢, 你肯幫手呢)"
+  },
+  "嚟": {
+   "roles": [
+    [
+     "[归类]",
+     "用在名词之后、句末的嘅或㗎之前，说明某人或某物属于哪一类 (佢係醫生嚟嘅, 呢啲係乜嘢嚟㗎)"
+    ]
+   ],
+   "en": "[classifying] — after a noun, before 嘅 or 㗎 closing the sentence, saying what kind of thing or person something is (佢係醫生嚟嘅, 呢啲係乜嘢嚟㗎)"
+  }
  }
 }

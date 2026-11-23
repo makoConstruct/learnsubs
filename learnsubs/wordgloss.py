@@ -186,11 +186,17 @@ async def _labels(client, sem, lang, tr, needed, tally, failed) -> dict[str, str
 
 def _notes(lang, tr, units, told) -> str:
     """The prompt's part for the words of `units` that `lang` has notes for, each once, in the order the lines first
-    have them, as `told` gives each note (_told); empty when there are none."""
-    notes = {word: told[note] for note, word in _needed(lang, units).items() if note in told}
-    if not notes:
+    have them, as `told` gives each note (_told); empty when there are none. A note the lines have under more than one
+    spelling (Cantonese 啦 and 喇) is told once, under each of them."""
+    spellings = {}
+    for u in units:
+        for word, note in lang.noted([w["core"] for w in u["src_words"]]).items() if lang.noted else ():
+            if note in told and word not in spellings.setdefault(note, []):
+                spellings[note].append(word)
+    if not spellings:
         return ""
-    return NOTES.format(L=lang.name, T=tr.name, notes="\n".join(f"  {word}: {note}" for word, note in notes.items()))
+    return NOTES.format(L=lang.name, T=tr.name, notes="\n".join(f"  {', '.join(words)}: {told[note]}"
+                                                                for note, words in spellings.items()))
 
 
 def _prompt(lang, tr, units, told) -> str:

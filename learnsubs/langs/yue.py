@@ -513,17 +513,92 @@ def knowing(names: dict, words: dict | None = None):
     return _knowing(names, words, None)
 
 
+# The words of grammar that play several roles, each with the roles a gloss of it chooses between (Lang.noted): the
+# sentence-final particles the word glosses' model labelled only "mood" or "particle" whichever they were, 嘅, which it
+# labelled five ways in one clip, and 嚟 closing "it is a ...", which it glossed "come" (measured 2026-11-24 on two
+# clips of The Last Dance: docs/language-support.md; 畀 "give, let, by" had a note tried and dropped, its glosses as
+# right without). Each role is the gloss to write, a dash, and when the word plays it; a gloss in square brackets is a
+# label. A role is one use as a grammar of Cantonese gives the uses (Matthews and Yip's), checked against CantoCaptions'
+# notes on how the particles differ (github.com/notHulK11/CantoCaptions, standards/particle-usage, read 2026-11-24; no
+# text of it is used). Every role is a label, so a translation language without the notes written is told them too
+# (wordgloss._labels). A particle that has a meaning of its own in its line (呢 "this", 嚟 "come") is glossed with it,
+# as the notes' preamble tells the model. Keyed as Hong Kong writes the words.
+# A transcript's particles come from a recogniser that writes no tone: 啊 for aa1, aa3 and aa4, 啦 for laa1 and laa3.
+# So each role is told by the line around it, not by the tone, and a particle's note covers the uses of the spellings
+# written for it (_SPELLINGS: 啦 has 喇's, and 喇 is told the same note).
+# docs/word-gloss-notes.md says how a note is written, and what must be done in the other languages when one changes.
+_NOTES = {
+    "嘅": "[possessive] — only before a noun, after a noun or pronoun that owns it (我嘅書, 佢嘅車); [modifier] — only "
+          "before a noun, after an adjective, an amount, a phrase or a clause that describes it (好靚嘅衫, 我買嘅嘢, "
+          "落雨嘅時候); [nominalizer] — with no noun after it, standing for the thing or person meant, which could be "
+          "named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — as the last word of a statement or before a particle "
+          "that closes it, often after 係, 會 or 唔會, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)",
+    "㗎": "[assertion] — closing a statement of a fact the speaker stresses or explains, alone or before 啦, 喎 or 嘛 "
+          "(呢度好貴㗎, 佢唔食辣㗎); [question] — closing a question (點解㗎, 你係咪老師㗎, 邊個講㗎)",
+    "啊": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); "
+          "[exclamation] — closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); "
+          "[softening] — closing a calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); "
+          "[pause] — after a topic, a name called or a first clause, before the rest of the sentence, which may be "
+          "in the next line (阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of "
+          "surprise or of remembering (啊，係你)",
+    "啦": "[new situation] — closing a statement of a change, of something now done or decided, or of a time come, "
+          "often with 咗, 而家 or 已經 (我返嚟喇, 食咗飯啦, 夠鐘喇); [suggestion] — closing a request, a suggestion or a "
+          "command (一齊去啦, 坐低啦, 唔好嘈啦); [agreement] — after 好 or 得, giving in or saying yes (好啦, 得啦); "
+          "[obviousness] — closing a statement the speaker takes as plain or as known, often after 㗎 or with 梗係 "
+          "(梗係佢啦, 你知㗎啦)",
+    "咯": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds obvious, often "
+          "with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new situation] "
+          "— closing a statement of a change or of something now done (夠鐘咯, 我走咯)",
+    "喎": "[hearsay] — closing what someone else said, passed on, often after 話 or 聽講 (佢話唔嚟喎, 聽講好貴喎); "
+          "[reminder] — closing a point the speaker wants the listener to take note of, a warning or an objection "
+          "(小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just noticed or just remembered that the "
+          "speaker did not expect (原來係你喎, 好好食喎, 係喎)",
+    "啫": "[only] — closing a statement that plays something down, as no more than that (講笑啫, 一陣啫, 少少錢啫); "
+          "[challenge] — closing a question, often one with 點解 or 咩, that challenges the listener or makes light of the "
+          "matter (點解唔早啲講啫, 驚咩啫)",
+    "嘛": "[obviousness] — closing a statement as plainly so, often a reason the listener should see (佢係老闆嘛, "
+          "我講咗㗎嘛); [confirmation] — after 係 or 啱 closing a question, asking the listener to agree (係嘛, 啱嘛)",
+    "呢": "[question] — closing a question, often with a question word, or after a person or thing asked about (點算呢, "
+          "你呢, 邊個呢); [pause] — after a topic or a first clause in mid-sentence, before the rest (我呢, 其實呢, "
+          "你肯幫手呢)",
+    "嚟": "[classifying] — after a noun, before 嘅 or 㗎 closing the sentence, saying what kind of thing or person "
+          "something is (佢係醫生嚟嘅, 呢啲係乜嘢嚟㗎)",
+}
+# The other spellings of a noted word, each with the word whose note it is told: written for the same syllable in
+# another tone (喇 laa3 for 啦 laa1, 囉 and 囖 lo1 for 咯 lo3, 呀 aa4 and 吖 aa1 for 啊 aa3, 唧 zek1 for 啫 ze1, 嘎 gaa4
+# for 㗎 gaa3), or a particle of the same uses (噃 bo3, 喎 wo3 said with more weight).
+_SPELLINGS = {"喇": "啦", "囉": "咯", "囖": "咯", "呀": "啊", "吖": "啊", "唧": "啫", "嘎": "㗎", "噃": "喎"}
+
+
+def _noted(cores: list[str], script: str | None) -> dict[str, str]:
+    """noted, of a line written in `script`, each word looked up as its analysis copy has it (_analysis)."""
+    a, out, start = _analysis("".join(cores), script), {}, 0
+    for core in cores:
+        word = a[start:start + len(core)]
+        if (note := _NOTES.get(_SPELLINGS.get(word, word))) is not None:
+            out.setdefault(core, note)
+        start += len(core)
+    return out
+
+
+def noted(cores: list[str]) -> dict[str, str]:
+    """The words of a line that have a note (Lang.noted), each as the line writes it with its note: a word's other
+    spellings (_SPELLINGS) with the word's own."""
+    return _noted(cores, None)
+
+
 def in_script(script: str) -> dict:
     """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
-    and the film's rules (spelt, nameable, guessed, unglued, knowing), each reading the line's analysis copy (_analysis):
-    "Hant" as it is written; "Hans", a supplied simplified source, through a same-length traditional copy, the words
+    and the film's rules (spelt, nameable, guessed, unglued, knowing) and noted, each reading the line's analysis copy
+    (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length traditional copy, the words
     keeping the characters as written."""
     return {"tokenize": lambda text: _words(text, script)[0], "compare_key": lambda text: _key(text, script),
             "spelt": lambda texts, keys: _spelt(texts, keys, script),
             "nameable": lambda word: _nameable(word, script),
             "guessed": lambda text, names=(): _guessed(text, names, script),
             "unglued": lambda word, names=(), sure=False: _unglued(word, names, sure, script),
-            "knowing": lambda names, words=None: _knowing(names, words, script)}
+            "knowing": lambda names, words=None: _knowing(names, words, script),
+            "noted": lambda cores: _noted(cores, script)}
 
 
 # What a transcript keeps of Qwen3-ASR's answer for a chunk (E1b, scripts/qwen_usable.py `guard`): Qwen sometimes loops

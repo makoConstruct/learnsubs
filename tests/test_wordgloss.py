@@ -308,6 +308,14 @@ class GlossUnitsTest(unittest.TestCase):
         self.assertIn("\n  還: still — ", prompt)
         self.assertIn("\n  的: [modifier] — ", prompt)
 
+    def test_a_note_two_spellings_share_is_told_once_under_each_spelling_the_lines_have(self):
+        # a Cantonese transcript writes 啦 for laa1 and laa3 alike, and subtitles write 喇 too: one note for both
+        units = [unit(1, "好啦", "x", ["好", "啦"]), unit(2, "夠鐘喇", "x", ["夠鐘", "喇"]), unit(3, "得啦", "x", ["得", "啦"])]
+        prompt = self.prompt(langs.get("yue"), "en", units)
+        self.assertIn("\n  啦, 喇: [new situation] — ", prompt)
+        self.assertEqual(prompt.count("[new situation] — "), 1)
+        self.assertIn("\n  啦: [new situation] — ", self.prompt(langs.get("yue"), "en", units[:1]))
+
     # A translation that is not in English: the labels of the notes its lines need are asked for first, in its language
 
     def labels(self, body):
