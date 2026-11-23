@@ -247,7 +247,7 @@
 	// film's width or height (a phone, a small window), it is drawn over the film instead, at the film's size, and the
 	// time alone stays at the pointer.
 	const PREVIEW_WIDTH = 352; // CSS pixels
-	let slider: HTMLElement, filmBox: HTMLElement;
+	let slider: HTMLElement, filmBox: HTMLElement, playButton: HTMLElement;
 	let previewCanvas = $state<HTMLCanvasElement>(), pictureCanvas = $state<HTMLCanvasElement>();
 	let scrubbing = $state(false), pictured = $state(false), inPicture = $state(false);
 	$effect(() => {
@@ -493,9 +493,17 @@
 		return !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
 			&& !e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable));
 	}
+	// Alt+K, unlike K, also works while typing (in the chat, say). On a Mac, Option+K types a character, so e.key isn't
+	// "k" there and the key's position stands in; AltGr (Ctrl+Alt on Windows) keeps its characters.
+	function altK(e: KeyboardEvent) {
+		return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing && e.keyCode !== 229
+			&& (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'k' : e.code === 'KeyK');
+	}
 	// Like the Space/K hotkeys, F works anywhere on the page, not only while the player has focus.
 	function pageKeydown(e: KeyboardEvent) {
-		if (e.defaultPrevented || subtitleMenuOpen || !plainKey(e)) return;
+		if (e.defaultPrevented || subtitleMenuOpen) return;
+		if (altK(e)) { e.preventDefault(); if (!locked && !e.repeat) playButton.click(); return; }
+		if (!plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
 	}
 
@@ -544,7 +552,7 @@
 				</media-slider-preview>
 			</media-time-slider>
 			<div class="control-row">
-				<media-play-button class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
+				<media-play-button bind:this={playButton} class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
 				{@render beside?.()}

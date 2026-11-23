@@ -430,7 +430,7 @@ test('shows keyboard focus on the timeline and keeps phone controls inside the p
 	expect(clipped).toEqual([]);
 });
 
-test('Space, K and F work from anywhere on the page except text fields', async ({ page }) => {
+test('Space, K and F work from anywhere on the page except text fields, and Alt+K in them too', async ({ page }) => {
 	await openPlayer(page);
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	const expanded = page.locator('media-container.expanded');
@@ -453,6 +453,11 @@ test('Space, K and F work from anywhere on the page except text fields', async (
 	await expect(page.locator('#typing')).toHaveValue(' kf');
 	expect(await paused()).toBe(true);
 	await expect(expanded).toHaveCount(0);
+	await page.keyboard.press('Alt+k');
+	await expect.poll(paused).toBe(false);
+	await page.keyboard.press('Alt+k');
+	await expect.poll(paused).toBe(true);
+	await expect(page.locator('#typing')).toHaveValue(' kf');
 });
 
 test('subtitle sizes scale each kind of line, keep it on screen, and are kept for the next film', async ({ page }, testInfo) => {
