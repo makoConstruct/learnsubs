@@ -433,6 +433,52 @@ class HanScripts(unittest.TestCase):
         self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["跟着我们走吧"], None])
         check_scripts(layer)
 
+    TRADITIONAL = ["跟著我們走吧", "提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一",
+                   "這裡沒有監視器嗎"]  # as above: a layer of these is traditional by its text
+
+    def test_a_traditional_translation_stores_its_word_glosses_traditional(self):
+        # A film's traditional subtitles: their word glosses are asked for in Chinese's own script, simplified
+        # (wordgloss.py), and came so, "son". The layer is traditional, so it stores them traditional, and its
+        # simplified rendering has them simplified.
+        learnsub = exported_zh(self.TRADITIONAL)
+        learnsub["translations"][0]["units"][0]["glosses"] = ["儿子"]
+        layer = translation_layer(self.source, learnsub)
+        self.assertEqual(layer["script"], "Hant")
+        self.assertEqual(layer["units"][0]["glosses"], ["兒子"])
+        self.assertNotIn("glosses", layer["units"][1])
+        self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["儿子"], None])
+        self.assertEqual(learnsub["translations"][0]["units"][0]["glosses"], ["儿子"])  # what it was given is as it was
+
+    def test_a_traditional_translation_without_a_rendering_still_stores_its_word_glosses_traditional(self):
+        def fails(lines, script, cantonese=False):
+            raise RuntimeError("no converter")
+
+        learnsub = exported_zh(self.TRADITIONAL)
+        learnsub["translations"][0]["units"][0]["glosses"] = ["儿子"]
+        with patch.object(han, "rendering", fails):
+            layer = translation_layer(self.source, learnsub)
+        self.assertEqual((layer["script"], "scripts" in layer), ("Hant", False))
+        self.assertEqual(layer["units"][0]["glosses"], ["兒子"])
+
+    def test_word_glosses_asked_for_in_the_layer_s_script_are_stored_as_they_came(self):
+        # 后 "queen" is a traditional character too, which s2tw would make 後 "after": a Taiwan gloss's word glosses
+        # are asked for in traditional, so they aren't converted; nor are a simplified gloss's, 面 "face".
+        taiwan = serbian(self.TRADITIONAL, language="zh", region="TW")
+        taiwan["translations"][0]["units"][0]["glosses"] = ["后"]
+        self.assertEqual(translation_layer(self.source, taiwan)["units"][0]["glosses"], ["后"])
+        simplified = exported_zh(["这个世界最令人难受的是穷", "我们走吧"])
+        simplified["translations"][0]["units"][0]["glosses"] = ["发"]
+        self.assertEqual(translation_layer(self.source, simplified)["units"][0]["glosses"], ["发"])
+
+    def test_a_simplified_cantonese_translation_stores_its_word_glosses_simplified(self):
+        # The other way round: Cantonese's glosses are asked for in traditional, 學生 "student"; supplied simplified
+        # Cantonese subtitles store them simplified, and the traditional rendering has them as they came.
+        learnsub = exported("yue", ["佢系学生，佢哋喺边度？"] * 12)
+        learnsub["translations"][0]["units"][0]["glosses"] = ["學生"]
+        layer = translation_layer(self.source, learnsub)
+        self.assertEqual((layer["script"], layer["units"][0]["glosses"]), ("Hans", ["学生"]))
+        self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["學生"], None])
+
     def test_a_taiwan_gloss_records_its_region_and_traditional_and_carries_simplified(self):
         layer = translation_layer(self.source,
                                   serbian(["這個世界最令人難受的是窮", "我們走吧"], language="zh", region="TW"))

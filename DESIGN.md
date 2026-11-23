@@ -460,7 +460,10 @@ positions to its 193. Cantonese in simplified characters is made traditional by 
 (below). A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
 conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
 23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
-Layers made before this record no script and are read as they always were.
+Layers made before this record no script and are read as they always were. Word glosses are asked for in the
+language's own script (a region's for its gloss), so a layer whose lines are in the other, a film's traditional
+Chinese subtitles, stores them converted to its own (`layers._han_script`, 2026-11-24): until then it stored them
+simplified under traditional lines, which a reader of traditional was shown.
 
 **The reader's script** (2026-11-23, on the site; the same design). The assembled and drawn learnsub carry each Chinese
 layer's `script`, and every word its form in each rendering of its line (`scripts`; a spoken word's gloss in each, in

@@ -184,19 +184,33 @@ def _han_script(layer: dict) -> dict:
     write). And where there is one (_han_rendering), its rendering in the other, as the `scripts` field has a second
     script: every line converted, each unit's `tr` as it is (its places are the same in both), and where some unit has
     glosses, each unit's glosses converted one string at a time by han.to_hant or han.to_hans (`glosses`, None for a
-    unit without). A Cantonese layer's simplified lines and glosses are made traditional with the Cantonese rules."""
-    script = han.script_of(layer["texts"], langs.translation(layer["language"], region=layer.get("region")).script)
+    unit without). A Cantonese layer's simplified lines and glosses are made traditional with the Cantonese rules.
+
+    Word glosses are asked for in the language's own script, or its region's (wordgloss.py), whatever script the lines
+    are in. So a layer in the other one (a film's traditional Chinese subtitles, whose glosses came simplified) has its
+    units' glosses converted to its own script the same way (`units`); the rendering's are converted from what came,
+    as before. Glosses asked for in the layer's script are stored as they came: converting them again would change
+    good ones (后 "queen" to 後 "after")."""
+    asked = langs.translation(layer["language"], region=layer.get("region")).script
+    script = han.script_of(layer["texts"], asked)
     named = layer["language"] + (f"-{layer['region']}" if layer.get("region") else "")
     cantonese = layer["language"] == "yue"
+
+    def glosses(to: str, units: list[dict]) -> list[list[str] | None]:
+        convert = (lambda text: han.to_hant(text, cantonese=cantonese)) if to == "Hant" else han.to_hans
+        return [[convert(g) for g in u["glosses"]] if "glosses" in u else None for u in units]
+
+    stored = {"script": script}
+    if script != asked and any("glosses" in u for u in layer["units"]):
+        stored["units"] = [u if g is None else {**u, "glosses": g} for u, g in zip(layer["units"], glosses(script, layer["units"]))]
     rendered = _han_rendering(layer, script, named, cantonese=cantonese)
     if rendered is None:
-        return {"script": script}
+        return stored
     other, texts = rendered
     entry = {"texts": texts, "tr": [u["tr"] for u in layer["units"]]}
     if any("glosses" in u for u in layer["units"]):
-        convert = (lambda text: han.to_hant(text, cantonese=cantonese)) if other == "Hant" else han.to_hans
-        entry["glosses"] = [[convert(g) for g in u["glosses"]] if "glosses" in u else None for u in layer["units"]]
-    return {"script": script, "scripts": {other: entry}}
+        entry["glosses"] = glosses(other, layer["units"])
+    return {**stored, "scripts": {other: entry}}
 
 
 def _second_script(layer: dict) -> dict:
