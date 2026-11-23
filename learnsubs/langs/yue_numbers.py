@@ -28,7 +28,6 @@ Cantonese numerals after an English word, 日 or 號 (we say 號), 卅/卌 and t
 Copied unchanged from work/chinese-support/experiments/e10-numbers/yue_numbers.py, where it gave the preferred spoken
 form of 34 of the 36 held-out forms on its first run (results.md there); spans(text) is added below it.
 """
-import difflib
 import re
 
 _D = "零一二三四五六七八九"
@@ -199,29 +198,57 @@ def _dec(s: str) -> str:
     return cardinal(int(whole), nian=True) + ("點" + digits(frac) if frac else "")
 
 
+def _spoken_or_none(text: str) -> str | None:
+    try:
+        return spoken(text)
+    except Exception:  # a piece cut mid-expression that spoken() cannot read is not a safe cut (none of the 221 forms)
+        return None
+
+
+def _splits_a_word(s: str, k: int) -> bool:
+    """A cut at k falls inside a Latin word or a run of digits (No.1 said "number one" keeps its N, 2024 stays whole)."""
+    pair = s[k - 1:k + 1]
+    return 0 < k < len(s) and pair.isascii() and (pair.isalpha() or pair.isdigit())
+
+
 def spans(text: str) -> list[tuple[int, int, str]]:
-    """Each place in `text` that spoken() rewrites, as (start, end, said) in code points, in order and not overlapping:
-    text[start:end] is said as `said`. An insertion is joined to the span before it (to the one after it when none is
-    before), so 3.5萬 is one span said 三萬五."""
+    """Each place in `text` that spoken() rewrites, as (start, end, said) in code points, in order, not overlapping and
+    never empty on the text's side: replacing each text[start:end] by its `said` gives spoken(text).
+
+    spoken() is its own judge of where an expression ends: a position k is a safe cut when spoken(text[:k]) +
+    spoken(text[k:]) == spoken(text), and the text between two consecutive safe cuts is a piece said as the matching
+    stretch of spoken(text). A piece said differently is a span, less the start and end it shares with what it is said
+    as (2個 said 兩個 is the span 2 -> 兩). No cut or trim falls inside a Latin word or a run of digits on either side
+    (2024 is not 2 and 024), and no trim leaves a span without text."""
     said = spoken(text)
-    out, lead = [], None  # [i1, i2, j1, j2] in text and in said; lead: an insertion with no span before it
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, text, said, autojunk=False).get_opcodes():
-        if tag == "equal":
+    if said == text:
+        return []
+    cuts = [(0, 0)]  # (k in text, length of spoken(text[:k]) in said)
+    for k in range(1, len(text)):
+        head, tail = _spoken_or_none(text[:k]), _spoken_or_none(text[k:])
+        if head is not None and tail is not None and head + tail == said and not (
+                _splits_a_word(text, k) or _splits_a_word(said, len(head))):
+            cuts.append((k, len(head)))
+    cuts.append((len(text), len(said)))
+    out = []
+    for (a, x), (b, y) in zip(cuts, cuts[1:]):
+        src, dst = text[a:b], said[x:y]
+        if src == dst:
             continue
-        if tag == "insert" and out:
-            out[-1][1], out[-1][3] = i2, j2
-        elif lead:
-            lead[1], lead[3] = i2, j2
-            if tag != "insert":
-                out.append(lead)
-                lead = None
-        elif tag == "insert":
-            lead = [i1, i2, j1, j2]
-        else:
-            out.append([i1, i2, j1, j2])
-    if lead:
-        out.append(lead)
-    return [(i1, i2, said[j1:j2]) for i1, i2, j1, j2 in out]
+        p = 0
+        while p < min(len(src), len(dst)) and src[p] == dst[p]:
+            p += 1
+        while _splits_a_word(src, p) or _splits_a_word(dst, p):
+            p -= 1
+        q = 0
+        while q < min(len(src), len(dst)) - p and src[-1 - q] == dst[-1 - q]:
+            q += 1
+        while _splits_a_word(src, len(src) - q) or _splits_a_word(dst, len(dst) - q):
+            q -= 1
+        if p + q == len(src):  # nothing of the text left: keep a neighbouring character in the span
+            p, q = (p - 1, q) if p else (p, q - 1)
+        out.append((a + p, b - q, dst[p:len(dst) - q]))
+    return out
 
 
 if __name__ == "__main__":
