@@ -203,21 +203,29 @@ function onlyOne(candidates: readonly TrackChoice[], language: string, script: H
 	return candidates.length === 1 ? candidates[0].number : null;
 }
 
+/** The languages a track's label may name as its own when it is in `language`: Chinese and Cantonese both where its text
+ * decided between them (trackLanguage: its tag or name says one, its text was read as one), since the label's Chinese
+ * makes the same claim as the tag the text overrode ('中文' "Chinese" on written Cantonese, '粵語' "Cantonese" on
+ * written Chinese beside Cantonese audio); else `language` alone. */
+function ownLanguages(t: TrackChoice, language: string): readonly string[] {
+	return isChinese(labelLanguage(t)) && isChinese(t.textLanguage) ? ['zh', 'yue'] : [language];
+}
 // '', 'jpn', 'Japanese' or '日本語', or the language's names together ('Japanese (日本語)', 'Japanese [ja]'), but not
 // 'Japanese (Signs)', 'Japanese 2' or 'English (日本語)'; for Chinese and Cantonese, a script before or after the name
-// is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese', '繁體').
-function plainLabel(t: TrackChoice, language: string): boolean {
-	return plainName(words(t.name ?? ''), language);
+// is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese', '繁體'). `own`: the languages whose names count
+// as the track's (ownLanguages).
+function plainLabel(t: TrackChoice, language: string, own: readonly string[]): boolean {
+	return plainName(words(t.name ?? ''), language, own);
 }
-function plainName(name: string, language: string): boolean {
+function plainName(name: string, language: string, own: readonly string[]): boolean {
 	if (isChinese(language)) name = withoutScript(name);
-	if (!name.includes(' ')) return !name || languageFromName(name) === language;
-	return onlyNames(name.split(' '), language);
+	if (!name.includes(' ')) return !name || own.includes(languageFromName(name) ?? '');
+	return onlyNames(name.split(' '), own);
 }
-/** Whether `tokens` (words() form) are nothing but `language`'s names (languageNames) and codes, each whole, in any
- * order: 'japanese 日本語', 'indonesian bahasa indonesia', 'japanese ja'. */
-function onlyNames(tokens: readonly string[], language: string): boolean {
-	const names = [...languageNames(language), language, ...(info(language)?.aliases ?? [])]
+/** Whether `tokens` (words() form) are nothing but the names (languageNames) and codes of `own`'s languages, each whole,
+ * in any order: 'japanese 日本語', 'indonesian bahasa indonesia', 'japanese ja'. */
+function onlyNames(tokens: readonly string[], own: readonly string[]): boolean {
+	const names = own.flatMap((language) => [...languageNames(language), language, ...(info(language)?.aliases ?? [])])
 		.map((n) => fold(words(n)).split(' ')).filter((n) => n[0]).sort((a, b) => b.length - a.length);
 	const t = tokens.map(fold);
 	for (let i = 0; i < t.length;) {
@@ -279,16 +287,16 @@ const SECONDARY = phraseList(['secondary', 'secndary', 'alternative', 'alternate
 const CANTONESE_REGIONS = phraseList(['hong kong', 'hk', '香港', 'macau', 'macao', '澳门', '澳門']);
 /** Labels of subtitles in two languages at once ('简日双语': Chinese and Japanese). */
 const BILINGUAL = /双语|雙語|双字|雙字|(?<![\p{L}\p{N}])(?:bilingual|dual subs?)(?![\p{L}\p{N}])/u;
-/** Whether `rest` (a label's tokens) names a language other than `language`: 'English' on a Japanese track, 'Cantonese'
- * on a Chinese one, a Chinese script on anything but Chinese or Cantonese, two languages at once. Short Latin tokens are
- * not read as codes here ('ts', 'adv', 'qc'): only names count. */
-function namesAnother(rest: readonly string[], language: string): boolean {
+/** Whether `rest` (a label's tokens) names a language other than `language` (or than `own`'s, ownLanguages): 'English'
+ * on a Japanese track, 'Cantonese' on a Chinese one whose text wasn't read, a Chinese script on anything but Chinese or
+ * Cantonese, two languages at once. Short Latin tokens are not read as codes here ('ts', 'adv', 'qc'): only names count. */
+function namesAnother(rest: readonly string[], language: string, own: readonly string[]): boolean {
 	if (BILINGUAL.test(rest.join(' '))) return true;
 	return rest.some((w) => {
 		if (/^\p{Script=Latin}{1,3}$/u.test(w)) return false;
 		if (!isChinese(language) && SCRIPT_WORDS.has(w)) return true;
 		const named = languageFromName(w);
-		return !!named && named !== language;
+		return !!named && !own.includes(named);
 	});
 }
 /** What a track's label says of it in `language`, its tier: 'plain' (plainLabel); 'qualified' (its language's names or
@@ -297,14 +305,15 @@ function namesAnother(rest: readonly string[], language: string): boolean {
  * or Macau); 'other' (anything else it doesn't read: a group's or a translator's name, a number, honorifics). Null only
  * when the label names another language (namesAnother): then it says the tag is wrong, or the text is in two languages. */
 function labelKind(t: TrackChoice, language: string): LabelKind | null {
-	if (plainLabel(t, language)) return 'plain';
+	const own = ownLanguages(t, language);
+	if (plainLabel(t, language, own)) return 'plain';
 	const sdh = without(tokens(t.name ?? ''), SDH_WORDS);
 	const rest = without(sdh.rest, [...QUALIFIERS, ...regionNames(language)]).rest;
-	if (namesAnother(rest, language)) return null;
+	if (namesAnother(rest, language, own)) return null;
 	const secondary = without(rest, language === 'zh' ? [...SECONDARY, ...CANTONESE_REGIONS] : SECONDARY);
 	if (secondary.found) return 'secondary';
 	if (rest.length < sdh.rest.length || sdh.found) {
-		if (plainName(rest.join(' '), language)) return sdh.found ? 'sdh' : 'qualified';
+		if (plainName(rest.join(' '), language, own)) return sdh.found ? 'sdh' : 'qualified';
 	}
 	return 'other';
 }

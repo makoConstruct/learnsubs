@@ -131,8 +131,13 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   subtitle track whose tag or name says Chinese or Cantonese is in the one its text reads as (`trackLanguage`, from the
   track's `textLanguage`: `languageFromText` in `text-language.ts`, two distinct characters of written Cantonese such as
   嘅 "of", 唔 "not", 佢 "he" and 哋 (plural) in its first 400 lines), and only between those two: text read as anything else, or not read, leaves
-  the tag's language. The debugger notes such a track as `in zh, by its text` (or `yue`). A supplied translation's
-  language (`subtitleLanguage`) goes the same way. Written Cantonese in simplified characters is never a Cantonese
+  the tag's language. The debugger notes such a track as `in zh, by its text` (or `yue`). Where the text decided, a
+  label naming either variety names the track's own language, not another one (`ownLanguages`): it makes the same claim
+  as the tag the text overrode. So written Cantonese labelled 中文 "Chinese", 繁體中文 "traditional Chinese", `Chinese`
+  or `Cantonese Chinese` is plain, and written Chinese labelled 粵語 "Cantonese" for the audio beside it is not ruled out.
+  A label naming any other language beside Chinese (`中文/English`) still rules the track out, and a track whose text
+  wasn't read is judged by its label as before. A supplied translation's language (`subtitleLanguage`) goes the same
+  way, where its tag, its track's name or its file's name (`film.zh.srt`) says Chinese or Cantonese. Written Cantonese in simplified characters is never a Cantonese
   film's spoken line (the design's decision D8: the film is transcribed), however its script is known: by its tag or
   name (`trackScript`), else by its text (`textScript`, `hanScript`).
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,

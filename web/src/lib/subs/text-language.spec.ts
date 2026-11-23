@@ -66,6 +66,12 @@ describe('subtitleLanguage', () => {
 		expect(subtitleLanguage({ tag: 'zh' }, lines('お前が何をしたいのか分からないけど、今はその時じゃない。'), 'en')).toBe('zh'); // Japanese text
 		expect(subtitleLanguage({ tag: 'en' }, cantonese, 'de')).toBe('en');
 	});
+	it('takes a Chinese file\'s text over the language its name gives, as over a tag', () => {
+		expect(subtitleLanguage({ fileName: 'film.zh.srt' }, cantonese, 'en')).toBe('yue');
+		expect(subtitleLanguage({ fileName: 'film.yue.srt' }, writtenChinese, 'en')).toBe('zh');
+		expect(subtitleLanguage({ fileName: 'film.en.srt' }, cantonese, 'de')).toBe('en');
+		expect(subtitleLanguage({ fileName: 'film.zh.srt' }, undefined, 'en')).toBe('zh');
+	});
 });
 
 describe('textTraits', () => {

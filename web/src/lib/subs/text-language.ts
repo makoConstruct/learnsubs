@@ -79,8 +79,9 @@ export function textTraits(text: string): { textLanguage?: string; textScript?: 
 }
 
 /** A subtitle file's or track's language: its tag, its name (a file's, `film.fr.srt` or `Film French.srt`), its text,
- * else `fallback`. Only a language a translation can be in counts. Where the tag or the track's name says Chinese or
- * Cantonese and the text is one of them, the text's: Hong Kong releases tag written Cantonese and written Chinese alike. */
+ * else `fallback`. Only a language a translation can be in counts. Where the tag, the track's name or the file's name
+ * says Chinese or Cantonese and the text is one of them, the text's: Hong Kong releases tag written Cantonese and written
+ * Chinese alike. */
 export function subtitleLanguage(source: { tag?: string; name?: string; fileName?: string }, lines: readonly string[] | undefined, fallback: string): string {
 	const usable = (code: string | null | undefined) => (code && isTranslationLanguage(code) ? code : undefined);
 	const tag = source.tag ? normalizeLanguage(source.tag) : undefined;
@@ -92,10 +93,8 @@ export function subtitleLanguage(source: { tag?: string; name?: string; fileName
 		return usable(languageFromName(parts.slice(-2).join(' ')));
 	};
 	const fromText = () => usable(lines && languageFromText(lines));
-	const labelled = usable(tag) ?? usable(source.name && languageFromName(source.name));
-	if (labelled) {
-		const read = isChinese(labelled) ? fromText() : undefined;
-		return read && isChinese(read) ? read : labelled;
-	}
-	return fromFile() ?? fromText() ?? fallback;
+	const labelled = usable(tag) ?? usable(source.name && languageFromName(source.name)) ?? fromFile();
+	if (!labelled) return fromText() ?? fallback;
+	const read = isChinese(labelled) ? fromText() : undefined;
+	return read && isChinese(read) ? read : labelled;
 }
