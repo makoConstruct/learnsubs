@@ -654,15 +654,14 @@ unchanged). Adopted:
 
 - In a transcript (`yue.heard`) and wherever simplified Cantonese is made traditional (`han.to_hant(...,
   cantonese=True)`: a simplified Cantonese source's or translation's traditional rendering, a simplified Cantonese
-  translation's word glosses), and in a Cantonese gloss's lines after their checks (`han.cantonese_spellings`; its
-  word glosses not yet, `work/cantonese-followups/conventions/held-wordgloss.txt`): 揾 "look for", where rule 4
-  wrote 搵, and 12 rules of one-for-one spellings (`han.SPELLINGS`): 唔使 "no need", 淨係 "only", 傾偈 "chat" (not
-  in 傾計劃 "discuss the plan"), 攰 "tired", 郁 "move", 撳 "press", 爹哋 "daddy", 唔止 and 唔單止 "not only", 只係
-  "only" (not in 神祇 "deity"), 證, 唯有 "can only", 打攪 "disturb". On the three transcripts they change 0, 2.3 and
-  2.4 characters per 1,000 (only 揾, 4 times); 0.13 per 1,000 on HKCanCor, 0.97 on UD; no reading, no line's length,
-  no character the site's text-language check counts for Cantonese. (One reading does change where it fires: `s2tw`
-  makes 唔单只 唔單隻, the measure word zek3, which the rule makes 唔單止 zi2; it occurs in none of those texts, twice
-  in WSYue-eval.)
+  translation's word glosses), and in a Cantonese gloss's lines and word glosses after their checks, the word glosses'
+  labels mended first (`han.cantonese_spellings`; no label the notes tell holds a character it changes): 揾 "look for",
+  where rule 4 wrote 搵, and 12 rules of one-for-one spellings (`han.SPELLINGS`): 唔使 "no need", 淨係 "only", 傾偈 "chat"
+  (not in 傾計劃 "discuss the plan"), 攰 "tired", 郁 "move", 撳 "press", 爹哋 "daddy", 唔止 and 唔單止 "not only", 只係 "only" (not
+  in 神祇 "deity"), 證, 唯有 "can only", 打攪 "disturb". On the three transcripts they change 0, 2.3 and 2.4 characters per
+  1,000 (only 揾, 4 times); 0.13 per 1,000 on HKCanCor, 0.97 on UD; no reading, no line's length, no character the
+  site's text-language check counts for Cantonese. (One reading does change where it fires: `s2tw` makes 唔单只 唔單隻, the
+  measure word zek3, which the rule makes 唔單止 zi2; it occurs in none of those texts, twice in WSYue-eval.)
 - Readings: 㗇 gaa5, 嚱 he2, 哩 le5, 嚛 lok3, 嚕 lu3 where one closes a clause and no lexicon word holds it (ToJyutping
   read another syllable: 哩 li1, 嚕 lou1). On E7's references only 哩 occurs so: 2 readings made right of 161,045
   HKCanCor characters, none made wrong. None occurs in the three transcripts. The table's other 21 disagreements with

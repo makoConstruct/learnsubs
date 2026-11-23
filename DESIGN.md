@@ -501,9 +501,10 @@ stored as written and rendered traditional the same way as a transcript is made 
   removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and twelve Cantonese spelling rules
   (`han.CANTONESE`: 系 to 係 "to be" outside 系統 "system", the particles 㗎 and 呢, 隻 the measure word after 呢
   "this", 嗰 "that", 揾 "look for" and the like), then the CantoCaptions conventions' one-for-one spellings
-  (`han.SPELLINGS`, 2026-11-24: 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's lines get
-  these and 揾 after its checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse), Hong Kong's
-  character forms (説 裏 着, the owner's to decide) and the conventions' punctuation (`docs/language-support.md`).
+  (`han.SPELLINGS`, 2026-11-24: 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's lines and word
+  glosses get these and 揾 after their checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse),
+  Hong Kong's character forms (説 裏 着, the owner's to decide) and the conventions' punctuation
+  (`docs/language-support.md`).
 - **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are
   aligned inside its span before any line is cut (`align.chunk_words`), MMS reading toneless pinyin; a word the aligner
   has no letters for (an English word, 㗎, 嗰) is put beside its timed neighbours, and no word lasts over 1.0 s plus

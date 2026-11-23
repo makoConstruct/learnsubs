@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import random
+import re
 import shutil
 import tempfile
 import unittest
@@ -590,6 +591,25 @@ class GlossUnitsTest(unittest.TestCase):
                 [kept] = list(self.cache.iterdir())  # the model's own text: a replay mends it again
                 self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
                                  [answered[i] for i in (3, 7, 11)])
+
+    def test_a_cantonese_word_gloss_is_spelt_as_cantocaptions_writes_it_and_cached_as_answered(self):
+        # 搵 "look for", 傾計 "chat", 唔駛 "no need" as the conventions spell them (han.cantonese_spellings)
+        answered = {3: ["今日", "[話題]", "好", "天氣", "係", "[係咪]"], 7: ["邊度", "[方向]", "搵", "[禮貌]", "傾計"],
+                    11: ["唔駛"]}
+        spelt = {3: answered[3], 7: ["邊度", "[方向]", "揾", "[禮貌]", "傾偈"], 11: ["唔使"]}
+        out, sent, _ = self.run_units(lambda body, _: answer([answered[i] for i in asked_ids(body)]), units=THREE,
+                                      tr="yue")
+        self.assertEqual((out[0], len(sent)), ({str(i): g for i, g in spelt.items()}, 1))
+        [kept] = list(self.cache.iterdir())
+        self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
+                         [answered[i] for i in (3, 7, 11)])
+
+    def test_the_spellings_leave_every_label_the_notes_tell_as_told(self):
+        # they run after the labels are mended (_mended), so a label must come out of them as it went in
+        labels = {m for path in (Path(langs.__file__).parent / "noted").glob("*.json")
+                  for m in re.findall(r"\[[^\[\]]+\]", path.read_text(encoding="utf-8"))}
+        self.assertGreater(len(labels), 100)
+        self.assertEqual([l for l in labels if langs.han.cantonese_spellings(l) != l], [])
 
     def test_three_answers_in_another_script_are_three_requests_and_never_halved(self):
         out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")

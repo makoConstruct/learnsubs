@@ -418,6 +418,10 @@ async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, fl
     answers = _mended(lang, todo, [a for p in parts for a in p], told)  # the cache keeps each answer as it came
     if tr.region is not None and tr.script == "Hant":  # Taiwan's, mended as its line gloss is (gloss.gloss_srt)
         answers = [None if a is None else [han.mend_simplified(g) for g in a] for a in answers]
+    if tr.code == "yue":
+        # Cantonese as CantoCaptions spells it, as its line gloss is (gloss.gloss_srt): last, once the labels are as
+        # told; no label the notes tell holds a character the spellings change (none in noted/yue.json or zh.json)
+        answers = [None if a is None else [han.cantonese_spellings(g) for g in a] for a in answers]
     out = {str(u["id"]): a for u, a in zip(todo, answers, strict=True) if a is not None}
     if failed:
         print(f"  word glosses: {len(failed)} request{'s' if len(failed) != 1 else ''} failed, the first: {failed[0]}",
