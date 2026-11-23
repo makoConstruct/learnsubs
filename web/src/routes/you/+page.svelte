@@ -172,7 +172,7 @@
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.what')}</th><th class="num">{t('site.you.amount')}</th></tr></thead>
 				<tbody>{#each statement.data as line (line._id)}
 					<tr><td>{day(line._creationTime)}</td>
-						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else if line.kind === 'card'}{t('site.you.lineCard')}{:else if line.kind === 'gift'}{t(line.delta < 0 ? 'site.you.lineGiftTo' : 'site.you.lineGiftFrom', { email: line.email ?? '' })}{:else}{t('site.you.lineGrant')}{/if}</td>
+						<td>{#if line.kind === 'job' && line.jobId}<a href="/job/{line.jobId}">{line.title ? (line.target ? t('site.you.lineGloss', { language: languageName(line.target, line.targetRegion), title: lineTitle(line) }) : t('site.you.lineJob', { title: lineTitle(line) })) : t('site.you.lineJobGone')}</a>{:else if line.kind === 'card'}{t('site.you.lineCard')}{:else if line.kind === 'gift'}{t(line.delta < 0 ? 'site.you.lineGiftTo' : 'site.you.lineGiftFrom', { email: line.email ?? '' })}{:else}{t('site.you.lineGrant')}{/if}</td>
 						<td class="num">{line.delta > 0 ? '+' : ''}{usd(line.delta)}</td></tr>
 				{/each}</tbody>
 			</table></div>
@@ -182,7 +182,7 @@
 			<div class="tablewrap"><table class="list">
 				<thead><tr><th>{t('site.you.when')}</th><th>{t('site.you.film')}</th><th>{t('site.you.status')}</th><th class="num">{t('site.you.charged')}</th></tr></thead>
 				<tbody>{#each history.data as job (job._id)}
-					<tr><td>{day(job._creationTime)}</td><td><a href={job.entryNo === undefined ? `/job/${job._id}` : `/entry/${job.entryNo}`}>{job.target ? t('site.you.lineGloss', { language: languageName(job.target), title: job.title }) : job.title}</a>{#if job.titles}<OtherTitles metadata={{ titles: job.titles }} shown={job.title} />{/if}</td><td><a href="/job/{job._id}">{t(`make.job.status.${job.status}`)}</a></td>
+					<tr><td>{day(job._creationTime)}</td><td><a href={job.entryNo === undefined ? `/job/${job._id}` : `/entry/${job.entryNo}`}>{job.target ? t('site.you.lineGloss', { language: languageName(job.target, job.targetRegion), title: job.title }) : job.title}</a>{#if job.titles}<OtherTitles metadata={{ titles: job.titles }} shown={job.title} />{/if}</td><td><a href="/job/{job._id}">{t(`make.job.status.${job.status}`)}</a></td>
 						<td class="num">{#if job.charged !== undefined}{usd(job.charged)}{:else if job.free}{t('site.you.free')}{:else if job.estimate && (job.status === 'queued' || job.status === 'running')}<span class="dim">{usd(job.estimate.low)}–{usd(job.estimate.high)}</span>{/if}</td></tr>
 				{/each}</tbody>
 			</table></div>

@@ -12,11 +12,13 @@
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import { languageName } from '#lib/languages.ts';
+	import { languageName, parseTranslationTag } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
-	// A gloss language carried from the listing goes on to the versions, and from them to /watch.
+	// A gloss language carried from the listing (a translationTag: 'zh-TW') goes on to the versions, and from them to
+	// /watch. The episodes' column is its language's, named as the tag is.
 	const gloss = $derived(glossParam(page.url.searchParams));
+	const glossColumn = $derived(gloss ? parseTranslationTag(gloss)! : { language: nativeLanguage.code });
 	import { picked } from '#lib/picked.svelte.ts';
 	import { goto } from '$app/navigation';
 	import DropZone from '#lib/DropZone.svelte';
@@ -182,8 +184,8 @@
 		{#each work.seasons as season (season.seasonNumber)}
 			<section class="section">
 				<h3>{season.seasonNumber === 0 ? t('site.work.specials') : t('site.work.season', { n: season.seasonNumber })}</h3>
-				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th></th><th>{t('site.entry.spoken')}</th><th>{languageName(gloss ?? nativeLanguage.code)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
-					<tbody>{#each season.episodes as episode (episode.id)}<tr><td>{episode.episodeNumber}</td><td><a href={withGloss(episode.href, gloss)}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td class="level">{#if episode.level}<LevelMark level={episode.level} />{/if}</td><td><SpokenList codes={episode.languages} {originals} /></td><td><TranslationCell pairs={episode.pairs} language={gloss ?? nativeLanguage.code} href={episode.href} {originals} /></td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
+				<div class="tablewrap"><table class="list"><thead><tr><th>{t('site.work.colEpisode')}</th><th>{t('site.listings.colTitle')}</th><th></th><th>{t('site.entry.spoken')}</th><th>{languageName(glossColumn.language, glossColumn.region)}</th><th class="num">{t('site.listings.colVersions')}</th></tr></thead>
+					<tbody>{#each season.episodes as episode (episode.id)}<tr><td>{episode.episodeNumber}</td><td><a href={withGloss(episode.href, gloss)}>{episode.title}</a>{#if episode.metadata}<OtherTitles metadata={episode.metadata} shown={episode.title} />{/if}</td><td class="level">{#if episode.level}<LevelMark level={episode.level} />{/if}</td><td><SpokenList codes={episode.languages} {originals} /></td><td><TranslationCell pairs={episode.pairs} language={glossColumn.language} carry={gloss ?? undefined} href={episode.href} {originals} /></td><td class="num">{episode.entryCount}</td></tr>{/each}</tbody>
 				</table></div>
 			</section>
 		{/each}

@@ -18,7 +18,7 @@
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation, hasTranslation, textChars } from '#lib/learnsub/versions.ts';
-	import { LANGUAGES, SPOKEN, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, languageName, parseTranslationTag, translationKey } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -228,14 +228,18 @@
 		}
 	}
 
-	// A source can have a gloss added in any language it has no translation in: offered in the viewer's own when it lacks
-	// that, and in another on request.
-	const glossOptions = $derived(entryKey && timings ? glossLanguages(timings.translations.map((tr) => tr.language)) : []);
+	// A source can have a gloss added in any language, or region of one, it has no translation in (glossOptions are
+	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it lacks that, and in
+	// another on request.
+	const glossOptions = $derived(entryKey && timings ? glossLanguages(timings.translations) : []);
 	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code));
-	// A language carried from the listing (`gloss`) starts chosen.
+	// A tag carried from the listing (`gloss`) starts chosen.
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
-	const missingLanguage = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
+	// The tag of the gloss offered, its language and region, and its name.
+	const missingTag = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
+	const missing = $derived(missingTag ? parseTranslationTag(missingTag) : null);
+	const missingName = $derived(missing ? languageName(missing.language, missing.region) : '');
 	// While the job that made the source shown is queued or running, its translations may be on their way: the missing one
 	// is said, but none is offered to be added (entries.layers `making`). Subscribed, so the offers come once it has ended.
 	const liveLayers = useQuery(api.entries.layers, () => (entry.data && !guest ? { entryId: entry.data._id } : 'skip'));
@@ -252,12 +256,12 @@
 	const behind = $derived(timings !== null && live !== null && live !== settled);
 	// With nothing to say about a gloss yet, the offer of one in another language is a link under the player.
 	const glossLink = $derived(ready && !making && !behind && glossOptions.length > 0 && !nativeMissing && !glossOther);
-	const listed = (translations: readonly { kind: string; language: string }[]) => translations.map((x) => `${x.kind} ${x.language}`).sort().join();
+	const listed = (translations: readonly { kind: string; language: string; region?: string | null }[]) => translations.map(translationKey).sort().join();
 	$effect(() => {
 		const now = live;
 		if (!behind || now === null || choosing !== null) return;
 		untrack(() => {
-			// Just opened, with the translations that are current: each layer says its kind and language from inside.
+			// Just opened, with the translations that are current: each layer says its kind, language and region from inside.
 			if (settled === null && listed(timings!.translations) === listed(liveSource!.translations)) settled = now;
 			else if (reopening !== now) void reopenSource(now);
 		});
@@ -281,7 +285,7 @@
 	}
 	// The source shown's dialogue: a free job is predicted from it (economy.ts FREE_MAX_USD), however short the film.
 	const srcChars = $derived(timings ? textChars(timings.source) : 0);
-	const offer = useQuery(api.economy.offer, () => (missingLanguage && entry.data
+	const offer = useQuery(api.economy.offer, () => (missing && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: 0, hasSrcSubs: false, hasTrSubs: false, addition: true } : 'skip'));
 	let adding = $state(false), addError = $state(''), sameAsked = $state(false);
 	// Add gloss is never greyed out: a press while the offer or a chosen source is on its way waits for them, and one
@@ -300,19 +304,20 @@
 			glossSection?.querySelector<HTMLElement>('input[type=email]')?.focus({ preventScroll: true });
 			return;
 		}
-		if (missingLanguage === entry.data?.lang) sameAsked = true;
+		if (missing?.language === entry.data?.lang) sameAsked = true;
 		else void addGloss();
 	}
 	$effect(() => { if (glossWanted && offer.data && choosing === null) untrack(pressGloss); });
 	async function addGloss() {
 		const fp = picked.fp, f = picked.file, handle = picked.handle;
-		if (!entrySource || !fp || !f || !entryKey || !missingLanguage || choosing) return;
+		const gloss = missing;
+		if (!entrySource || !fp || !f || !entryKey || !gloss || choosing) return;
 		const o = offer.data, choice = o?.kind === 'credit' ? glossTopUp : null, tab = checkoutTab(choice);
 		adding = true; addError = '';
 		try {
 			// Short of credit, the top-up chosen beside the button first, as /get does.
 			if (o?.kind === 'credit') await topUp(client, choice!, { key: crypto.randomUUID(), tab, covers: o.high });
-			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: missingLanguage, srcChars, upTo: o?.kind === 'paid' || o?.kind === 'credit' ? o.high : 0 });
+			const jobId = await client.mutation(api.jobs.addTranslation, { sourceId: entrySource, fp, size: f.size, key: entryKey, target: gloss.language, ...(gloss.region && { targetRegion: gloss.region }), srcChars, upTo: o?.kind === 'paid' || o?.kind === 'credit' ? o.high : 0 });
 			await rememberKey(`job:${jobId}`, entryKey); // the job page opens the result without asking for the video
 			await rememberJobVideo(jobId, handle);
 			await goto(`/job/${jobId}`);
@@ -676,22 +681,22 @@
 	<div class="better"><BetterVersionNotice language={e.lang} onmake={() => goto(`/get?make=${e.no}`)} /></div>
 {/if}
 {#if ready && (making || behind)}
-	{#if missingLanguage}<p class="measure add-gloss">{t('watch.gloss.missing', { language: languageName(missingLanguage) })}</p>{/if}
+	{#if missing}<p class="measure add-gloss">{t('watch.gloss.missing', { language: missingName })}</p>{/if}
 {:else if ready && glossOptions.length && (nativeMissing || glossOther)}
 	<section class="measure add-gloss" bind:this={glossSection}>
-		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingLanguage ?? ''} disabled={adding}
+		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingTag ?? ''} disabled={adding}
 			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
-			{#if !missingLanguage}<option value="">—</option>{/if}
-			{#each glossOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
+			{#if !missingTag}<option value="">—</option>{/if}
+			{#each glossOptions as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{languageName(option.language, option.region)}</option>{/each}
 		</select></p>
-		{#if missingLanguage}
-			<p>{t('watch.gloss.missing', { language: languageName(missingLanguage) })}
-				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: languageName(missingLanguage) })}{#if offer.data?.kind === 'paid' || offer.data?.kind === 'credit'}<Price low={offer.data.low} high={offer.data.high} />{/if}</button></p>
+		{#if missing}
+			<p>{t('watch.gloss.missing', { language: missingName })}
+				<button type="button" class="btn alt small" disabled={adding} aria-busy={glossWanted} onclick={pressGloss}>{t('watch.gloss.add', { language: missingName })}{#if offer.data?.kind === 'paid' || offer.data?.kind === 'credit'}<Price low={offer.data.low} high={offer.data.high} />{/if}</button></p>
 			{#if offer.data?.kind === 'credit'}<ShortCredit need={offer.data.need} bind:choice={glossTopUp} />{/if}
-			{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: languageName(missingLanguage) }), true)}{/if}
+			{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: missingName }), true)}{/if}
 		{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
-		{#if sameAsked && missingLanguage}<SameLanguage language={missingLanguage} onconfirm={addGloss} />{/if}
+		{#if sameAsked && missing}<SameLanguage language={missing.language} onconfirm={addGloss} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
 {/if}

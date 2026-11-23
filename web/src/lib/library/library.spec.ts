@@ -91,10 +91,13 @@ describe('carrying a gloss language', () => {
 		expect(withGloss('/library/film-1', 'ko')).toBe('/library/film-1?gloss=ko');
 		expect(withGloss('/watch?entry=42', 'ko')).toBe('/watch?entry=42&gloss=ko');
 		expect(withGloss('/entry/42', null)).toBe('/entry/42');
+		expect(glossParam(new URL(withGloss('/watch?entry=1', 'zh-TW'), 'https://x.invalid').searchParams)).toBe('zh-TW');
 	});
 	it('reads only a language a gloss can be made in', () => {
 		expect(glossParam(new URLSearchParams('gloss=ko'))).toBe('ko');
+		expect(glossParam(new URLSearchParams('gloss=zh-TW'))).toBe('zh-TW');
 		expect(glossParam(new URLSearchParams('gloss=nonsense'))).toBeNull();
+		for (const tag of ['zh-HK', 'zh-tw', 'xx']) expect(glossParam(new URLSearchParams({ gloss: tag }))).toBeNull();
 		expect(glossParam(new URLSearchParams(''))).toBeNull();
 	});
 });

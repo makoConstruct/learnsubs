@@ -175,7 +175,7 @@
 	<div class="mast measure">
 		<div class="kicker"><bdi>{j.title}</bdi>{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
-			{#if j.kind === 'gloss' && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target) })}{/if}
+			{#if j.kind === 'gloss' && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target, j.targetRegion) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target, j.targetRegion) })}{/if}
 			{:else if j.kind === 'subtitles' && j.target}{#if j.status === 'done'}{t('make.job.subtitlesReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingSubtitles', { language: languageName(j.target) })}{/if}
 			{:else if j.status === 'done'}{t('make.job.ready')}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.making')}{/if}
 		</h1>

@@ -1,4 +1,4 @@
-import { isSpoken, isTranslationLanguage, normalizeLanguage } from '../languages';
+import { isSpoken, isTranslationLanguage, normalizeLanguage, parseTranslationTag } from '../languages';
 
 /** The listing's filters from its URL. Without a language there, it's the one the viewer is learning; `lang=all` is all. */
 export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null, native = 'en') {
@@ -77,12 +77,14 @@ export function translationStates(pairs: Pairs, language: string, spoken?: strin
 	return others.length ? originalFirst(others, (s) => s.spoken, originals) : states.slice(0, 1);
 }
 
-/** A link that carries the language a gloss is wanted in, through the title and entry pages to /watch (`gloss`). */
-export function withGloss(href: string, language: string | null | undefined): string {
-	if (!language) return href;
+/** A link that carries the language a gloss is wanted in, as a translationTag ('ko', 'zh-TW'), through the title and
+ * entry pages to /watch (`gloss`). */
+export function withGloss(href: string, tag: string | null | undefined): string {
+	if (!tag) return href;
 	const url = new URL(href, 'https://x.invalid');
-	url.searchParams.set('gloss', language);
+	url.searchParams.set('gloss', tag);
 	return url.pathname + url.search;
 }
-/** The language a page was asked to carry towards a gloss, if it's one a gloss can be made in. */
-export const glossParam = (params: Pick<URLSearchParams, 'get'>) => { const code = params.get('gloss'); return code && isTranslationLanguage(code) ? code : null; };
+/** The translationTag a page was asked to carry towards a gloss, if it's one a gloss can be made in (parseTranslationTag:
+ * 'ko' or 'zh-TW', not 'zh-HK' or 'zh-tw'). */
+export const glossParam = (params: Pick<URLSearchParams, 'get'>) => { const tag = params.get('gloss'); return tag && parseTranslationTag(tag) ? tag : null; };
