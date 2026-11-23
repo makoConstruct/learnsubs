@@ -128,16 +128,36 @@ class CantoneseRulesTest(unittest.TestCase):
         self.assertEqual(han.to_hant("即系好犀利", cantonese=True), "即係好犀利")  # "that is, really amazing"
 
     def test_huh_and_a_bit_but_not_scare(self):
-        # s2tw makes every 吓 嚇 "scare"; rule 6 makes it 吓 again before a punctuation mark or after a verb
-        self.assert_cantonese([("吓？", "吓？"),              # "huh?"
-                               ("高少少吓。", "高少少吓。"),  # "a bit higher"
-                               ("睇吓我", "睇吓我"),          # "take a look at me"
-                               ("等吓", "等吓"),              # "wait a moment"
-                               ("唔好吓我", "唔好嚇我"),      # "don't scare me"
-                               ("吓一跳", "嚇一跳"),          # "gave a start"
-                               ("自己吓自己", "自己嚇自己"),  # "scaring yourself"
-                               ("惊吓。", "驚嚇。"),          # "fright"
-                               ("吓死", "嚇死")])             # "scared to death"
+        # s2tw makes every 吓 嚇 "scare"; rule 6 makes it 吓 again but where it means "scare"
+        self.assert_cantonese([("吓？", "吓？"),                      # "huh?"
+                               ("高少少吓。", "高少少吓。"),          # "a bit higher"
+                               ("高少少吓啦", "高少少吓啦"),          # "a bit higher, come on"
+                               ("吓话？", "吓話？"),                  # "huh, what did you say?"
+                               ("吓咩？", "吓咩？"),                  # "huh, what?"
+                               ("吓吓都系咁", "吓吓都係咁"),          # "it's like that every time"
+                               ("一吓就", "一吓就"),                  # "all at once"
+                               ("咁样吓，", "咁樣吓，"),              # "like this, a bit,"
+                               ("睇吓我", "睇吓我"),                  # "take a look at me"
+                               ("等吓", "等吓"),                      # "wait a moment"
+                               ("等吓一齐去", "等吓一齊去"),          # "let's go together in a moment"
+                               ("试吓得唔得", "試吓得唔得"),          # "try whether it works"
+                               ("帮吓手", "幫吓手"),                  # "lend a hand"
+                               ("帮吓我", "幫吓我"),                  # "help me out"
+                               ("借吓你支笔", "借吓你支筆"),          # "borrow your pen a moment"
+                               ("用吓你部电脑", "用吓你部電腦"),      # "use your computer a moment"
+                               ("唞吓先", "唞吓先"),                  # "rest a bit first"
+                               ("佢话‘吓’", "佢話‘吓’"),              # "he said 'huh'"
+                               ("唔好吓我", "唔好嚇我"),              # "don't scare me"
+                               ("吓我一跳", "嚇我一跳"),              # "gave me a start"
+                               ("吓一跳", "嚇一跳"),                  # "gave a start"
+                               ("自己吓自己", "自己嚇自己"),          # "scaring yourself"
+                               ("吓你哋", "嚇你哋"),                  # "scare you all"
+                               ("俾佢吓到", "俾佢嚇到"),              # "got scared by him"
+                               ("吓亲", "嚇親"),                      # "startled"
+                               ("吓死", "嚇死"),                      # "scared to death"
+                               ("吓窒", "嚇窒"),                      # "stunned with fright"
+                               ("惊吓。", "驚嚇。"),                  # "fright"
+                               ("恐吓", "恐嚇")])                     # "threaten"
 
     def test_move_but_not_gloom(self):
         # s2tw makes every 郁 鬱 "gloomy"; rule 7 makes it 郁 "move" outside these words
@@ -152,7 +172,8 @@ class CantoneseRulesTest(unittest.TestCase):
         self.assert_cantonese([("其实咧，", "其實呢，"),      # "actually..."
                                ("有咩分别咧？", "有咩分別呢？"),  # "what's the difference?"
                                ("大大咧咧", "大大咧咧"),      # "happy-go-lucky"
-                               ("咧嘴笑", "咧嘴笑")])         # "grin"
+                               ("咧嘴笑", "咧嘴笑"),          # "grin"
+                               ("咧开嘴", "咧開嘴")])         # "grin"
 
     def test_the_measure_word_but_not_only(self):
         # s2tw already writes 隻 in 呢只手, 一只狗, and in 半只鹅 "half a goose", 几只 "a few", 两只 "two"; it leaves 只
@@ -161,7 +182,9 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("嗰只系", "嗰隻係"),          # "that one is"
                                ("一只狗", "一隻狗"),          # "a dog"
                                ("同一只", "同一隻"),          # "the same one"
-                               ("万一只系", "萬一只係")])      # "what if it's only"
+                               ("万一只系", "萬一只係"),       # "what if it's only"
+                               # s2tw itself writes 隻 here, and no rule turns it back: "can only" keeps 隻
+                               ("唯一只能", "唯一隻能")])
 
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant
@@ -171,11 +194,11 @@ class CantoneseRulesTest(unittest.TestCase):
                  ("𠮶個", "嗰個"),      # "that one"
                  ("揾工", "搵工"),      # "look for work"
                  ("做曬", "做晒"),      # "all done"
-                 ("嚇？", "吓？"),      # "huh?"
+                 ("幫嚇我", "幫吓我"),  # "help me out": the verb before it outweighs 我 after
                  ("唔好鬱", "唔好郁"),  # "don't move"
                  ("譁", "嘩"),          # "wow"
                  ("噶喇", "㗎喇"),      # a particle
-                 ("其實咧，", "其實呢，"),  # "actually..."
+                 ("其實咧，佢咧開嘴", "其實呢，佢咧開嘴"),  # "actually, he grinned"
                  ("箇", "個"),          # the measure word
                  ("同一只", "同一隻")]  # "the same one"
         self.assertEqual(len(han.CANTONESE), len(cases))
