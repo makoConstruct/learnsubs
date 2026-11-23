@@ -128,18 +128,29 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   cases and changed one earlier choice (Terminator Salvation: `Full` over `SDH`).
 - **A Chinese track's text decides between Chinese and Cantonese, once the form has read it.** Hong Kong releases tag
   written Cantonese (the spoken words) and standard written Chinese (a translation of them) alike `chi` or `zh`. A
-  subtitle track whose tag or name says Chinese or Cantonese is in the one its text reads as (`trackLanguage`, from the
-  track's `textLanguage`: `languageFromText` in `text-language.ts`, two distinct characters of written Cantonese such as
-  嘅 "of", 唔 "not", 佢 "he" and 哋 (plural) in its first 400 lines), and only between those two: text read as anything else, or not read, leaves
-  the tag's language. The debugger notes such a track as `in zh, by its text` (or `yue`). Where the text decided, a
-  label naming either variety names the track's own language, not another one (`ownLanguages`): it makes the same claim
-  as the tag the text overrode. So written Cantonese labelled 中文 "Chinese", 繁體中文 "traditional Chinese", `Chinese`
-  or `Cantonese Chinese` is plain, and written Chinese labelled 粵語 "Cantonese" for the audio beside it is not ruled out.
-  A label naming any other language beside Chinese (`中文/English`) still rules the track out, and a track whose text
-  wasn't read is judged by its label as before. A supplied translation's language (`subtitleLanguage`) goes the same
-  way, where its tag, its track's name or its file's name (`film.zh.srt`) says Chinese or Cantonese. Written Cantonese in simplified characters is never a Cantonese
-  film's spoken line (the design's decision D8: the film is transcribed), however its script is known: by its tag or
-  name (`trackScript`), else by its text (`textScript`, `hanScript`).
+  subtitle track whose tag or name says Chinese or Cantonese is in the one its text reads as (`trackLanguage`, from
+  the track's `textLanguage`: `languageFromText` in `text-language.ts`, two distinct characters of written
+  Cantonese such as 嘅 "of", 唔 "not", 佢 "he" and 哋 (plural) in its first 400 lines), and only between those two:
+  text read as anything else, or not read, leaves the tag's language. The debugger notes such a track as
+  `in zh, by its text` (or `yue`), for the spoken line and the translation alike.
+
+  Where the text decided, a label naming either variety names the track's own language, not another one
+  (`ownLanguages`): it makes the same claim as the tag the text overrode. So written Cantonese labelled 中文
+  "Chinese", 繁體中文 "traditional Chinese", `Chinese` or `Cantonese Chinese` is plain, and written Chinese labelled
+  粵語 "Cantonese" for the audio beside it is not ruled out. A label that says Mandarin and not Cantonese (国语,
+  `Mandarin`: `namedVariety`) on text read as Cantonese contradicts the text and still names another language; one
+  naming both (粤语/国语 "Cantonese/Mandarin") is plain. A label naming any other language beside Chinese
+  (`中文/English`) still rules the track out, and a track whose text wasn't read is judged by its label as before.
+
+  Written Cantonese in simplified characters is never a Cantonese film's spoken line (the design's decision D8: the
+  film is transcribed). A track's script for this is the one measured from its text (`textScript`, `hanScript`)
+  where its text was read as Chinese or Cantonese and showed one script, else the one its tag or label says
+  (`trackScript`): 繁體 "traditional" on simplified text doesn't make it a candidate, and 简体 "simplified" on
+  traditional text doesn't rule it out. The other readers of a track's script (`hasScriptPair`, choosing between a
+  simplified and a traditional Chinese track, the translation's tie-break) go by the label, as before.
+
+  A supplied translation's language (`subtitleLanguage`) is decided by its text the same way, where its tag, its
+  track's name or its file's name (`film.zh.srt`) says Chinese or Cantonese.
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to

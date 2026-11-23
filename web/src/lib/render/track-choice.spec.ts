@@ -570,10 +570,25 @@ describe('a Chinese subtitle track, by its text', () => {
 		expect(choose([track(3, 'zh', '')]).considered[0].note).toBe('in zh');
 		expect(choose([track(3, 'yue', '', { textLanguage: 'zh' })]).considered[0].note).toBe('in zh, by its text');
 	});
-	it('is not, in simplified characters, even when only its text says so (D8)', () => {
+	it('is not, in simplified characters, even when only its text says so, or its label says otherwise (D8)', () => {
 		expect(choose([track(3, 'zh', '', { textLanguage: 'yue', textScript: 'Hans' })])).toMatchObject({ value: null, rule: 'none',
 			considered: [{ number: 3, note: 'in simplified characters' }] });
-		expect(choose([track(3, 'zh', '繁體', { textLanguage: 'yue', textScript: 'Hans' })])).toMatchObject({ value: 3 }); // its label says 繁體 "traditional"
+		// The script measured from its text wins over the one its label 繁體 "traditional" claims.
+		expect(choose([track(3, 'zh', '繁體', { textLanguage: 'yue', textScript: 'Hans' })])).toMatchObject({ value: null, rule: 'none',
+			considered: [{ number: 3, note: 'in simplified characters' }] });
+		// And the other way: labelled 简体 "simplified", its text traditional.
+		expect(choose([track(3, 'zh', '简体', { textLanguage: 'yue', textScript: 'Hant' })])).toMatchObject({ value: 3, rule: 'only-plain' });
+		// A track whose text was read but said no script is judged by its label.
+		expect(choose([track(3, 'zh', '简体', { textLanguage: 'yue' })])).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] });
+		expect(choose([track(3, 'zh', '繁體', { textLanguage: 'yue' })])).toMatchObject({ value: 3 });
+	});
+	it('takes a script from its text only where the text was read as Chinese or Cantonese', () => {
+		// Not read: its label 简体 "simplified", as before.
+		expect(choose([track(3, 'yue', '简体')])).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] });
+		expect(choose([track(3, 'yue', '繁體')])).toMatchObject({ value: 3 });
+		// Read as Japanese: neither its language nor its script counts.
+		expect(choose([track(3, 'yue', '', { textLanguage: 'ja', textScript: 'Hans' })])).toMatchObject({ value: 3, rule: 'only-plain' });
+		expect(choose([track(3, 'yue', '简体', { textLanguage: 'ja', textScript: 'Hant' })])).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] });
 	});
 	it('makes no simplified and traditional pair of a written-Chinese and a written-Cantonese track', () => {
 		// The Last Dance's labels, 简体 "simplified" and 繁体 "traditional", with the traditional one read as Cantonese.
@@ -613,6 +628,15 @@ describe('the label of a Chinese subtitle track whose text decided its variety',
 		const c = film('粤语', [track(3, 'yue', '粵語', writtenChinese)], 'zh');
 		expect(c).toMatchObject({ value: null, rule: 'none', considered: [{ number: 3, note: 'in zh, by its text' }] });
 	});
+	it('names another language when it says Mandarin and not Cantonese on written Cantonese: that contradicts the text', () => {
+		for (const name of ['国语', '國語', 'Mandarin', '普通话', 'Mandarin Chinese']) // "Mandarin" (national language, common speech)
+			expect(cantoneseFilm('chi', name, cantonese), name).toMatchObject({ value: null, rule: 'none', considered: [{ number: 3, note: `names another language: ${name}` }] });
+		// Both varieties, as for audio: plain.
+		for (const name of ['粤语/国语', 'Mandarin Cantonese']) // "Cantonese/Mandarin"
+			expect(cantoneseFilm('chi', name, cantonese), name).toMatchObject({ value: 3, rule: 'only-plain' });
+		// Written Chinese labelled Mandarin is plain, as it always was.
+		expect(mandarinFilm('chi', '国语', writtenChinese)).toMatchObject({ value: 3, rule: 'only-plain' });
+	});
 	it('still names another language beside Chinese as the label rules always have', () => {
 		for (const name of ['中文/English', 'Chinese English']) {
 			expect(cantoneseFilm('chi', name, cantonese), name).toMatchObject({ value: null, rule: 'none', considered: [{ note: `names another language: ${name}` }] });
@@ -630,7 +654,14 @@ describe('the label of a Chinese subtitle track whose text decided its variety',
 	});
 	it('never makes simplified written Cantonese the spoken line (D8)', () => {
 		expect(cantoneseFilm('chi', '中文', { textLanguage: 'yue', textScript: 'Hans' })).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] });
-		expect(cantoneseFilm('chi', '简体中文', { textLanguage: 'yue', textScript: 'Hant' })).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] }); // "simplified Chinese"
+		expect(cantoneseFilm('chi', '简体', { textLanguage: 'yue' })).toMatchObject({ value: null, considered: [{ note: 'in simplified characters' }] }); // "simplified", no script read
+		// Its text's script wins over its label's: 简体中文 "simplified Chinese" read as traditional is plain.
+		expect(cantoneseFilm('chi', '简体中文', { textLanguage: 'yue', textScript: 'Hant' })).toMatchObject({ value: 3, rule: 'only-plain' });
+	});
+	it('is noted by its text on the translation side too', () => {
+		const tr = chooseTracks({ audio: [{ number: 1, language: 'zh', name: '国语' }], text: [track(3, 'zh', '', cantonese), track(4, 'yue', '', writtenChinese), track(5, 'zh', '')],
+			spoken: ['zh', 'yue'], native: 'ja', learning: null }).trSubs;
+		expect(tr.considered.map((x) => x.note)).toEqual(['in yue, by its text', 'in zh, by its text', 'in zh']);
 	});
 	it('leaves a track in any other language as it was', () => {
 		const c = chooseTracks({ audio: [{ number: 1, language: 'jpn' }], text: [track(3, 'jpn', '日本語 Chinese', { textLanguage: 'zh' })], spoken: ['ja', 'zh', 'yue'], native: 'en', learning: null });

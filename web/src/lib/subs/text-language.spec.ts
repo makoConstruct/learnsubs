@@ -82,6 +82,14 @@ describe('textTraits', () => {
 		expect(textTraits(srt('我不知道你想要什么，但现在不是时候。'))).toEqual({ textLanguage: 'zh', textScript: 'Hans' });
 		expect(textTraits(srt('我不知道你想要什麼，但現在不是時候。'))).toEqual({ textLanguage: 'zh', textScript: 'Hant' }); // the same, traditional
 	});
+	it('reads ASS and WebVTT files as well', () => {
+		const line = '我唔知你想點，但係而家唔係時候，佢哋都喺度。'; // written Cantonese, traditional (as above)
+		const ass = '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+			+ Array.from({ length: 30 }, (_, i) => `Dialogue: 0,0:00:${String(i + 10).padStart(2, '0')}.00,0:00:${String(i + 10).padStart(2, '0')}.90,Default,,0,0,0,,{\\an8}${line}`).join('\n');
+		expect(textTraits(ass)).toEqual({ textLanguage: 'yue', textScript: 'Hant' });
+		const vtt = 'WEBVTT\n\n' + Array.from({ length: 30 }, (_, i) => `00:00:${String(i + 10).padStart(2, '0')}.000 --> 00:00:${String(i + 10).padStart(2, '0')}.900\n我不知道你想要什么，但现在不是时候。\n`).join('\n'); // written Chinese, simplified
+		expect(textTraits(vtt)).toEqual({ textLanguage: 'zh', textScript: 'Hans' });
+	});
 	it('leaves out what it cannot tell', () => {
 		expect(textTraits('')).toEqual({});
 		expect(textTraits(srt('I don’t know what you want from me, but this is not the way to do it.'))).toEqual({ textLanguage: 'en' });

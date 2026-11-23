@@ -5,8 +5,9 @@ export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
 	isForced?: boolean; commentary?: boolean; description?: boolean; original?: boolean;
 	/** What a subtitle track's dialogue was read as (text-language.ts textTraits), set by whoever has read it (the Get
-	 * page): its language and its Chinese script. They decide only between written Chinese and written Cantonese, for a
-	 * track whose tag or name says one of them (trackLanguage, simplifiedCantonese); absent, the tag and name decide. */
+	 * page): its language and its Chinese script. They count only where the tag or name says Chinese or Cantonese and the
+	 * text was read as one of them (textDecides), and then decide between those two (trackLanguage) and, for D8, the
+	 * track's script (simplifiedCantonese); otherwise the tag and name decide. */
 	textLanguage?: string; textScript?: HanScript;
 }>;
 
@@ -16,8 +17,11 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize(
  * track's text was read as one of them (textLanguage), the text's: Hong Kong releases tag written Cantonese and written
  * Chinese alike `chi` or `zh`. Any other language its text was read as changes nothing. */
 export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name' | 'textLanguage'>): string {
-	const labelled = labelLanguage(track), text = track.textLanguage;
-	return text && isChinese(labelled) && isChinese(text) ? text : labelled;
+	return textDecides(track) ? track.textLanguage! : labelLanguage(track);
+}
+/** Whether a track's text decides what it is: its tag or name says Chinese or Cantonese, and its text was read as one. */
+function textDecides(track: Pick<TrackChoice, 'language' | 'name' | 'textLanguage'>): boolean {
+	return isChinese(labelLanguage(track)) && isChinese(track.textLanguage);
 }
 /** A track's language by its tag, else its name, with nothing of its text. */
 function labelLanguage(track: Pick<TrackChoice, 'language' | 'name'>): string {
@@ -204,11 +208,13 @@ function onlyOne(candidates: readonly TrackChoice[], language: string, script: H
 }
 
 /** The languages a track's label may name as its own when it is in `language`: Chinese and Cantonese both where its text
- * decided between them (trackLanguage: its tag or name says one, its text was read as one), since the label's Chinese
- * makes the same claim as the tag the text overrode ('中文' "Chinese" on written Cantonese, '粵語' "Cantonese" on
- * written Chinese beside Cantonese audio); else `language` alone. */
+ * decided between them (textDecides), since the label's Chinese makes the same claim as the tag the text overrode ('中文'
+ * "Chinese" on written Cantonese, '粵語' "Cantonese" on written Chinese beside Cantonese audio); else `language` alone.
+ * A label that says Mandarin and not Cantonese (namedVariety: '国语', 'Mandarin') on text read as Cantonese contradicts
+ * the text, so is judged with `language` alone, and names another language. */
 function ownLanguages(t: TrackChoice, language: string): readonly string[] {
-	return isChinese(labelLanguage(t)) && isChinese(t.textLanguage) ? ['zh', 'yue'] : [language];
+	if (!textDecides(t) || (t.textLanguage === 'yue' && namedVariety(t.name) === 'zh')) return [language];
+	return ['zh', 'yue'];
 }
 // '', 'jpn', 'Japanese' or '日本語', or the language's names together ('Japanese (日本語)', 'Japanese [ja]'), but not
 // 'Japanese (Signs)', 'Japanese 2' or 'English (日本語)'; for Chinese and Cantonese, a script before or after the name
@@ -323,8 +329,10 @@ const TIER_RULES = ['only-plain', 'qualified', 'sdh', 'other-label', 'secondary'
 const TIER_TRACKS = ['a plain track', 'a qualified track', 'an SDH track', 'a track with another label', 'a secondary track'];
 /** Whether `t` is Cantonese in simplified characters: never a Cantonese film's spoken line, until such tracks are measured
  * against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese is a candidate.
- * Its script is what its tag or name says (trackScript), else what its text was read as (textScript). */
-const simplifiedCantonese = (t: TrackChoice, language: string) => language === 'yue' && (trackScript(t) ?? t.textScript) === 'Hans';
+ * Its script is what its text was read as (textScript) where the text decided its language (textDecides), else what its
+ * tag or name says (trackScript): a label's script is a claim, the text's is measured. */
+const simplifiedCantonese = (t: TrackChoice, language: string) =>
+	language === 'yue' && ((textDecides(t) ? t.textScript : undefined) ?? trackScript(t)) === 'Hans';
 /** The full tracks in `language` whose label is of `kind`. */
 function spokenCandidates(tracks: readonly TrackChoice[], language: string, kind: LabelKind): TrackChoice[] {
 	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && !simplifiedCantonese(t, language)
@@ -398,7 +406,7 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
  * the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
-	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: `in ${trackLanguage(t)}` }
+	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: languageNote(t, trackLanguage(t)) }
 		: !t.supported ? { number: t.number, score: null, note: 'unsupported' }
 		: { number: t.number, score: subtitleScore(t, native, 'Hant'), note: `in ${native}` });
 	const tr = lang === native ? null : defaultSubtitles(text, native, 'Hant');
