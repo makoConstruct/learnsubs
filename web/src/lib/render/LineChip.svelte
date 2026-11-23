@@ -27,9 +27,15 @@
 
 <style>
 	.chip { --fill: color-mix(in srgb, var(--ink) 9%, var(--bg)); --fill-hover: color-mix(in srgb, var(--ink) 16%, var(--bg)); display: inline-flex; align-items: stretch; gap: var(--line); height: 36px; font-size: 14px; white-space: nowrap; min-width: 0; max-width: 100%; }
-	/* Off, a line is a place nothing is shown in. */
-	.chip:has(> :global(label) :global(input:not(:checked))) { --fill: transparent; color: var(--dim); }
-	.chip:has(> :global(label) :global(input:not(:checked))) > :global(label) { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
+	/* Off, a line is a place nothing is shown in. A checkbox whose state its component sets itself says it in `data-state`
+	   ("on", or another word: HanScript.svelte's, which shows what is drawn), and that is what the look follows: Chromium
+	   doesn't match :checked on an indeterminate box, and clearing `indeterminate` from script doesn't restyle a :has()
+	   over it, so a box checked while indeterminate, styled, then cleared (the Chinese switch, mixed, as a swap of
+	   translations leaves every line traditional) kept this look while on. */
+	.chip:has(> :global(label) :global(input:not([data-state]):not(:checked))),
+	.chip:has(> :global(label) :global(input[data-state]:not([data-state="on"]))) { --fill: transparent; color: var(--dim); }
+	.chip:has(> :global(label) :global(input:not([data-state]):not(:checked))) > :global(label),
+	.chip:has(> :global(label) :global(input[data-state]:not([data-state="on"]))) > :global(label) { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
 	/* The parts a caller puts in: each a name with its icon, filled, and parted from the one before by a line of the page. */
 	.chip > :global(*) { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 9px; font: inherit; font-weight: 500; color: inherit; background: var(--fill); border: 0; border-radius: 0; margin: 0; }
 	/* In a row narrower than the chip, its names give way and are cut short: the steps and the swap keep their width. */

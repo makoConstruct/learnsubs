@@ -7,7 +7,8 @@
 	// traditional, and off, simplified; pressed mixed, the script other than the one the viewer reads now, so that the
 	// lines with a rendering in it change (a viewer who reads traditional, under an older simplified gloss with none,
 	// would otherwise press again and again to no effect), and traditional for one who reads neither. The player offers
-	// it only where a line on screen has a rendering in another script. Named by Intl for 'Hant'
+	// it only where a line on screen has a rendering in another script. Its chip is drawn on or off from `data-state`,
+	// rendered from what is drawn, not from :checked (LineChip.svelte says why). Named by Intl for 'Hant'
 	// (languages.ts scriptLabel) in the site's language, so it adds no message to the catalogues.
 	import type { HanScript } from './learnsub/v3';
 	import { i18n } from './i18n/index.svelte.ts';
@@ -34,4 +35,4 @@
 	}
 </script>
 
-<label><input type="checkbox" checked={on} {@attach (input) => { input.indeterminate = mixed; }} onchange={(e) => choose(e.currentTarget)} /> {label}</label>
+<label><input type="checkbox" checked={on} data-state={on ? 'on' : mixed ? 'mixed' : 'off'} {@attach (input) => { input.indeterminate = mixed; }} onchange={(e) => choose(e.currentTarget)} /> {label}</label>

@@ -182,3 +182,23 @@ test('a press that changes no line drawn leaves the switch as drawn', async ({ p
 	await expect(choice).toHaveJSProperty('indeterminate', true);
 	expect(errors).toEqual([]);
 });
+
+test('a switch the lines turn on without a press is drawn on', async ({ page }) => {
+	// A viewer who reads neither script sees the switch mixed (the traditional spoken line over the simplified Chinese
+	// gloss); with the Serbian gloss swapped in, every Chinese line drawn is traditional and the component checks the box
+	// itself. The chip is then drawn as the Latin one beside it, which is on: LineChip.svelte's off look is a dim colour
+	// and the label's fill and hatching.
+	const errors = await open(page, timings());
+	const choice = page.getByLabel('Traditional', { exact: true });
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await page.locator('.player-bar .swap').click();   // the Serbian gloss as the lower translation
+	await expect(choice).toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	const look = (label: string) => page.getByLabel(label, { exact: true }).evaluate((input) => {
+		const name = input.closest('label')!, chip = name.parentElement!;
+		return { color: getComputedStyle(chip).color, fill: getComputedStyle(name).backgroundColor, hatching: getComputedStyle(name).backgroundImage };
+	});
+	await expect.poll(async () => (await look('Latin script')).fill).not.toBe('rgba(0, 0, 0, 0)');   // the stylesheet is in
+	await expect.poll(() => look('Traditional')).toEqual(await look('Latin script'));
+	expect(errors).toEqual([]);
+});
