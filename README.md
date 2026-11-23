@@ -4,8 +4,8 @@ Animated bilingual subtitles for learning a language by watching. Each word of t
 lights up while it's spoken. Each English word lights up in proportion to how much of its meaning
 comes from the word being spoken at that moment.
 
-A spoken language is its record in `learnsubs/langs/languages.json` (Japanese and Chinese also have a module in
-`learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what each uses
+A spoken language is its record in `learnsubs/langs/languages.json` (Japanese, Chinese and Cantonese also have a
+module in `learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what each uses
 and what was checked for it. Older code uses `en` for the
 translation side; a learnsub can hold translations in several languages.
 
@@ -38,8 +38,8 @@ pieces with 2 s of context and half a second of silence either side, where MMS h
 `reazon-ja`: its weights are Apache-2.0, and it
 was trained on ReazonSpeech, whose dataset terms are CDLA-Sharing-1.0 with a use clause under Article 30-4 of the
 Japanese Copyright Act. MMS's weights are CC-BY-NC-4.0, so not for commercial use, and the other spoken languages still
-default to it: Arabic, Chinese, English, French, German, Hebrew, Hindi, Indonesian, Korean, Māori, Persian, Portuguese,
-Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu (`models.non_commercial_languages`). `--model=KEY`
+default to it: Arabic, Cantonese, Chinese, English, French, German, Hebrew, Hindi, Indonesian, Korean, Māori, Persian,
+Portuguese, Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu (`models.non_commercial_languages`). `--model=KEY`
 (`python -m learnsubs`) or `LEARNSUBS_ALIGNER=KEY` uses that model for every language. MMS stays registered for testing
 and development whatever the defaults.
 
@@ -103,7 +103,8 @@ uv run python -m learnsubs.debug FILM --job=ID                           # a job
 ```
 
 The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
-`--tr-language`, `--target`, `--source=subtitles|transcript|both`, and `--native`, `--learning` and what the Get page
+`--tr-language`, `--target`, `--target-region=TW` (a Chinese gloss in Taiwan's words and traditional characters),
+`--source=subtitles|transcript|both`, and `--native`, `--learning` and what the Get page
 knows of the work once it is chosen: `--originals=ja,en` (the languages of its native titles: without them a film with
 audio in two languages may be a dub, and no spoken-language subtitles are chosen), `--stated=yue` (the languages
 Wikidata states it was made in, which decide over `--originals`) and `--made-in=Q8646` (its countries of origin by

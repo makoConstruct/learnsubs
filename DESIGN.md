@@ -125,7 +125,16 @@ again and never cached, and a batch still wrong after four answers fails the glo
 allowed, for names. Measured on 2026-11-10 with DeepSeek V4 Flash: unasked, Serbian came back in Latin letters 28 lines
 of 28; and one of two identical Georgian requests was answered in Russian, the failure that spoiled the Georgian site
 catalogue. Naming the script doesn't prevent that one, so the check is what catches it. Simplified and traditional
-Chinese characters aren't told apart, and the check says nothing about a wrong language in the right script.
+Chinese are told apart a batch at a time, by the characters only one of them writes (`han_scripts.json`), so a stray
+character in a batch of the right script passes; a Taiwan gloss, the one Chinese gloss asked for in traditional, has
+each character only simplified writes made traditional after the checks, in its lines and its word glosses
+(`han.mend_simplified`: the line made simplified and back gives that character's form, and nothing else changes),
+since converting whole lines changed good ones. Otherwise the check says nothing about a wrong language in the right
+script, with one exception: a gloss into Cantonese, which the model often writes as standard written Chinese in the
+same characters, is also checked by cantonesedetect (`langs.judge_variety`), which passes the labels `cantonese` and
+`neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
+since the check errs on short lines. `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the
+figures for both.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
@@ -287,14 +296,15 @@ after one hour to catch late completion of a previously signed upload. Queued an
 
 One list of languages (`learnsubs/langs/languages.json`) serves the pipeline, the site and Convex: names, other
 codes, script, direction, how a language splits into words (the same splitter on the spoken and the translated
-side: MeCab, jieba, ICU for Thai, Lao, Khmer and Burmese, one Han character for Cantonese, spaces for the rest), the
+side: MeCab, jieba, PyCantonese for Cantonese, ICU for Thai, Lao, Khmer and Burmese, spaces for the rest), the
 Noto font for each script, and which characters are drawn two columns wide for line wrapping.
 
 **One record per language** (2026-11-11). Everything about a language is written once, in its entry there, and the
 three runtimes read it. A spoken language's `spoken` record holds what the pipeline needs: its tags and quote marks,
 its transcriber and aligner where they aren't the usual ones, how its numbers are spelled, the stock phrases an ASR
 model invents over music, and its reading aids. A language written with spaces between words needs nothing else
-(`langs/spaced.py` reads the record); Japanese and Chinese also bring a module with their tokenizer and cleaning.
+(`langs/spaced.py` reads the record); Japanese, Chinese and Cantonese also bring a module with their tokenizer and
+cleaning.
 The cost estimate and the player's reading switches are derived from the same
 record, and a fixture for each spoken language (`tests/langs/<code>.json`) holds what it does. Adding a spaced
 language is a record, its place in the `spoken` list and a fixture.
@@ -316,7 +326,13 @@ to), the model's three answers cost about a tenth of a cent a film and are spent
 fails leaves the free rules, and what was found is in the job's `vocabulary.json` and its trace (`decisions`:
 `names-offset`, `name`, `respelt`, `word`). A translation added later is made from the stored words, so the
 vocabulary is needed once. The lines a transcript is cut into are made before, by the plain tokenizer.
-`docs/language-support.md` has the numbers.
+`docs/language-support.md` has the numbers. A Cantonese film's lines go through the same step, with Cantonese's part
+in `langs/yue.py`: PyCantonese's guesses are asked about each alone, as Mandarin's are (showing each between its
+neighbours was built and measured no better, with 132 to 146 of 324 answers unreadable); names PyCantonese's lexicon
+knows stay whole and a surname joins its given name; and a name a Latin translation spells is matched by Hong Kong's
+spellings (陳 Chan, 志 Chi: `langs/yue_names.py`, a table Claude wrote) and each character's usual Jyutping reading,
+not by pinyin. A word the film's own tokenizer cuts out of a word the aligner timed takes its characters' share of
+that word's time.
 
 **The two reading aids are named for where they are drawn**: `above` is attached to each word, over it (furigana,
 pinyin) or in its place (the word with its vowel or stress marks), and `below` is the words romanised in a line of
@@ -331,7 +347,11 @@ the records. Readiness is recorded, and drives nothing a visitor sees.
 Any spoken language can be read in any of them. An entry holds every translation made for it, each one of a kind
 (gloss or subtitles), a language and, for a gloss whose language has regions, the region whose words it is in (Chinese:
 Taiwan, `TW`, in traditional characters; a Chinese gloss without one is the mainland's), so a Taiwan gloss stands
-beside a mainland one. A viewer whose language it lacks can add a gloss in it from the Watch page
+beside a mainland one. Its prompt asks, in place of the script's name, for the region's `ask`: Taiwan's asks for
+traditional characters, Taiwan's words, and every person's name in Chinese characters as Taiwan transliterates it,
+never in Latin letters (on one ten-minute excerpt the phrase without the names left a mean of 5.0 lines a run with a
+name in Latin letters over 6 runs, and with them 1.1 over 8). A viewer whose language it lacks can add a gloss in it
+from the Watch page
 (`jobs.addTranslation`, with `targetRegion` for a region), or subtitles in it from the video they have open: the
 pipeline opens the source layer with their video's key and runs the translation step a new job runs (above) for that
 one translation, which is published beside the others. The Watch page lists every language a gloss can be made in, and
@@ -437,7 +457,8 @@ characters. Simplified to traditional is one to many (发 is 發 or 髮), and is
 0.88 characters in 1,000 against the official traditional tracks, always at a character with several forms. A pass in
 which the gloss model chose among the forms at each such character, given its line, was built and removed: on a whole
 film (Link Click S01E01) it fixed 2 characters and broke 7, and `s2tw` matched the official track at 197 of 199
-positions to its 193. A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
+positions to its 193. Cantonese in simplified characters is made traditional by `s2tw` and then its spelling rules
+(below). A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
 conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
 23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
 Layers made before this record no script and are read as they always were.
@@ -465,6 +486,31 @@ A cowatch guest reads in
 its own script, from the words the host sends on, and an older peer in the stored one. Open: a Serbian line drawn in
 Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between two Chinese subtitle tracks of a film
 without a learnsub stays simplified.
+
+**Cantonese is a spoken language** (2026-11-24; `yue` in `languages.json`, `learnsubs/langs/yue.py`; the same design).
+Its source layer is always traditional, with a simplified rendering; a supplied simplified Cantonese translation is
+stored as written and rendered traditional the same way as a transcript is made traditional.
+
+- **Transcribed** by Qwen3-ASR in the pipeline's chunks of at most 25 s (`transcriber` in its record), each chunk's
+  text through three guards (`yue.heard`: a unit repeated 4 or more times cut to two copies, a run of another script
+  removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and twelve Cantonese spelling rules
+  (`han.CANTONESE`: 系 to 係 "to be" outside 系統 "system", the particles 㗎 and 呢, 隻 the measure word after 呢
+  "this", 嗰 "that" and the like).
+- **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are
+  aligned inside its span before any line is cut (`align.chunk_words`), MMS reading toneless pinyin; a word the aligner
+  has no letters for (an English word, 㗎, 嗰) is put beside its timed neighbours, and no word lasts over 1.0 s plus
+  0.3 s for each further character. The transcript's lines are then cut and timed as any transcript's.
+- **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
+- **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
+  verb, the particle 咯 lo3), and digits read as Hong Kong speech says them (`langs/yue_numbers.py`: 2個 "two of them"
+  as 兩個) for the reading and the aligner, the text keeping its digits.
+- **A film's tracks**: an audio track tagged only Chinese is Cantonese when its title says so (粤语); a Chinese
+  subtitle track is written Chinese or written Cantonese, simplified or traditional, by its text; written Chinese is
+  the default translation of a Cantonese film, never its spoken line; Wikidata's stated language decides a dub
+  (`docs/source-selection.md`, decisions 1 and 3).
+
+What each step was measured on, with every figure and what was not checked, is in `docs/language-support.md`
+("Mandarin and Cantonese in both scripts"); no fluent speaker has checked any of it.
 
 ## Debugger
 

@@ -417,13 +417,13 @@ class ReadinessTest(unittest.TestCase):
         by = lambda what, level: sorted(code for code, c in checked.items() if c[what] == level)
         self.assertEqual(by("transcribe", "film"), ["ja"])
         self.assertEqual(by("transcribe", "read"), ["id", "mi", "uk"])
-        self.assertEqual(by("align", "film"), ["ja"])
-        self.assertEqual(by("align", "none"), ["mi", "yue"])
+        self.assertEqual(by("align", "film"), ["ja", "yue"])
+        self.assertEqual(by("align", "none"), ["mi"])
         self.assertEqual(by("influence", "set"), sorted(set(langs.SPOKEN) - {"yue"}))
 
     def test_a_gloss_target_says_only_what_is_known(self):
         sampled = sorted(code for code, e in langs.REGISTRY.items() if "gloss" in e)
-        self.assertEqual(sampled, sorted("sr ka sq ga lo km my de am mn".split()))
+        self.assertEqual(sampled, sorted("sr ka sq ga lo km my de am mn zh yue".split()))
         self.assertEqual({langs.REGISTRY[code]["gloss"] for code in sampled}, {"sample"})
 
     def test_the_language_notes_hold_the_generated_table(self):
