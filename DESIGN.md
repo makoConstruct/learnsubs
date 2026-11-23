@@ -500,15 +500,19 @@ stored as written and rendered traditional the same way as a transcript is made 
   text through three guards (`yue.heard`: a unit repeated 4 or more times cut to two copies, a run of another script
   removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and twelve Cantonese spelling rules
   (`han.CANTONESE`: 系 to 係 "to be" outside 系統 "system", the particles 㗎 and 呢, 隻 the measure word after 呢
-  "this", 嗰 "that" and the like).
+  "this", 嗰 "that", 揾 "look for" and the like), then the CantoCaptions conventions' one-for-one spellings
+  (`han.SPELLINGS`, 2026-11-24: 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's lines get
+  these and 揾 after its checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse), Hong Kong's
+  character forms (説 裏 着, the owner's to decide) and the conventions' punctuation (`docs/language-support.md`).
 - **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are
   aligned inside its span before any line is cut (`align.chunk_words`), MMS reading toneless pinyin; a word the aligner
   has no letters for (an English word, 㗎, 嗰) is put beside its timed neighbours, and no word lasts over 1.0 s plus
   0.3 s for each further character. The transcript's lines are then cut and timed as any transcript's.
 - **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
 - **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
-  verb, the particle 咯 lo3), and digits read as Hong Kong speech says them (`langs/yue_numbers.py`: 2個 "two of them"
-  as 兩個) for the reading and the aligner, the text keeping its digits.
+  verb, the particle 咯 lo3, five particles closing a clause as CantoCaptions' table reads them: 哩 le5), and digits
+  read as Hong Kong speech says them (`langs/yue_numbers.py`: 2個 "two of them" as 兩個) for the reading and the
+  aligner, the text keeping its digits.
 - **A film's tracks**: an audio track tagged only Chinese is Cantonese when its title says so (粤语); a Chinese
   subtitle track is written Chinese or written Cantonese, simplified or traditional, by its text; written Chinese is
   the default translation of a Cantonese film, never its spoken line; Wikidata's stated language decides a dub

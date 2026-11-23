@@ -629,6 +629,59 @@ checks for it. The judgements are Claude's, a non-fluent reader's; no fluent spe
 glosses. Notes written in English and Chinese only: the other 76 translation languages are told the labels the
 fallback asks for.
 
+**CantoCaptions' conventions** (2026-11-24, `work/cantonese-followups/conventions/`, its `report.md` for every table).
+The conventions of the CantoCaptions subtitle project (ATTRIBUTIONS.md) were measured, each candidate on the three
+transcripts (The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s; 2,433 Han characters), HKCanCor,
+UD Cantonese-HK and, for hazards, WSYue-eval, Tatoeba, HKEval and rime-cantonese's word lists, every hit read up to 50
+a rule. A rule was kept only where it replaced no different word, changed no reading, and left word splitting no worse
+on the film-like lines (lines cut wrong 38 and 33 in two askings, leniently 22 and 19, UD F1 88.8 and 89.0, all
+unchanged). Adopted:
+
+- In a transcript (`yue.heard`) and wherever simplified Cantonese is made traditional (`han.to_hant(...,
+  cantonese=True)`: a simplified Cantonese source's or translation's traditional rendering, a simplified Cantonese
+  translation's word glosses), and in a Cantonese gloss's lines after their checks (`han.cantonese_spellings`; its
+  word glosses not yet, `work/cantonese-followups/conventions/held-wordgloss.txt`): 揾 "look for", where rule 4
+  wrote 搵, and 12 rules of one-for-one spellings (`han.SPELLINGS`): 唔使 "no need", 淨係 "only", 傾偈 "chat" (not
+  in 傾計劃 "discuss the plan"), 攰 "tired", 郁 "move", 撳 "press", 爹哋 "daddy", 唔止 and 唔單止 "not only", 只係
+  "only" (not in 神祇 "deity"), 證, 唯有 "can only", 打攪 "disturb". On the three transcripts they change 0, 2.3 and
+  2.4 characters per 1,000 (only 揾, 4 times); 0.13 per 1,000 on HKCanCor, 0.97 on UD; no reading, no line's length,
+  no character the site's text-language check counts for Cantonese. (One reading does change where it fires: `s2tw`
+  makes 唔单只 唔單隻, the measure word zek3, which the rule makes 唔單止 zi2; it occurs in none of those texts, twice
+  in WSYue-eval.)
+- Readings: 㗇 gaa5, 嚱 he2, 哩 le5, 嚛 lok3, 嚕 lu3 where one closes a clause and no lexicon word holds it (ToJyutping
+  read another syllable: 哩 li1, 嚕 lou1). On E7's references only 哩 occurs so: 2 readings made right of 161,045
+  HKCanCor characters, none made wrong. None occurs in the three transcripts. The table's other 21 disagreements with
+  ToJyutping (嗎 maa1 for maa5, 呀 aa3 for aa4, 呢 ne1 for le1...) differ by tone or by n and l and are left: a
+  recogniser writes no tone.
+
+Left out, and why: 俾 to 畀 "give", 10 of the 14 changes the candidates would have made on the transcripts.
+PyCantonese glues 畀 to its neighbours (畀張紙巾 "give a tissue" one word): 2 more film-like lines cut wrong in
+each asking. Reading 畀 as 俾 for the splitter only would fix that (plain PyCantonese on UD's 69 lines that write 畀:
+F1 84.2 to 86.8), but UD writes 畀 itself, so its lines would be cut anew and need the vocabulary model's answers,
+not measured. 咁 read gam2 to 噉: our reader says gam2 at 939 HKCanCor places and the corpus writes 噉 at 882 (93.9%,
+below the 95% asked), and it reads gam3 at 2,613 of 3,495 places HKCanCor writes 噉 "like this" (a reading fault in its
+own right, not fixed). 吓 read haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to
+返 "back": ToJyutping reads both faan1, and a word list still left 翻閱 "leaf through", 翻咗 "capsized" changed
+(HKCanCor 73% where nothing fires). 依家 to 而家 "now" and 姐係, 啫係, 唧係 to 即係 "that is" change the reading (ji1 to
+ji4, ze1 to zik1: what was said); 啫係 is also the particle then 係嘛 "right?", 姐係 "sister is". 宜家 is also IKEA;
+她 and 妳, 您 stand in shop names (宜妳內衣); 渠 is 渠道 "channel"; 攪, 抖, 便, 督 and the like depend on the word.
+
+Not built, for the owner: Hong Kong character forms (説 牀 裏 麪 着 衞 啓 against Taiwan's 說 床 裡 麵 著 衛 啟). They
+would change 0, 2.3 and 1.2 characters per 1,000 on the three transcripts once 揾 is counted out (著 read zoek twice,
+裡 once; `s2hk` in place of `s2tw` on Qwen's own answers gives the same 3). HKCanCor writes 裏 82 to 0, 着 59 to 4,
+揾 260 to 0, but 說 15 to 0 and 床, 麵, 衛, 啟; UD writes 裏 29 to 0 and 說 4 to 0; The Last Dance's published
+traditional track writes Taiwan's forms throughout (說 55, 裡 19, 著 read zoek 25, none of the Hong Kong ones) but 污.
+On E4's official tracks `s2hk` makes no more wrong characters than `s2tw` (9 and 7) but 146 and 125 variant
+differences against 18 and 29, and `s2hk` writes 羣, 户, 脱, 温, which CantoCaptions does not. Every Hong Kong form
+keeps its length through simplified and back, but comes back as Taiwan's under `s2tw`, 麪 as 面 "face" under either,
+and `t2s` leaves 衞 unsimplified. Noto Sans CJK has every form; Google Fonts' Noto Sans TC lacks only rejected ones
+(爲 㨂 敎). Nor the style guide (no 。 at a line's end, one-character ellipses, a comma after every particle, few
+lines of sounds alone): of 316 transcript lines, 126 end in 。, 2 hold a two-character ellipsis, 2 a particle with no
+comma after it, 11 are a sound alone (嗯, 哦); the line cutter (`transcribe.sentence_cues`) and the stock-line filter
+cut at sentence marks, so 。 can't be dropped before them.
+
+The judgements of which hits were wrong are Claude's, a non-fluent reader's; no fluent speaker checked them.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as
@@ -688,6 +741,10 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
 - Number readings still wrong: 7-11 before 月餅 "mooncakes", 點心 "dim sum" or 日本 "Japan" is read as numbers where it
   is the shop; 2.5日幣 "2.5 yen" and 2.5日語 "2.5 Japanese" are read as days; 0912：345 has its first run read as a
   number (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
+- CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
+  character forms; 俾 to 畀 "give" with the splitter reading 畀 as 俾, which needs the vocabulary model's answers on
+  UD's 畀 lines to measure; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the
+  reader says gam3 at 2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this".
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 

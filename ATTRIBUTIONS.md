@@ -72,3 +72,15 @@ its licence asks for.
   <https://pypi.org/project/cantonesedetect/1.1.2/>.
 - Licence: MIT License, Copyright (c) 2024 粵語計算語言學基礎建設組 (CanCLID), the Cantonese Computational Linguistics
   Infrastructure Development Workgroup (the wheel's `LICENSE`; its metadata names no licence).
+
+## CantoCaptions
+
+- What: the conventions for written Cantonese of the CantoCaptions subtitle project, followed as facts of spelling and
+  reading, as reference only: the spellings a Cantonese transcript and a Cantonese gloss are given (揾 "look for", 唔使
+  "no need", 傾偈 "chat": `langs/han.py` CANTONESE rule 4 and SPELLINGS), the readings of five sentence-final particles
+  from its particle table (`langs/yue.py` _PARTICLES), the spellings of the site's Cantonese catalogue (畀, 揾, 下), and
+  its notes on how the particles differ, read when the Cantonese word-gloss notes were written. No text and no
+  subtitles of it are copied or shipped.
+- Source: CantoCaptions (粵文字幕), <https://github.com/notHulK11/CantoCaptions>: its README ("Character Conventions")
+  and `standards/particle-usage`, read 2026-11-24.
+- Licence: the project states none.
