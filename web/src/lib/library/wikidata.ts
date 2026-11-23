@@ -65,12 +65,13 @@ export function retryDelay(value: string | null, attempt: number, now = Date.now
 	const seconds = value && /^\d+$/.test(value) ? Number(value) * 1000 : value ? Date.parse(value) - now : NaN;
 	return Number.isFinite(seconds) ? Math.max(1000, seconds) : Math.min(60_000, 2000 * 2 ** attempt);
 }
-/** Language entities often stated as a work's language (P364) whose ISO code Wikidata gives only at deprecated rank,
- * which `statements` drops, read as that code. Counts are of films (P31 Q11424) stating each, by SPARQL on 2026-11-24.
+/** Language entities often stated as a work's language (P364) that have no ISO code at normal rank (the deprecated ones
+ * `statements` drops), read as the code given here. Counts are of films (P31 Q11424) stating each, by SPARQL on 2026-11-24.
  * - Q9186 "Cantonese" (1,355 films; Q7033959 "Yue Chinese", which has P220 `yue`, 141): Cantonese proper has no ISO
  *   639-3 code of its own, and Wikidata deprecates the macro code `yue` on it.
- * - Q262828 "Standard Taiwanese Mandarin" (230 films): Mandarin, `cmn`.
- * - Q36778 "Taiwanese Hokkien" (101 films): Southern Min, `nan`.
+ * - Q262828 "Standard Taiwanese Mandarin" (230 films): Mandarin, `cmn`. No ISO code at any rank, only IETF tags (P305
+ *   `cmn-TW`, `zh-TW`, ...; 2026-11-24).
+ * - Q36778 "Taiwanese Hokkien" (101 films): Southern Min, `nan`. Likewise only an IETF tag, `nan-TW`.
  * Other Chinese varieties with no code are stated by fewer than 20 films each (Singaporean Mandarin 12, Hong Kong
  * Cantonese 10, Sichuanese 8, Singaporean Hokkien 8); a work stating one, or any other language with no code, keeps no
  * statement (statedLanguages). */

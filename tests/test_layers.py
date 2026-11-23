@@ -480,6 +480,23 @@ class HanScripts(unittest.TestCase):
         self.assertEqual((layer["script"], layer["scripts"]), ("Hans", {"Hant": {"texts": ["佢係學生"]}}))
         check_scripts(layer)
 
+    def test_a_simplified_chinese_source_is_rendered_without_the_cantonese_rules(self):
+        # The same line, "he is a student", as a `zh` source: s2tw keeps 系 (in Mandarin 系 "system; to be"), where a
+        # `yue` layer's rules give 係 "to be" (above).
+        layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["佢系学生"]))
+        self.assertEqual((layer["script"], layer["scripts"]), ("Hans", {"Hant": {"texts": ["佢系學生"]}}))
+        check_scripts(layer)
+
+    def test_a_simplified_chinese_translations_glosses_are_rendered_without_the_cantonese_rules(self):
+        # As the Cantonese translation above, in `zh`: its lines and its gloss keep s2tw's 系.
+        learnsub = exported_zh(["佢系学生，佢哋喺边度？"] * 12)  # "He's a student; where are they?"
+        learnsub["translations"][0]["units"][0]["glosses"] = ["佢系学生"]  # "he is a student"
+        layer = translation_layer(self.source, learnsub)
+        self.assertEqual(layer["script"], "Hans")
+        self.assertEqual(layer["scripts"]["Hant"]["texts"], ["佢系學生，佢哋喺邊度？"] * 12)
+        self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["佢系學生"], None])
+        check_scripts(layer)
+
     def test_serbian_is_untouched(self):
         layer = translation_layer(self.source, exported("sr", ["Љубав"]))
         self.assertNotIn("script", layer); self.assertIn("Latn", layer["scripts"])

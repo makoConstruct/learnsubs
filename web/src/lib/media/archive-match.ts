@@ -3,6 +3,7 @@ import { api } from '../../../convex/_generated/api';
 import type { Id } from '../../../convex/_generated/dataModel';
 import { fileKey } from '../fingerprint';
 import { guessTitle, guessTitleText } from '../guess';
+import { NO_LANGUAGE_CODES } from '../languages';
 import { embeddedAudio } from '../render/embedded-audio';
 import { audioLanguage, languagesAgree, mismatch, type AudioWindow, type Compatibility, type MediaProfile } from './compatibility';
 import { audioTrackLanguage, defaultAudio, isSecondaryTrack } from '../render/track-choice';
@@ -88,7 +89,7 @@ export const sameTitleSameAudio: Strategy = async ({ client, file, fp, key, sign
 	const tracks = all.length ? await embeddedAudio(file) : [];
 	// No language is chosen here, so only a track tagged with the entry's language is tried, read by its title where its tag
 	// says only Chinese (audioTrackLanguage), and never an untagged track or a commentary.
-	const tagged = (t: { language: string }) => !['', 'und', 'mul', 'zxx', 'mis'].includes(audioLanguage(t.language));
+	const tagged = (t: { language: string }) => !['', ...NO_LANGUAGE_CODES].includes(audioLanguage(t.language));
 	const checks = all.flatMap(c => {
 		const track = defaultAudio(tracks.filter(t => tagged(t) && audioTrackLanguage(t) === c.lang && !isSecondaryTrack(t)), c.lang);
 		return track === null ? [] : [{ entryId: c.entryId, no: c.no, lang: c.lang, profile: c.profile, windows: c.windows!, track }];

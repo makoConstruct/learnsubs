@@ -28,6 +28,9 @@ export const HASH_SECONDS = 1365 / 11025; // Chromaprint preset_test2 cadence
 const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
 export const audioLanguage = normalizeLanguage;
+// Tags that say nothing of the language, so agree with any (languagesAgree). Not languages.ts NO_LANGUAGE_CODES, which
+// adds `zxx` (no speech) and `mis` (an uncoded language): those say something, and letting them agree would change what
+// Convex accepts (convex/compatibility.ts), which needs REFERENCE_RULES raised.
 const UNTAGGED = ['und', 'mul', ''];
 /** Whether a track reported as `track` (render/track-choice.ts reportedAudioLanguage) can be audio in `language` (an entry's
  * or a job's). A track that says none (`und`, `mul`, empty) agrees with any: the fingerprint decides, and the language is
