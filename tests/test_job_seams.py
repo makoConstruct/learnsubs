@@ -50,9 +50,12 @@ class TranscriptionCacheTest(unittest.TestCase):
         def command(args, **kwargs):  # ffprobe's duration, or the clip ffmpeg cuts
             return SimpleNamespace(stdout="1" if args[0] == "ffprobe" else b"clip")
 
+        # A Cantonese transcript's words are the aligner's (align.chunk_words), which is not what is tested here
+        aligner = SimpleNamespace(chunk_words=lambda aligner, d, lang, segments: [], make_aligner=lambda lang: None)
         for patcher in (patch.object(transcribe.httpx, "Client", Client), patch.object(transcribe.subprocess, "run", command),
                         patch.object(transcribe, "sound_chunks", return_value=([(0, 1)], [{"start": 0, "end": 1}])),
-                        patch.object(transcribe, "provider", return_value=("https://provider.invalid", "offline"))):
+                        patch.object(transcribe, "provider", return_value=("https://provider.invalid", "offline")),
+                        patch.dict("sys.modules", {"learnsubs.align": aligner})):
             self.enterContext(patcher)
 
     def transcribe(self, prompt=None, lang=LANG):
@@ -460,9 +463,9 @@ CANTONESE = ["嗰個人好靚仔。", "我哋走啦。"]
 
 class TimedByTheAlignerTest(unittest.TestCase):
     """What times a new source's words: a transcript in a language whose `times` is "aligner" (Cantonese) the aligner,
-    a run of chunks at a time (align.align_transcript), its GPU spent as alignment's is; any other transcript its
-    transcriber's word times (asr_section); supplied subtitles, in any language, align_section, checked against the
-    audio (check_alignment)."""
+    each chunk's words inside it as it is transcribed (transcribe_section, given the job's aligner), its GPU spent as
+    alignment's is, and then the transcript's word times, as any transcript's (asr_section); supplied subtitles, in any
+    language, align_section, checked against the audio (check_alignment)."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -474,9 +477,10 @@ class TimedByTheAlignerTest(unittest.TestCase):
         chunk's segment) or supplied, and step 2 up to its first stage, offline. Returns what timed the source (its
         name and the script of the Lang it was given), what was spent, the alignment checks, the events and the source
         layer published."""
-        out = SimpleNamespace(timed=[], spent=[], checked=[], events=[], published=[])
+        out = SimpleNamespace(timed=[], spent=[], checked=[], events=[], published=[], transcribed=[])
 
-        def transcript_srt(d, lang, songs=(), spend=None):
+        def transcript_srt(d, lang, songs=(), spend=None, **aligned):  # given the aligner only where it times the words
+            out.transcribed.append(aligned)
             srt(d / "src.srt", CANTONESE)
             (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0.0, "end": 2.0, "text": "".join(
                 CANTONESE)}], "words": [], "model": lang.transcriber}, ensure_ascii=False))
@@ -516,8 +520,9 @@ class TimedByTheAlignerTest(unittest.TestCase):
             if len(rebuilds) == 2:
                 raise Stop
 
-        aligner = SimpleNamespace(make_aligner=lambda lang, remote=True: SimpleNamespace(gpu_seconds=20, usd_per_s=0.0005),
-                                  align_section=timing("align_section"), align_transcript=timing("align_transcript"))
+        made = SimpleNamespace(gpu_seconds=20, usd_per_s=0.0005)
+        out.aligner = made
+        aligner = SimpleNamespace(make_aligner=lambda lang, remote=True: made, align_section=timing("align_section"))
         rep = SimpleNamespace(published=lambda: {"source": None, "translations": []},
                               send=lambda *events, **k: out.events.extend(events) or True,
                               stage=lambda *a, **k: None, log=lambda *a, **k: None, record=None,
@@ -542,13 +547,14 @@ class TimedByTheAlignerTest(unittest.TestCase):
     def test_a_cantonese_transcript_is_timed_by_the_aligner_and_its_layer_is_traditional_and_rebuilds(self):
         from learnsubs.addition import rebuild_source
         made = self.new_job("yue", supplied=False)
-        self.assertEqual(made.timed, [("align_transcript", "Hant")])
+        self.assertEqual(made.transcribed, [{"aligner": made.aligner}])  # its words timed as it is transcribed
+        self.assertEqual(made.timed, [("asr_section", "Hant")])  # then its lines, as any transcript's
         self.assertEqual([usd for kind, usd in made.spent if kind == "align"], [0.01])  # 20 s of GPU at $0.0005
         self.assertEqual(made.checked, [])  # a transcript is not checked against the audio
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "transcript")
         self.assertNotIn("check", source)
-        self.assertEqual(source["engine"]["align"], "mms chunks-1 frames-1 words-3 han-1")
+        self.assertEqual(source["engine"]["align"], "mms chunks-2 frames-1 words-3 han-1")
         layer = made.layer
         self.assertEqual((layer["script"], layer["texts"]), ("Hant", CANTONESE))
         self.assertEqual(layer["scripts"]["Hans"]["texts"], ["嗰个人好靓仔。", "我哋走啦。"])  # 嗰 kept
@@ -565,6 +571,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
 
     def test_a_mandarin_transcript_keeps_its_transcriber_s_word_times_and_spends_nothing_on_alignment(self):
         made = self.new_job("zh", supplied=False)
+        self.assertEqual(made.transcribed, [{}])
         self.assertEqual([name for name, _ in made.timed], ["asr_section"])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["engine"]["align"], "transcriber-timestamps frames-1 words-3 han-1")

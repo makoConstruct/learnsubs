@@ -1,6 +1,5 @@
 """Where a source line is shown: from its first timed word's start to its last one's end, whether its words were
-timed by the transcriber (source_timing.asr_section), by aligning supplied subtitles (align.align_section) or by
-aligning a transcript with no word times of its own (align.align_transcript).
+timed by the transcriber (source_timing.asr_section) or by aligning supplied subtitles (align.align_section).
 
 Both end with by_words. A line then holds its own words, and two lines overlap only where their words do: people
 speaking at once stay at once, and nothing is put in an order the words don't have. The line's shift (`offset`) stays

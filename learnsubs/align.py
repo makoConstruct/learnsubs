@@ -8,13 +8,13 @@ The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus pad
 at both ends to absorb neighbouring speech; a line found outside its cue on no evidence, or on a neighbour's words, is
 aligned again inside it (CtcAligner.align_lines).
 
-A transcript with no word times of its own (Cantonese's: Lang.times "aligner") is aligned too (align_transcript): each
-run of the chunks it was transcribed in that its lines span, all of those lines' words together inside it.
+A transcript with no word times of its own (Cantonese's: Lang.times "aligner") has its words aligned too, each chunk's
+inside it, before its lines are cut (chunk_words): it then goes on as any transcriber's, its words' times its own.
 """
-import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 from dataclasses import asdict, replace
@@ -196,173 +196,83 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     print(f"  {len(out)} cues, {sum(len(c['words']) for c in out)} words, mean char prob {np.mean(scores):.2f}")
 
 
-OVERLAP_S = 0.001  # a line overlaps a chunk by more than this: src.srt's times are whole milliseconds, cut short
-# The longest run of chunks aligned as one window (s): forced alignment's time and memory grow with frames x targets,
-# so a longer run (lines straddling chunk after chunk) is aligned a chunk at a time. No run was joined at all in two
-# real 300 s Cantonese clips; a chunk is at most transcribe.MAX_CHUNK_S.
-MAX_WINDOW_S = 120.0
-
-
-def windows(lines: list[tuple[float, float]], chunks: list[tuple[float, float]]) -> list[tuple[float, float, list[int]]]:
-    """Where a transcript timed by the aligner has its lines aligned: the chunks it was transcribed in (`chunks`, (start,
-    end) s, in order: its segments, one a chunk) joined into one run wherever a line (`lines`, (start, end) s, in order)
-    overlaps more than one (transcribe.join_fragments joins a fragment a chunk's end cut to the next line), each run with
-    the lines, by index, that overlap it: (start, end, lines). A run longer than MAX_WINDOW_S is its chunks again, each
-    with the lines that overlap it most. A line overlapping no chunk is a window of its own span, and a run or chunk no
-    line is given (a chunk whose text was all dropped) is none. In time order."""
-    overlap = lambda n, k: min(lines[n][1], chunks[k][1]) - max(lines[n][0], chunks[k][0])
-    hits = [[k for k in range(len(chunks)) if overlap(n, k) > OVERLAP_S] for n in range(len(lines))]
-    joined = set()  # k: chunk k runs on into chunk k + 1
-    for ks in hits:
-        joined.update(range(min(ks, default=0), max(ks, default=0)))
-    runs, run_of = [], []  # [first chunk, last chunk, its lines]; each chunk's run
-    for k in range(len(chunks)):
-        if k - 1 not in joined:
-            runs.append([k, k, []])
-        runs[-1][1] = k
-        run_of.append(len(runs) - 1)
-    out = []
-    for n, ks in enumerate(hits):
-        if ks:
-            runs[run_of[ks[0]]][2].append(n)
-        else:
-            out.append((lines[n][0], lines[n][1], [n]))
-    for first, last, idx in runs:
-        if chunks[last][1] - chunks[first][0] <= MAX_WINDOW_S:
-            out += [(chunks[first][0], chunks[last][1], idx)] if idx else []
-            continue
-        given: dict[int, list[int]] = {}  # chunk: the lines that overlap it most (the earlier chunk on a tie)
-        for n in idx:
-            given.setdefault(max(hits[n], key=lambda k: (overlap(n, k), -k)), []).append(n)
-        out += [(chunks[k][0], chunks[k][1], given[k]) for k in sorted(given)]
-    return sorted(out, key=lambda w: (w[0], w[2]))
-
-
-def finish_lines(lines: list[tuple[tuple[float, float], list]], start: float, end: float) -> None:
-    """CtcAligner.finish for each of a window's lines (((cue start, cue end) s, words), in order) inside the window,
-    from start to end s, as align_section finishes each cue inside its own span. A line's span runs from where its cue
-    starts to where the next one's does, each held between the words with a time of their own either side of it: so the
-    words without one between two of a line's are put between them, those before its first or after its last up to
-    its neighbours' (a pause the words of two lines without times share is split where the later one's cue starts),
-    and no line reaches into another's.
-
-    Lines in a row with no word of their own, one of whose spans would be under a millisecond as stored (their cues'
-    starts held to the same time), share the time between their outer cuts instead, or, where that has no millisecond
-    for each of them, the time between the words with one either side of them: each a millisecond, and the rest in
-    proportion to its cue's length. Where even that is too short (those words touch), the word before gives up its
-    second half and the word after its first, neither below a millisecond. So no line is under a millisecond as
-    stored unless its window is."""
-    own = [[w for w in words if w.start is not None] for _, words in lines]
-    after, s = [], end  # for each line, the earliest start of a word with a time of its own in it or a later one
-    for words in reversed(own):
-        s = min([s] + [w.start for w in words])
-        after.append(s)
-    after = after[::-1] + [end]
-    before, e = [start], start  # for each line, the latest end of such a word in an earlier line
-    for words in own[:-1]:
-        e = max([e] + [w.end for w in words])
-        before.append(e)
-    cuts = [start] + [min(max(lines[k][0][0], before[k]), after[k]) for k in range(1, len(lines))] + [end]
+def spread(words, start: float, end: float) -> None:
+    """Times each run of a chunk's `words` that have none (a word the aligner couldn't place) between the words either
+    side of it that have one, or the chunk's start or end (s): in order, each by its share of the run's letters and a
+    millisecond at least. Where those words touch, the word before gives up the second half of its time (its end is the
+    aligner's least sure time: the word's last letter, run on to the next word), or, at the chunk's start, the word
+    after the first half of its own. So every word is in order and lasts a millisecond at least as stored, as a
+    transcriber's must for source_timing.inherit_timestamps to take it, unless the chunk is shorter than its words."""
     ms = lambda t, to: to(round(t * 1000, 6))  # a time in whole milliseconds, rounded `to` math.floor or math.ceil
     k = 0
-    while k < len(lines):
-        m = k  # lines k to m - 1: a run with no word of its own
-        while m < len(lines) and not own[m]:
+    while k < len(words):
+        if words[k].start is not None:
+            k += 1
+            continue
+        m = k  # words k to m - 1: a run without times
+        while m < len(words) and words[m].start is None:
             m += 1
+        before, after = words[k - 1] if k else None, words[m] if m < len(words) else None
+        a = ms(before.end, math.ceil) if before else ms(start, math.ceil)
+        b = ms(after.start, math.floor) if after else ms(end, math.floor)
         n = m - k
-        if n and any(ms(cuts[i + 1], math.floor) - ms(cuts[i], math.ceil) < 1 for i in range(k, m)):
-            a, b = cuts[k], cuts[m]
-            if ms(b, math.floor) - ms(a, math.ceil) < n:
-                a, b = before[k], after[m]
-            if ms(b, math.floor) - ms(a, math.ceil) < n and start < end:  # the words either side (nearly) touch
-                last = max((w for words in own[:k] for w in words), key=lambda w: w.end, default=None)
-                first = min((w for words in own[m:] for w in words), key=lambda w: w.start, default=None)
-                if last is not None:
-                    last.end = max(round((last.start + last.end) / 2, 3), round(last.start + 0.001, 3))
-                if first is not None:
-                    first.start = min(round((first.start + first.end) / 2, 3), round(first.end - 0.001, 3))
-                a, b = last.end if last else start, first.start if first else end
-            # in whole milliseconds, inside the window; a cue a millisecond long or less is a window of its own
-            # (OVERLAP_S), alone in its run, so the weights only ever share among cues longer than that
-            a0, total = ms(a, math.ceil), max(0, ms(b, math.floor) - ms(a, math.ceil))
-            sizes = [max(cue_end - cue_start, 0.001) for (cue_start, cue_end), _ in lines[k:m]]
-            floors = 1 if total >= n else 0  # under a millisecond a line only where the window itself is that short
-            rest, at = total - floors * n, 0.0
-            for i, size in enumerate(sizes):
-                cuts[k + i] = (a0 + floors * i + math.floor(rest * at / sum(sizes))) / 1000
-                at += size
-            cuts[m] = (a0 + total) / 1000
-        k = max(m, k + 1)
-    for (_, words), a, b in zip(lines, cuts, cuts[1:]):
-        CtcAligner.finish(words, a, b)
+        if b - a < n and before is not None:
+            a = max(ms((before.start + before.end) / 2, math.floor), ms(before.start, math.ceil) + 1)
+            before.end = a / 1000
+        elif b - a < n and after is not None:
+            b = min(ms((after.start + after.end) / 2, math.ceil), ms(after.end, math.floor) - 1)
+            after.start = b / 1000
+        total = max(0, b - a)
+        floors = 1 if total >= n else 0  # under a millisecond a word only where the chunk itself is that short
+        sizes = [max(1, len(re.sub(r"\W|_", "", w.surface))) for w in words[k:m]]
+        at = 0
+        for i, w in enumerate(words[k:m]):
+            w.start = (a + floors * i + round((total - floors * n) * at / sum(sizes))) / 1000
+            at += sizes[i]
+            w.end = (a + floors * (i + 1) + round((total - floors * n) * at / sum(sizes))) / 1000
+        k = m
 
 
-def align_transcript(aligner: CtcAligner, d: Path, lang, spend=lambda usd: None) -> None:
-    """d/src_aligned.json for a transcript with no word times of its own (Lang.times "aligner": transcribe_section's
-    segments in d/transcript.json are its chunks, text only), from its lines in d/src.srt: each window's (windows: a
-    chunk, or the run of chunks its lines span) lines' words aligned together inside it, in one path (align_cue, with
-    <star> ends), against src_mono16k.wav. The window is the path's bounds: on two real 300 s clips of Qwen's text,
-    against MAI's character times, bounds put 98.0% and 92.0% of word starts within 100 ms and left 0.7% and 3.3% of
-    words without a time of their own, where the engine's padding (as experiment E2 measured it), with the words found
-    outside the window losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%; E2 kept the times found outside
-    the chunk, which no line may have here. A word still found outside its window (the engine looks past its bounds
-    when they hold too few frames for the words) has no time of its own, nor has one the model has no letters for
-    (Latin words and 㗎 for MMS's pinyin: a window of only those isn't aligned at all): such words are put between their
-    neighbours (finish_lines), and each line runs from its first word to its last (frames.by_words). A transcriber's
-    lines keep no shift (offset 0); the supplied subtitles' search for one, their guards and the check that they fit
-    the audio don't apply. The emissions are made, and kept, as align_section's are. spend: as readings.annotate.
-    Raises ValueError, before anything is paid for, when no line has a word the model has letters for: as asr_section
+def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> list[dict]:
+    """The words of a transcript with no word times of its own (Lang.times "aligner": transcribe_section's segments,
+    one a chunk, {"start", "end", "text"}), timed before any of its lines is cut, in the shape a transcriber's answer
+    gives its words: {"word": as written, "start", "end" (s), "score": the aligner's, None for a word with no time of
+    its own}, in order. From then on the transcript is timed as any other (transcribe.transcript_lines cuts its lines
+    on these times, source_timing.asr_section times them from them).
+
+    Each chunk's words (lang.tokenize: Cantonese's PyCantonese words, each with the letters the aligner is given) are
+    aligned in one path (align_cue, with <star> ends) inside the chunk's span, its bounds, against src_mono16k.wav, the
+    emissions made, and kept, as align_section's are. On two real 300 s clips of Qwen's text, against MAI's character
+    times, the bounds put 98.0% and 92.0% of word starts within 100 ms and left 0.7% and 3.3% of words without a time
+    of their own, where the engine's padding (as experiment E2 measured it), the words it found outside the chunk
+    losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%. A word still found outside its chunk (the engine looks
+    past its bounds when they hold too few frames for the words) has no time of its own, nor has one the model has no
+    letters for (Latin words, and 㗎 and 嗰 for MMS's pinyin: a chunk of only those isn't aligned at all): such words
+    are put between their neighbours (spread), and each word's end runs on to the next's start (CtcAligner.finish).
+    Raises ValueError, before anything is paid for, when no chunk has a word the model has letters for: as asr_section
     does for a transcript none of whose words have times, nothing would be heard to time it."""
-    raw = (d / "transcript.json").read_bytes()
-    transcript = json.loads(raw)
     audio_path = d / "src_mono16k.wav"
-    decoded(d, audio_path)
-    cues = load_cues(d / "src.srt", lang.clean)
-    lines = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
-    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, lines)], spend)
-    columns = aligner.plan_columns(lines)  # after the aids, which a stream may read
-    found = windows([span for span, _ in lines], [(s["start"], s["end"]) for s in transcript.get("segments", [])])
+    chunks = [((s["start"], s["end"]), lang.tokenize(s["text"])) for s in segments]
     stream = streams.STREAMS[aligner.spec.stream]
-    heard = [any(stream([w for k in idx for w in lines[k][1]], aligner.vocab, aligner.spec.blank).ids)
-             for _, _, idx in found]
+    heard = [any(stream(words, aligner.vocab, aligner.spec.blank).ids) for _, words in chunks]
     if not any(heard):
         raise ValueError("The transcription has no words the aligner can time; cannot time this learnsub.")
-    em, frame_s = emissions(aligner, d, audio_path, columns)
-    untimed = 0
-    for (start, end, idx), aligned in zip(found, heard):
-        words = [w for k in idx for w in lines[k][1]]
+    decoded(d, audio_path)
+    em, frame_s = emissions(aligner, d, audio_path, aligner.plan_columns(chunks))
+    out, untimed = [], 0
+    for ((start, end), words), aligned in zip(chunks, heard):
         if aligned:
             aligner.align_cue(em, frame_s, start, end, words, start, end)
         for w in words:
             if w.start is not None and not start <= w.start <= w.end <= end:
                 w.start = w.end = w.score = None
         untimed += sum(w.start is None for w in words)
-        finish_lines([lines[k] for k in idx], start, end)
-    # A line's time before its words frame it is its cue's, inside its window (a run cut back into its chunks gives a
-    # line straddling two the one it overlaps most): frames.by_words keeps a line's end no later.
-    ends = {k: end for _, end, idx in found for k in idx}
-    out = [{"start": s, "end": min(e, ends[k]), "offset": 0, "text": c.text, "words": [asdict(w) for w in words]}
-           for k, (c, ((s, e), words)) in enumerate(zip(cues, lines))]
-    # Each line from its first word to its last: every word has a time now, its own or one between its neighbours'.
-    frames.by_words(cues, out, lambda w: w["start"] is not None, frames.shortest)
-    if trace.active():
-        from .transcribe import MAX_CUE_S
-        trace.note("align.windows", windows=[{"t0": round(a * 1000), "t1": round(b * 1000), "lines": idx}
-                                             for a, b, idx in found])
-        # Informational, as for a transcript with its transcriber's times: words without a time of their own, and the
-        # longest line (transcribe.sentence_cues)
-        trace.note("check", name="untimed.words", value=untimed, op="<=", threshold=0, **{"pass": untimed <= 0})
-        longest = max(((c.end - c.start) / 1000 for c in cues), default=0)
-        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
-                   **{"pass": longest <= MAX_CUE_S})
-    result = {"lang": lang.code, "audio": audio_path.name, "readings": aids,
-              "timing": {"method": "aligner", "model": transcript.get("model"),
-                         "transcript_sha256": hashlib.sha256(raw).hexdigest(), "windows": len(found),
-                         "untimed_words": untimed},
-              "cues": out}
-    (d / "src_aligned.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, allow_nan=False))
-    print(f"  {len(out)} lines aligned in {len(found)} windows: {sum(len(words) for _, words in lines)} words, "
-          f"{untimed} without a time of their own")
+        spread(words, start, end)
+        CtcAligner.finish(words, start, end)  # every word has a time now: only each one's end runs on
+        out += [{"word": w.surface, "start": w.start, "end": w.end, "score": w.score} for w in words]
+    trace.note("align.chunks", chunks=len(chunks), words=len(out), untimed=untimed)
+    print(f"  {len(out)} words aligned in {len(chunks)} chunks, {untimed} without a time of their own", flush=True)
+    return out
 
 
 def main():

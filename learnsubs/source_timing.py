@@ -1,5 +1,4 @@
-"""Inherit provider word timestamps for generated transcripts, without acoustic alignment (a transcript with no word
-times of its own, Lang.times "aligner", is aligned instead: align.align_transcript)."""
+"""Inherit provider word timestamps for generated transcripts, without acoustic alignment."""
 import hashlib
 import json
 import math
@@ -193,21 +192,15 @@ def main():
         if names and sec["name"] not in names:
             continue
         d, lang = WORK / sec["name"], section_lang(cfg, sec["name"])
-        transcribed = sub_file(source(cfg, sec), "src") is None
-        if transcribed and getattr(lang, "times", None) != "aligner":
+        if sub_file(source(cfg, sec), "src") is None:
             asr_section(d, lang)
-        else:  # supplied subtitles, or a transcript with no word times of its own (align.align_transcript)
-            from .align import make_aligner
+        else:
+            from .align import align_section, make_aligner
             from .ctc import models
             key = models.for_language(lang.code).key
             if key not in aligners:
                 aligners[key] = make_aligner(lang, remote="--local" not in sys.argv)
-            if transcribed:
-                from .align import align_transcript
-                align_transcript(aligners[key], d, lang)
-            else:
-                from .align import align_section
-                align_section(aligners[key], d, lang, "--separate" in sys.argv)
+            align_section(aligners[key], d, lang, "--separate" in sys.argv)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,8 @@ measured (docs/language-support.md). Its verbose_json has Whisper's shape: segme
 A language's record may name another transcriber (lang.transcriber): Scribe v2 for Persian, Qwen3-ASR for Cantonese.
 Qwen's times are not used: where the record's `times` is "aligner", each chunk's answer is one segment over the chunk's
 own span, of the answer's text as the language's `heard` keeps it (yue.heard: three guards, then traditional
-characters), and the transcript has no words; the aligner times its lines.
+characters), and the transcript's words are the aligner's, each chunk's timed inside it (align.chunk_words) before
+any line is cut: from then on it is a transcript like any other.
 
 Used to (a) flag cues whose subtitle text diverges from what is actually said,
 (b) give an independent timing reference for the forced aligner, and (c) supply the spoken-language text
@@ -370,8 +371,8 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
 
 def _heard_segment(lang, answer: dict, a: float, b: float) -> tuple[dict | None, list[str]]:
     """The transcript's one segment for the chunk from a to b s, where the aligner times the language's words: the
-    answer's text as the language's `heard` keeps it, over the chunk's span (the answer's times are not used); None for
-    no text, as an empty answer gives no segment. And the guards that changed it: a chunk a guard changed or dropped
+    answer's text as the language's `heard` keeps it, over the chunk's span (the answer's times are not used: the
+    aligner's words are timed inside it); None for no text, as an empty answer gives no segment. And the guards that changed it: a chunk a guard changed or dropped
     is noted (transcribe.heard; the conversion to traditional characters alone is not)."""
     text = (answer.get("text") or "").strip()
     kept, guards = lang.heard(text, b - a) if getattr(lang, "heard", None) else (text, [])
@@ -380,9 +381,12 @@ def _heard_segment(lang, answer: dict, a: float, b: float) -> tuple[dict | None,
     return {"start": a, "end": b, "text": kept} if kept.strip() else None, guards
 
 
-def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=()):
+def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=(), aligner=None):
     """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file.
-    spend: called with each chunk's cost as it is paid. songs: as sound_chunks."""
+    spend: called with each chunk's cost as it is paid. songs: as sound_chunks. aligner: where the aligner times the
+    language's words (Lang.times "aligner"), the one that does (align.chunk_words; the CTC app's when not given), as the
+    chunks' answers are read, before any segment is checked against the sound: the transcript then has words with
+    times, as a transcriber's would."""
     out = d / "transcript.json"
     # Only explicitly supplied, independent cues may corroborate ASR. src.srt may
     # itself have been generated from this transcript and must not validate itself.
@@ -443,6 +447,9 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
         counts = ", ".join(f"{g} {guarded[g]}" for g in sorted(guarded, key=lambda g: g == "dense"))
         print(f"  Of {len(chunks)} chunks, the guards changed: {counts}" + (" (dropped whole)" if guarded["dense"] else ""),
               flush=True)
+    if getattr(lang, "times", None) == "aligner":  # its words, each chunk's timed inside it, before any line is cut
+        from .align import chunk_words, make_aligner
+        res["words"] = chunk_words(aligner or make_aligner(lang), d, lang, res["segments"])
     res = filter_silence(res, sound, subtitles, songs)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res
@@ -705,18 +712,19 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     return out
 
 
-def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=()):
+def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=(), aligner=None):
     """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
-    silence detection. spend: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics were
-    (ingest.song_windows), left untranscribed."""
+    silence detection. spend, aligner: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics
+    were (ingest.song_windows), left untranscribed."""
     en = d / "tr.srt"
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
     songs = [(a / 1000, b / 1000) for a, b in songs]
     # A line the translation marks as sung (♪) is no dialogue's hint: its song is among `songs` (marked_songs)
-    res = transcribe_section(d, lang, [c for c in tr_cues if not sung(c.raw)], prompt, spend, songs=songs)
+    res = transcribe_section(d, lang, [c for c in tr_cues if not sung(c.raw)], prompt, spend, songs=songs,
+                             aligner=aligner)
     subs = pysubs2.SSAFile()
     for a, b, text in transcript_lines(res, lang, tr_cues, songs):
         subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))

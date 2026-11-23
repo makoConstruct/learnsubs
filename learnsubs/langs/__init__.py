@@ -151,7 +151,7 @@ class Lang:
     hallucinations: re.Pattern                  # an ASR model's stock phrases over music and silence (Whisper's)
     transcriber: str = MAI                      # OpenRouter transcription model (docs/language-support.md)
     # What times a transcript's words, as the record's `times` says: None, the transcriber's own word times; "aligner",
-    # the aligner, which times its lines one run of chunks at a time (Cantonese: Qwen's times are not used).
+    # the aligner, each chunk's words inside it before any line is cut (Cantonese: Qwen's times are not used).
     times: str | None = None
     # What a transcript keeps of the transcriber's answer for a chunk where `times` is "aligner" (transcribe_section),
     # where its module has a rule: None until it does, and the answer's text is kept as it came. heard: the text and the

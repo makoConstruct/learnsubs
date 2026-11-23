@@ -66,11 +66,12 @@ ENGINES = {
     # t2s with 著 as the particle 着, or s2tw alone)
     "align-transcript": "transcriber-timestamps frames-1 words-3 han-1",
     # after the aligner's model key (and marker), for a transcript with no word times of its own (Lang.times "aligner":
-    # Cantonese's, one segment of text a chunk). chunks: each run of chunks its lines span aligned together inside
-    # them, with the engine's padding and <star> ends; a word found outside its run, or with no letters for the model,
-    # put between its neighbours, a line's own up to where the next line's cue starts (align.align_transcript).
-    # frames, words, han: as above
-    "align-chunks": "chunks-1 frames-1 words-3 han-1",
+    # Cantonese's, one segment of text a chunk). chunks: each chunk's words aligned inside it, its span the path's
+    # bounds, with <star> ends; a word found outside it, or with no letters for the model, put between its neighbours
+    # in order (align.chunk_words). 2: before its lines are cut, which are then cut and timed as a transcriber's words
+    # with times of their own would be (1: the lines were cut first, on times shared by letters, and each run of chunks
+    # they spanned aligned together). frames, words, han: as above
+    "align-chunks": "chunks-2 frames-1 words-3 han-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,

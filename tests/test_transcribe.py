@@ -276,18 +276,26 @@ QWEN = json.loads((Path(__file__).parent / "fixtures" / "qwen_yue.json").read_te
 
 class HeardTranscriptTest(unittest.TestCase):
     """For a language whose times the aligner gives (Lang.times "aligner": Cantonese), each chunk's answer is one
-    segment over the chunk's own span, its text as the language's `heard` keeps it, and the transcript has no words."""
+    segment over the chunk's own span, its text as the language's `heard` keeps it, and the transcript's words are
+    the aligner's for those segments (align.chunk_words), before any is dropped as silent."""
 
-    def transcribed(self, lang, answers):
-        """transcribe_section on chunks answered with `answers` ((start, end, answer) each), and its trace's notes."""
+    def transcribed(self, lang, answers, aligned=None):
+        """transcribe_section on chunks answered with `answers` ((start, end, answer) each), and its trace's notes.
+        aligned: a list given each call of align.chunk_words (aligner, segments) when the aligner times the words, each
+        segment's text its one word over its span."""
         spans = [(a, b) for a, b, _ in answers]
+
+        def chunk_words(aligner, d, lang, segments):
+            aligned.append((aligner, [dict(s) for s in segments]))
+            return [{"word": s["text"], "start": s["start"], "end": s["end"], "score": 0.5} for s in segments]
+        stub = SimpleNamespace(chunk_words=chunk_words, make_aligner=lambda lang, remote=True: "remote mms")
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
-            with trace.recording(d), patch("builtins.print"), \
+            with trace.recording(d), patch("builtins.print"), patch.dict("sys.modules", {"learnsubs.align": stub}), \
                     patch.object(transcribe, "sound_chunks", return_value=(spans, [{"start": a, "end": b} for a, b in spans])), \
                     patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="300")), \
                     patch.object(transcribe, "transcribe_clip", side_effect=[answer for _, _, answer in answers]):
-                result = transcribe.transcribe_section(d, lang)
+                result = transcribe.transcribe_section(d, lang, aligner="mms" if aligned is not None else None)
             trace_file = d / "trace.jsonl"
             notes = [json.loads(l) for l in trace_file.read_text().splitlines()] if trace_file.exists() else []
         return result, [n for n in notes if n["kind"] == "transcribe.heard"]
@@ -296,10 +304,11 @@ class HeardTranscriptTest(unittest.TestCase):
         line = "我唔知你想點但係而家唔係時候佢哋都喺度"  # 19 characters said in 2 s: "I don't know what you want, but..."
         dense = {"text": line, "segments": [{"id": 0, "start": 1.5, "end": 1.5, "text": line}],
                  "words": [{"word": line, "start": 1.5, "end": 1.5}]}
+        aligned = []
         result, notes = self.transcribed(langs.get("yue"), [
             (*QWEN["aw1-0"]["span"], QWEN["aw1-0"]["answer"]), (*QWEN["aw1-1"]["span"], QWEN["aw1-1"]["answer"]),
             (*QWEN["aw3-26"]["span"], QWEN["aw3-26"]["answer"]), (*QWEN["ld1-16"]["span"], QWEN["ld1-16"]["answer"]),
-            (250.0, 252.0, dense)])
+            (250.0, 252.0, dense)], aligned)
         # the chunks' spans, not the answers' (aw1 chunk 1's says 6.88 to 6.88 s), and 噶 written 㗎 (a particle)
         self.assertEqual(result["segments"], [
             # "Hard... Princess, are you all right? Princess, how are you? What, I'm not dead yet? Princess, don't talk
@@ -308,7 +317,12 @@ class HeardTranscriptTest(unittest.TestCase):
             # "So the rich man isn't dead yet, huh? Ah! Go, all of you, get out of here!"
             {"start": 15.3585, "end": 22.25, "text": "咁富翁都未死㗎，嗬？啊！你哋走啊，全部同我走啊！"},
             {"start": 236.35, "end": 245.725, "text": "不要！不要！不要"}])  # "don't! don't! don't"
-        self.assertEqual(result["words"], [])
+        # The words are the aligner's, for those segments, timed by the aligner it was given
+        self.assertEqual([(aligner, len(segments)) for aligner, segments in aligned], [("mms", 3)])
+        self.assertEqual(aligned[0][1], result["segments"])
+        self.assertEqual(result["words"], [{"word": s["text"], "start": s["start"], "end": s["end"], "score": 0.5}
+                                           for s in result["segments"]])
+        self.assertEqual(result["raw_words"], result["words"])  # kept as a transcriber's are, should it be refiltered
         self.assertEqual([(n["t0"], n["t1"], n["guards"], n["before"], n["after"]) for n in notes], [
             (236350, 245725, ["repeat"], QWEN["aw3-26"]["answer"]["text"], "不要！不要！不要"),
             (144050, 150542, ["script"], "ไอ้สร้างอะ", ""),  # Thai alone: nothing left, no segment
@@ -333,8 +347,10 @@ class HeardTranscriptTest(unittest.TestCase):
         spans = [(1.0, 6.0), (10.0, 14.0)]
         for code in ("zh", "ja", "ru"):
             with self.subTest(code=code):
-                answers = [transcript(a, b) for a, b in spans]
-                result, notes = self.transcribed(langs.get(code), [(a, b, j) for (a, b), j in zip(spans, answers)])
+                answers, aligned = [transcript(a, b) for a, b in spans], []
+                result, notes = self.transcribed(langs.get(code), [(a, b, j) for (a, b), j in zip(spans, answers)],
+                                                 aligned)
+                self.assertEqual(aligned, [])  # nothing aligned
                 self.assertEqual(result["segments"], [{**s, "start": a + s["start"], "end": a + s["end"]}
                                                       for (a, _), j in zip(spans, answers) for s in j["segments"]])
                 self.assertEqual(result["words"], [{**w, "start": a + w["start"], "end": a + w["end"]}
