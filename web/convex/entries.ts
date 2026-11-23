@@ -7,6 +7,7 @@ import { identitySnapshot } from './identity';
 import { getAuthUserId } from '@convex-dev/auth/server';
 import { firstSource, groupKey, madeBy, subtitlesFirst, syncGroup } from './library';
 import { sourceLevel } from '../src/lib/learnsub/level';
+import { sameTranslation } from '../src/lib/languages';
 
 // The archive totals, kept in two `counters` rows by entryAdded and the library pass (library.ts rebuild), which also
 // keeps the LIBRARY_VERSION it last finished with in a third.
@@ -110,7 +111,7 @@ export const removeTranslation = internalMutation({
 		if (translation?.entryId !== entry._id) throw new Error(`Translation ${translationId} is not in entry ${no}.`);
 		const rows = await ctx.db.query('translations').withIndex('by_source', (q) => q.eq('sourceId', translation.sourceId)).collect();
 		const replaced = translation.current ? rows.slice(0, rows.findIndex((x) => x._id === translationId))
-			.filter((x) => !x.current && x.kind === translation.kind && x.language === translation.language).at(-1) : undefined;
+			.filter((x) => !x.current && sameTranslation(x, translation)).at(-1) : undefined;
 		const job = (await activeJobs(ctx.db, entry._id)).find((j) => j.sourceId === translation.sourceId);
 		if (job) throw new Error(`Job ${job._id} is ${job.status} on this translation's source: it would publish into it. Try again when it has ended.`);
 		await ctx.db.delete(translationId);
@@ -210,7 +211,8 @@ export const layers = query({
 		return { sources: await Promise.all(sources.map(async (s) => ({
 			_id: s._id, kind: s.kind, createdAt: s._creationTime, anchorOffsetSeconds: s.anchorOffsetSeconds, cues: s.cues, words: s.words,
 			making: await going(s.jobId), level: sourceLevel(s), mine: await madeBy(ctx.db, s.jobId, userId),
-			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, cues: x.cues, createdAt: x._creationTime }))
+			translations: (await currentTranslations(ctx.db, s._id)).map((x) => ({ _id: x._id, kind: x.kind, language: x.language, ...(x.region !== undefined && { region: x.region }),
+				cues: x.cues, createdAt: x._creationTime }))
 		}))) };
 	}
 });

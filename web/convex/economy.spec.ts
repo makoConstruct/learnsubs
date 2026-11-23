@@ -846,6 +846,21 @@ describe('what /get and /you show', () => {
 		expect(lines.find((l) => l.jobId === added)).toMatchObject({ title: 'Film', target: 'de' });
 		expect(lines.find((l) => l.jobId === made)).not.toHaveProperty('target');
 	});
+	it('a statement line of a Taiwan gloss says so beside its language, charged as any added gloss', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const id = await user(t, 100 * USD), ana = as(t, id);
+		const sourceId = await sourced(t);
+		const taiwan = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'zh', targetRegion: 'TW' });
+		const german = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'de' });
+		const [tw, de] = await t.run((ctx) => Promise.all([ctx.db.get(taiwan), ctx.db.get(german)]));
+		expect([tw!.estimate, tw!.q, tw!.free]).toEqual([de!.estimate, de!.q, de!.free]);
+		expect(tw!.estimate).toBeDefined();
+		await t.run((ctx) => Promise.all([taiwan, german].map((jobId) => post(ctx, { userId: id, delta: -1, kind: 'job', key: `job:${jobId}`, jobId }))));
+		const lines = await ana.query(api.economy.statement, {});
+		expect(lines.find((l) => l.jobId === taiwan)).toMatchObject({ title: 'Film', target: 'zh', targetRegion: 'TW' });
+		expect(lines.find((l) => l.jobId === german)).not.toHaveProperty('targetRegion');
+	});
 	it('an account\'s free generations left are capped by what the pool has left', async () => {
 		const t = convexTest(schema, modules);
 		await settings(t, { freeAnon: 0, freeAccount: 2, freePerAccount: 5 });
@@ -891,6 +906,16 @@ describe('what /get and /you show', () => {
 		const rows = await ana.query(api.economy.history, {});
 		expect(rows.find((r) => r._id === added)).toMatchObject({ title: 'Film', target: 'de' });
 		expect(rows.find((r) => r._id === made)).not.toHaveProperty('target');
+	});
+	it('history says a gloss added in Taiwan\'s words was, beside its language', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 10 });
+		const ana = as(t, await user(t)), sourceId = await sourced(t);
+		const taiwan = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'zh', targetRegion: 'TW' });
+		const german = await ana.mutation(api.jobs.addTranslation, { sourceId, fp: 'fingerprint', size: 100, key, target: 'de' });
+		const rows = await ana.query(api.economy.history, {});
+		expect(rows.find((r) => r._id === taiwan)).toMatchObject({ title: 'Film', target: 'zh', targetRegion: 'TW' });
+		expect(rows.find((r) => r._id === german)).not.toHaveProperty('targetRegion');
 	});
 	it('history gives a done job\'s entry number, and none for a failed one', async () => {
 		const t = convexTest(schema, modules);

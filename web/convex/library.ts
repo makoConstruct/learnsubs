@@ -82,7 +82,8 @@ async function entrySources(db: DatabaseReader, entryId: Id<'entries'>, userId: 
  * `credit`, whom it and they are credited to. */
 const listedSource = async (db: DatabaseReader, s: Doc<'sources'>, translations: Doc<'translations'>[], userId: Id<'users'> | null, credit?: Credits) => ({ _id: s._id, kind: s.kind,
 	createdAt: s._creationTime, level: sourceLevel(s), mine: await madeBy(db, s.jobId, userId), ...creditField(await credit?.of(s.jobId)),
-	translations: await Promise.all(translations.filter((x) => x.sourceId === s._id).map(async ({ _id, kind, language, jobId }) => ({ _id, kind, language, ...creditField(await credit?.of(jobId)) }))) });
+	translations: await Promise.all(translations.filter((x) => x.sourceId === s._id).map(async ({ _id, kind, language, region, jobId }) =>
+		({ _id, kind, language, ...(region !== undefined && { region }), ...creditField(await credit?.of(jobId)) }))) });
 const creditField = (by: Credit | undefined) => by ? { by } : {};
 
 /** The library row an entry is listed under: its film, series or other video, or itself while it has no identity. */

@@ -144,9 +144,11 @@ describe('report batches', () => {
 		await refused({ target: 'en', trLanguage: 'es' }, (jobId) => subtitles(jobId, 'en')); // subtitles in the gloss's language, not their own
 		await refused({ target: 'en', trLanguage: 'es' }, (jobId) => gloss(jobId, 'es')); // and a gloss in the subtitles'
 		await refused({ target: 'en' }, (jobId) => subtitles(jobId, 'en')); // subtitles from a job that was given none
+		await refused({ target: 'zh' }, (jobId) => gloss(jobId, 'zh', 2, 'TW')); // a new job glosses without a region
+		await refused({ target: 'en', trLanguage: 'es' }, (jobId) => ({ ...subtitles(jobId, 'es'), region: 'TW' })); // and subtitles never have one
 		expect(await rows(t, 'translations')).toEqual([]);
 		// Each source stays, alone, and its entry opens.
-		expect(await rows(t, 'sources')).toHaveLength(4);
+		expect(await rows(t, 'sources')).toHaveLength(6);
 		expect((await t.query(api.entries.layers, { entryId: (await job(t, glossed))!.entryId! })).sources).toMatchObject([{ translations: [] }]);
 		const asked = await running(t, { target: 'en', trLanguage: 'es' });
 		await deliver(t, asked, [source(asked), subtitles(asked, 'es'), gloss(asked, 'en'), DONE]);

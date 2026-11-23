@@ -217,8 +217,10 @@ export const addsSubtitles = (job: Pick<Doc<'jobs'>, '_id' | 'kind'>) => kindOf(
 
 const jobTitles = (job: Doc<'jobs'>, display?: string): { titles?: LocalizedText[] } => (job.media ? { titles: titlesIn(job.media.titles, display ?? 'en') } : {});
 
-/** The language of the gloss a job added to an entry, which /you names it by. */
-const glossTarget = (job: Doc<'jobs'>): { target?: string } => isAddition(job) && !addsSubtitles(job) && job.target !== undefined ? { target: job.target } : {};
+/** The language of the gloss a job added to an entry, and the region whose words it is in where it has one, which /you
+ * names it by. */
+const glossTarget = (job: Doc<'jobs'>): { target?: string; targetRegion?: string } => isAddition(job) && !addsSubtitles(job) && job.target !== undefined
+	? { target: job.target, ...(job.targetRegion !== undefined && { targetRegion: job.targetRegion }) } : {};
 
 /** The caller's ledger, newest first; a job's line names its film, and a gloss added to an entry its language. */
 export const statement = query({

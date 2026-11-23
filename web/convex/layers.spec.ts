@@ -78,6 +78,14 @@ describe('entries.layers', () => {
 		expect(JSON.stringify(layers)).not.toMatch(/object|engine|jobId|\.lse|check|commit|c0ffee|fit|confidence/);
 		expect(layers.sources[0].translations).toHaveLength(2); // the check above looked at some
 	});
+	it('gives a Taiwan gloss its region, and a translation without one none', async () => {
+		const t = convexTest(schema, modules);
+		const { entryId, a } = await family(t);
+		const tw = await t.run(async ctx => ctx.db.insert('translations', { sourceId: a, entryId, kind: 'gloss', language: 'zh', region: 'TW', object: 'translations/zh-TW.lse', engine: {}, cues: 3, units: 7, current: true }));
+		const listed = (await t.query(api.entries.layers, { entryId })).sources[0].translations;
+		expect(listed.at(-1)).toEqual({ _id: tw, kind: 'gloss', language: 'zh', region: 'TW', cues: 3, createdAt: await created(t, tw) });
+		expect(listed[0]).not.toHaveProperty('region');
+	});
 	it('gives no sources for an entry that is gone', async () => {
 		const t = convexTest(schema, modules);
 		const { entryId } = await family(t);

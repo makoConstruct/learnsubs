@@ -11,8 +11,11 @@ interface Aid { id: string; draw?: string; by: string }
 /** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py). */
 interface Spoken { iso3: string; transcriber?: string; aids?: { above?: Aid; below?: Aid } }
 /** `script` is the language's default script, assumed where a text records none; `scripts`, where given, the scripts its
- * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese). */
-export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; scripts?: string[]; rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
+ * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese). `regions`, where given, the places whose
+ * own words a gloss may be asked for in, beside the one without a region (`zh`: Taiwan, `TW`): the script that gloss is
+ * written in, and what its prompt asks for (the pipeline reads `ask`). */
+export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; scripts?: string[]; regions?: Record<string, { script: string; ask: string }>;
+	rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
 
@@ -119,6 +122,28 @@ export const isOriginalLanguage = (language: string, originals: readonly string[
 /** A translation language must be one the pipeline can name in its prompts. */
 export const isTranslationLanguage = (code: string) => !!info(code);
 
+/** Whether `region` (upper-case, 'TW') is one whose words a gloss in `language` may be asked for in: its record's
+ * `regions`. */
+export const isRegion = (language: string, region: string) => !!region && Object.hasOwn(info(language)?.regions ?? {}, region);
+/** A translation's language as one tag, at the edges that name it so (a URL, an option's value, Intl): 'zh-TW' for
+ * Chinese in Taiwan's words, else the bare code. Inside, the code and region stay apart. */
+export const translationTag = (language: string, region?: string | null) => (region ? `${language}-${region}` : language);
+/** A translationTag read back: exactly a translation language's code, or one with a region of it after a '-' ('zh-TW').
+ * Null for anything else: no case folding, aliases or script subtags. */
+export function parseTranslationTag(tag: string): { language: string; region?: string } | null {
+	const dash = tag.indexOf('-');
+	if (dash < 0) return isTranslationLanguage(tag) ? { language: tag } : null;
+	const language = tag.slice(0, dash), region = tag.slice(dash + 1);
+	return isTranslationLanguage(language) && isRegion(language, region) ? { language, region } : null;
+}
+/** A translation's identity: its kind, language and region. A row or event from before regions has none, which is the
+ * same as `null` or `undefined` (the translation without a region). */
+interface TranslationId { kind: string; language: string; region?: string | null }
+/** Whether two translations are of the same kind and language, in the same region's words or both in none's. */
+export const sameTranslation = (a: TranslationId, b: TranslationId) => a.kind === b.kind && a.language === b.language && (a.region ?? null) === (b.region ?? null);
+/** A key for a translation's identity (sameTranslation): 'gloss zh-TW'. */
+export const translationKey = (t: TranslationId) => `${t.kind} ${translationTag(t.language, t.region)}`;
+
 const displayNames = (locale: string) => { try { return new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }); } catch { return undefined; } };
 /** The language the site is shown in (i18n/index.svelte.ts sets it): language names and lists are written in it.
  * English where nothing sets it, as in Convex. */
@@ -126,10 +151,12 @@ let displayLocale = 'en', unknown = 'Unknown language';
 /** `unknownLanguage`: what 'und' (subtitles in a language nobody said) is called in it. */
 export const setDisplayLocale = (locale: string, unknownLanguage = 'Unknown language') => { displayLocale = locale; unknown = unknownLanguage; };
 export const displayLocaleNow = () => displayLocale;
-/** A language's name in the site's language ('Japanese', 'Japanisch'), or its code when the runtime can't name it. */
-export function languageName(code: string): string {
+/** A language's name in the site's language ('Japanese', 'Japanisch'), or its code when the runtime can't name it. With
+ * a translation's `region`, Intl's name for its translationTag ('Chinese (Taiwan)'). */
+export function languageName(code: string, region?: string | null): string {
 	if (code === 'und') return unknown;
-	try { return displayNames(displayLocale)?.of(code) ?? displayNames('en')?.of(code) ?? code; } catch { return code; }
+	const tag = translationTag(code, region);
+	try { return displayNames(displayLocale)?.of(tag) ?? displayNames('en')?.of(tag) ?? tag; } catch { return tag; }
 }
 /** A script's name in `locale` (the site's language), as a label: Intl's name for it ('Hant': 'Traditional', '繁體',
  * 'tradicionalno kinesko pismo'), its first letter upper-cased the locale's way ('Traditionnel'), so the switch it
@@ -144,7 +171,7 @@ export function scriptLabel(script: string, locale = displayLocaleNow()): string
 
 /** Languages' names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
 export function languageList(codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') {
-	const names = codes.map(languageName).sort((a, b) => a.localeCompare(b, displayLocale));
+	const names = codes.map((code) => languageName(code)).sort((a, b) => a.localeCompare(b, displayLocale));
 	try { return new Intl.ListFormat(displayLocale, { type }).format(names); } catch { return names.join(', '); }
 }
 

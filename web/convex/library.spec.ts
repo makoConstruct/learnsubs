@@ -92,8 +92,8 @@ describe('removing an entry', () => {
 describe('removing a layer', () => {
 	type T = TestConvex<typeof schema>;
 	const addSource = (t: T, entryId: Id<'entries'>, name: string, words = 7, jobId?: Id<'jobs'>) => t.run(ctx => ctx.db.insert('sources', { entryId, kind: 'subtitles', object: `layers/${name}.lse`, engine: {}, anchorOffsetSeconds: 0, cues: 1, words, ...(jobId ? { jobId } : {}) }));
-	const addTranslation = (t: T, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, current = true, language = 'en', kind: 'gloss' | 'subtitles' = 'gloss', object = `layers/${name}.lse`) =>
-		t.run(ctx => ctx.db.insert('translations', { sourceId, entryId, kind, language, object, engine: {}, cues: 1, units: 1, current }));
+	const addTranslation = (t: T, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, current = true, language = 'en', kind: 'gloss' | 'subtitles' = 'gloss', object = `layers/${name}.lse`, region?: string) =>
+		t.run(ctx => ctx.db.insert('translations', { sourceId, entryId, kind, language, ...(region !== undefined && { region }), object, engine: {}, cues: 1, units: 1, current }));
 	const addJob = (t: T, status: 'uploading' | 'queued' | 'running' | 'done' | 'failed', entryId: Id<'entries'>, sourceId?: Id<'sources'>) =>
 		t.run(ctx => ctx.db.insert('jobs', { fp: 'fp1-x', size: 1, lang: 'ja', title: 'Film', minutes: 90, status, stages: [], inputs: [], entryId,
 			...(sourceId ? { kind: 'gloss' as const, sourceId } : { kind: 'source' as const, anchorOffsetSeconds: 0 }) }));
@@ -118,6 +118,15 @@ describe('removing a layer', () => {
 			expect(await translations(t)).toEqual([['layers/gloss.lse', false], ['layers/fr-old.lse', false], ['layers/subs-old.lse', false], ['layers/previous.lse', true]]);
 			expect(await scheduled(t)).toEqual([['layers/newest.lse']]);
 			expect((await t.query(api.entries.layers, { entryId })).sources[0].translations.map(x => x._id)).toEqual([previous]);
+		});
+		it('gives a Taiwan gloss\'s place back to the Taiwan gloss it replaced, leaving the mainland one as it was', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await family(t);
+			const zh = (name: string, current: boolean, region?: string) => addTranslation(t, entryId, sourceId, name, current, 'zh', 'gloss', undefined, region);
+			await zh('tw-old', false, 'TW'); await zh('zh-old', false); await zh('zh', true);
+			const newest = await zh('tw', true, 'TW');
+			await t.mutation(internal.entries.removeTranslation, { no: 1, translationId: newest });
+			expect(await translations(t)).toEqual([['layers/gloss.lse', true], ['layers/tw-old.lse', true], ['layers/zh-old.lse', false], ['layers/zh.lse', true]]);
+			expect((await t.query(api.entries.layers, { entryId })).sources[0].translations.map(x => [x.language, x.region])).toEqual([['en', undefined], ['zh', 'TW'], ['zh', undefined]]);
 		});
 		it('leaves what is current alone when the one removed was not, or when nothing it replaced remains', async () => {
 			const t = convexTest(schema, modules), { entryId, sourceId, translationId } = await family(t);
@@ -534,6 +543,20 @@ describe('what a library row says about translations', () => {
 		await translate(t, await entry(t, 1, workId), 'gloss', 'de');
 		const work = await t.query(api.library.work, { id: workId });
 		expect(work!.entries[0].sources).toEqual([{ _id: expect.anything(), kind: 'transcript', createdAt: expect.any(Number), level: 2, mine: false, translations: [{ _id: expect.anything(), kind: 'gloss', language: 'de' }] }]);
+	});
+	it('lists a Taiwan gloss with its region on the title page, and counts it as a Chinese gloss', async () => {
+		const t = convexTest(schema, modules);
+		const { workId } = await t.mutation(internal.identity.confirm, { kind: 'movie', title: 'Film' });
+		const id = await entry(t, 1, workId);
+		await translate(t, id, 'gloss', 'zh');
+		await t.run(async (ctx) => {
+			const sourceId = (await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', id)).first())!._id;
+			await ctx.db.insert('translations', { sourceId, entryId: id, kind: 'gloss', language: 'zh', region: 'TW', object: 'layers/zh-TW', engine: {}, cues: 1, units: 1, current: true });
+		});
+		await t.mutation(internal.library.rebuild, {});
+		const work = await t.query(api.library.work, { id: workId });
+		expect(work!.entries[0].sources[0].translations).toEqual([{ _id: expect.anything(), kind: 'gloss', language: 'zh' }, { _id: expect.anything(), kind: 'gloss', language: 'zh', region: 'TW' }]);
+		expect((await row(t)).pairs).toEqual([{ spoken: 'ja', works: 1, translations: [{ language: 'zh', subtitles: 0, gloss: 1, any: 1 }] }]);
 	});
 	it('offers the newest entries for the home page, in the language being learned', async () => {
 		const t = convexTest(schema, modules);

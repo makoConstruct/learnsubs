@@ -584,6 +584,95 @@ describe('adding a translation to a source', () => {
 		expect(await translations(t)).toHaveLength(2);
 	});
 
+	describe('in Taiwan\'s words', () => {
+		const askTaiwan = (t: TestConvex<typeof schema>, sourceId: Id<'sources'>) =>
+			t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'zh', targetRegion: 'TW' });
+		/** A current Chinese gloss of the source, mainland's or (`region`) Taiwan's. */
+		const chinese = (t: TestConvex<typeof schema>, entryId: Id<'entries'>, sourceId: Id<'sources'>, name: string, region?: string) =>
+			t.run((ctx) => ctx.db.insert('translations', { sourceId, entryId, kind: 'gloss', language: 'zh', ...(region !== undefined && { region }), object: `learnsubs/stored/${name}.lse`,
+				engine: {}, cues: 2, units: 2, current: true }));
+		const zh = async (t: TestConvex<typeof schema>) => (await translations(t)).filter((x) => x.language === 'zh');
+
+		it('publishes beside a current mainland gloss, both current', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t);
+			await chinese(t, entryId, sourceId, 'mainland');
+			const jobId = await askTaiwan(t, sourceId);
+			await deliver(t, jobId, [gloss(jobId, 'zh', 2, 'TW'), DONE]);
+			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done' });
+			expect((await zh(t)).map((x) => [x.region, x.current])).toEqual([[undefined, true], ['TW', true]]);
+			expect((await zh(t))[0]).not.toHaveProperty('region');
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+
+		it('is refused while one is current, a mainland one still allowed beside it', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t);
+			await chinese(t, entryId, sourceId, 'taiwan', 'TW');
+			await expect(askTaiwan(t, sourceId)).rejects.toThrow(/make\.alreadyHasGloss/);
+			expect(await ask(t, sourceId, 'zh')).toBeDefined();
+		});
+
+		it('waits for a mainland gloss\'s job on the source, and a mainland gloss for its', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t);
+			const mainland = await ask(t, sourceId, 'zh');
+			await expect(askTaiwan(t, sourceId)).rejects.toThrow(/make\.glossInProgress/);
+			await t.mutation(internal.jobs.report, { jobId: mainland, events: [{ type: 'failed', error: 'boom' }] });
+			await askTaiwan(t, sourceId);
+			await expect(ask(t, sourceId, 'zh')).rejects.toThrow(/make\.glossInProgress/);
+		});
+
+		it('replaces only the Taiwan gloss, and a newer mainland one only the mainland gloss', async () => {
+			const t = convexTest(schema, modules), { entryId, sourceId } = await make(t);
+			const mainland = await chinese(t, entryId, sourceId, 'mainland');
+			const taiwanJob = await askTaiwan(t, sourceId), taiwan = await chinese(t, entryId, sourceId, 'taiwan', 'TW');
+			await deliver(t, taiwanJob, [gloss(taiwanJob, 'zh', 2, 'TW'), DONE]);
+			expect((await zh(t)).map((x) => [x._id === mainland || x._id === taiwan ? x.object : x.jobId, x.region, x.current])).toEqual([
+				['learnsubs/stored/mainland.lse', undefined, true], ['learnsubs/stored/taiwan.lse', 'TW', false], [taiwanJob, 'TW', true]]);
+
+			const other = await make(t), mainlandJob = await ask(t, other.sourceId, 'zh');
+			const old = await chinese(t, other.entryId, other.sourceId, 'old-mainland'), kept = await chinese(t, other.entryId, other.sourceId, 'other-taiwan', 'TW');
+			await deliver(t, mainlandJob, [gloss(mainlandJob, 'zh'), DONE]);
+			const rows = (await zh(t)).filter((x) => x.sourceId === other.sourceId);
+			expect(rows.map((x) => [x._id === old || x._id === kept ? x.object : x.jobId, x.region, x.current])).toEqual([
+				['learnsubs/stored/old-mainland.lse', undefined, false], ['learnsubs/stored/other-taiwan.lse', 'TW', true], [mainlandJob, undefined, true]]);
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+
+		it('is refused for a language without the region, a region the language hasn\'t, and subtitles', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t);
+			const add = (target: string, targetRegion: string, more: { kind?: 'subtitles'; trChars?: number } = {}) =>
+				t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target, targetRegion, ...more });
+			for (const refused of [add('de', 'TW'), add('zh', 'HK'), add('zh', 'TW', { kind: 'subtitles', trChars: 1000 })])
+				await expect(refused).rejects.toMatchObject({ data: { code: 'make.glossLanguage' } });
+			expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([]);
+		});
+
+		it('sends the pipeline its region, and its page the region beside the language; a job without one sends none', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), other = await make(t);
+			const taiwan = await askTaiwan(t, sourceId), plain = await ask(t, other.sourceId, 'zh');
+			expect(await t.query(api.jobs.get, { jobId: taiwan })).toMatchObject({ target: 'zh', targetRegion: 'TW' });
+			expect(await t.query(api.jobs.get, { jobId: plain })).not.toHaveProperty('targetRegion');
+			vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+			const bodies: Record<string, unknown>[] = [];
+			vi.stubGlobal('fetch', vi.fn(async (_url: unknown, opts: RequestInit) => { bodies.push(JSON.parse(opts.body as string)); return new Response('{}'); }));
+			await t.action(internal.jobs.dispatch, { jobId: taiwan });
+			await t.action(internal.jobs.dispatch, { jobId: plain });
+			expect(bodies[0]).toMatchObject({ job_id: taiwan, target: 'zh', targetRegion: 'TW' });
+			expect(bodies[1]).toMatchObject({ job_id: plain, target: 'zh' });
+			expect(bodies[1]).not.toHaveProperty('targetRegion');
+		});
+
+		it('fails a Taiwan job answered without the region, and a mainland job answered with it, publishing nothing', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), other = await make(t);
+			const taiwan = await askTaiwan(t, sourceId), mainland = await ask(t, other.sourceId, 'zh');
+			await deliver(t, taiwan, [gloss(taiwan, 'zh'), DONE]);
+			await deliver(t, mainland, [gloss(mainland, 'zh', 2, 'TW'), DONE]);
+			for (const jobId of [taiwan, mainland])
+				expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
+			expect(await zh(t)).toEqual([]);
+			await t.finishAllScheduledFunctions(vi.runAllTimers);
+		});
+	});
+
 	describe('from the video\'s own subtitle track', () => {
 		const addSubtitles = (t: TestConvex<typeof schema>, sourceId: Id<'sources'>, o: { target?: string; trChars?: number } = {}) =>
 			t.mutation(api.jobs.addTranslation, { sourceId, fp: jobInput.fp, size: jobInput.size, key, target: 'de', kind: 'subtitles', trChars: 1000, ...o });
@@ -690,6 +779,13 @@ describe('adding a translation to a source', () => {
 			await deliver(t, jobId, [gloss(jobId, 'de'), DONE]);
 			await deliver(t, glossing, [subtitles(glossing, 'es'), DONE]);
 			for (const id of [jobId, glossing]) expect(await t.query(api.jobs.get, { jobId: id })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
+			expect(await translations(t)).toHaveLength(2);
+		});
+
+		it('fails a report of its subtitles with a region', async () => {
+			const t = convexTest(schema, modules), { sourceId } = await make(t), jobId = await started(t, sourceId);
+			await deliver(t, jobId, [{ ...subtitles(jobId), region: 'TW' }, DONE]);
+			expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
 			expect(await translations(t)).toHaveLength(2);
 		});
 

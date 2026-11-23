@@ -105,7 +105,7 @@ export const relayUrl = internalQuery({
 // A job's debug artefact (jobs.ts DEBUG_KEY), for `python -m learnsubs.debug FILM --job=ID` (scripts/debug-artefact.ts).
 
 const about = (job: Doc<'jobs'>) => ({
-	id: job._id, status: job.status, kind: kindOf(job), title: job.title, lang: job.lang, target: job.target, trLanguage: job.trLanguage,
+	id: job._id, status: job.status, kind: kindOf(job), title: job.title, lang: job.lang, target: job.target, targetRegion: job.targetRegion, trLanguage: job.trLanguage,
 	audioTrack: job.audioTrack, minutes: job.minutes, error: job.error, created: job._creationTime, finished: job.finishedAt
 });
 

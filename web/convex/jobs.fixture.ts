@@ -13,9 +13,9 @@ export const objectOf = (jobId: Id<'jobs'>, role: 'source' | 'subtitles' | 'glos
 /** A new job's `source` event. */
 export const source = (jobId: Id<'jobs'>) => ({ type: 'source' as const, formatVersion: 5, key: objectOf(jobId, 'source'), kind: 'subtitles' as const,
 	engine: SOURCE_ENGINE, cues: 4, words: 5 });
-/** The `translation` event of a gloss a job wrote. */
-export const gloss = (jobId: Id<'jobs'>, language = 'en', cues = 2) => ({ type: 'translation' as const, key: objectOf(jobId, 'gloss'), kind: 'gloss' as const, language,
-	engine: GLOSS_ENGINE, cues, units: 3 });
+/** The `translation` event of a gloss a job wrote, in `region`'s words where it has one. */
+export const gloss = (jobId: Id<'jobs'>, language = 'en', cues = 2, region?: string) => ({ type: 'translation' as const, key: objectOf(jobId, 'gloss'), kind: 'gloss' as const, language,
+	...(region !== undefined && { region }), engine: GLOSS_ENGINE, cues, units: 3 });
 /** The `translation` event of subtitles a job was given. */
 export const subtitles = (jobId: Id<'jobs'>, language = 'de', cues = 2) => ({ type: 'translation' as const, key: objectOf(jobId, 'subtitles'), kind: 'subtitles' as const, language,
 	engine: SUBTITLES_ENGINE, cues, units: 3 });

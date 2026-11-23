@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, scriptFont, scriptLabel, scriptOfTag, transcriberOf } from './languages';
+import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
+	sameTranslation, scriptFont, scriptLabel, scriptOfTag, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -139,5 +140,27 @@ describe('the Chinese script of a tag', () => {
 	it('isChinese is the languages written in either Han script', () => {
 		expect(['zh', 'yue'].map(isChinese)).toEqual([true, true]);
 		expect(['ja', 'sr', '', undefined, null].map(isChinese)).toEqual([false, false, false, false, false]);
+	});
+});
+
+describe('a translation\'s region', () => {
+	it('names a region of a language, and reads its tag', () => {
+		expect(isRegion('zh', 'TW')).toBe(true);
+		for (const [l, r] of [['zh', 'HK'], ['de', 'TW'], ['yue', 'TW'], ['zh', 'tw'], ['zh', '']]) expect(isRegion(l, r)).toBe(false);
+		expect(translationTag('zh', 'TW')).toBe('zh-TW');
+		expect(translationTag('zh')).toBe('zh');
+		expect(parseTranslationTag('zh-TW')).toEqual({ language: 'zh', region: 'TW' });
+		expect(parseTranslationTag('de')).toEqual({ language: 'de' });
+		for (const tag of ['zh-tw', 'zh-HK', 'de-TW', 'zh-Hant', 'zh-Hant-TW', 'xx', '', 'zh-']) expect(parseTranslationTag(tag)).toBeNull();
+		expect(sameTranslation({ kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'zh', region: null })).toBe(true);
+		expect(sameTranslation({ kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'zh', region: 'TW' })).toBe(false);
+		expect(sameTranslation({ kind: 'gloss', language: 'zh', region: undefined }, { kind: 'gloss', language: 'zh' })).toBe(true);
+		expect(sameTranslation({ kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'gloss', language: 'zh', region: 'TW' })).toBe(true);
+		expect(sameTranslation({ kind: 'gloss', language: 'zh' }, { kind: 'subtitles', language: 'zh' })).toBe(false);
+		expect(sameTranslation({ kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'yue' })).toBe(false);
+		expect(translationKey({ kind: 'subtitles', language: 'de' })).toBe('subtitles de');
+		expect(translationKey({ kind: 'gloss', language: 'zh', region: 'TW' })).toBe('gloss zh-TW');
+		expect(languageName('zh', 'TW')).not.toBe(languageName('zh'));
+		expect(languageName('zh', 'TW')).toBe('Chinese (Taiwan)');
 	});
 });

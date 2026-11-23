@@ -168,9 +168,12 @@ export default defineSchema({
 		engine: v.record(v.string(), v.string()), commit: v.optional(v.string()), check: v.optional(sourceCheck), anchorOffsetSeconds: v.number(), cues: v.number(),
 		words: v.number(), jobId: v.optional(v.id('jobs')) })
 		.index('by_entry', ['entryId']),
-	// A translation of one source, built on its words. `current`: the one shown for its language and kind.
-	translations: defineTable({ sourceId: v.id('sources'), entryId: v.id('entries'), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(), object: v.string(),
-		engine: v.record(v.string(), v.string()), commit: v.optional(v.string()), cues: v.number(), units: v.number(), current: v.boolean(), jobId: v.optional(v.id('jobs')) })
+	// A translation of one source, built on its words. `current`: the one shown for its kind, language and region
+	// (languages.ts sameTranslation).
+	translations: defineTable({ sourceId: v.id('sources'), entryId: v.id('entries'), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(),
+		// A gloss in a region's words, beside the one without (languages.json `regions`: zh's TW). None on every other row.
+		region: v.optional(v.string()),
+		object: v.string(), engine: v.record(v.string(), v.string()), commit: v.optional(v.string()), cues: v.number(), units: v.number(), current: v.boolean(), jobId: v.optional(v.id('jobs')) })
 		.index('by_source', ['sourceId']).index('by_entry', ['entryId']),
 
 	entryKeys: defineTable({ entryId: v.id('entries'), wrappedKey: v.string(), context: v.string() }).index('by_entry', ['entryId']),
@@ -203,6 +206,8 @@ export default defineSchema({
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
+		// The region whose words an added gloss is in (jobs.addTranslation; zh's TW), beside `target`. None on any other job.
+		targetRegion: v.optional(v.string()),
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
 		// The source a job of kind gloss or subtitles adds its translation in `target` to (jobs.addTranslation); `entryId`
 		// is the source's entry from the start.
