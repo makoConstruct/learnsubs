@@ -51,6 +51,11 @@ ENGINES = {
     # lines-10: a translation line of nothing but notes in brackets (a message, a caller) is on-screen text, and no
     # line's cut or hint (text.on_screen_lines, text.bracketed)
     "transcribe": "speech-filter-2 lines-10",
+    # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
+    # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
+    # more than 9 tokens a second (G3); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
+    # (langs/han.py to_hant, cantonese=True)
+    "heard": "guards-1 hant-yue-1",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
@@ -157,7 +162,8 @@ def source_engine(lang, transcribed: bool) -> dict:
     """What made a source layer, by stage."""
     from .gloss import MODEL
     align = ENGINES["align-transcript"] if transcribed else align_engine(lang)
-    return {**({"transcribe": f"{lang.transcriber} {ENGINES['transcribe']}"} if transcribed else {}),
+    heard = (ENGINES["heard"],) if getattr(lang, "heard", None) else ()  # a Lang, or a test's stand-in without it
+    return {**({"transcribe": " ".join((lang.transcriber, ENGINES["transcribe"], *heard))} if transcribed else {}),
             "align": f"{align}; {MODEL} {ENGINES['readings']}" if any(lang.asks) else align}
 
 

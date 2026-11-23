@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from learnsubs import langs, transcribe
+from learnsubs import langs, trace, transcribe
 from learnsubs.text import Cue
 
 
@@ -265,6 +265,68 @@ class SpeechTranscriptionTest(unittest.TestCase):
                 self.assertEqual(unsupported_again["segments"], [])
                 self.assertEqual(unsupported_again["raw_words"], original["words"])
             clip.assert_not_called()
+
+
+# Qwen3-ASR's answers for four chunks of E1b's clips (work/chinese-support/experiments/e1b-merge/transcripts/
+# qwen-chunked, without the segments' token ids), each with the chunk's span: aw1 chunk 0 in its per-character shape,
+# aw1 chunk 1 in its one-segment shape (start equal to end, one "word" holding the whole text), aw3 chunk 26 a loop of
+# 不要！ "don't!" (389 characters in 9.4 s), ld1 chunk 16 a Thai answer.
+QWEN = json.loads((Path(__file__).parent / "fixtures" / "qwen_yue.json").read_text(encoding="utf-8"))
+
+
+class HeardTranscriptTest(unittest.TestCase):
+    """For a language whose times the aligner gives (Lang.times "aligner": Cantonese), each chunk's answer is one
+    segment over the chunk's own span, its text as the language's `heard` keeps it, and the transcript has no words."""
+
+    def transcribed(self, lang, answers):
+        """transcribe_section on chunks answered with `answers` ((start, end, answer) each), and its trace's notes."""
+        spans = [(a, b) for a, b, _ in answers]
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            with trace.recording(d), patch("builtins.print"), \
+                    patch.object(transcribe, "sound_chunks", return_value=(spans, [{"start": a, "end": b} for a, b in spans])), \
+                    patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="300")), \
+                    patch.object(transcribe, "transcribe_clip", side_effect=[answer for _, _, answer in answers]):
+                result = transcribe.transcribe_section(d, lang)
+            trace_file = d / "trace.jsonl"
+            notes = [json.loads(l) for l in trace_file.read_text().splitlines()] if trace_file.exists() else []
+        return result, [n for n in notes if n["kind"] == "transcribe.heard"]
+
+    def test_a_cantonese_chunk_is_one_segment_of_its_guarded_traditional_text(self):
+        line = "我唔知你想點但係而家唔係時候佢哋都喺度"  # 19 characters said in 2 s: "I don't know what you want, but..."
+        dense = {"text": line, "segments": [{"id": 0, "start": 1.5, "end": 1.5, "text": line}],
+                 "words": [{"word": line, "start": 1.5, "end": 1.5}]}
+        result, notes = self.transcribed(langs.get("yue"), [
+            (*QWEN["aw1-0"]["span"], QWEN["aw1-0"]["answer"]), (*QWEN["aw1-1"]["span"], QWEN["aw1-1"]["answer"]),
+            (*QWEN["aw3-26"]["span"], QWEN["aw3-26"]["answer"]), (*QWEN["ld1-16"]["span"], QWEN["ld1-16"]["answer"]),
+            (250.0, 252.0, dense)])
+        # the chunks' spans, not the answers' (aw1 chunk 1's says 6.88 to 6.88 s), and 噶 written 㗎 (a particle)
+        self.assertEqual(result["segments"], [
+            # "Hard... Princess, are you all right? Princess, how are you? What, I'm not dead yet? Princess, don't talk
+            # nonsense, how could you die?"
+            {"start": 0.0, "end": 15.3585, "text": "好難，公主，你冇事啊？公主，你點啊？乜我仲未死嘅咩？公主咪亂講嘢咯，你點會死？"},
+            # "So the rich man isn't dead yet, huh? Ah! Go, all of you, get out of here!"
+            {"start": 15.3585, "end": 22.25, "text": "咁富翁都未死㗎，嗬？啊！你哋走啊，全部同我走啊！"},
+            {"start": 236.35, "end": 245.725, "text": "不要！不要！不要"}])  # "don't! don't! don't"
+        self.assertEqual(result["words"], [])
+        self.assertEqual([(n["t0"], n["t1"], n["guards"], n["before"], n["after"]) for n in notes], [
+            (236350, 245725, ["repeat"], QWEN["aw3-26"]["answer"]["text"], "不要！不要！不要"),
+            (144050, 150542, ["script"], "ไอ้สร้างอะ", ""),  # Thai alone: nothing left, no segment
+            (250000, 252000, ["dense"], line, "")])           # dropped whole, no segment
+
+    def test_other_languages_keep_their_segments_and_word_times(self):
+        from debug_stubs import transcript
+        spans = [(1.0, 6.0), (10.0, 14.0)]
+        for code in ("zh", "ja", "ru"):
+            with self.subTest(code=code):
+                answers = [transcript(a, b) for a, b in spans]
+                result, notes = self.transcribed(langs.get(code), [(a, b, j) for (a, b), j in zip(spans, answers)])
+                self.assertEqual(result["segments"], [{**s, "start": a + s["start"], "end": a + s["end"]}
+                                                      for (a, _), j in zip(spans, answers) for s in j["segments"]])
+                self.assertEqual(result["words"], [{**w, "start": a + w["start"], "end": a + w["end"]}
+                                                   for (a, _), j in zip(spans, answers) for w in j["words"]])
+                self.assertEqual(len(result["words"]), 26)
+                self.assertEqual(notes, [])
 
 
 class HallucinationTest(unittest.TestCase):

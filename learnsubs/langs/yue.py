@@ -11,6 +11,8 @@ Each part rests on an experiment in work/chinese-support/experiments:
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
   94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A word with no letters (Latin, the particle
   㗎, 嗰 "that") is timed between its neighbours.
+- A transcript (E1b): Qwen3-ASR's text for each chunk, through three guards (a loop cut to two, a run of another
+  script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard).
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
@@ -176,3 +178,31 @@ def in_script(script: str) -> dict:
     if script != "Hans":
         return {"tokenize": tokenize, "compare_key": compare_key}
     return {"tokenize": lambda text: _words(text, script)[0], "compare_key": lambda text: _key(text, script)}
+
+
+# What a transcript keeps of Qwen3-ASR's answer for a chunk (E1b, scripts/qwen_usable.py `guard`): Qwen sometimes loops
+# on a short unit, writes a run in another script, or answers with more than the chunk could hold.
+_LOOP = re.compile(r"(.{1,6}?)\1{3,}", re.S)  # G1: a unit of 1 to 6 characters, marks too, 4 or more times in a row
+# G2: a run of Thai, Cyrillic, kana, Hangul, Arabic or Devanagari letters and the marks after it (Latin stays: Hong Kong
+# speech mixes in English)
+_OTHER = re.compile(r"[\u0e00-\u0e7f\u0400-\u04ff\u3040-\u30ff\uac00-\ud7af\u0600-\u06ff\u0900-\u097f]+[\s,.!?，。！？]*")
+# G3's tokens: a Latin word, a digit, a Han character
+_SAID = re.compile(r"[A-Za-z][A-Za-z']*|\d|[\u3400-\u9fff\U00020000-\U0003ffff々〇]")
+MAX_SAID_PER_S = 9.0  # G3: Cantonese dialogue runs at about 4 to 7 syllables a second
+
+
+def heard(text: str, seconds: float) -> tuple[str, list[str]]:
+    """A transcriber's answer for a chunk of `seconds` as the transcript keeps it, and the guards that changed it, by
+    name, in the order they apply: "repeat", a unit 4 or more times in a row cut to two copies (哈哈哈哈哈 "hahaha" to
+    哈哈); "script", a run of another script's letters removed (_OTHER); "dense", more than MAX_SAID_PER_S tokens a
+    second left, and the chunk dropped whole (""). What is kept is in traditional characters with the Cantonese rules
+    (han.to_hant): Qwen often writes simplified ones."""
+    guards = []
+    for name, pattern, by in (("repeat", _LOOP, lambda m: m.group(1) * 2), ("script", _OTHER, "")):
+        guarded = pattern.sub(by, text)
+        if guarded != text:
+            guards.append(name)
+        text = guarded
+    if len(_SAID.findall(text)) > MAX_SAID_PER_S * seconds:
+        return "", [*guards, "dense"]
+    return han.to_hant(text, cantonese=True), guards

@@ -5,6 +5,11 @@ whose transcripts drop words and invent phrases, and its transcription endpoint 
 has a single provider (Microsoft's own Azure) and was the most accurate of the models tried, in every language
 measured (docs/language-support.md). Its verbose_json has Whisper's shape: segments, and words with times.
 
+A language's record may name another transcriber (lang.transcriber): Scribe v2 for Persian, Qwen3-ASR for Cantonese.
+Qwen's times are not used: where the record's `times` is "aligner", each chunk's answer is one segment over the chunk's
+own span, of the answer's text as the language's `heard` keeps it (yue.heard: three guards, then traditional
+characters), and the transcript has no words; the aligner times its lines.
+
 Used to (a) flag cues whose subtitle text diverges from what is actually said,
 (b) give an independent timing reference for the forced aligner, and (c) supply the spoken-language text
 when the source has no subtitles in it.
@@ -19,6 +24,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 import httpx
@@ -351,6 +357,18 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
             return answer
 
 
+def _heard_segment(lang, answer: dict, a: float, b: float) -> tuple[dict | None, list[str]]:
+    """The transcript's one segment for the chunk from a to b s, where the aligner times the language's words: the
+    answer's text as the language's `heard` keeps it, over the chunk's span (the answer's times are not used); None for
+    no text, as an empty answer gives no segment. And the guards that changed it: a chunk a guard changed or dropped
+    is noted (transcribe.heard; the conversion to traditional characters alone is not)."""
+    text = (answer.get("text") or "").strip()
+    kept, guards = lang.heard(text, b - a) if getattr(lang, "heard", None) else (text, [])
+    if guards:
+        trace.note("transcribe.heard", t0=_ms(a), t1=_ms(b), guards=guards, before=text, after=kept)
+    return {"start": a, "end": b, "text": kept} if kept.strip() else None, guards
+
+
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=()):
     """Transcribe non-silent audio and provided dialogue windows; never use cue hints to admit the whole file.
     spend: called with each chunk's cost as it is paid. songs: as sound_chunks."""
@@ -385,6 +403,7 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     _note_sound(sound, chunks, subtitles, songs)
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
     unsent = None  # in an offline run (the debugger's): the first clip that wasn't in the cache
+    guarded = Counter()  # where the aligner times the words: how many chunks each of the language's guards changed
     with httpx.Client(timeout=120) as client:
         for k, (a, b) in enumerate(chunks):
             if k % 50 == 0 and len(chunks) > 50:
@@ -397,6 +416,11 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
             cost = j.get("usage", {}).get("cost", 0) or 0
             res["cost"] += cost
             spend(cost)
+            if getattr(lang, "times", None) == "aligner":
+                segment, changed = _heard_segment(lang, j, a, b)
+                res["segments"] += [segment] if segment else []
+                guarded.update(changed)
+                continue
             for s in j.get("segments", []):
                 res["segments"].append({**s, "text": EVENT.sub("", s["text"]), "start": a + s["start"], "end": a + s["end"]})
             for w in j.get("words", []):
@@ -404,6 +428,10 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
                     res["words"].append({**w, "start": a + w["start"], "end": a + w["end"]})
     if unsent is not None:
         raise unsent
+    if guarded:  # "dense" last: the chunks it changed were dropped whole
+        counts = ", ".join(f"{g} {guarded[g]}" for g in sorted(guarded, key=lambda g: g == "dense"))
+        print(f"  Of {len(chunks)} chunks, the guards changed: {counts}" + (" (dropped whole)" if guarded["dense"] else ""),
+              flush=True)
     res = filter_silence(res, sound, subtitles, songs)
     out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     return res

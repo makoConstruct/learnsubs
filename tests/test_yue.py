@@ -182,3 +182,47 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(down("飲下茶"), ["haa5"])          # "have some tea"
         self.assertEqual(yue.jyutping("坐下"), ["co5", "haa5"])  # "sit a bit"
         self.assertEqual(down("睇下一個"), ["haa5"])        # "take a look at one" as often as "see the next one"
+
+
+class HeardTest(unittest.TestCase):
+    """What a Cantonese transcript keeps of Qwen3-ASR's answer for a chunk (yue.heard): the three guards of E1b, then
+    traditional characters with the Cantonese rules."""
+    def test_a_loop_is_cut_to_two(self):
+        from learnsubs.langs import yue
+        self.assertEqual(yue.heard("不要！" * 129, 20.0), ("不要！不要！", ["repeat"]))  # "don't!", 387 characters (aw3)
+        self.assertEqual(yue.heard("哈哈哈哈哈", 2.0)[0], "哈哈")                          # "haha"
+
+    def test_other_scripts_are_removed_and_latin_kept(self):
+        from learnsubs.langs import yue
+        self.assertEqual(yue.heard("佢走咗。สวัสดีครับ。OK啦", 5.0), ("佢走咗。OK啦", ["script"]))  # "he's gone. OK"
+
+    def test_a_chunk_too_dense_to_be_speech_is_dropped(self):
+        from learnsubs.langs import yue
+        # "I don't know what you want, but now isn't the time; they're all here": 19 characters, none repeated in a
+        # run (a run would be cut by G1 first)
+        line = "我唔知你想點但係而家唔係時候佢哋都喺度"
+        self.assertEqual(yue.heard(line, 2.0), ("", ["dense"]))        # 9.5 tokens a second
+        self.assertEqual(yue.heard(line[:18], 2.0), (line[:18], []))  # 9.0 a second is kept
+
+    def test_the_text_is_made_traditional_with_the_cantonese_rules(self):
+        from learnsubs.langs import yue
+        self.assertEqual(yue.heard("咁富翁都未死噶，嗬？", 6.9), ("咁富翁都未死㗎，嗬？", []))  # "so the rich man isn't dead yet, huh?"
+        self.assertEqual(yue.heard("今日嗰个靓仔点啊？", 3.0)[0], "今日嗰個靚仔點啊？")        # "how's that handsome guy today?"
+
+    def test_every_guard_that_changed_a_chunk_is_named_in_order(self):
+        from learnsubs.langs import yue
+        # "haha" five times, a Thai word, then 19 characters in 2 s: cut, removed, then dropped
+        self.assertEqual(yue.heard("哈哈哈哈哈สวัสดี我唔知你想點但係而家唔係時候佢哋都喺度", 2.0),
+                         ("", ["repeat", "script", "dense"]))
+        self.assertEqual(yue.heard("ไอ้สร้างอะ", 6.5), ("", ["script"]))  # a Thai answer (ld1, chunk 16): no speech left
+
+    def test_the_language_has_it_and_its_transcripts_say_so(self):
+        from learnsubs import langs, serve
+        from learnsubs.langs import yue
+        self.assertIs(langs.get("yue").heard, yue.heard)
+        self.assertIsNone(langs.get("zh").heard)
+        self.assertIsNone(langs.get("fr").heard)
+        self.assertEqual(serve.source_engine(langs.get("yue"), True)["transcribe"],
+                         f"qwen/qwen3-asr-1.7b {serve.ENGINES['transcribe']} {serve.ENGINES['heard']}")
+        self.assertEqual(serve.source_engine(langs.get("zh"), True)["transcribe"],
+                         f"{langs.MAI} {serve.ENGINES['transcribe']}")

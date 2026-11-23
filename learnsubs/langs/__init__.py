@@ -153,6 +153,10 @@ class Lang:
     # What times a transcript's words, as the record's `times` says: None, the transcriber's own word times; "aligner",
     # the aligner, which times its lines one run of chunks at a time (Cantonese: Qwen's times are not used).
     times: str | None = None
+    # What a transcript keeps of the transcriber's answer for a chunk where `times` is "aligner" (transcribe_section),
+    # where its module has a rule: None until it does, and the answer's text is kept as it came. heard: the text and the
+    # chunk's length in s -> the text kept ("" for none) and the names of the guards that changed it (yue.heard).
+    heard: Callable[[str, float], tuple[str, list[str]]] | None = None
     # Reading aids for learners, as in the record: `above` (over each word, or in its place) and `below` (the words
     # romanised, in a line under), each {"id", "by": who writes it, ...}. Read-only, and no part of what makes two
     # Langs equal: the code says which language it is.
@@ -256,7 +260,7 @@ def get(code: str) -> Lang:
                 given=getattr(module, "given", None), said=getattr(module, "said", None),
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
                 **{rule: getattr(module, rule, None)
-                   for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted")})
+                   for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted", "heard")})
 
 
 def in_script(lang: Lang, script: str | None) -> Lang:
