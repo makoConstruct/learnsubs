@@ -28,9 +28,10 @@ shown = zh.shown
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find")
 _OVERRIDES = {"返": "faan1", "咪": "mai6", "唧": "zek1", "坐": "co5"}
 _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學望揾"
-# Words that start with 下 haa6, which stay so after those verbs: "afternoon", "below", "next time", "afternoon",
-# "underneath" (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next".
-_DOWN_WORDS = ("下午", "下面", "下次", "下晝", "下邊")
+# Words that start with 下 haa6, which stay so after those verbs: "afternoon", "below", "next time", "afternoon"
+# (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next". Not 下邊
+# "underneath": 下 "a bit" before 邊個 "who", 邊度 "where" is commoner (睇下邊個先到 "let's see who arrives first").
+_DOWN_WORDS = ("下午", "下面", "下次", "下晝")
 
 # What a line is cut into before PyCantonese: a number expression, a Latin word, a stretch of Han characters
 _NUMBER = r"(?:(?:US|HK)?\$)?\d+(?:,\d{3})*(?:[.:/-]\d+)?%?"

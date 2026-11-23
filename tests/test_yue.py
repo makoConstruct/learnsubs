@@ -182,6 +182,11 @@ class WordsTest(unittest.TestCase):
         self.assertEqual(down("飲下茶"), ["haa5"])          # "have some tea"
         self.assertEqual(yue.jyutping("坐下"), ["co5", "haa5"])  # "sit a bit"
         self.assertEqual(down("睇下一個"), ["haa5"])        # "take a look at one" as often as "see the next one"
+        # 下 "a bit" before a question word that starts with 邊: "let's see who arrives first", "ask who", "look for
+        # where it's sold"
+        self.assertEqual(down("睇下邊個先到"), ["haa5"])
+        self.assertEqual(down("問下邊個"), ["haa5"])
+        self.assertEqual(down("搵下邊度有得賣"), ["haa5"])
 
 
 class HeardTest(unittest.TestCase):
