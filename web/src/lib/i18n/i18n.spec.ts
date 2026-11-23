@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENGLISH as en, i18n, loadLocale, messagesIn, t } from './index.svelte';
 import { displayLocaleNow, displayLocales } from '../languages';
 
@@ -174,5 +174,41 @@ describe('a language with a catalogue for each script', () => {
 		expect([i18n.tag, i18n.catalogue, displayLocales()]).toEqual(['de', 'de', ['de']]);
 		await loadLocale('en');
 		expect([i18n.locale, i18n.catalogue, i18n.tag, displayLocales()]).toEqual(['en', 'en', 'en', ['en']]);
+	});
+});
+
+describe('loads that overlap', () => {
+	// A fresh module for each test, so no catalogue is cached yet and each loader below is really waited for.
+	let m: typeof import('./index.svelte'), languages: typeof import('../languages');
+	beforeEach(async () => {
+		vi.resetModules();
+		m = await import('./index.svelte');
+		languages = await import('../languages');
+	});
+	/** A loader that answers when the test says so. */
+	const slow = (messages: Record<string, string>) => {
+		let answer!: () => void;
+		const arrived = new Promise<void>((resolve) => (answer = resolve));
+		return { load: async () => { await arrived; return messages; }, answer };
+	};
+
+	it('leave the site in the script asked for last, however late the earlier one\'s catalogue arrives', async () => {
+		const hant = slow({ 'nav.player': '播放器（繁）' });
+		const fake = { './messages/zh.json': async () => ({ 'nav.player': '播放器' }), './messages/zh-Hant.json': hant.load };
+		await m.loadLocale('zh', { script: 'Hans' }, fake);
+		const traditional = m.loadLocale('zh', { script: 'Hant' }, fake);
+		await m.loadLocale('zh', { script: 'Hans' }, fake); // the site is already so: it returns at once
+		hant.answer();
+		await traditional;
+		expect([m.i18n.catalogue, m.i18n.tag, languages.displayLocaleNow(), m.t('nav.player')]).toEqual(['zh', 'zh-Hans', 'zh-Hans', '播放器']);
+	});
+	it('leave the site in the language asked for last', async () => {
+		const de = slow({ 'nav.player': 'Player auf Deutsch' });
+		const fake = { './messages/de.json': de.load, './messages/fr.json': async () => ({ 'nav.player': 'Lecteur' }) };
+		const german = m.loadLocale('de', {}, fake);
+		await m.loadLocale('fr', {}, fake);
+		de.answer();
+		await german;
+		expect([m.i18n.locale, m.i18n.catalogue, m.i18n.tag, languages.displayLocaleNow(), m.t('nav.player')]).toEqual(['fr', 'fr', 'fr', 'fr', 'Lecteur']);
 	});
 });

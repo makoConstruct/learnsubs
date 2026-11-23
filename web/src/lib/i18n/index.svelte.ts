@@ -49,14 +49,20 @@ async function firstCatalogue(codes: readonly string[], catalogues: Loaders): Pr
 	return undefined;
 }
 
+// Calls of loadLocale so far: the last one wins, whatever order their catalogues arrive in.
+let calls = 0;
+
 /** Switch to `code`'s catalogue for a reader of `read.script` (catalogueOf: 'zh-Hant' for a traditional Chinese reader),
  * else where that has none or it fails to load, the language's own, else English. `read.second`: the viewer reads
  * Latin (picked.svelte.ts latinScript), so a language with a second script is shown in it. The page's language, language
- * names and lists are named to the browser with the tag (i18n.tag). */
+ * names and lists are named to the browser with the tag (i18n.tag). A call made while another is still loading
+ * supersedes it, even one that finds the site already as it asks: the earlier one then changes nothing. */
 export async function loadLocale(code: string, read: { second?: boolean; script?: string | null } = {}, catalogues: Loaders = CATALOGUES) {
+	const call = ++calls;
 	const second = !!read.second, wanted = catalogueOf(code, read.script);
 	if (code === i18n.locale && second === i18n.second && wanted === i18n.catalogue && (code !== 'en' || i18n.messages === ENGLISH)) return;
 	const found = await firstCatalogue([...new Set([wanted, code])], catalogues);
+	if (call !== calls) return;
 	const [locale, catalogue, messages] = found ? [code, ...found] : ['en', 'en', ENGLISH];
 	const secondRead = found && second ? secondScript(locale) : undefined;
 	i18n.locale = locale;
