@@ -142,6 +142,11 @@ export const isOriginalLanguage = (language: string, originals: readonly string[
 	originals.some((original) => normalizeLanguage(original) === normalizeLanguage(language));
 /** A translation language must be one the pipeline can name in its prompts. */
 export const isTranslationLanguage = (code: string) => !!info(code);
+/** Whether supplied subtitles in `trLanguage` can be a job's translation of speech in `spoken`: a language a translation
+ * can be in, and not the spoken one (subtitles in the spoken language aren't a translation). Convex's jobs.create
+ * refuses a job without it, and the Get page checks it before Make charges or creates anything. */
+export const fitsAsTranslation = (trLanguage: string, spoken: string) =>
+	isTranslationLanguage(trLanguage) && normalizeLanguage(trLanguage) !== normalizeLanguage(spoken);
 
 /** Whether `region` (upper-case, 'TW') is one whose words a gloss in `language` may be asked for in: its record's
  * `regions`. */

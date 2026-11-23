@@ -1207,6 +1207,38 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ target: 'de', trLanguage: 'en' });
  });
+ // A track in the spoken language chosen as the translation isn't one (jobs.create refuses the pair): Make says so before
+ // it asks, charges, creates or uploads anything.
+ async function refusesOwnLanguage(page: Page, track: string) {
+  await page.getByLabel('Translation subtitles', { exact: true }).selectOption(track);
+  await expect(page.getByLabel('Translated into', { exact: true })).toHaveValue(''); // the spoken language isn't listed
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  const before = await page.evaluate(() => (window as any).calls.length);
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect(page.locator('p.error', { hasText: 'Unsupported subtitle language.' })).toBeVisible();
+  expect(await page.evaluate((n) => (window as any).calls.slice(n), before)).toEqual([]); // no offer asked again, no charge, no job, no upload
+  await expect(page.getByRole('heading', { name: 'Sending your film' })).toHaveCount(0);
+ }
+ test('an English film\'s own English track chosen as its translation is refused before anything is made', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv',
+   audioTracks: [{ number: 1, language: 'eng', channels: 2, seconds: 600 }],
+   subtitleTracks: [{ number: 3, codec: 'S_TEXT/UTF8', language: 'eng', name: '', isDefault: true, isForced: false }] }); });
+  await page.reload();
+  await expect(page.getByLabel('Spoken language', { exact: true })).toHaveValue('en');
+  await refusesOwnLanguage(page, 't3');
+ });
+ test('a Cantonese film\'s track read as written Cantonese chosen as its translation is refused before anything is made', async ({ page }) => {
+  // 30 lines of "I don't know what you want, but now isn't the time; they're all here" in written Cantonese, tagged Chinese.
+  const srt = Array.from({ length: 30 }, (_, i) => `${i + 1}\n00:00:${String(i).padStart(2, '0')},000 --> 00:00:${String(i).padStart(2, '0')},900\n我唔知你想點，但係而家唔係時候，佢哋都喺度。\n`).join('\n');
+  await page.addInitScript((srt) => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv',
+   audioTracks: [{ number: 1, language: 'chi', name: '粤语', channels: 2, seconds: 600 }], // "Cantonese"
+   subtitleTracks: [{ number: 3, codec: 'S_TEXT/UTF8', language: 'chi', name: '', isDefault: true, isForced: false }], subtitleTexts: { 3: srt } }); }, srt);
+  await page.reload();
+  await expect(page.getByLabel('Spoken language', { exact: true })).toHaveValue('yue');
+  await expect(page.getByLabel('Cantonese subtitles', { exact: true })).toHaveValue('t3'); // read as written Cantonese
+  await refusesOwnLanguage(page, 't3');
+ });
  test('a translation file is read as the language its name or text says, and the viewer can say otherwise', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [] }); });
   await page.reload();

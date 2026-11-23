@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageFromName, languageName, languageNames, normalizeLanguage, parseTranslationTag, readerScriptOf,
+import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, fitsAsTranslation, isTranslationLanguage, langTag, languageFromName, languageName, languageNames, normalizeLanguage, parseTranslationTag, readerScriptOf,
 	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, timedByAligner, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
@@ -16,6 +16,15 @@ describe('the language registry (learnsubs/langs/languages.json)', () => {
 		expect(LANGUAGES).toEqual(Object.keys(registry.languages));
 		expect(isTranslationLanguage('fil')).toBe(true);
 		expect(isTranslationLanguage('xx')).toBe(false);
+	});
+
+	it('takes subtitles as a translation only in a language a translation can be in, and not the spoken one', () => {
+		expect([fitsAsTranslation('en', 'en'), fitsAsTranslation('eng', 'en')]).toEqual([false, false]); // an English film's own English track
+		expect(fitsAsTranslation('yue', 'yue')).toBe(false); // a Cantonese film's track read as written Cantonese
+		expect(fitsAsTranslation('zh', 'yue')).toBe(true);   // its written-Chinese track
+		expect(fitsAsTranslation('yue', 'zh')).toBe(true);   // written Cantonese beside Mandarin speech
+		expect(fitsAsTranslation('xx', 'ja')).toBe(false);   // no language a translation can be in
+		expect(fitsAsTranslation('de', 'ja')).toBe(true);
 	});
 
 	it('marks right-to-left languages', () => {

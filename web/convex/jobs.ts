@@ -9,7 +9,7 @@ import { keyId, wrapKey } from '../src/lib/media/key-envelope';
 import { currentTranslations, entryAdded } from './entries';
 import { groupKey, syncGroup } from './library';
 import { fault, userError } from './errors';
-import { isRegion, isTranslationLanguage, languageName, normalizeLanguage, sameTranslation } from '../src/lib/languages';
+import { fitsAsTranslation, isRegion, isTranslationLanguage, languageName, normalizeLanguage, sameTranslation } from '../src/lib/languages';
 import { LAYERS_VERSION } from '../src/lib/learnsub/versions';
 import { checkSpend, economyKnobs, getSettings, notify, pipelineFormatVersion, sameSecret } from './settings';
 import { admit, costsOf, isAddition, jobQ, kindOf, settle } from './economy';
@@ -107,7 +107,7 @@ export const create = mutation({
 			throw userError('make.badLength');
 		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
 		// Translation subtitles in the spoken language aren't a translation (as addTranslation).
-		if (a.trLanguage !== undefined && (!isTranslationLanguage(a.trLanguage) || normalizeLanguage(a.trLanguage) === normalizeLanguage(a.lang)))
+		if (a.trLanguage !== undefined && !fitsAsTranslation(a.trLanguage, a.lang))
 			throw userError('make.badSubtitleLanguage');
 		if (a.anchorOffsetSeconds !== undefined && !a.entryId) throw new Error('bad offset');
 		// Compatible copies match within a lag of 5 s. Beyond this, the source's subtitles would show for nobody.

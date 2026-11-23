@@ -59,7 +59,9 @@ title says so (`audioTrackLanguage`): it holds one of Cantonese's names, the reg
 粵語 "Cantonese", 廣東話 and 广东话 "Guangdong speech", "Cantonese"), and none of `MANDARIN_WORDS` (国语 and 國語
 "national language", 普通话 and 普通話 "common speech", 华语 and 華語 "Chinese speech", "Mandarin"). A title with both,
 or neither, leaves it Chinese. A `yue` or `zh-yue` tag is never overridden. The Last Dance's two audio tracks, both tagged
-`chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The debugger notes such a track as
+`chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The Get page shows a track's title after its
+label wherever another track has the same tag (`audioTitle`), so these two read `#1 · zh · 6 ch · 粤语` and
+`#2 · zh · 6 ch · 国语`. The debugger notes such a track as
 `in yue, by its title`.
 
 A gloss into the language being spoken gets a confirmation first (`SameLanguage.svelte`), which is rarely what anyone wants.
@@ -71,7 +73,8 @@ description tracks are never compared with a family or used for automatic joinin
 `defaultAudio` scores them down as well.
 
 A track's language here is `audioTrackLanguage`, its title read where its tag says only Chinese (above): the Get page's
-audio track, the player's (`defaultAudio`), the track a copy is compared with a family by (`compareTracks`,
+audio track (and the language it follows when the viewer picks a track, or the track it follows when they pick a
+language; an untagged track is in no language there, as in `chooseTracks`), the player's (`defaultAudio`), the track a copy is compared with a family by (`compareTracks`,
 `findArchiveMatch`), and the audio languages the dub test counts (`likelyDub`: a file with a 粤语 "Cantonese" and a 国语
 "Mandarin" track has two).
 
@@ -161,6 +164,12 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
 
   A supplied translation's language (`subtitleLanguage`) is decided by its text the same way, where its tag, its
   track's name or its file's name (`film.zh.srt`) says Chinese or Cantonese.
+
+  The Get page reads every text track of the file once its form shows, in one pass (`tracksRead`; about 0.8 s on a
+  1.2 GB copy of The Last Dance), so its first defaults are by the labels. When the texts arrive, the spoken line and
+  the translation are each chosen again, unless the viewer has chosen that one by hand (`spokenChosen`, `trChosen`;
+  choosing the translation's language counts as choosing it). The same holds when choosing the work settles whether
+  this is a dub or where it was made.
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to
@@ -229,6 +238,15 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
   report's "The Cantonese path as measured", item 2). A Chinese track whose text was read as Cantonese is not one; a
   Chinese track whose text wasn't read, or was read as written Chinese whatever its label says (粵語 "Cantonese"), is.
   Otherwise the choice is None.
+- **One track is never both lines by default.** The default translation is chosen from the tracks other than the
+  spoken line's. When the viewer picks as the spoken line the track that is the translation by default, the
+  translation is chosen again without it (on The Last Dance, picking 繁体 "traditional" as the spoken line makes
+  简体 "simplified" the translation). A translation the viewer chose by hand stays, even then.
+- **A translation in the spoken language isn't one.** Such a track can still be picked by hand (an English track of an
+  English film, or a Chinese-tagged track read as Cantonese on a Cantonese film). The translation-language list then
+  has no entry selected, as it lists every language but the spoken one. Make then says `make.badSubtitleLanguage`
+  before it tops up, creates or uploads anything (`fitsAsTranslation` in `languages.ts`, which `jobs.create` also
+  checks).
 - **A gloss** in the viewer's language is always made, even when subtitles in that language were
   supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
   one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such

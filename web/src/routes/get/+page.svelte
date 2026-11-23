@@ -25,7 +25,7 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, isSpoken, isTranslationLanguage, languageList, languageName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { SPOKEN, displayLocales, fitsAsTranslation, isSpoken, isTranslationLanguage, languageList, languageName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -518,6 +518,10 @@
 		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
 		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
 			return void (error = t('error.make.transcribeOff'));
+		// Translation subtitles in the spoken language (a track read as the spoken language and chosen as the translation)
+		// aren't a translation, and jobs.create refuses them: said here, before Make tops up, creates or uploads anything.
+		if (sources.tr.kind !== 'none' && !fitsAsTranslation(translationLanguage, selectedLang))
+			return void (error = t('error.make.badSubtitleLanguage'));
 		const tab = checkoutTab(choice); // before anything is awaited, while it's still the press
 		making = true; held = []; madeJob = undefined;
 		extract = extractStart(); // a retry starts its progress afresh
