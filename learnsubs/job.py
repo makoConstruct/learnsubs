@@ -426,6 +426,20 @@ def placed_signs(rep: Reporter, stage: str, sets: dict[str, tuple[str, list]], m
     return out
 
 
+def source_script(lang, d: Path) -> str | None:
+    """The script the source's lines in d/src.srt are in (as lang.clean leaves them), for a language whose text may be
+    in more than one (its entry's `scripts`): han.script_of, with the language's own `script` where they don't tell.
+    None for any other language, whose file isn't read. Decided once for the whole film, before its lines are split
+    into words (make_source); a job that reopens a stored source takes its layer's instead (add_translations)."""
+    from . import langs
+    entry = langs.info(lang.code)
+    if not entry.get("scripts"):
+        return None
+    from .langs.han import script_of
+    from .text import load_cues
+    return script_of([c.text for c in load_cues(d / "src.srt", lang.clean)], entry["script"])
+
+
 def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
@@ -533,10 +547,14 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         def readings_spend(usd):  # what an LLM is asked during alignment: reading aids (readings.py), and about a
             rep.spend("readings", usd)  # film's own words (vocab.py), which the site counts with them
 
+        # The script its lines are in, decided once for the film now that they exist (a transcript's or the supplied
+        # file's), for a language written in more than one: every word is split and read by it, not cue by cue
+        # (Chinese: 默念著 "reciting silently" holds no character only traditional writes, and its 著 would read zhù).
+        from . import langs, vocab
+        lang = langs.in_script(lang, source_script(lang, d))
         # The film's own words (names, slang), found once from its lines, for a language whose tokenizer knows only a
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).
-        from . import vocab
         lang = vocab.film(lang, d, transcribed=transcribed, tr_language=job_languages(job)[1], spend=readings_spend)
         if transcribed:
             from .source_timing import asr_section
@@ -604,7 +622,11 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
     the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
-    exception is raised, and the job fails with it."""
+    exception is raised, and the job fails with it.
+
+    `lang` is the language's own (langs.get). The source's text is read in the script its layer records (Lang.script:
+    the rules that read a line's words, Lang.host and Lang.noted, see them as the layer's words were read), never one
+    found from its lines again; a layer that records none, made before scripts were, is read as it always was."""
     from . import langs, wordgloss
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
@@ -613,6 +635,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     from .serve import built, translation_engine
     from .timings import export
 
+    lang = langs.in_script(lang, source.get("script"))
     target, tr_language = job_languages(job)
     language = {"subtitles": tr_language, "gloss": target}
     name = lambda kind: f"{kind} ({language[kind]})"

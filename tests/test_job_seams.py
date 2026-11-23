@@ -1,5 +1,6 @@
 """What the job lets a local run change, offline: its paid answers kept across runs (job_caches with `paid`, and
-transcribe.CACHE), files read and written at file:// URLs in place of signed ones, and (test_pipeline) its aligner."""
+transcribe.CACHE), files read and written at file:// URLs in place of signed ones, and (test_pipeline) its aligner. And
+the script a Chinese source is read in, where the job takes it from."""
 import asyncio
 import contextlib
 import io
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 import httpx
 
-from learnsubs import gloss, jev, job, readings, transcribe, vocab, wordgloss
+from learnsubs import gloss, jev, job, langs, readings, transcribe, vocab, wordgloss
 from learnsubs.sealed import unseal
 
 LANG = SimpleNamespace(code="fr", name="French", transcriber="m")
@@ -197,6 +198,106 @@ class LocalFilesTest(unittest.TestCase):
             keys = job.upload_layers(SimpleNamespace(upload_urls=urls), "12" * 32, {"source": {"a": 1}})
         self.assertEqual(keys, {"source": "stored/source"})
         self.assertEqual(unseal(target.read_bytes(), "12" * 32), {"a": 1})
+
+
+class Stop(Exception):
+    """Raised where a test has seen what it came for, before anything after it runs."""
+
+
+def srt(path: Path, lines: list[str]) -> None:
+    path.write_text("".join(f"{i + 1}\n00:00:{i:02d},000 --> 00:00:{i:02d},900\n{line}\n\n" for i, line in enumerate(lines)),
+                    encoding="utf-8")
+
+
+# Traditional lines (Bilibili's of Link Click, as zh.shown has them, and "Is there no camera here?"): 22 characters
+# only traditional writes, none only simplified does. And 默念著 "reciting silently", whose 著 is read zhù cue by cue:
+# no character of it is one t2s changes.
+TRADITIONAL = ["提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一", "這裡沒有監視器嗎",
+               "默念著"]
+
+
+class SourceScriptTest(unittest.TestCase):
+    """The script a Chinese source is read in: decided once for the film from its lines (job.source_script) when a job
+    makes the source, and taken from the stored layer (absent: None, read as before) when one reopens it."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        self.zh = langs.get("zh")
+
+    def test_a_chinese_source_s_script_is_its_lines_and_the_default_where_they_dont_tell(self):
+        srt(self.d / "src.srt", TRADITIONAL)
+        self.assertEqual(job.source_script(self.zh, self.d), "Hant")
+        srt(self.d / "src.srt", ["默念著"])  # no character only one script writes: Chinese's own, simplified
+        self.assertEqual(job.source_script(self.zh, self.d), "Hans")
+        (self.d / "src.srt").unlink()
+        self.assertIsNone(job.source_script(langs.get("ja"), self.d))  # one script: its file isn't read
+
+    def test_a_job_making_a_traditional_source_splits_and_aligns_it_as_traditional(self):
+        seen = []
+
+        def fetch(url, path, limit=None):
+            path.write_text("x")
+
+        def as_srt(path, out, lang=None, other=None):
+            srt(out, TRADITIONAL)
+            return []
+
+        def command(args, **kwargs):  # ffmpeg's audio, or ffprobe's duration
+            if args[0] == "ffmpeg":
+                Path(args[-1]).write_bytes(b"")
+            return SimpleNamespace(stdout="1")
+
+        def film(lang, d, **kwargs):
+            seen.append(("vocab.film", lang.script, [w.above for w in lang.tokenize("默念著")]))
+            return lang
+
+        def align_section(aligner, d, lang, spend=None):
+            seen.append(("align_section", lang.script, [w.above for w in lang.tokenize("默念著")]))
+            raise Stop
+
+        aligner = SimpleNamespace(make_aligner=lambda lang, remote=True: SimpleNamespace(gpu_seconds=0, usd_per_s=0),
+                                  align_section=align_section)
+        rep = SimpleNamespace(send=lambda *a, **k: True, stage=lambda *a, **k: None, log=lambda *a, **k: None,
+                              spend=lambda *a, **k: None)
+        the_job = {"kind": "entry", "key": "12" * 32, "inputs": {"audio": "audio", "src_subs": "source"}}
+        with patch.dict("sys.modules", {"learnsubs.align": aligner}), patch.object(job, "fetch", fetch), \
+                patch.object(job, "as_srt", as_srt), patch.object(job.subprocess, "run", command), \
+                patch.object(job, "coarse_sync", return_value={}), patch.object(vocab, "film", film), \
+                patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), self.assertRaises(Stop):
+            job.make_source(the_job, rep, self.d, self.zh)
+        self.assertEqual(seen, [("vocab.film", "Hant", ["mòniàn", "zhe"]), ("align_section", "Hant", ["mòniàn", "zhe"])])
+        self.assertIsNone(self.zh.script)  # the language's own Lang is as it was
+
+    def reopened(self, kind: str, layer: dict) -> str | None:
+        """The script of the Lang a job of `kind` makes its translations with, from `layer`, the stored source it
+        reopens: a gloss job's base, or (kind "entry") the source an earlier run of the job published."""
+        seen = []
+
+        def rebuilt(source, lang, d):
+            seen.append((lang.script, [w.above for w in lang.tokenize("默念著")]))
+            raise Stop
+
+        published = {"source": "published" if kind == "entry" else None, "translations": []}
+        rep = SimpleNamespace(published=lambda: published, send=lambda *a, **k: True, stage=lambda *a, **k: None,
+                              log=lambda *a, **k: None, spend=lambda *a, **k: None, record=None)
+        the_job = {"kind": kind, "lang": "zh", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION,
+                   "inputs": {"audio": "audio"}, **({"base": "base"} if kind != "entry" else {})}
+        with patch.object(job, "open_source", return_value=layer), patch.object(job, "rebuilt", rebuilt), \
+                patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), \
+                self.assertRaises(Stop):
+            job.run(the_job, rep)
+        [(script, readings)] = seen
+        self.assertEqual(readings, ["mòniàn", "zhù" if script is None else "zhe"])
+        return script
+
+    def test_a_stored_source_is_read_in_the_script_its_layer_records(self):
+        layer = {"format": "learnsub-source", "lang": "zh"}
+        for kind in ("gloss", "entry"):
+            with self.subTest(kind=kind):
+                self.assertIsNone(self.reopened(kind, layer))  # made before scripts were recorded: read as it was
+                self.assertEqual(self.reopened(kind, {**layer, "script": "Hant"}), "Hant")
 
 
 if __name__ == "__main__":

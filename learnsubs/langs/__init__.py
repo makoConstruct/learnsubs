@@ -12,7 +12,8 @@ for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see La
 of two sources (`compare_words`, `same_word`) and for a film's own words, the names and slang no dictionary has
 (`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py) and for the word a word serves
 (`host`: see Lang, and influence.hosts) and for the words of grammar that play several roles (`noted`: see Lang, and
-wordgloss.py). To add a spoken
+wordgloss.py), and, for a language whose text may be in either of two scripts (its entry's `scripts`), its functions
+reading text in one of them (`in_script`: see in_script, and Lang.script). To add a spoken
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
@@ -20,11 +21,12 @@ text splits into words (text.tokenize_tr). They are TrLang, from translation(cod
 """
 import functools
 import importlib
+import importlib.util
 import json
 import re
 import unicodedata
 from pathlib import Path
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Callable, Mapping
 
@@ -193,6 +195,11 @@ class Lang:
     # note}, in the line's order. The notes are in English; langs/noted.py has them in the languages of translations.
     # A role of a note is one use of the word, not one English word: docs/word-gloss-notes.md, before adding any.
     noted: Callable[[list[str]], dict[str, str]] | None = None
+    # The script of the text this Lang reads ("Hans", "Hant"), for a language written in more than one (its entry's
+    # `scripts`), where it is known: a source layer's, decided once for the film (job.source_script) or as the layer
+    # records it. None, as for a layer made before scripts were recorded: the module reads each line as it always has
+    # (Chinese: a cue is traditional when converting it changes it). in_script sets it, and the module's rules with it.
+    script: str | None = None
 
     def __post_init__(self):
         if not self.name:
@@ -241,6 +248,26 @@ def get(code: str) -> Lang:
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
                 **{rule: getattr(module, rule, None)
                    for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted")})
+
+
+def in_script(lang: Lang, script: str | None) -> Lang:
+    """`lang` reading text written in `script`, one of its entry's `scripts` (Lang.script): with `script` set and,
+    where its module has `in_script(script)`, the functions that gives in place of its own (Chinese: zh.in_script).
+    `lang` itself for script None (a layer that records none), for a language with one script, and for a Lang already
+    in `script`. Made from the Lang `get` gives, before vocab.film gives it a film's own tokenize: the module's
+    functions replace the Lang's. ValueError for a script the language isn't written in, or a Lang in another script."""
+    scripts = REGISTRY.get(lang.code, {}).get("scripts")
+    if script is None or not scripts or lang.script == script:
+        return lang
+    if script not in scripts:
+        raise ValueError(f"{lang.code} is written in {', '.join(scripts)}, not {script}")
+    if lang.script is not None:
+        raise ValueError(f"this {lang.code} Lang reads {lang.script} already, not {script}")
+    name = f"{__name__}.{lang.code}"  # Cantonese has no module yet
+    module = importlib.import_module(name) if importlib.util.find_spec(name) is not None else None
+    if hasattr(module, "in_script"):
+        return replace(lang, script=script, **module.in_script(script))
+    return replace(lang, script=script)
 
 
 # Languages a translation may be in (the web app offers the same list), by ISO 639-1/-3 code: English names

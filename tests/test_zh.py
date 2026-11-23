@@ -468,5 +468,51 @@ class FilmWordsTest(unittest.TestCase):
                              [None] * 5)
 
 
+class ByLayerScript(unittest.TestCase):
+    """A layer's text is read by the script it is recorded in (Lang.script, langs.in_script), not cue by cue: 默念著
+    "reciting silently" has no character t2s changes, so read cue by cue its 著 is zhù."""
+
+    def test_no_script_is_as_before(self):
+        self.assertEqual(zh._analysis("默念著"), "默念著")           # read zhù: the known per-cue limit, kept for old layers
+        self.assertEqual(zh._analysis("以後著急"), "以后着急")
+
+    def test_a_traditional_layer(self):
+        self.assertEqual(zh._analysis("默念著", "Hant"), "默念着")
+        self.assertEqual(zh._analysis("他很著名", "Hant"), "他很著名")
+        lang = langs.in_script(langs.get("zh"), "Hant")
+        self.assertEqual([(w.surface, w.above) for w in lang.tokenize("默念著")], [("默念", "mòniàn"), ("著", "zhe")])
+        self.assertEqual(lang.script, "Hant")
+
+    def test_a_simplified_layer(self):
+        self.assertEqual(zh._analysis("以後著名", "Hans"), "以后著名")   # 後 is simplified by t2s; 著 is left alone
+        self.assertEqual(langs.in_script(langs.get("zh"), "Hans").script, "Hans")
+
+    def test_words_keep_the_characters_as_written(self):
+        lang = langs.in_script(langs.get("zh"), "Hant")
+        self.assertEqual("".join(w.surface for w in lang.tokenize("跟著我")), "跟著我")
+
+    def test_a_language_with_one_script_is_itself(self):
+        ja = langs.get("ja")
+        self.assertIs(langs.in_script(ja, "Hant"), ja)
+        zh_lang = langs.get("zh")
+        self.assertIs(langs.in_script(zh_lang, None), zh_lang)
+
+    def test_every_rule_that_reads_the_text_reads_it_by_the_script(self):
+        hant = langs.in_script(ZH, "Hant")
+        # 跟著 "following": 着 serves the word before it; read cue by cue, 著 is zhù and left to a question
+        self.assertEqual((ZH.host(["跟", "著"], 1), hant.host(["跟", "著"], 1)), (langs.ASK, 0))
+        self.assertEqual(ZH.compare_key("默念著"), "monianzhu")
+        self.assertEqual(hant.compare_key("默念著"), "monianzhe")
+        # A film's own tokenizer (vocab.film's) reads by the script after knowing has returned it
+        film = hant.knowing({}, {})
+        self.assertEqual([w.above for w in film("默念著")], ["mòniàn", "zhe"])
+        self.assertEqual([w.above for w in ZH.knowing({}, {})("默念著")], ["mòniàn", "zhù"])
+        self.assertEqual(ZH.tokenize("默念著")[1].above, "zhù")  # the language's own Lang is as it was
+
+    def test_a_layer_in_a_script_the_language_isnt_written_in_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "Latn"):
+            langs.in_script(ZH, "Latn")
+
+
 if __name__ == "__main__":
     unittest.main()

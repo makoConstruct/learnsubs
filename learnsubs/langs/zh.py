@@ -3,9 +3,11 @@
 Words are jieba's (one word per character scored the same top-1 with Jev, but blurrier: docs/language-support.md).
 Learners get pinyin with tone marks over each word (Word.above); the aligner gets it without tones. Numbers in
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
-same-length simplified copy of the text (_analysis) and words keep the characters as written. Learners' neutral tones
+same-length simplified copy of the text (_analysis, by the script its layer records: in_script) and words keep the
+characters as written. Learners' neutral tones
 are CC-CEDICT's (zh_neutral.json, built by learnsubs/zh_neutral.py; CC BY-SA 4.0, ATTRIBUTIONS.md).
 """
+import contextvars
 import functools
 import json
 import logging
@@ -35,16 +37,36 @@ _T2S = OpenCC("t2s")
 _WIDE = str.maketrans({c: chr(c - 0xFEE0) for c in [*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B), *range(0xFF41, 0xFF5B)]})
 
 
-def _analysis(text: str) -> str:
+# The script of the text being read, where its layer records one (Lang.script): set by in_script's functions while
+# they run, and read by _analysis. A ContextVar rather than a parameter through the eleven functions that reach
+# _analysis, and set only for the length of a call: zh.tokenize and the rest, called directly (text.tokenize_tr, for a
+# gloss in Chinese) or through a Lang with no script (a layer made before scripts were recorded), read as they always
+# have. A function that hands back another (knowing's tokenize) has it wrapped too (in_script).
+_SCRIPT: contextvars.ContextVar[str | None] = contextvars.ContextVar("zh_script", default=None)
+
+
+def _analysis(text: str, script: str | None = None) -> str:
     """Same length as `text`: full-width digits and Latin letters as ASCII (only those: full-width punctuation
     stays, so jieba splits at ，（） as before), traditional characters simplified, and in traditional text 著 as 着
     outside zhù words (han.particle_zhe).
 
-    Text is traditional when t2s changes it, so a cue whose only traditional character is 著 (跟著我) reads zhù.
-    t2s also rewrites a few simplified characters, so some rare names read wrong: 乾清宫, 萧乾 (gàn), 沈默 (chén)."""
+    `script` is the script the text's layer is in (or, when None, that of the in_script function running: _SCRIPT).
+    "Hant": 著 is the particle 着 on every line. "Hans": never, since simplified writes 著 for zhù alone (著名 "famous"),
+    and a simplified line that holds 後 ("after", which t2s rewrites) keeps its 著急 as written. None, for a layer made
+    before its script was recorded: text is traditional when t2s changes it, so a cue whose only traditional character
+    is 著 (跟著我, 默念著 "reciting silently") reads zhù; kept as it was, for the words of those layers are stored as
+    it read them. t2s also rewrites a few simplified characters, so some rare names read wrong: 乾清宫, 萧乾 (gàn),
+    沈默 (chén)."""
+    script = script or _SCRIPT.get()
     folded = text.translate(_WIDE)
     a = _T2S.convert(folded)
-    if len(a) != len(text) or a == folded:
+    if len(a) != len(text):
+        a = folded
+    if script == "Hans":
+        return a
+    if script == "Hant":
+        return particle_zhe(a)
+    if a == folded:
         return folded
     return particle_zhe(a)
 
@@ -621,3 +643,29 @@ def noted(cores: list[str]) -> dict[str, str]:
             out.setdefault(core, note)
         start += len(core)
     return out
+
+
+# ---------- a layer's script (langs.in_script) ----------
+
+def _reading_in(script: str, f):
+    """`f`, run with _SCRIPT set to `script` while it runs."""
+    @functools.wraps(f)
+    def run(*args, **kwargs):
+        token = _SCRIPT.set(script)
+        try:
+            return f(*args, **kwargs)
+        finally:
+            _SCRIPT.reset(token)
+    return run
+
+
+def in_script(script: str) -> dict:
+    """The module's functions a Lang carries that read text (all that reach _analysis), each reading it as written in
+    `script` ("Hans" or "Hant"): langs.in_script puts them in a Lang. `knowing`'s tokenize too, which vocab.film calls
+    long after `knowing` has returned it."""
+    def knows(*args, **kwargs):
+        return _reading_in(script, knowing(*args, **kwargs))
+    functions = {"tokenize": tokenize, "compare_key": compare_key, "spelt": spelt, "nameable": nameable,
+                 "guessed": guessed, "unglued": unglued, "knowing": functools.wraps(knowing)(knows),
+                 "compare_words": compare_words, "host": host, "noted": noted}
+    return {name: _reading_in(script, f) for name, f in functions.items()}
