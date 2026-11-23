@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateTimings, defaultTranslation, hasBothKinds, hasTranslation, type Timings, type Translation } from './versions';
+import { validateTimings, defaultTranslation, upperTranslation, hasBothKinds, hasTranslation, type Timings, type Translation } from './versions';
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
@@ -186,6 +186,26 @@ describe('v3 translations in any language', () => {
 		expect(defaultTranslation(film(['gloss', 'en'], ['gloss', 'zh', 'TW']), 'zh')).toBe(1);   // only the Taiwan one
 		expect(defaultTranslation(film(['gloss', 'zh', 'TW'], ['subtitles', 'zh']), 'zh', 'subtitles', 'TW')).toBe(1); // the kind preferred comes first
 		expect(defaultTranslation(film(['gloss', 'de'], ['gloss', 'zh', 'TW']), 'de', 'gloss', 'TW')).toBe(0);         // language before region
+	});
+	it('puts above the lower line the other kind in its language, in the viewer\'s region\'s words', () => {
+		const three = film(['gloss', 'zh'], ['gloss', 'zh', 'TW'], ['subtitles', 'zh']);
+		expect(upperTranslation(three, 2, 'TW')).toBe(1);   // a Taiwan viewer: the Taiwan gloss over the subtitles
+		expect(upperTranslation(three, 2)).toBe(0);         // anyone else: the mainland one
+		expect(upperTranslation(three, 1, 'TW')).toBe(2);   // either gloss below: the subtitles above
+		expect(upperTranslation(three, 0, 'TW')).toBe(2);
+		const mainland = film(['gloss', 'zh'], ['subtitles', 'zh']);
+		expect(upperTranslation(mainland, 1, 'TW')).toBe(0); // only the mainland gloss: that one
+		expect(upperTranslation(mainland, 1)).toBe(0);
+	});
+	it('puts above a film\'s lower line, where nothing has a region, what it did before regions', () => {
+		const t = film(['subtitles', 'en'], ['gloss', 'de'], ['gloss', 'en'], ['subtitles', 'de']);
+		for (const region of [undefined, 'TW']) {
+			expect(upperTranslation(t, 0, region)).toBe(2);  // the other kind in its language
+			expect(upperTranslation(t, 1, region)).toBe(3);
+			expect(upperTranslation(film(['subtitles', 'en'], ['gloss', 'de']), 0, region)).toBe(1); // else the other kind
+			expect(upperTranslation(film(['gloss', 'en'], ['gloss', 'de']), 0, region)).toBe(1);     // else the first other
+			expect(upperTranslation(film(['gloss', 'en']), 0, region)).toBe(0);                      // else the only one
+		}
 	});
 });
 describe('a translation\'s region (learnsubs/timings.py validate_v3)', () => {

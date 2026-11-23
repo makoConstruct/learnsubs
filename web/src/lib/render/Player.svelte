@@ -25,7 +25,7 @@
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import type { Shared } from '../cowatch/telemetry';
 	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme, type Unit } from './learnsub';
-	import { defaultTranslation, hasBothKinds } from '../learnsub/versions';
+	import { defaultTranslation, hasBothKinds, upperTranslation } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
@@ -148,14 +148,8 @@
 		saveTranslationPreference(Object.assign(preference, keptKind()));
 	}
 	$effect(() => { showTranslations(preference.both && bothKinds); });
-	const topTranslation = $derived.by(() => {
-		const tracks = learnsub?.translations ?? [];
-		const bottom = selectedTranslation;
-		// Prefer the other kind of translation, in the same language where possible.
-		const alternatives = tracks.map((track, index) => ({ ...track, index })).filter((t) => t.index !== bottom);
-		return (alternatives.find((t) => t.kind !== tracks[bottom]?.kind && t.language === tracks[bottom]?.language)
-			?? alternatives.find((t) => t.kind !== tracks[bottom]?.kind) ?? alternatives[0])?.index ?? 0;
-	});
+	// The other kind of translation, in the same language where possible, and in the viewer's region's words.
+	const topTranslation = $derived(learnsub ? upperTranslation(learnsub, selectedTranslation, region) : 0);
 	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
 	// A line stored in more than one script is read in the viewer's (learnsub.ts inScript): Latin where they read it, and
 	// Chinese in their script (native-language.svelte.ts scriptsRead). The lines are planned, drawn and saved from these

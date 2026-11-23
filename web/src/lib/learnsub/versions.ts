@@ -19,6 +19,16 @@ export function defaultTranslation(t: { translations: readonly Pick<Translation,
 		(x.language === viewer ? 0 : 4) + (x.kind === kind ? 0 : 2) + ((x.region ?? undefined) === region ? 0 : 1);
 	return t.translations.reduce((best, x, i) => rank(x) < rank(t.translations[best]) ? i : best, 0);
 }
+/** Which translation is shown above the `lower` one when both are: the other kind in its language (of those, the one in
+ * the viewer's `region`'s words, as defaultTranslation ranks them: the Taiwan gloss for a Taiwan reader, the one without
+ * a region for others; else the first), else the other kind, else the first other, else 0. */
+export function upperTranslation(t: { translations: readonly Pick<Translation, 'kind' | 'language' | 'region'>[] }, lower: number, region?: string): number {
+	const below = t.translations[lower];
+	const others = t.translations.map((x, index) => ({ ...x, index })).filter((x) => x.index !== lower);
+	const inLanguage = others.filter((x) => x.kind !== below?.kind && x.language === below?.language);
+	return (inLanguage.find((x) => (x.region ?? undefined) === region) ?? inLanguage[0]
+		?? others.find((x) => x.kind !== below?.kind) ?? others[0])?.index ?? 0;
+}
 /** Whether the viewer has both kinds in their language: our gloss and the maker's subtitles. Only then are two shown by default. */
 export function hasBothKinds(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string): boolean {
 	const has = (kind: Translation['kind']) => t.translations.some((x) => x.kind === kind && x.language === viewer);
