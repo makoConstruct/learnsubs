@@ -38,11 +38,16 @@ class Tables(unittest.TestCase):
 
     def test_one_to_many(self):
         self.assertEqual(han.MANY["发"], "發髮")
-        # 1.4.2's STCharacters gives 面 as 面 "face" and 麪 "noodles"; s2tw writes Taiwan's 麵 (TWVariants)
-        self.assertIn("麪", han.MANY["面"]); self.assertIn("面", han.MANY["面"])
+        self.assertIn("麵", han.MANY["面"]); self.assertIn("面", han.MANY["面"])
         self.assertNotIn("你", han.MANY)
-        # 吃 "eat" is one too: 1.4.2 gives it as 喫 (an older form) and 吃
-        self.assertEqual(han.many("我吃面"), [(1, han.MANY["吃"]), (2, han.MANY["面"])])
+        self.assertEqual(han.many("我吃面"), [(2, han.MANY["面"])])
+
+    def test_every_one_to_many_character_s_forms_hold_what_s2tw_writes(self):
+        # MANY's forms are Taiwan's (STCharacters' 麪 as TWVariants' 麵), so to_hant's character is always among them
+        s2tw = OpenCC("s2tw")
+        for c, forms in han.MANY.items():
+            with self.subTest(c=c):
+                self.assertIn(s2tw.convert(c), forms)
 
 
 class ScriptOf(unittest.TestCase):
@@ -80,11 +85,18 @@ class Converting(unittest.TestCase):
         self.assertEqual(han.to_hans("他說「你好」"), "他说“你好”")
         self.assertEqual(han.to_hans("嗰個人"), "嗰个人")          # t2s alone gives 𠮶 (U+20BB6)
         self.assertEqual(han.to_hans("这个人"), "这个人")
+        self.assertEqual(han.to_hans("他說『好』"), "他说‘好’")
 
     def test_to_hant(self):
         self.assertEqual(han.to_hant("他说“你好”"), "他說「你好」")
         self.assertEqual(han.to_hant("头发"), "頭髮")
         self.assertEqual(han.to_hant("樂來越愛你"), "樂來越愛你")
+
+    def test_to_hant_changes_double_quotation_marks_only_and_only_beside_han_characters(self):
+        # ’ is the apostrophe of English words in these subtitles
+        self.assertEqual(han.to_hant("don’t stop"), "don’t stop")
+        self.assertEqual(han.to_hant("他说“don’t”"), "他說「don’t」")
+        self.assertEqual(han.to_hant("“Hello”"), "“Hello”")
 
     def test_length_is_kept_in_code_points(self):
         for text in ("嗰個𡃁仔", "他說「你好」", "这个世界"):

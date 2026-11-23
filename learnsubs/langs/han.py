@@ -10,6 +10,7 @@ times per 1,000 characters of Mandarin subtitles, all at a simplified character 
 (MANY): 面 "face" for 麵 "noodles", 惡心 for 噁心 "nauseous"."""
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -22,10 +23,11 @@ from ..han_scripts import NEITHER
 _T2S = OpenCC("t2s")
 # Taiwan's forms of characters (裡, 為, 臺), not its words (s2twp would make 软件 軟體).
 _S2TW = OpenCC("s2tw")
-# Each simplified character with more than one traditional form, to its forms in STCharacters' order, mostly the
-# usual first: 发 to 發髮 ("emit", "hair"), 面 to 面麪 ("face", "noodles"), 干 to 幹乾干榦, but 吃 "eat" to 喫吃. 276
-# characters; about 9% of a Mandarin film's simplified characters are one of them (8.9% of 18,373 on four official
-# tracks, 6.6% without 了).
+# Each simplified character with more than one traditional form as Taiwan writes them, to those forms in
+# STCharacters' order: 发 to 發髮 ("emit", "hair"), 面 to 面麵 ("face", "noodles"; the table's 麪 is Taiwan's 麵), 干 to
+# 幹乾干榦. These are the forms s2tw can write, so to_hant's choice is always one of them. 266 characters (276 before
+# Taiwan's variants: 吃 "eat" drops out, its 喫 being Taiwan's 吃, as do 才, 针, 唇 and six more); about 9% of a Mandarin
+# film's simplified characters are one of them (8.9% of 18,373 on four official tracks, 6.6% without 了).
 MANY: dict[str, str] = json.loads((Path(__file__).parent / "han_scripts.json").read_text())["many"]
 JUDGED = 20  # characters only one script writes: with fewer, a text's script is its language's default
 
@@ -35,9 +37,11 @@ JUDGED = 20  # characters only one script writes: with fewer, a text's script is
 # and 顯著 still catch the odd 叫著名字, 明顯著急.
 _ZHU = ("著作权 著作權 著名 著称 著稱 著述 著者 显著 顯著 名著 原著 巨著 专著 專著 遗著 遺著 土著 卓著 昭著 拙著 撰著 "
         "见微知著 見微知著 著书立说 著書立說").split()
-# Simplified text quotes with curly marks, traditional with corner brackets.
+# Simplified text quotes with curly marks, traditional with corner brackets. Converting to traditional changes the
+# double marks only, and only in a line with a Han character: ’ is also the apostrophe of English words in these
+# subtitles (Link Click's songs, ♪stop thinkin’ bout it♪), and a line all in English keeps its own quotation marks.
 _CURLY = str.maketrans("「」『』", "“”‘’")
-_CORNER = str.maketrans("“”‘’", "「」『』")
+_CORNER = str.maketrans("“”", "「」")
 
 
 def particle_zhe(text: str) -> str:
@@ -71,9 +75,12 @@ def to_hans(text: str) -> str:
 
 
 def to_hant(text: str) -> str:
-    """Simplified `text` in traditional characters as Taiwan writes them (`s2tw`), curly quotation marks as corner
-    brackets."""
-    return _S2TW.convert(text).translate(_CORNER)
+    """Simplified `text` in traditional characters as Taiwan writes them (`s2tw`), and in a line with a Han character
+    double curly quotation marks as corner brackets (“” to 「」; ‘’ stay, see _CORNER)."""
+    out = _S2TW.convert(text)
+    if any(unicodedata.name(c, "").startswith("CJK UNIFIED") for c in out):
+        out = out.translate(_CORNER)
+    return out
 
 
 def many(text: str) -> list[tuple[int, str]]:

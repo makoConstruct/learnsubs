@@ -23,4 +23,5 @@ Third-party data that learnsubs ships, with the notice its licence asks for.
 - Source: OpenCC (Open Chinese Convert), by Carbo Kuo (BYVoid) and its contributors, <https://github.com/BYVoid/OpenCC>.
 - Licence: Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>. `learnsubs/langs/han_scripts.json` is a
   derived work, changed from the tables: it holds only characters that one table always converts and no table gives
-  as the other script's.
+  as the other script's, and under `many` the simplified characters with more than one traditional form, as Taiwan's
+  variants write them.
