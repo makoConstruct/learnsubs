@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buffered, leastBuffer, linkTelemetry, peerBuffer, rates, type Telemetry } from './telemetry';
+import { buffered, linkTelemetry, peerBuffer, rates, shared, type Telemetry } from './telemetry';
 
 const link = (bytesIn: number, bytesOut: number, pair?: { local: string; remote: string; protocol: string; rttMs?: number }, ip?: string) =>
 	({ bytesIn, bytesOut, path: pair, ip }) as never;
@@ -54,23 +54,30 @@ describe('buffered', () => {
 	});
 });
 
-describe('leastBuffer', () => {
+describe('shared', () => {
 	const neighbour = (peer: string, buffer?: number) => ({ peer, lanes: 1, bytesIn: 0, bytesOut: 0, ...(buffer !== undefined && { buffer }) }) as const;
 	const card = (id: string, buffer?: number) => ({ id, at: 0, links: [], ...(buffer !== undefined && { buffer }) });
 	const snap: Telemetry = { at: 0, buffer: 40, nats: {}, links: [neighbour('ana', 20), neighbour('bo')], cards: [card('ana', 99), card('bo', 12), card('cy', 7), card('di')] };
+	const peers = (...ids: [string, number][]) => ids.map(([id, lag]) => ({ id, lag }));
 
 	it('takes a peer’s own count, then what its link shows, then its card', () => {
 		expect(peerBuffer(snap, 'me', 'me')).toBe(40);
 		expect(peerBuffer(snap, 'ana', 'me')).toBe(20);
 		expect(peerBuffer(snap, 'bo', 'me')).toBe(12);
 	});
-	it('is the least over the peers asked about', () => {
-		expect(leastBuffer(snap, ['me', 'ana', 'bo'], 'me')).toBe(12);
-		expect(leastBuffer(snap, ['me', 'ana', 'bo', 'cy'], 'me')).toBe(7);
+	it('is as far as every peer holds film, from where each plays', () => {
+		expect(shared(snap, peers(['me', 0], ['ana', 0], ['bo', 0]), 'me', 100)).toEqual({ ahead: 112 });
+		expect(shared(snap, peers(['me', 0], ['ana', 0], ['bo', 0], ['cy', 0]), 'me', 100)).toEqual({ ahead: 107 });
+		expect(shared(snap, peers(['me', 1], ['ana', 0], ['bo', 6]), 'me', 100)).toEqual({ ahead: 107 }); // bo plays at 95
+		expect(shared(snap, peers(['me', 0]), 'me', 100)).toEqual({ ahead: 140 });
+	});
+	it('is where the furthest back plays of those fallen behind further than they hold', () => {
+		expect(shared(snap, peers(['me', 0], ['bo', 15], ['cy', 9]), 'me', 100)).toEqual({ behind: 85 });
+		expect(shared(snap, peers(['me', 0], ['bo', 10], ['cy', 9]), 'me', 100)).toEqual({ behind: 91 }); // bo holds past 100
 	});
 	it('is unknown with no peers or while one’s isn’t known', () => {
-		expect(leastBuffer(snap, [], 'me')).toBeUndefined();
-		expect(leastBuffer(snap, ['me', 'di'], 'me')).toBeUndefined();
-		expect(leastBuffer(snap, ['me', 'nobody'], 'me')).toBeUndefined();
+		expect(shared(snap, [], 'me', 0)).toBeUndefined();
+		expect(shared(snap, peers(['me', 0], ['di', 0]), 'me', 0)).toBeUndefined();
+		expect(shared(snap, peers(['me', 0], ['nobody', 0]), 'me', 0)).toBeUndefined();
 	});
 });

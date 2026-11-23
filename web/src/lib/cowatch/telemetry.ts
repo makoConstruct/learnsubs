@@ -24,15 +24,23 @@ export function linkTelemetry(peer: string, lanes: readonly Counted[], buffer?: 
 export function peerBuffer(t: Telemetry, id: string, me: string | null): number | undefined {
 	return id === me ? t.buffer : (t.links.find((l) => l.peer === id)?.buffer ?? t.cards.find((c) => c.id === id)?.buffer);
 }
-/** The least any of `peers` holds (peerBuffer); undefined with no peers, or while one's isn't known. */
-export function leastBuffer(t: Telemetry, peers: readonly string[], me: string | null): number | undefined {
-	let least: number | undefined;
-	for (const id of peers) {
-		const b = peerBuffer(t, id, me);
-		if (b === undefined) return undefined;
-		if (least === undefined || b < least) least = b;
+/** Where the session can play to together, on this peer's timeline (`at`, where its video plays): `ahead`, as far as
+ * every one of `peers` holds film without a gap (the least of each one's position plus what it holds, peerBuffer); or,
+ * where one has fallen behind `at` further than it holds, `behind`: where the furthest back of those plays. Each plays
+ * its `lag` behind the room. Undefined with no peers, or while one's buffer isn't known. */
+export type Shared = { ahead: number } | { behind: number };
+export function shared(t: Telemetry, peers: readonly { id: string; lag: number }[], me: string | null, at: number): Shared | undefined {
+	if (!peers.length) return undefined;
+	const mine = peers.find((p) => p.id === me)?.lag ?? 0;
+	let ahead = Infinity, behind = Infinity;
+	for (const p of peers) {
+		const held = peerBuffer(t, p.id, me);
+		if (held === undefined) return undefined;
+		const from = p.id === me ? at : at + mine - p.lag;
+		ahead = Math.min(ahead, from + held);
+		if (from + held < at) behind = Math.min(behind, from);
 	}
-	return least;
+	return behind < at ? { behind } : { ahead };
 }
 
 export type Rate = { down: number; up: number };

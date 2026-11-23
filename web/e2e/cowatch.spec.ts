@@ -720,17 +720,21 @@ test('a film dial\'s second try goes through Convex, both ends of it, when the f
 	expect(await inSession(bo, (s) => s.link)).toBe('connected');
 });
 
-// In a mesh session, the least any peer holds shows by the play button, green once it is as much as they should hold.
-test('in a mesh session the least buffer over the peers shows, green once they all hold enough', async ({ browser }) => {
+// In a mesh session the timeline's buffer is the session's: as far as every peer holds film, which is as far as they
+// should hold once the guest has the film.
+test('in a mesh session the timeline\'s buffer reaches as far as every peer should hold', async ({ browser }) => {
 	test.setTimeout(120_000);
-	const least = (page: Page) => page.locator('.least');
+	/** Seconds the timeline's buffer reaches past where the video plays, less what the peers should hold. Up to a second
+	 * short: it is measured every second. */
+	const spare = async (page: Page) => await page.locator('.seek-slider media-slider-buffer').evaluate((b: HTMLElement) => {
+		const v = document.querySelector('video')!;
+		return parseFloat(b.style.width) / 100 * v.duration - v.currentTime;
+	}) - await inSession(page, (s) => s.bufferGoal);
 	const { page: ana, link } = await start(browser, 'Ana');
-	await expect(least(ana)).toHaveClass(/met/);
+	await expect.poll(() => spare(ana)).toBeGreaterThanOrEqual(-1);
 	const bo = await joinAs(browser, link, 'Bo');
 	await filmArrives(bo);
-	await expect(least(ana)).toHaveClass(/met/, { timeout: 60_000 });
-	await expect(least(bo)).toHaveClass(/met/, { timeout: 60_000 });
-	await expect(least(bo)).toHaveText(/^\d+ s$/);
+	for (const page of [ana, bo]) await expect.poll(() => spare(page), { timeout: 60_000 }).toBeGreaterThanOrEqual(-1);
 });
 
 // A Matroska film keeps its Cues, which the player reads to seek, at its end, as encoders write them. A guest joining a

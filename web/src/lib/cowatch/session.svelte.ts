@@ -17,7 +17,7 @@ import { Follower } from './follower';
 import { openSignal, sealSignal, SignalInbox } from './signals';
 import { Link } from './transport';
 import { ConnectionError, failure, probe, within, type Diagnostic, type Failure, type FailureCode, type Mapping, type Reach, type Signal } from './webrtc';
-import type { Telemetry } from './telemetry';
+import { shared, type Shared, type Telemetry } from './telemetry';
 import { STUN_SERVERS, type IceServer } from '../../../convex/cowatchIce';
 import type { Host, LinkState, Network } from './network';
 import { MeshNetwork } from './mesh-network.svelte';
@@ -299,6 +299,13 @@ export class Session {
 	}
 	/** The current film's links as this browser measures them (Telemetry.svelte); `measure`: measure their paths again. */
 	telemetry(measure = false): Telemetry | null { return this.net?.swarm.telemetry(measure) ?? null; }
+	/** Where the peers on the film can play to together, from where this one's video plays (telemetry.ts shared). */
+	shared(): Shared | undefined {
+		const v = this.video, film = this.film, t = this.telemetry();
+		if (!v || !film || !t || !this.room) return undefined;
+		const peers = this.room.peers.filter((p) => p.film === filmRef(film.id)).map((p) => ({ id: p._id, lag: p.lag }));
+		return shared(t, peers, this.me, v.currentTime);
+	}
 	/** The seconds of film each peer should hold from where it plays: JOIN_BUFFER, or what is left of the film from where
 	 * the room is. */
 	get bufferGoal() {
