@@ -26,6 +26,13 @@ describe('languageFromText', () => {
 	])('reads %s', (code, line) => {
 		expect(languageFromText(lines(line))).toBe(code);
 	});
+	it('reads written Chinese with 佢 ("he") and 關係 ("relation") as Chinese: the 係 of 關係 is not Cantonese', () => {
+		// "Their relationship is good, I don't know." 佢們 is a written form of "they" in Hong Kong's written Chinese.
+		expect(languageFromText(lines('佢們的關係很好，我不知道。'))).toBe('zh');
+		expect(languageFromText(lines('佢們的关係很好，我不知道。'))).toBe('zh');
+		// 係 "is" beside 關係: Cantonese's own 係 still counts.
+		expect(languageFromText(lines('佢們的關係係好好，我不知道。'))).toBe('yue');
+	});
 	it('says nothing on too little text, or between languages it can’t tell apart', () => {
 		expect(languageFromText(['Oui.'])).toBeNull();
 		expect(languageFromText(lines('Jeg ved det ikke, og det er ikke tid til det.'))).toBeNull(); // Danish or Norwegian

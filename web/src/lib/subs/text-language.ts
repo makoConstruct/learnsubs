@@ -22,10 +22,11 @@ const SCRIPTS: [RegExp, string | string[]][] = [
 	[/\p{Script=Cyrillic}/u, ['ru', 'uk', 'be', 'bg', 'mk', 'sr', 'kk', 'ky', 'mn']], [/\p{Script=Latin}/u, []]
 ];
 // Letters only one of a script's languages uses (or that rule some out), and its commonest words: enough to tell them
-// apart in a few hundred lines. A language with neither isn't told from its neighbours, and nothing is said.
+// apart in a few hundred lines. A language with neither isn't told from its neighbours, and nothing is said. Cantonese's
+// 係 ("to be") is not the one in written Chinese's 關係 ("relation"; 关係 half converted).
 const LETTERS: Record<string, RegExp> = {
 	uk: /[ієїґ]/, be: /[ўі]/, kk: /[әғқңөұүһ]/, mk: /[ќѓѕ]/, sr: /[ђћ]/, ru: /[ыэё]/, ky: /[ңөү]/, mn: /[өү]/,
-	fa: /[پچژگ]/, ur: /[ہےٹڈڑں]/, ps: /[ښږڅځټډړ]/, yue: /[嘅冇咗唔係喺嘢佢哋啲]/
+	fa: /[پچژگ]/, ur: /[ہےٹڈڑں]/, ps: /[ښږڅځټډړ]/, yue: /[嘅冇咗唔喺嘢佢哋啲]|(?<![關关])係/
 };
 const WORDS: Record<string, string> = {
 	en: 'the you and is to it that of what in this not i a was have me are we', fr: 'je de pas le la est vous que et les un tu ce une il on',

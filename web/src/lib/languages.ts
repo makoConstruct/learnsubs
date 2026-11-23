@@ -47,6 +47,9 @@ export function readingTheme(lang: string | null | undefined, on: { above: boole
 
 /** The model that transcribes a spoken language: its record's, or the one the rest use. */
 export const transcriberOf = (lang: string) => info(lang)?.spoken?.transcriber ?? 'microsoft/mai-transcribe-2';
+/** Whether the aligner times the language's transcript, not its transcriber (its record's `times`: Cantonese), as it does
+ * supplied subtitles: such a job pays for alignment too. */
+export const timedByAligner = (lang: string) => info(lang)?.spoken?.times === 'aligner';
 /** Whether the pipeline calls an LLM for the language's reading aids (readings), which costs per source character. */
 export const hasLlmAids = (lang: string) => Object.values(info(lang)?.spoken?.aids ?? {}).some((aid) => aid.by === 'llm');
 

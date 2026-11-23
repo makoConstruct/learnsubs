@@ -473,6 +473,28 @@ describe('which of a simplified and a traditional Chinese track', () => {
 	});
 });
 
+describe('a Cantonese film\'s spoken line', () => {
+	const choose = (lang: 'zh' | 'yue', text: TrackChoice[], madeIn: string[] = []) =>
+		chooseTracks({ audio: [{ number: 1, language: lang }], text, spoken: ['zh', 'yue'], native: 'en', learning: null, madeIn }).srcSubs;
+	it('is its traditional track, never a simplified one', () => {
+		const pair = [track(3, 'yue', '简体'), track(4, 'yue', '繁體')];
+		expect(choose('yue', pair)).toMatchObject({ value: 4, rule: 'only-plain',
+			considered: [{ number: 3, note: 'in simplified characters' }, { number: 4, note: 'plain' }] });
+		expect(choose('yue', pair, ['Q148'])).toMatchObject({ value: 4 });
+		expect(choose('yue', [track(3, 'yue-Hans', ''), track(4, 'yue-Hant', '')])).toMatchObject({ value: 4, rule: 'only-plain' });
+		expect(choose('yue', [track(3, 'yue', ''), track(4, 'yue', '粵語')])).toMatchObject({ value: null, rule: 'ambiguous' });
+	});
+	it('is no track when its only one is simplified, so the film is transcribed', () => {
+		expect(choose('yue', [track(3, 'yue', '简体')])).toMatchObject({ value: null, rule: 'none' });
+		expect(choose('yue', [track(3, 'yue-Hans', '粵語')])).toMatchObject({ value: null, rule: 'none' });
+	});
+	it('leaves a Chinese film\'s pair as it was', () => {
+		expect(choose('zh', [track(3, 'zh', '简体'), track(4, 'zh', '繁體')])).toMatchObject({ value: 3, rule: 'simplified' });
+		expect(choose('zh', [track(3, 'zh', '简体'), track(4, 'zh', '繁體')], ['Q8646'])).toMatchObject({ value: 4, rule: 'traditional' });
+		expect(choose('zh', [track(3, 'zh', '简体')])).toMatchObject({ value: 3, rule: 'only-plain' });
+	});
+});
+
 describe('whether a file has a simplified and a traditional Chinese track', () => {
 	it('is so for a simplified and a traditional zh track, by tag or by name', () => {
 		expect(hasScriptPair([track(4, 'chi', '简体中文'), track(5, 'chi', '繁體中文')], 'zh')).toBe(true);

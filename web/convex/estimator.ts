@@ -12,10 +12,11 @@ export type Estimator = { rates: Record<string, number>; low: number; high: numb
 // Gloss, influence and cpm as measured on a 23-minute Japanese episode transcribed and translated twice (2026-10-30:
 // 4,956 characters of dialogue, $0.0022 of gloss, $0.38 of influence); transcription kept above its $0.0017 a minute.
 // Alignment from two cold prod jobs' wall times on a T4 at $0.59/h (1 min in 17.0 s, 5.3 min in 27.6 s): about 2.5 s a
-// minute, and a container's 14.5 s startup and 10 s idle wait.
+// minute, and a container's 14.5 s startup and 10 s idle wait. Qwen (Cantonese) at $0.027 an audio hour
+// (EXP/e1-transcription/results.md §9), 450 a minute, kept 20% above its price as MAI's 2000 is above its $0.10 an hour.
 export const DEFAULT_ESTIMATOR: Estimator = {
-	rates: { 'transcribe:microsoft/mai-transcribe-2': 2000, 'transcribe:elevenlabs/scribe-v2': 2000, align: 410, 'align:container': 4000,
-		gloss: 0.5, readings: 1, influence: 40 },
+	rates: { 'transcribe:microsoft/mai-transcribe-2': 2000, 'transcribe:elevenlabs/scribe-v2': 2000, 'transcribe:qwen/qwen3-asr-1.7b': 540,
+		align: 410, 'align:container': 4000, gloss: 0.5, readings: 1, influence: 40 },
 	low: 0.7, high: 1.3, cpm: 220, n: 0, r2: {}, fittedAt: 0
 };
 const MIN_ROWS = 20;

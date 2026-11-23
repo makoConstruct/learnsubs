@@ -955,4 +955,21 @@ describe('jobQ', () => {
 		expect(jobQ({ lang: 'ru', minutes: 10, srcChars: 5000, trChars: 4000, hasSrcSubs: true, hasTrSubs: true, addition: false }, 600))
 			.toEqual({ minutes: 10, srcChars: 5000, srcGuessed: false, trChars: 4000, align: true, aids: true, translations: 2 });
 	});
+	it('times a Cantonese transcript with the aligner, and prices Qwen', () => {
+		const q = jobQ({ lang: 'yue', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600);
+		expect(q).toEqual({ minutes: 10, transcriber: 'qwen/qwen3-asr-1.7b', srcChars: 6000, srcGuessed: true, trChars: 0, align: true, aids: false, translations: 1 });
+		const p = predict(q, DEFAULT_ESTIMATOR);
+		expect([p.transcribe, p.align]).toEqual([5400, 410 * 10 + 4000]);
+		expect(jobQ({ lang: 'yue', minutes: 10, srcChars: 5000, hasSrcSubs: false, hasTrSubs: false, addition: true }, 600).align).toBe(false);
+		expect(jobQ({ lang: 'zh', minutes: 10, hasSrcSubs: false, hasTrSubs: false, addition: false }, 600))
+			.toEqual({ minutes: 10, transcriber: 'microsoft/mai-transcribe-2', srcChars: 6000, srcGuessed: true, trChars: 0, align: false, aids: false, translations: 1 });
+	});
+	it('prices every other language as before Cantonese was spoken, to the µUSD', () => {
+		const est = (a: { lang: string; srcChars?: number; hasSrcSubs: boolean; addition: boolean }) =>
+			predict(jobQ({ minutes: 10, hasTrSubs: false, ...a }, 600), DEFAULT_ESTIMATOR);
+		expect(est({ lang: 'zh', hasSrcSubs: false, addition: false })).toEqual({ transcribe: 20000, align: 0, gloss: 3000, readings: 0, influence: 240000 });
+		expect(est({ lang: 'ja', srcChars: 5000, hasSrcSubs: true, addition: false })).toEqual({ transcribe: 0, align: 8100, gloss: 2500, readings: 0, influence: 200000 });
+		expect(est({ lang: 'ja', srcChars: 5000, hasSrcSubs: false, addition: true })).toEqual({ transcribe: 0, align: 0, gloss: 2500, readings: 0, influence: 200000 });
+		expect(est({ lang: 'yue', srcChars: 5000, hasSrcSubs: false, addition: true })).toEqual({ transcribe: 0, align: 0, gloss: 2500, readings: 0, influence: 200000 });
+	});
 });

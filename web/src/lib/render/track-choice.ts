@@ -1,4 +1,4 @@
-import { info, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
+import { info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -155,13 +155,13 @@ function onlyOne(candidates: readonly TrackChoice[], language: string, script: H
 }
 
 // '', 'jpn', 'Japanese' or '日本語', or the language's names together ('Japanese (日本語)', 'Japanese [ja]'), but not
-// 'Japanese (Signs)', 'Japanese 2' or 'English (日本語)'; for Chinese, a script before or after the name is allowed
-// ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese').
+// 'Japanese (Signs)', 'Japanese 2' or 'English (日本語)'; for Chinese and Cantonese, a script before or after the name
+// is allowed ('Chinese (Simplified)', '中文（繁體）', 'Simplified Chinese', '繁體').
 function plainLabel(t: TrackChoice, language: string): boolean {
 	return plainName(words(t.name ?? ''), language);
 }
 function plainName(name: string, language: string): boolean {
-	if (language === 'zh') name = withoutScript(name);
+	if (isChinese(language)) name = withoutScript(name);
 	if (!name.includes(' ')) return !name || languageFromName(name) === language;
 	return onlyNames(name.split(' '), language);
 }
@@ -231,13 +231,13 @@ const CANTONESE_REGIONS = phraseList(['hong kong', 'hk', '香港', 'macau', 'mac
 /** Labels of subtitles in two languages at once ('简日双语': Chinese and Japanese). */
 const BILINGUAL = /双语|雙語|双字|雙字|(?<![\p{L}\p{N}])(?:bilingual|dual subs?)(?![\p{L}\p{N}])/u;
 /** Whether `rest` (a label's tokens) names a language other than `language`: 'English' on a Japanese track, 'Cantonese'
- * on a Chinese one, a Chinese script on anything else, two languages at once. Short Latin tokens are not read as codes
- * here ('ts', 'adv', 'qc'): only names count. */
+ * on a Chinese one, a Chinese script on anything but Chinese or Cantonese, two languages at once. Short Latin tokens are
+ * not read as codes here ('ts', 'adv', 'qc'): only names count. */
 function namesAnother(rest: readonly string[], language: string): boolean {
 	if (BILINGUAL.test(rest.join(' '))) return true;
 	return rest.some((w) => {
 		if (/^\p{Script=Latin}{1,3}$/u.test(w)) return false;
-		if (language !== 'zh' && SCRIPT_WORDS.has(w)) return true;
+		if (!isChinese(language) && SCRIPT_WORDS.has(w)) return true;
 		const named = languageFromName(w);
 		return !!named && named !== language;
 	});
@@ -263,9 +263,13 @@ function labelKind(t: TrackChoice, language: string): LabelKind | null {
 const TIER_NOTES = ['plain', 'qualified', 'SDH', 'other label', 'secondary'];
 const TIER_RULES = ['only-plain', 'qualified', 'sdh', 'other-label', 'secondary'];
 const TIER_TRACKS = ['a plain track', 'a qualified track', 'an SDH track', 'a track with another label', 'a secondary track'];
+/** Whether `t` is Cantonese in simplified characters: never a Cantonese film's spoken line, until such tracks are measured
+ * against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese is a candidate. */
+const simplifiedCantonese = (t: TrackChoice, language: string) => language === 'yue' && trackScript(t) === 'Hans';
 /** The full tracks in `language` whose label is of `kind`. */
 function spokenCandidates(tracks: readonly TrackChoice[], language: string, kind: LabelKind): TrackChoice[] {
-	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && labelKind(t, language) === kind);
+	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && !simplifiedCantonese(t, language)
+		&& labelKind(t, language) === kind);
 }
 
 export type AudioChoice = { number: number; language: string; name?: string };
@@ -343,7 +347,8 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 		const tier = tiers.findIndex((tier) => tier.includes(t));
 		const note = tier >= 0 ? TIER_NOTES[tier] + (tier > chosenTier ? `; ${TIER_TRACKS[chosenTier]} comes first` : '')
 			: !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
-			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `names another language: ${t.name}`;
+			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : simplifiedCantonese(t, lang) ? 'in simplified characters'
+			: `names another language: ${t.name}`;
 		return { number: t.number, score: null, note };
 	});
 	const script = spokenScript(input.madeIn ?? []);

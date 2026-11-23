@@ -9,7 +9,7 @@ import { fault, userError } from './errors';
 import { normal } from './auth';
 import { room, spending, supportOf } from './supports';
 import { lang, type jobKind } from './schema';
-import { hasLlmAids, transcriberOf } from '../src/lib/languages';
+import { hasLlmAids, timedByAligner, transcriberOf } from '../src/lib/languages';
 import { MIN_TOPUP, upToCent, usd } from '../src/lib/money';
 import { titlesIn, type LocalizedText } from '../src/lib/library/metadata';
 
@@ -35,7 +35,8 @@ export async function post(ctx: MutationCtx, line: Line, opts: { allowNegative?:
 
 /** What a job is estimated on. Without counted source text (transcribing, or adding to an entry without the source's text
  * counted) its characters are guessed from its minutes, at `cpm`. An addition is only a translation of the entry's source,
- * which is already timed: a gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. */
+ * which is already timed: a gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. A transcript
+ * timed by the aligner (timedByAligner: Cantonese) is aligned as supplied subtitles are. */
 export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean },
 	cpm: number): Q {
 	const counted = a.srcChars !== undefined && (a.addition ? a.srcChars > 0 : a.hasSrcSubs);
@@ -43,7 +44,7 @@ export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trCh
 		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
 		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
 		trChars: a.hasTrSubs ? a.trChars ?? 0 : 0,
-		align: a.hasSrcSubs && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
+		align: (a.hasSrcSubs || timedByAligner(a.lang)) && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
 		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1, // + the gloss
 		...(a.addition && a.hasTrSubs && { noGloss: true })
 	};

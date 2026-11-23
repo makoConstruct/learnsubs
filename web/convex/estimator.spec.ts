@@ -24,6 +24,13 @@ it('an unknown transcriber costs as the dearest known one', () => {
 	expect(predict({ ...supplied, transcriber: 'a/cheap' }, e).transcribe).toBe(90 * 1000);
 });
 
+it('Qwen has its own rate, which a stored fit made before it still finds', () => {
+	const qwen = { ...supplied, transcriber: 'qwen/qwen3-asr-1.7b' };
+	expect(predict(qwen, DEFAULT_ESTIMATOR).transcribe).toBe(90 * 540);
+	const old = { ...DEFAULT_ESTIMATOR, rates: { 'transcribe:microsoft/mai-transcribe-2': 2600, align: 900 } };
+	expect(predict(qwen, old).transcribe).toBe(90 * 540);
+});
+
 it('the range is p10 to p95 × 1.2, margin included, in whole µUSD', () => {
 	const r = range(supplied, DEFAULT_ESTIMATOR, 0.5);
 	const pred = 90 * 410 + 4 * 4000 + 27000 + 4320000;

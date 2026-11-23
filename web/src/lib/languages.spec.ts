@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
 import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
-	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, transcriberOf, translationKey, translationTag } from './languages';
+	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, timedByAligner, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -51,6 +51,13 @@ describe('language facts for cost estimates', () => {
 		expect(SPOKEN.filter((code) => transcriberOf(code) !== 'microsoft/mai-transcribe-2').sort()).toEqual(['fa', 'mi', 'yue']);
 		expect(hasLlmAids('xx')).toBe(false);
 		expect(transcriberOf('xx')).toBe('microsoft/mai-transcribe-2');
+	});
+
+	it('says whose times a transcript keeps: the aligner\'s for Cantonese, the transcriber\'s for the rest', () => {
+		expect(transcriberOf('yue')).toBe('qwen/qwen3-asr-1.7b');
+		expect(timedByAligner('yue')).toBe(true);
+		for (const code of ['zh', 'ja', 'xx']) expect(timedByAligner(code), code).toBe(false);
+		expect(SPOKEN.filter(timedByAligner)).toEqual(['yue']);
 	});
 });
 
