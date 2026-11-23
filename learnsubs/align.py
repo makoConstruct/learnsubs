@@ -13,6 +13,7 @@ run of the chunks it was transcribed in that its lines span, all of those lines'
 """
 import hashlib
 import json
+import math
 import os
 import subprocess
 import sys
@@ -245,10 +246,12 @@ def finish_lines(lines: list[tuple[tuple[float, float], list]], start: float, en
     its neighbours' (a pause the words of two lines without times share is split where the later one's cue starts),
     and no line reaches into another's.
 
-    Lines in a row with no word of their own whose spans would come to nothing (their cues' starts held to the same
-    time) share the time between the words with one either side of them instead, each in proportion to its cue's
-    length (its characters', where a cue has none); where those words touch, each gives up its second half. So no line
-    is zero-length unless its window is."""
+    Lines in a row with no word of their own, one of whose spans would be under a millisecond as stored (their cues'
+    starts held to the same time), share the time between their outer cuts instead, or, where that has no millisecond
+    for each of them, the time between the words with one either side of them: each a millisecond, and the rest in
+    proportion to its cue's length. Where even that is too short (those words touch), the word before gives up its
+    second half and the word after its first, neither below a millisecond. So no line is under a millisecond as
+    stored unless its window is."""
     own = [[w for w in words if w.start is not None] for _, words in lines]
     after, s = [], end  # for each line, the earliest start of a word with a time of its own in it or a later one
     for words in reversed(own):
@@ -260,31 +263,35 @@ def finish_lines(lines: list[tuple[tuple[float, float], list]], start: float, en
         e = max([e] + [w.end for w in words])
         before.append(e)
     cuts = [start] + [min(max(lines[k][0][0], before[k]), after[k]) for k in range(1, len(lines))] + [end]
+    ms = lambda t, to: to(round(t * 1000, 6))  # a time in whole milliseconds, rounded `to` math.floor or math.ceil
     k = 0
     while k < len(lines):
         m = k  # lines k to m - 1: a run with no word of its own
         while m < len(lines) and not own[m]:
             m += 1
-        if m > k and any(cuts[i] >= cuts[i + 1] for i in range(k, m)):
+        n = m - k
+        if n and any(ms(cuts[i + 1], math.floor) - ms(cuts[i], math.ceil) < 1 for i in range(k, m)):
             a, b = cuts[k], cuts[m]
-            if b <= a:
+            if ms(b, math.floor) - ms(a, math.ceil) < n:
                 a, b = before[k], after[m]
-            if b <= a and start < end:  # the words either side touch
+            if ms(b, math.floor) - ms(a, math.ceil) < n and start < end:  # the words either side (nearly) touch
                 last = max((w for words in own[:k] for w in words), key=lambda w: w.end, default=None)
                 first = min((w for words in own[m:] for w in words), key=lambda w: w.start, default=None)
-                for w in (last, first):
-                    if w is not None:
-                        half = round((w.start + w.end) / 2, 3)
-                        w.end, w.start = (half, w.start) if w is last else (w.end, half)
+                if last is not None:
+                    last.end = max(round((last.start + last.end) / 2, 3), round(last.start + 0.001, 3))
+                if first is not None:
+                    first.start = min(round((first.start + first.end) / 2, 3), round(first.end - 0.001, 3))
                 a, b = last.end if last else start, first.start if first else end
-            sizes = [cue_end - cue_start for (cue_start, cue_end), _ in lines[k:m]]
-            if not all(x > 0 for x in sizes):
-                sizes = [sum(len(w.surface) for w in words) or 1 for _, words in lines[k:m]]
-            at = a
+            # in whole milliseconds, inside the window; a cue a millisecond long or less is a window of its own
+            # (OVERLAP_S), alone in its run, so the weights only ever share among cues longer than that
+            a0, total = ms(a, math.ceil), max(0, ms(b, math.floor) - ms(a, math.ceil))
+            sizes = [max(cue_end - cue_start, 0.001) for (cue_start, cue_end), _ in lines[k:m]]
+            floors = 1 if total >= n else 0  # under a millisecond a line only where the window itself is that short
+            rest, at = total - floors * n, 0.0
             for i, size in enumerate(sizes):
-                cuts[k + i] = at
-                at += (b - a) * size / sum(sizes)
-            cuts[m] = b
+                cuts[k + i] = (a0 + floors * i + math.floor(rest * at / sum(sizes))) / 1000
+                at += size
+            cuts[m] = (a0 + total) / 1000
         k = max(m, k + 1)
     for (_, words), a, b in zip(lines, cuts, cuts[1:]):
         CtcAligner.finish(words, a, b)

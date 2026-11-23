@@ -328,6 +328,29 @@ class AlignTranscriptTest(unittest.TestCase):
         self.assertEqual((out[1]["start"], out[1]["end"]), (1.19, 1.39))
         self.assert_inside([(0.0, 6.0)] * 3, out)
 
+    def test_lines_sharing_a_gap_of_a_few_milliseconds_are_each_a_millisecond_long_at_least(self):
+        # "Hello." heard to 1.26 s, the particle 㗎 and "OK" with no letters, "Let's go." heard from 1.28 s: 20 ms
+        # between them. (a) Shared by their cues' lengths (0.1 s and 9 s), the particle's 0.22 ms was stored as
+        # (1.26, 1.26). (b) With cues at 1.279, 1.281 and 1.3 s, their outer cuts held them to 1 ms between them.
+        cases = {"a": [(500, 1000, "你好。"), (1000, 1100, "㗎。"), (1100, 10100, "OK。"), (10100, 11500, "我哋走啦。")],
+                 "b": [(500, 1279, "你好。"), (1279, 1281, "㗎。"), (1281, 1300, "OK。"), (1300, 5000, "我哋走啦。")]}
+        for case, lines in cases.items():
+            with self.subTest(case=case):
+                out, _ = self.aligned([(0.0, 12.0)], lines, [(1.0, "nihao"), (1.28, "wodiezoula")])
+                spans = [(line["start"], line["end"]) for line in out[1:3]]
+                self.assertEqual((spans[0][0], spans[1][1]), (1.26, 1.28))
+                self.assertTrue(all(round(b - a, 3) >= 0.001 for a, b in spans), spans)
+                self.assert_inside([(0.0, 12.0)] * 4, out)
+
+    def test_a_line_whose_window_is_too_short_for_its_words_stays_inside_it(self):
+        # "Let's go." (10 letters) alone in a 0.1 s chunk, heard just before it: the engine drops the window's start
+        # as a bound (too few frames after it) and finds the words at 4.44-5.02 s; they are put inside the window.
+        out, _ = self.aligned([(0.0, 5.0), (5.0, 5.1), (5.1, 12.0)],
+                              [(500, 4000, "你好。"), (5000, 5100, "我哋走啦。"), (6000, 9000, "佢喺度。")],
+                              [(1.0, "nihao"), (4.44, "wodiezoula"), (7.0, "quxidu")])
+        self.assertEqual((out[1]["start"], out[1]["end"]), (5.0, 5.1))
+        self.assert_inside([(0.0, 5.0), (5.0, 5.1), (5.1, 12.0)], out)
+
     def test_a_transcript_with_nothing_the_aligner_can_time_is_refused_before_anything_is_paid_for(self):
         from learnsubs.align import align_transcript
         # "OK, go." "Yes.": Latin words, which MMS's pinyin has no letters for
