@@ -52,14 +52,23 @@ export function sideScript(units: readonly Unit[], side: 'src_words' | 'tr_words
 	if (!isChinese(code)) return null;
 	const rendered = read.find((script): script is HanScript => HAN_SCRIPTS.includes(script as HanScript)
 		&& units.some((u) => u[side].some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
-	return rendered ?? stored ?? hanScript((function* () { for (const u of units) for (const w of u[side]) yield w.surface; })()) ?? ownScript(code!);
+	return rendered ?? stored ?? hanScript(surfaces(units, side)) ?? ownScript(code!);
+}
+
+/** The words of one side of `units`, as they are in the units given. */
+function* surfaces(units: readonly Unit[], side: 'src_words' | 'tr_words') {
+	for (const u of units) for (const w of u[side]) yield w.surface;
 }
 
 /** The script a language's signs (text in the picture) are drawn in, where `code` is Chinese, else null. Signs have no
  * rendering and are drawn as written, so their script is read from their texts, never from the translation's rendering
  * the viewer may be reading; where the texts cannot tell (a few characters written alike in both), `stored`, the
- * translation's recorded script, else the language's own. */
-export function signsScript(signs: readonly Cue[], code: string | null | undefined, stored?: HanScript | null): HanScript | null {
+ * translation's recorded script; for a translation made before layers recorded one, the script read from its words
+ * (`units` as stored, not as drawn: the rendering the viewer reads says nothing of how the signs were written), as
+ * signs were tagged before; else the language's own. Without that guess the signs of an older traditional translation
+ * whose own text is a few shared characters, or none ("OK 2024"), would be drawn in Mandarin's simplified shapes. */
+export function signsScript(signs: readonly Cue[], code: string | null | undefined, stored?: HanScript | null,
+	units: readonly Unit[] = []): HanScript | null {
 	if (!isChinese(code)) return null;
-	return hanScript(signs.map((sign) => sign[2])) ?? stored ?? ownScript(code!);
+	return hanScript(signs.map((sign) => sign[2])) ?? stored ?? hanScript(surfaces(units, 'tr_words')) ?? ownScript(code!);
 }

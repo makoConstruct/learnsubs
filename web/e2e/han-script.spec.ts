@@ -152,18 +152,33 @@ test('with no Chinese line on screen there is no switch', async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
-test('a press that changes no line drawn leaves the switch as drawn', async ({ page }) => {
+test('with no line on screen that has a rendering there is no switch', async ({ page }) => {
 	const partial = timings();
 	delete partial.translations[0].scripts;   // the Chinese gloss, simplified, with no traditional rendering
 	const errors = await open(page, partial);
-	await page.getByLabel('Spoken words', { exact: true }).uncheck();   // the spoken line, which has one, hidden
+	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();   // over the spoken line, which has one
+	await page.getByLabel('Spoken words', { exact: true }).uncheck();   // the spoken line hidden: only the gloss is drawn
+	await expect(line(page, 'zh-Hans').first()).toContainText('跟着');
+	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
+	await page.getByLabel('Spoken words', { exact: true }).check();
+	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test('a press that changes no line drawn leaves the switch as drawn', async ({ page }) => {
+	const partial = timings();
+	delete partial.translations[0].scripts;   // the Chinese gloss, simplified, with no traditional rendering
+	// A viewer who reads neither script (the English interface, no choice): the spoken line is drawn traditional as
+	// stored, over the simplified gloss, so the switch is mixed, and pressing it chooses traditional, which the spoken
+	// line is already drawn in and the gloss has no rendering in.
+	const errors = await open(page, partial);
 	const choice = page.getByLabel('Traditional', { exact: true });
-	await expect(choice).not.toBeChecked();
-	await expect(choice).toHaveJSProperty('indeterminate', false);
-	await choice.click();   // chooses traditional, which the gloss has no rendering in
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await choice.click();
 	expect(await page.evaluate(() => localStorage.getItem('chineseScript'))).toBe('Hant');
+	await expect(line(page, 'zh-Hant').filter({ has: page.locator('rt') }).first()).toContainText('跟著');   // "following"
 	await expect(line(page, 'zh-Hans').first()).toContainText('跟着');
 	await expect(choice).not.toBeChecked();
-	await expect(choice).toHaveJSProperty('indeterminate', false);
+	await expect(choice).toHaveJSProperty('indeterminate', true);
 	expect(errors).toEqual([]);
 });

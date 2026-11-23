@@ -5,7 +5,9 @@
  * validating its input first, and either gives layers that assemble back to the same JSON value (key order aside) or
  * throws. Assembling carries a Chinese layer's `script` and a source's `scripts` (its lines in the other Han script)
  * onto the learnsub, as it does a translation's `scripts`. The shared fixtures in ../render/fixtures/layers-*.json are
- * what it writes, and tests/test_layers.py holds the pipeline to them. */
+ * what it writes, and tests/test_layers.py holds the pipeline to them, except layers-han.json: that one is the
+ * pipeline's own output (made with learnsubs/layers.py, a Chinese film whose layers record their script and the lines
+ * in the other), which no Python test holds. */
 import { validateV3, type Cue, type CueTrack, type HanScript, type SecondScript, type SourceTrack, type Timings, type TimingUnit, type TranslationKind } from './v3';
 
 /** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */

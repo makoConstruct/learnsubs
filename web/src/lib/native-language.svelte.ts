@@ -4,7 +4,7 @@
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, latinScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { isTranslationLanguage, normalizeLanguage, readerScriptOf } from './languages';
+import { isTranslationLanguage, normalizeLanguage, readerScriptOf, scriptOfTag } from './languages';
 import type { HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -14,8 +14,13 @@ const browserTags = (): readonly string[] =>
 	(typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]).filter(Boolean);
 /** The browser's preferred languages, most preferred first, as primary subtags without repeats. */
 export const browserLanguages = (): string[] => [...new Set(browserTags().map(normalizeLanguage))];
-/** The first of the browser's tags for language `code` ('zh-TW' for 'zh'), which may say its script or region. */
-export const browserTag = (code: string): string | undefined => browserTags().find((tag) => normalizeLanguage(tag) === code);
+/** The browser's tag for language `code` that says its script or region ('zh-TW' for 'zh'): the first of its tags for
+ * the language that does (languages.ts scriptOfTag), else the first for the language. A browser sending
+ * ['zh', 'zh-TW'] reads Chinese in traditional, which the bare 'zh' it prefers says nothing against. */
+export const browserTag = (code: string): string | undefined => {
+	const tags = browserTags().filter((tag) => normalizeLanguage(tag) === code);
+	return tags.find((tag) => scriptOfTag(tag)) ?? tags[0];
+};
 const fromBrowser = () => browserLanguages().find(isTranslationLanguage) ?? 'en';
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };

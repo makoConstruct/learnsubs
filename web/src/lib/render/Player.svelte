@@ -24,7 +24,7 @@
 	import '@videojs/html/ui/hotkey';
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import type { Shared } from '../cowatch/telemetry';
-	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme } from './learnsub';
+	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme, type Unit } from './learnsub';
 	import { defaultTranslation, hasBothKinds } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
@@ -165,8 +165,13 @@
 	const storedTop = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
 	const topUnits = $derived(inScript(storedTop, read));
 	const hasLatin = $derived(hasScript(storedUnits, 'Latn') || hasScript(storedTop, 'Latn'));
-	// A Chinese line with a rendering in the other script (stage 1's pipeline writes one; nothing made before it has one).
-	const hasHan = $derived((['Hans', 'Hant'] as const).some((s) => hasScript(storedUnits, s) || hasScript(storedTop, s)));
+	// A Chinese line on screen with a rendering in the other script (stage 1's pipeline writes one; nothing made before it
+	// has one), so that pressing the switch changes some line drawn: the spoken words while they are shown, the lower
+	// translation's words, and the upper translation's while the dual view shows it (`storedTop` is empty otherwise).
+	const rendered = (units: Unit[], side: 'src_words' | 'tr_words') =>
+		units.some((u) => u[side].some((w) => !!w.scripts && (Object.hasOwn(w.scripts, 'Hans') || Object.hasOwn(w.scripts, 'Hant'))));
+	const hasHan = $derived((showSrc && (rendered(storedUnits, 'src_words') || rendered(storedTop, 'src_words')))
+		|| rendered(storedUnits, 'tr_words') || rendered(storedTop, 'tr_words'));
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
 	// Text in the picture, in the language watched: the lower translation's. With both shown, the card goes under the top
 	// translation's lines, `topReach` px down the picture; it stays above the dialogue's, `bottomReach` px up from its bottom.
@@ -556,7 +561,7 @@
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
-			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored)} font={shownTh.font} />{/if}
+			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored, storedUnits)} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>

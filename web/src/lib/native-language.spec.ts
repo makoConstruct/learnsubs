@@ -36,6 +36,15 @@ describe('the script a viewer reads Chinese in', () => {
 		expect((await viewer(['en-US', 'zh-TW'], { 'native-language': 'zh' })).readerScript()).toBe('Hant');
 		expect((await viewer(['en-US'], { 'native-language': 'zh' })).readerScript()).toBe('Hans');
 	});
+	it('follows the first of the browser\'s tags for the language that says its script', async () => {
+		const both = await viewer(['zh', 'zh-TW']);
+		expect(both.browserTag('zh')).toBe('zh-TW');
+		expect(both.readerScript()).toBe('Hant');
+		expect((await viewer(['zh-CN', 'zh-TW'])).readerScript()).toBe('Hans');   // the first that names a script wins
+		const bare = await viewer(['en-US', 'zh'], { 'native-language': 'zh' });
+		expect(bare.browserTag('zh')).toBe('zh');
+		expect(bare.readerScript()).toBe('Hans');
+	});
 	it('is the viewer\'s choice once they make one, whoever they are', async () => {
 		expect((await viewer(['zh-CN'], { chineseScript: 'Hant' })).readerScript()).toBe('Hant');
 		expect((await viewer(['en-US'], { chineseScript: 'Hant' })).readerScript()).toBe('Hant');

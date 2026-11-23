@@ -126,9 +126,15 @@ describe('the Chinese script of a tag', () => {
 		expect(readerScriptOf('ja', 'zh-TW')).toBeNull();
 	});
 	it('names a script in the site\'s language, first letter up', () => {
-		expect(['en', 'zh', 'zh-Hant', 'fr', 'de', 'ja'].map((l) => scriptLabel('Hant', l))).toEqual(['Traditional', '繁体', '繁體', 'Traditionnel', 'Traditionell', '繁体字']);
-		expect(scriptLabel('Hant', 'sr-Latn')).toBe('Tradicionalno kinesko pismo');
+		expect(scriptLabel('Hant', 'en')).toBe('Traditional');
 		expect(scriptLabel('Hans', 'en')).toBe('Simplified');
+		// Other locales' names are ICU's, which can change within a Node release (CI installs the latest Node 26): the
+		// rule is held, not the strings of one release ('繁體', 'Traditionnel', 'Tradicionalno kinesko pismo' in ICU 78).
+		for (const locale of ['zh', 'zh-Hant', 'fr', 'de', 'ja', 'sr-Latn']) {
+			const [first, ...rest] = new Intl.DisplayNames([locale], { type: 'script', fallback: 'none' }).of('Hant') ?? '';
+			expect(scriptLabel('Hant', locale), locale).not.toBe('');
+			expect(scriptLabel('Hant', locale), locale).toBe(first.toLocaleUpperCase(locale) + rest.join(''));
+		}
 	});
 	it('isChinese is the languages written in either Han script', () => {
 		expect(['zh', 'yue'].map(isChinese)).toEqual([true, true]);

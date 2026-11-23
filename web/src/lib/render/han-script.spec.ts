@@ -4,6 +4,7 @@ import { assembleTimings, type Layers } from '../learnsub/layers';
 import { hanScript, sideScript, signsScript } from './han-script';
 import { rebuild } from './rebuild';
 import type { Unit } from './learnsub';
+import type { Cue } from '../learnsub/v3';
 
 describe('hanScript', () => {
 	it('reads traditional text as Hant', () => {
@@ -59,5 +60,14 @@ describe('signsScript', () => {
 		expect(signsScript([[0, 1000, '出口']], 'zh', 'Hant')).toBe('Hant'); // 出口 "exit": the same in both scripts
 		expect(signsScript([[0, 1000, '出口']], 'zh')).toBe('Hans');
 		expect(signsScript([[0, 1000, 'EXIT']], 'en', 'Hant')).toBeNull();
+	});
+	it('is, for a translation that records no script, read from its words where the signs cannot tell', () => {
+		const translation = (...lines: string[]): Unit[] => [{ id: 0, start: 0, end: 1, influence: null, src_words: [], tr_words: lines.map((s) => ({ surface: s, core: s })) }];
+		const traditional = translation('你快跟著我兩年了', '這裡是公司', '還是早點回家吧', '別慌跟著我說');
+		const simplified = translation('你只有12个小时', '这里是公司', '您要不还是早点回家吧', '别慌跟着我说');
+		const sign: Cue[] = [[0, 1000, 'OK 2024']];   // no Han character at all
+		expect(signsScript(sign, 'zh', undefined, traditional)).toBe('Hant');
+		expect(signsScript(sign, 'zh', undefined, simplified)).toBe('Hans');
+		expect(signsScript(sign, 'zh', 'Hans', traditional)).toBe('Hans');   // the stored script still comes first
 	});
 });
