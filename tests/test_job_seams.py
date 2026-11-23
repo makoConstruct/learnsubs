@@ -41,7 +41,10 @@ class TranscriptionCacheTest(unittest.TestCase):
 
             def post(self, url, **kwargs):
                 test.posts.append((url, kwargs["headers"]["Authorization"], kwargs["data"]))
-                return httpx.Response(200, content=test.body, request=httpx.Request("POST", url))
+                body = test.body(kwargs["files"]["file"][1].getvalue()) if callable(test.body) else test.body
+                return httpx.Response(200, content=body, request=httpx.Request("POST", url))
+
+        self.Client = Client
 
         def command(args, **kwargs):  # ffprobe's duration, or the clip ffmpeg cuts
             return SimpleNamespace(stdout="1" if args[0] == "ffprobe" else b"clip")
@@ -51,13 +54,17 @@ class TranscriptionCacheTest(unittest.TestCase):
                         patch.object(transcribe, "provider", return_value=("https://provider.invalid", "offline"))):
             self.enterContext(patcher)
 
-    def transcribe(self, prompt=None):
+    def transcribe(self, prompt=None, lang=LANG):
         """What one job's transcription reports spent, in a directory of its own (its transcript.json is its own)."""
+        return self.section(prompt, lang)[1]
+
+    def section(self, prompt=None, lang=LANG):
+        """One job's transcript, in a directory of its own, and what its transcription reports spent."""
         d = Path(tempfile.mkdtemp(dir=self.root))
         spent = []
         with contextlib.redirect_stdout(io.StringIO()):
-            transcribe.transcribe_section(d, LANG, prompt=prompt, spend=spent.append)
-        return spent
+            result = transcribe.transcribe_section(d, lang, prompt=prompt, spend=spent.append)
+        return result, spent
 
     def test_the_same_clip_is_paid_for_once_and_its_answer_kept_as_it_came(self):
         with patch.object(transcribe, "CACHE", self.root / "paid"):
@@ -82,6 +89,56 @@ class TranscriptionCacheTest(unittest.TestCase):
             self.assertEqual(self.transcribe(), [0.01])  # asked again
         self.assertEqual(len(self.posts), 3)
         self.assertEqual(list(self.root.glob("paid/*")), [])
+
+    def test_a_cantonese_answer_whose_text_is_a_string_is_kept_without_segments(self):
+        """Cantonese's transcriber's segments and times are not used (Lang.times "aligner"): an answer is whole with its
+        text, and Qwen's answer for a chunk with no speech has none: {"text": ""}."""
+        for n, body in enumerate((b'{"text": "", "usage": {"cost": 0.01}, "language": "none"}',
+                                  '{"text": "佢走咗", "usage": {"cost": 0.01}}'.encode())):  # "he's gone"
+            with self.subTest(body=body), patch.object(transcribe, "CACHE", self.root / f"paid{n}"):
+                self.body = body
+                self.assertEqual(self.transcribe(lang=langs.get("yue")), [0.01])
+                self.assertEqual(self.transcribe(lang=langs.get("yue")), [0])  # found, not asked again
+                [kept] = (self.root / f"paid{n}").glob("*.json")
+                self.assertEqual(kept.read_bytes(), body)
+        self.assertEqual(len(self.posts), 2)
+
+    def test_a_cantonese_answer_without_a_string_text_is_never_kept(self):
+        with patch.object(transcribe, "CACHE", self.root / "paid"):
+            for body in (b'{}', b'{"text": null}', b'["text"]', b'"text"'):
+                with self.subTest(body=body):
+                    self.body, asked = body, len(self.posts)
+                    for _ in range(2):
+                        transcribe.transcribe_clip(self.Client(), Path("src_full.wav"), 0, 1, langs.get("yue"))
+                    self.assertEqual(len(self.posts), asked + 2)  # asked again
+        self.assertEqual(list(self.root.glob("paid/*")), [])
+
+    def test_a_mandarin_answer_with_text_and_no_segments_is_still_never_kept(self):
+        with patch.object(transcribe, "CACHE", self.root / "paid"):
+            self.body = '{"text": "你好", "usage": {"cost": 0.01}}'.encode()  # "hello"
+            self.assertEqual(self.transcribe(lang=langs.get("zh")) + self.transcribe(lang=langs.get("zh")), [0.01, 0.01])
+        self.assertEqual(len(self.posts), 2)
+        self.assertEqual(list(self.root.glob("paid/*")), [])
+
+    def test_an_offline_replay_of_a_cantonese_transcript_with_an_empty_chunk_goes_through(self):
+        """The debugger's offline run (credentials.offline) asks for nothing: each clip's answer is in the cache, the
+        empty one too."""
+        said = '{"text": "佢走咗", "usage": {"cost": 0.01}}'.encode()  # "he's gone"
+        self.body = lambda clip: said if clip.endswith(b"0") else b'{"text": "", "usage": {"cost": 0.01}}'
+
+        def command(args, **kwargs):  # each chunk's clip its own: ffmpeg's -ss in it
+            return SimpleNamespace(stdout="2" if args[0] == "ffprobe" else f"clip from {args[4]}".encode())
+
+        with patch.object(transcribe, "CACHE", self.root / "paid"), patch.object(transcribe.subprocess, "run", command), \
+                patch.object(transcribe, "sound_chunks", return_value=([(0, 1), (1, 2)], [{"start": 0, "end": 2}])):
+            paid, spent = self.section(lang=langs.get("yue"))
+            self.assertEqual(spent, [0.01, 0.01])
+            with credentials.offline() as unsent:
+                replayed, spent = self.section(lang=langs.get("yue"))
+            self.assertEqual((spent, unsent), ([0, 0], {}))
+        self.assertEqual(len(self.posts), 2)
+        self.assertEqual(replayed["segments"], paid["segments"])
+        self.assertEqual(replayed["segments"], [{"start": 0, "end": 1, "text": "佢走咗"}])
 
     def test_without_a_cache_each_clip_is_asked_for(self):
         self.assertIsNone(transcribe.CACHE)

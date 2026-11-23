@@ -314,6 +314,20 @@ class HeardTranscriptTest(unittest.TestCase):
             (144050, 150542, ["script"], "ไอ้สร้างอะ", ""),  # Thai alone: nothing left, no segment
             (250000, 252000, ["dense"], line, "")])           # dropped whole, no segment
 
+    def test_the_guards_match_the_characters_e1bs_did(self):
+        """yue's G2 and G3 write their ranges as escapes; E1b's qwen_usable.py wrote them as the characters themselves,
+        some unassigned and invisible (U+0E00, U+3040). Both match the same code points."""
+        import re
+        from learnsubs.langs import yue
+        ranges = lambda pairs: "".join(f"{chr(a)}-{chr(b)}" for a, b in pairs)
+        other = re.compile("[" + ranges(((0x0E00, 0x0E7F), (0x0400, 0x04FF), (0x3040, 0x30FF), (0xAC00, 0xD7AF),
+                                         (0x0600, 0x06FF), (0x0900, 0x097F))) + "]")
+        said = re.compile(r"[A-Za-z][A-Za-z']*|\d|[" + ranges(((0x3400, 0x9FFF), (0x20000, 0x3FFFF))) + "々〇]")
+        differ = [hex(i) for i in [*range(0xD800), *range(0xE000, 0x110000)]
+                  if bool(yue._OTHER.match(chr(i))) != bool(other.match(chr(i)))
+                  or bool(yue._SAID.match(chr(i))) != bool(said.match(chr(i)))]
+        self.assertEqual(differ, [])
+
     def test_other_languages_keep_their_segments_and_word_times(self):
         from debug_stubs import transcript
         spans = [(1.0, 6.0), (10.0, 14.0)]

@@ -316,6 +316,17 @@ def filter_silence(res, sound, subtitles=(), songs=()):
             "filtered_segments": removed, "speech_filter_version": SPEECH_FILTER_VERSION}
 
 
+def _whole(answer, lang) -> bool:
+    """Whether the transcriber's answer is one to keep in the cache: an object with its segments, or, where the aligner
+    times the language's words and only the answer's text is used (Lang.times "aligner"), an object whose text is a
+    string, "" too (Qwen's answer for a chunk with no speech has no segments: {"text": ""})."""
+    if not isinstance(answer, dict):
+        return False
+    if getattr(lang, "times", None) == "aligner":
+        return isinstance(answer.get("text"), str)
+    return isinstance(answer.get("segments"), list)
+
+
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
     """The transcriber's answer for wav's a to b s, as it came. With CACHE set, one it gave before for the same clip,
     model, language and prompt, with its usage.cost 0: it was paid for when it was asked."""
@@ -349,8 +360,8 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
         if not (r.status_code in (408, 429) or r.status_code >= 500) or attempt == ATTEMPTS - 1:
             r.raise_for_status()
             answer = r.json()
-            # Only an answer with its segments is kept, as it came: anything else would be kept across runs for good.
-            if kept is not None and isinstance(answer, dict) and isinstance(answer.get("segments"), list):
+            # Only a whole answer is kept, as it came: anything else would be kept across runs for good.
+            if kept is not None and _whole(answer, lang):
                 kept.parent.mkdir(parents=True, exist_ok=True)
                 (part := kept.with_suffix(".part")).write_bytes(r.content)
                 part.replace(kept)  # whole or not at all: a run stopped while writing leaves no half an answer
