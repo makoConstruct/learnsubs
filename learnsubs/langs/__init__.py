@@ -70,7 +70,8 @@ def second(code: str) -> dict | None:
 
 def script_name(tr: "TrLang") -> str:
     """What a prompt asks a translation in `tr` to be written in: its region's `ask` ("traditional Chinese characters,
-    with the words used in Taiwan"), else its script's name ("Cyrillic script", "simplified Chinese characters")."""
+    with the words used in Taiwan, and every person's name written in Chinese characters as Taiwan transliterates it,
+    never in Latin letters"), else its script's name ("Cyrillic script", "simplified Chinese characters")."""
     if tr.region is not None:
         return REGISTRY[tr.code]["regions"][tr.region]["ask"]
     return SCRIPTS[tr.script]["name"]

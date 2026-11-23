@@ -214,6 +214,11 @@ wording in traditional characters. So:
 - **The Taiwan gloss** is a second gloss, made only when someone asks for it: the same prompt with the script phrase
   "traditional Chinese characters, with the words used in Taiwan", `script` `Hant`, with a simplified rendering by
   `to_hans`. Its word glosses use the same phrase.
+  As built (2026-11-24), the phrase goes on: ", and every person's name written in Chinese characters as Taiwan
+  transliterates it, never in Latin letters". On the 187 English lines of one 10-minute excerpt (Alice and Steve
+  S01E01), the phrase above left a mean of 5.0 lines with a character's name in Latin letters in 6 runs (never 0) and
+  this one 0.9 in 7 (0 in 5; 3 in two, each time the same 30-line batch; the mainland gloss 0 in 3), with Taiwan's
+  wording and the script check unchanged (`work/chinese-varieties-5/tw-names/report.md` and `adopted.md`).
 - A Chinese translation therefore carries an optional `"region": "TW"` beside its language. Wherever a translation is
   keyed by kind and language (the uniqueness rule in `timings.py` and `v3.ts`, Convex's one current translation per
   source, kind and language, the default translation, the list of glosses that can be asked for, the `gloss` URL

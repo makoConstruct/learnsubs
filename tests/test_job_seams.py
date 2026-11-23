@@ -602,7 +602,8 @@ class TimedByTheAlignerTest(unittest.TestCase):
 
 # "Hello", "thank you": the Taiwan gloss's lines, 謝 only traditional writes, and the mainland one's.
 TAIWAN, MAINLAND = ["你好", "謝謝你"], ["你好", "谢谢你"]
-PHRASE = "traditional Chinese characters, with the words used in Taiwan"
+PHRASE = ("traditional Chinese characters, with the words used in Taiwan, and every person's name written in Chinese "
+          "characters as Taiwan transliterates it, never in Latin letters")
 
 
 class TargetRegionTest(unittest.TestCase):

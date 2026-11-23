@@ -212,7 +212,7 @@
         "aids": {
           "above": {"id": "jyutping", "draw": "ruby", "by": "module"}}}},
     "zh": {"name": "Chinese", "aliases": ["zho", "chi", "cmn"], "names": ["Mandarin", "简中", "簡中", "繁中", "国语", "國語", "普通话", "普通話", "华语", "華語", "chs", "cht"], "script": "Hans", "scripts": ["Hans", "Hant"], "catalogues": {"Hant": "zh-Hant"}, "segmenter": "jieba",
-      "regions": {"TW": {"script": "Hant", "ask": "traditional Chinese characters, with the words used in Taiwan"}},
+      "regions": {"TW": {"script": "Hant", "ask": "traditional Chinese characters, with the words used in Taiwan, and every person's name written in Chinese characters as Taiwan transliterates it, never in Latin letters"}},
       "spoken": {"iso3": "chi", "quote": ["“", "”"],
         "checked": {"transcribe": "unscripted", "align": "read", "influence": "set", "aids": "library"},
         "credits": ["字幕"],

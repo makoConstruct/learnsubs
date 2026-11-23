@@ -100,9 +100,10 @@ ENGINES = {
     # Hebrew's transliteration in one scheme (kh, ts) and its points on the word's own letters
     "readings": "prompt-2 matres-1 stress-1 rr-1",
     # after gloss.MODEL. turns: a supplied line of two speakers is given with a dash before each turn (gloss.turns).
-    # prompt-2: grammatical English in English word order, slang by its sense, names as names, a character's tics kept;
-    # 8 lines before a batch and 3 after it. script-1: a Chinese batch with more characters only its other script writes
-    # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
+    # prompt-2: grammatical English in English word order, slang by its sense, names as names (a Taiwan gloss's people's
+    # names in Chinese characters, never in Latin letters), a character's tics kept; 8 lines before a batch and 3 after
+    # it. script-1: a Chinese batch with more characters only its other script writes (traditional for simplified) than
+    # only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
     # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety)

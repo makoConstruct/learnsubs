@@ -150,7 +150,8 @@ class WrongScriptTest(unittest.TestCase):
         tw, zh = langs.translation("zh", region="TW"), langs.translation("zh")
         self.assertEqual((tw.code, tw.name, tw.region, tw.script), ("zh", "Chinese", "TW", "Hant"))
         self.assertEqual((zh.region, zh.script), (None, "Hans"))
-        self.assertEqual(langs.script_name(tw), "traditional Chinese characters, with the words used in Taiwan")
+        self.assertEqual(langs.script_name(tw), "traditional Chinese characters, with the words used in Taiwan, and every "
+                         "person's name written in Chinese characters as Taiwan transliterates it, never in Latin letters")
         self.assertEqual(langs.script_name(zh), "simplified Chinese characters")
         self.assertEqual(langs.script_name(langs.translation("sr")), "Cyrillic script")
 
@@ -266,7 +267,8 @@ class GlossScriptTest(unittest.TestCase):
     def test_the_prompt_of_a_taiwan_gloss_names_its_script_and_its_words(self):
         _, _, calls, _, _ = self.batch("zh", answer(["x", "y", "z"]), region="TW")
         self.assertIn(" as Chinese writes them. Write the Chinese in traditional Chinese characters, with the words used "
-                      "in Taiwan.\n", calls[0]["messages"][0]["content"])
+                      "in Taiwan, and every person's name written in Chinese characters as Taiwan transliterates it, never "
+                      "in Latin letters.\n", calls[0]["messages"][0]["content"])
 
     def test_a_taiwan_gloss_answered_in_simplified_is_asked_for_again(self):
         traditional = TRADITIONAL_TRANSCRIPT + TRADITIONAL_E01[:2]
@@ -398,12 +400,13 @@ class GlossScriptTest(unittest.TestCase):
         # same, so the caches still answer and no batch costs more. To recompute: `git worktree add <dir> 54b48417`,
         # copy this file's WRITTEN, its `key` helper (that file has none) and these four cases into that tree's
         # tests/test_gloss_script.py, and print [key(c)[:16] for c in calls] for each (the class's batch helper there
-        # has no `cache` and no self.keys).
+        # has no `cache` and no self.keys). Taiwan's is its request with the phrase as it now is (zh.regions.TW.ask,
+        # which has since asked for people's names in characters): with the phrase 54b48417 had, it was 15b3612d9c9d5ebd.
         for name, target, region, answers, cues, sent, under in (
                 ("en", "en", None, [answer(["I told you.", "Batou!", "Hello."])], 3, ["a23bfc2b54cf3c0c"], 0),
                 ("zh, wrong script then right", "zh", None, [answer(TRADITIONAL_SUBTITLES), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5])],
                  8, ["b5d286a2fa91f6ba", "f0117c80c1e562a2"], 1),
-                ("zh, Taiwan", "zh", "TW", [answer(WRITTEN)], 8, ["15b3612d9c9d5ebd"], 0),
+                ("zh, Taiwan", "zh", "TW", [answer(WRITTEN)], 8, ["ecd6280dc46c65f4"], 0),
                 ("zh, wrong script 4 times", "zh", None, [answer(WRITTEN)] * 4, 8,
                  ["b5d286a2fa91f6ba", "f0117c80c1e562a2", "5492f4187e0ce294", "eb7a23366b9e7be0"], None)):
             with self.subTest(name):

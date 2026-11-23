@@ -522,7 +522,8 @@ class GlossUnitsTest(unittest.TestCase):
     # A Chinese translation in Taiwan's words (region TW), asked for and judged in traditional characters
 
     def test_a_taiwan_translation_s_prompts_name_its_script_and_its_words(self):
-        phrase = "traditional Chinese characters, with the words used in Taiwan"
+        phrase = ("traditional Chinese characters, with the words used in Taiwan, and every person's name written in "
+                  "Chinese characters as Taiwan transliterates it, never in Latin letters")
         self.assertIn(f" as short as it can be (one to three words). Write the Chinese in {phrase}.\n- A word",
                       self.prompt(JA, "zh", UNITS, region="TW"))
         notes, sent = noted.english()["zh"], []
