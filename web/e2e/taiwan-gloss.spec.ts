@@ -1,0 +1,149 @@
+import { test, expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assembleTimings, type Layers } from '../src/lib/learnsub/layers';
+import { englishUi } from './english-ui';
+import { fakeEntry } from './fake-entry';
+
+// The Taiwan gloss (layers-taiwan.json: a Chinese film with a mainland Chinese gloss, a Taiwan one and a Serbian one):
+// which a viewer opens on, and how one is asked for. Run against a development server with PLAYWRIGHT_TEST_BASE_URL
+// set; TAIWAN_GLOSS_SHOTS names a folder for screenshots.
+let directory: string, film: string;
+const fixture = JSON.parse(readFileSync(new URL('../src/lib/render/fixtures/layers-taiwan.json', import.meta.url), 'utf8'));
+/** The fixture's learnsub, with only the translations `keep` keeps. */
+const timings = (keep: (x: { language: string; region?: string }) => boolean = () => true) =>
+	assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations).filter(keep) } as Layers);
+const mainlandOnly = () => timings((x) => x.language !== 'zh' || x.region === undefined);
+const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
+const shots = process.env.TAIWAN_GLOSS_SHOTS;
+
+test.beforeAll(() => {
+	directory = mkdtempSync(join(tmpdir(), 'learnsubs-taiwan-gloss-'));
+	film = join(directory, 'test.mp4');
+	execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x182330:s=640x360:r=30', '-t', '6', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', film]);
+	if (shots) mkdirSync(shots, { recursive: true });
+});
+test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
+test.beforeEach(async ({ page }) => englishUi(page));
+
+/** Opens `learnsub` at `path` (/watch?entry=1 and its parameters), paused at 1.5 s in the study look. */
+async function open(page: Page, learnsub: object, path = '/watch?entry=1', width = 1280) {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	// A gloss is free for this viewer, so the button adds it.
+	await fakeEntry(page, film, learnsub, { lang: 'zh', minutes: 1, offer: { kind: 'anon', left: 3 } });
+	await page.setViewportSize({ width, height: 900 });
+	await page.goto(`${base()}${path}`);
+	await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+	await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+	return errors;
+}
+/** The player's translation chooser (three translations: a select). */
+const chooser = (page: Page) => page.getByRole('combobox', { name: /^(Lower translation|Translation)$/ });
+/** Intl's name for `tag` in the site's language (the page's lang), as the site names a translation. */
+const intlName = (page: Page, tag: string) => page.evaluate((tag) => new Intl.DisplayNames([document.documentElement.lang], { type: 'language' }).of(tag)!, tag);
+/** The lang of the lower translation's words, as drawn over the spoken ones. */
+const glossLang = (page: Page) => page.locator('.subs-layer .gl').first().getAttribute('lang');
+const added = (page: Page) => page.evaluate(() => (window as unknown as { fakeEntryAdded?: Record<string, unknown>[] }).fakeEntryAdded ?? []);
+
+test.describe('a browser that names Taiwan', () => {
+	test.use({ locale: 'zh-TW' });
+	test('opens the film on the Taiwan gloss', async ({ page }) => {
+		const errors = await open(page, timings());
+		const name = await intlName(page, 'zh-TW');
+		expect(name).not.toBe(await intlName(page, 'zh'));
+		await expect(chooser(page).locator('option:checked')).toHaveText(`${name} gloss`);
+		await expect.poll(() => glossLang(page)).toBe('zh-Hant');
+		expect(errors).toEqual([]);
+	});
+});
+
+test.describe('a browser that names the mainland', () => {
+	test.use({ locale: 'zh-CN' });
+	test('opens the film on the mainland gloss', async ({ page }) => {
+		const errors = await open(page, timings());
+		await expect(chooser(page).locator('option:checked')).toHaveText(`${await intlName(page, 'zh')} gloss`);
+		await expect.poll(() => glossLang(page)).toBe('zh-Hans');
+		expect(errors).toEqual([]);
+	});
+});
+
+test.describe('an English browser', () => {
+	test.use({ locale: 'en-US' });
+
+	test('sees both Chinese glosses, named apart, and opens on the mainland one', async ({ page }) => {
+		const errors = await open(page, timings());
+		await expect(chooser(page).locator('option')).toHaveText(['Chinese gloss', 'Chinese (Taiwan) gloss', 'Serbian gloss']);
+		await expect(chooser(page).locator('option:checked')).toHaveText('Chinese gloss');
+		await expect.poll(() => glossLang(page)).toBe('zh-Hans');
+		expect(errors).toEqual([]);
+	});
+
+	test('is offered the Taiwan gloss beside a mainland one, and asks for it by language and region', async ({ page }) => {
+		await open(page, mainlandOnly());
+		const language = page.getByRole('combobox', { name: 'Translated into' });
+		await expect(language).toHaveValue('en'); // the viewer's own language, which the film lacks, offered unasked
+		await expect(language.locator('option[value="zh-TW"]')).toHaveText('Chinese (Taiwan)');
+		await expect(language.locator('option[value="zh"]')).toHaveCount(0); // it has the mainland gloss
+		await language.selectOption('zh-TW');
+		await page.getByRole('button', { name: 'Add a gloss in Chinese (Taiwan)' }).click();
+		// Chinese into Chinese is asked about, as for any gloss in the film's language.
+		await expect(page.getByRole('heading', { name: 'Gloss Chinese into Chinese?' })).toBeVisible();
+		expect(await added(page)).toEqual([]);
+		await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+		await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+		expect((await added(page))[0]).toMatchObject({ sourceId: 'source-1', target: 'zh', targetRegion: 'TW', upTo: 0 });
+	});
+
+	test('the mainland gloss is asked for without a region', async ({ page }) => {
+		await open(page, timings((x) => x.language !== 'zh' || x.region === 'TW'));
+		const language = page.getByRole('combobox', { name: 'Translated into' });
+		await expect(language.locator('option[value="zh-TW"]')).toHaveCount(0);
+		await language.selectOption('zh');
+		await page.getByRole('button', { name: 'Add a gloss in Chinese' }).click();
+		await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+		await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+		const [call] = await added(page);
+		expect(call).toMatchObject({ target: 'zh' });
+		expect(call).not.toHaveProperty('targetRegion');
+	});
+
+	test('a Taiwan gloss carried in the link starts chosen, from the entry page too', async ({ page }) => {
+		await fakeEntry(page, film, mainlandOnly(), { lang: 'zh', minutes: 1 });
+		await page.goto(`${base()}/entry/1?gloss=zh-TW`);
+		await page.locator('input[type=file][accept^="video/"]').first().setInputFiles(film);
+		await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=1&gloss=zh-TW');
+		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh-TW');
+		await expect(page.getByRole('button', { name: 'Add a gloss in Chinese (Taiwan)' })).toBeVisible();
+	});
+
+	test('a region that isn\'t one of the language\'s is not carried', async ({ page }) => {
+		await open(page, mainlandOnly(), '/watch?entry=1&gloss=zh-HK');
+		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('en');
+		await expect(page.getByRole('button', { name: 'Add a gloss in English' })).toBeVisible();
+	});
+
+	test.describe('screenshots', () => {
+		test.use({ deviceScaleFactor: 2 });
+		for (const [width, name] of [[1280, 'desktop'], [390, '390']] as const) {
+			test(`at ${name}: the chooser with both glosses, and the offer with the Taiwan one chosen`, async ({ page }) => {
+				test.skip(!shots, 'TAIWAN_GLOSS_SHOTS not set');
+				await open(page, timings(), '/watch?entry=1', width);
+				await page.locator('.player-bar').screenshot({ path: join(shots!, `chooser-${name}.png`) });
+				// The chooser's open list is drawn by the system, outside the page: shown here as a list box of its options.
+				const select = page.locator('.player-bar select[aria-label]').first();
+				await select.evaluate((s: HTMLSelectElement) => { s.size = s.options.length; s.style.height = 'auto'; s.style.overflow = 'visible'; });
+				const box = (await select.boundingBox())!;
+				await page.screenshot({ path: join(shots!, `chooser-open-${name}.png`), clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: box.width + 16, height: box.height + 16 } });
+				await page.goto('about:blank');
+				await open(page, mainlandOnly(), '/watch?entry=1&gloss=zh-TW', width);
+				await expect(page.getByRole('button', { name: 'Add a gloss in Chinese (Taiwan)' })).toBeVisible();
+				expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+				await page.locator('.add-gloss').screenshot({ path: join(shots!, `offer-${name}.png`) });
+			});
+		}
+	});
+});

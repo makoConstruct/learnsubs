@@ -17,10 +17,10 @@ const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠�
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
 const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
 	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ _id: 'translation-1', kind: 'gloss', language: 'en' }, { _id: 'translation-2', kind: 'subtitles', language: 'de' }] }] };
-const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', level: 3, entryCount: 2, languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
+const episode = { id: 'episode-1', kind: 'episode', title: 'Voyagers', level: 3, entryCount: 2, thanks: [], languages: ['fr', 'ja'], href: '/library/episode-1', seriesId: 'series-1', seasonNumber: 1, episodeNumber: 1, entries: [recording, { ...recording, _id: 'entry-2', no: 43, lang: 'fr', minutes: 24, words: 900,
 	sources: [{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, mine: true }, { ...recording.sources[0], _id: 'source-3', kind: 'subtitles', level: 1, mine: false, createdAt: 1793600000000 }] }], seasons: [] };
 const special = { ...episode, id: 'special-1', seasonNumber: 0, level: 2, entryCount: 1, languages: ['ja'], href: '/library/special-1', entries: [recording] };
-const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
+const series = { id: 'series-1', kind: 'series', title: 'Voyagers', entryCount: 3, thanks: [], languages: ['fr', 'ja'], href: '/library/series-1', entries: [], seasons: [{ seasonNumber: 0, episodes: [special] }, { seasonNumber: 1, episodes: [episode] }] };
 // Credited makers (convex/credits.ts): Ana on the first version, Bo (the viewer, hidden) on its gloss, Cy on the second.
 const ana = { name: 'Ana Lima', hue: 20, angle: 45, sat: 0, shift: 0, info: 'Learning Japanese.' }, bo = { name: 'Quiet Fox', hue: 200, angle: 180, sat: 0, shift: 0, info: '', mine: true, hidden: true };
 const cy = { name: 'Cy', hue: 120, angle: 270, sat: 60, shift: 10, info: '' };
@@ -496,6 +496,15 @@ test('a language that can be added leads through the title and entry pages to /w
 	await page.goto(`${base}entry/99?gloss=ko`);
 	await page.locator('input[type=file]').first().setInputFiles({ name: 'film.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(8192, 7) });
 	await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=99&gloss=ko');
+});
+test('a Taiwan gloss is carried as its tag, and the episodes\' column is named for it', async ({ page }) => {
+	await page.goto(`${base}library/series-1?gloss=zh-TW`);
+	await expect(page.getByRole('columnheader', { name: 'Chinese (Taiwan)' }).first()).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Voyagers', exact: true }).first()).toHaveAttribute('href', '/library/special-1?gloss=zh-TW');
+	await withCopy(page, { rows: [known(42, 1)], subs: [JAPANESE_SUBS] });
+	await page.goto(`${base}library/episode-1?gloss=zh-TW`);
+	await dropCopy(page);
+	await expect(yours(page, 42).getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42&gloss=zh-TW');
 });
 
 test('the original language is bold and first, and the others are marked dubs, in both language columns', async ({ page }) => {

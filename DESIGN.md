@@ -328,12 +328,19 @@ influence and the aids were measured on (`checked`); for a gloss target, whether
 language, whether its catalogue is kept in step. `docs/language-support.md` holds the runs and a table generated from
 the records. Readiness is recorded, and drives nothing a visitor sees.
 
-Any spoken language can be read in any of them. An entry holds every translation made for it; a viewer whose
-language it lacks can add a gloss in it from the Watch page (`jobs.addTranslation`), or subtitles in it from the video
-they have open: the pipeline opens the source layer with their video's key and runs the translation step a new job runs
-(above) for that one translation, which is published beside the others. A source may have no translation at all (its
-job's translations were all skipped, or one was taken out by hand): it plays as the plain video, and the Watch page
-offers a gloss in the viewer's language. Glossing a film into its own language is allowed, after an "are you sure?".
+Any spoken language can be read in any of them. An entry holds every translation made for it, each one of a kind
+(gloss or subtitles), a language and, for a gloss whose language has regions, the region whose words it is in (Chinese:
+Taiwan, `TW`, in traditional characters; a Chinese gloss without one is the mainland's), so a Taiwan gloss stands
+beside a mainland one. A viewer whose language it lacks can add a gloss in it from the Watch page
+(`jobs.addTranslation`, with `targetRegion` for a region), or subtitles in it from the video they have open: the
+pipeline opens the source layer with their video's key and runs the translation step a new job runs (above) for that
+one translation, which is published beside the others. The Watch page lists every language a gloss can be made in, and
+every region of one, that the source has no translation in, as tags (`zh-TW`) named by `Intl` ("Chinese (Taiwan)");
+unasked, it offers the viewer's own language, without a region. A tag carried from the listings (`gloss=zh-TW`) goes
+through the title and entry pages to the Watch page and starts chosen there; the title page's column is still its
+language's. A source may have no translation at all (its job's translations were all skipped, or one was taken out by
+hand): it plays as the plain video, and the Watch page offers a gloss in the viewer's language. Glossing a film into its
+own language is allowed, after an "are you sure?", which a Taiwan gloss of a Chinese film is asked too.
 
 The site is shown in the viewer's own language, the same one glosses are written in (`/you`): `t()` reads the
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
