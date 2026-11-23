@@ -29,7 +29,7 @@ proposed and did not apply. Where they differ from its code:
   and 住 were revised on 2026-11-24 from a round trip (to_hans, then to_hant) of two corpora of transcribed Cantonese
   speech, UD Cantonese-HK and HKCanCor (176,566 Han characters): with the rules as they were, they made 10,261
   characters right and 14 wrong; narrowing 大 changed neither count (no 嚇大 or 吓大 occurs in them), and rule 12's
-  five characters made 36 more right and none wrong.
+  five characters, guarded after wider text (see the rule), made 35 more right and none wrong.
 With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
 Every rule replaces one code point by one (𠮶, outside the Basic Multilingual Plane, by 嗰), so a line keeps its
 length."""
@@ -80,9 +80,15 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     # the measure word after "this", "that", "one"; not "only" after 萬一 "what if", 唯一 "the only", 之一 "one of".
     # Also after 哩 (HKCanCor's 1990s spelling of 呢 "this", 13), 咗 (a verb's "done", 8), 邊 "which" (7), 成 "whole"
     # (4), 住 (a verb's "-ing", 4): the five commonest characters before a 隻 the rule left as 只 on a round trip of UD
-    # Cantonese-HK and HKCanCor, and no 只 "only" after any of them there (36 made right, none wrong; 56 still left).
-    # Not 我 "my" (6, against 3 "only": 我只係 "I only") or 你 "your" (5, against 1)
-    (r"(?<=[呢嗰哩咗邊成住])只|(?<![萬唯之]一)(?<=一)只", "隻"),
+    # Cantonese-HK and HKCanCor, and no 只 "only" after any of them there; not 我 "my" (6, against 3 "only": 我只係 "I
+    # only") or 你 "your" (5, against 1). But only where 只 does not start a word for "only" (只有, 只係, 只要, 只不過,
+    # 只可以, 只怕, 只能): in other real Cantonese text (WSYue-eval, Tatoeba, HKEval, rime-cantonese's phrases and the
+    # site's own catalogue, 5.8 million Han characters, round-tripped as above) the five, unguarded, made 173 right and
+    # 12 wrong, every wrong one 只 "only" before one of those (證明咗只有 "proved that only", 變成只係 "became only",
+    # 諗住只係 "intended only to"); these guard words were chosen after reading those lines, and with them it is 172
+    # right and none wrong (the one lost: 邊隻係 "which one is"). On UD Cantonese-HK and HKCanCor, 35 right and none
+    # wrong (57 still left). 呢 and 嗰 keep the rule unguarded: 呢隻係 "this one is" is real.
+    (r"(?<=[呢嗰])只|(?<=[哩咗邊成住])只(?![有係要不可怕能])|(?<![萬唯之]一)(?<=一)只", "隻"),
 ))
 
 

@@ -391,7 +391,9 @@ def _without_stock_lines(lang, text: str, a: float, b: float) -> str:
     chunk's span: where the aligner times the words, a segment is a whole chunk, up to MAX_CHUNK_S of dialogue, and the
     line left out is never aligned. The stock lines are found in the whole text, so one with a sentence mark of its own
     (amara.org) drops the sentences from the one holding its start to the one holding its end, noted as one; sentences
-    that share none are noted apart. The rest is kept as written."""
+    that share none are noted apart. The rest is kept as written. Since the search runs over the whole chunk, a pattern
+    anchored with ^ or $ would match at the chunk's start or end, not each sentence's: only yue reaches this (the one
+    language the aligner times) and its pattern has no anchors."""
     pieces = re.split(f"({SENTENCE_END})", text)  # each sentence, then the space after it
     sentences = [sentence + space for sentence, space in zip(pieces[::2], [*pieces[1::2], ""])]
     starts = list(accumulate(map(len, sentences), initial=0))

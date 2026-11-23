@@ -149,6 +149,9 @@ class CarriedOverTest(unittest.TestCase):
         self.assertEqual(spoken("請打：999"), "請打：九九九")                          # "please call: 999"
         self.assertEqual(spoken("電話：0912345678"), "電話：零九一二三四五六七八")    # "phone: 0912 345 678"
         self.assertEqual(spoken("熱線：0800"), "熱線：零八零零")                      # "hotline: 0800"
+        # and a label's ： does not stop the time or score after it
+        self.assertEqual(spoken("時間：10：00"), "時間：十點")            # "time: 10:00"
+        self.assertEqual(spoken("開會：10：05"), "開會：十點零五分")      # "meeting: 10:05"
 
     def test_7_11_before_a_time_or_a_date_is_two_numbers(self):
         from learnsubs.langs.yue_numbers import spoken
@@ -165,6 +168,7 @@ class CarriedOverTest(unittest.TestCase):
     def test_a_score_with_a_full_width_colon(self):
         from learnsubs.langs.yue_numbers import spoken
         self.assertEqual(spoken("贏咗2：1"), "贏咗二比一")             # "won 2-1", as 贏咗3:2 (testset id 164) reads
+        self.assertEqual(spoken("比數：2：1"), "比數：二比一")         # "score: 2-1": after a label's ：
 
     def test_a_half_day_or_year_is_said_after_its_noun(self):
         from learnsubs.langs.yue_numbers import spoken
@@ -172,6 +176,10 @@ class CarriedOverTest(unittest.TestCase):
         self.assertEqual(spoken("1.5年"), "一年半")                   # "a year and a half"
         self.assertEqual(spoken("2.5個鐘"), "兩個半鐘")               # "two and a half hours": as before
         self.assertEqual(spoken("1.5小時"), "一個半小時")             # "an hour and a half": testset id 91, as before
+        self.assertEqual(spoken("2.5年前"), "兩年半前")               # "two and a half years ago"
+        # 日元 and 日圓 "yen" are not days: read as before this rule, itself a known miss (see the module's docstring)
+        self.assertEqual(spoken("2.5日元"), "兩個半日元")             # "2.5 yen"
+        self.assertEqual(spoken("2.5日圓"), "兩個半日圓")             # "2.5 yen"
 
 
 class WordsTest(unittest.TestCase):

@@ -172,7 +172,8 @@ class CantoneseRulesTest(unittest.TestCase):
         # 大 keeps 嚇 "scare" (嚇大 "scared into growing up") but not in 大家 "everyone" or 大自 (大自然 "nature")
         self.assert_cantonese([("提醒吓大家", "提醒吓大家"),          # "just reminding everyone"
                                ("我唔系吓大嘅", "我唔係嚇大嘅"),      # "I don't scare easily": unchanged
-                               ("吓走", "嚇走")])                     # "scare away": unchanged
+                               ("吓走", "嚇走"),                      # "scare away": unchanged
+                               ("亲近吓大自然", "親近吓大自然")])     # "get a bit closer to nature" (Tatoeba)
 
     def test_move_but_not_gloom(self):
         # s2tw makes every 郁 鬱 "gloomy"; rule 7 makes it 郁 "move" outside these words
@@ -209,6 +210,16 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("唔记得边只嘞.", "唔記得邊隻嘞."),                 # "I forget which one"
                                ("唔慌唔fit嚹,成只熊猫噉囖.", "唔慌唔fit嚹,成隻熊貓噉囖."),  # "of course it fits, like a whole panda"
                                ("跟住只龟死咗.", "跟住隻龜死咗.")])               # "then the turtle died"
+
+    def test_only_after_those_characters_stays_only(self):
+        # From real text outside that corpus (Tatoeba, HKEval, WSYue-eval, rime-cantonese): after 哩 咗 邊 成 住, 只
+        # before 有 係 要 不 可 怕 能 starts a word for "only"; 呢 and 嗰 are not guarded
+        self.assert_cantonese([("变成只系一种语言", "變成只係一種語言"),  # "became only one language"
+                               ("证明咗只有", "證明咗只有"),              # "proved that only"
+                               ("谂住只系试", "諗住只係試"),              # "intended only to try"
+                               ("成只狗", "成隻狗"),                      # "a whole dog"
+                               ("断咗只脚", "斷咗隻腳"),                  # "broke a leg"
+                               ("呢只系", "呢隻係")])                     # "this one is"
 
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant
