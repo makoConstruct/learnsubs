@@ -108,7 +108,14 @@ class WrongScriptTest(unittest.TestCase):
             for name, rows in (("STCharacters", "们\t們\n着\t著 着\n"), ("TSCharacters", "# a comment\n們\t们\n著\t着 著\n"),
                                ("TWVariants", ""), ("HKVariants", "")):
                 (Path(where) / f"{name}.txt").write_text(rows, encoding="utf-8")
-            self.assertEqual(han_scripts.build(Path(where))["only"], {"Hans": "们", "Hant": "們"})
+            built = han_scripts.build(Path(where))
+            self.assertEqual(built["only"], {"Hans": "们", "Hant": "們"})
+            self.assertEqual(built["many"], {"着": "著着"})  # langs/han.MANY: more than one traditional form
+
+    def test_the_table_names_the_opencc_release_it_was_built_from(self):
+        # ATTRIBUTIONS.md names the release by this field; it is the release uv.lock pins (test_han.Package).
+        from learnsubs import han_scripts
+        self.assertIn("1.4.2", json.loads(han_scripts.OUT.read_text())["source"])
 
     def test_the_builder_needs_the_tables_path(self):
         # The package installs its dictionaries compiled, so there is no installed copy of the text tables to fall

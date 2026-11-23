@@ -24,6 +24,7 @@ from pypinyin.contrib.tone_convert import to_normal
 from pypinyin.seg.mmseg import seg as _seg
 
 from . import ASK
+from .han import particle_zhe
 from ..text import Word, _core
 
 jieba.setLogLevel(logging.WARNING)
@@ -31,19 +32,13 @@ load_phrases_dict({"没过多久": [["méi"], ["guò"], ["duō"], ["jiǔ"]]})  #
 
 # Not tw2s: it turns simplified 么 into 幺.
 _T2S = OpenCC("t2s")
-# t2s leaves 著, which simplified writes for zhù; in traditional text it is also 着 (跟著 gēnzhe) outside these words.
-# Not 著有 著書 著文 著譯 著作 合著 新著 知著 大著 論著 雜著 編著 譯著 著錄, which dialogue means as 聽著有道理, 看著書,
-# 寫著作業, 合著眼睛, 重新著手, 討論著, 夾雜著, 聽著錄音: so the formal 他著有三本書, 他的著作, 三人合著 read zhe. 著名
-# and 顯著 still catch the odd 叫著名字, 明顯著急.
-_ZHU = ("著作权 著作權 著名 著称 著稱 著述 著者 显著 顯著 名著 原著 巨著 专著 專著 遗著 遺著 土著 卓著 昭著 拙著 撰著 "
-        "见微知著 見微知著 著书立说 著書立說").split()
 _WIDE = str.maketrans({c: chr(c - 0xFEE0) for c in [*range(0xFF10, 0xFF1A), *range(0xFF21, 0xFF3B), *range(0xFF41, 0xFF5B)]})
 
 
 def _analysis(text: str) -> str:
     """Same length as `text`: full-width digits and Latin letters as ASCII (only those: full-width punctuation
     stays, so jieba splits at ，（） as before), traditional characters simplified, and in traditional text 著 as 着
-    outside zhù words.
+    outside zhù words (han.particle_zhe).
 
     Text is traditional when t2s changes it, so a cue whose only traditional character is 著 (跟著我) reads zhù.
     t2s also rewrites a few simplified characters, so some rare names read wrong: 乾清宫, 萧乾 (gàn), 沈默 (chén)."""
@@ -51,10 +46,7 @@ def _analysis(text: str) -> str:
     a = _T2S.convert(folded)
     if len(a) != len(text) or a == folded:
         return folded
-    if "著" not in a:
-        return a
-    zhu = {i for w in _ZHU for m in re.finditer(w, a) for i in range(m.start(), m.end())}
-    return "".join("着" if c == "著" and i not in zhu else c for i, c in enumerate(a))
+    return particle_zhe(a)
 
 
 def _numerals(text: str, after: str = "") -> str:

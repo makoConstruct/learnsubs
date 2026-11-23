@@ -1,5 +1,6 @@
 """Builds langs/han_scripts.json, the characters only one of Chinese's two scripts writes, which langs.wrong_script
-tells a gloss in the wrong one by, from OpenCC's character tables (Apache 2.0, ATTRIBUTIONS.md):
+tells a gloss in the wrong one by and langs/han.script_of a text's script, and the simplified characters that stand for
+more than one traditional one (langs/han.MANY), from OpenCC's character tables (Apache 2.0, ATTRIBUTIONS.md):
 
     uv run python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary
 
@@ -10,12 +11,19 @@ that is also written as it is (干 for 幹 and 乾, 台 for 臺, 只 for 隻; �
 character is counted as simplified only when OpenCC's simplified-to-traditional table always changes it and no table
 gives it as traditional, Taiwan's or Hong Kong's forms (温, 户) included; and as traditional only when the
 traditional-to-simplified table always changes it and none gives it as simplified (們, 這, 說, 裡, and older forms such
-as 眞 and 爲)."""
+as 眞 and 爲). Six characters normal in Hong Kong's traditional writing that the tables count as simplified only
+count for neither (NEITHER)."""
 import json
 import sys
 from pathlib import Path
 
 OUT = Path(__file__).parent / "langs" / "han_scripts.json"
+# Normal in Hong Kong's traditional writing, though the tables give them only as simplified: Cantonese writes 晒
+# "completely" (食晒 "ate it all", not 曬 "to dry"), 吓 "a bit" (試吓 "have a try", not 嚇 "to scare") and 响 "at"
+# (not 響 "to sound"), 糍 is the 糍 of 糯米糍 ("rice ball", not 餈), and 恒 and 咤 are Hong Kong's forms. Counted as
+# simplified they would pull a traditional Cantonese text towards simplified (langs/han.script_of), so they count for
+# neither script.
+NEITHER = "晒吓响糍恒咤"
 
 
 def tables(where: Path) -> dict[str, dict[str, list[str]]]:
@@ -34,13 +42,14 @@ def build(where: Path) -> dict:
     as_simplified = {c for v in ts.values() for c in v}
     regional = {c for name in ("TWVariants", "HKVariants") for k, v in t[name].items() for c in (k, *v)}
     hans = {c for c, v in st.items() if len(c) == 1 and c not in v and c not in ts and c not in as_traditional
-            and c not in regional}
-    hant = {c for c, v in ts.items() if len(c) == 1 and c not in v and c not in st and c not in as_simplified}
+            and c not in regional} - set(NEITHER)
+    hant = {c for c, v in ts.items() if len(c) == 1 and c not in v and c not in st and c not in as_simplified} - set(NEITHER)
     return {"source": "OpenCC's STCharacters, TSCharacters, TWVariants and HKVariants, https://github.com/BYVoid/OpenCC, "
-                      "as opencc-python-reimplemented ships them",
+                      "release 1.4.2 (data/dictionary)",
             "licence": "Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0",
             "made": "learnsubs/han_scripts.py",
-            "only": {"Hans": "".join(sorted(hans)), "Hant": "".join(sorted(hant))}}
+            "only": {"Hans": "".join(sorted(hans)), "Hant": "".join(sorted(hant))},
+            "many": {c: "".join(v) for c, v in st.items() if len(c) == 1 and len(v) > 1}}
 
 
 if __name__ == "__main__":
@@ -48,4 +57,5 @@ if __name__ == "__main__":
         sys.exit("usage: python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary")
     data = build(Path(sys.argv[1]))
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=0) + "\n")
-    print(f"{len(data['only']['Hans'])} simplified and {len(data['only']['Hant'])} traditional characters to {OUT}")
+    print(f"{len(data['only']['Hans'])} simplified and {len(data['only']['Hant'])} traditional characters, and "
+          f"{len(data['many'])} with more than one traditional form, to {OUT}")
