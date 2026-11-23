@@ -171,6 +171,25 @@ describe('layers', () => {
 		expect(assembleTimings(layers).translations[0].units[1]).not.toHaveProperty('glosses');
 		expect(assembleTimings(layers).translations[0].scripts!.Latn.glosses).toEqual([['mačka', ''], null]);
 	});
+	it('assembles layers that record a Han script and carry the other as a rendering', () => {
+		// A Chinese film with Chinese subtitles, as the pipeline will write it (the design's "Layers"): each layer says the
+		// script its text is in, and carries the other script's rendering. 汉语 "Chinese (the language)" is 漢語 in
+		// traditional, 说汉语 "speaks Chinese" is 說漢語: the same lengths, so the rendering's `tr` is the stored `tr`.
+		const layers = splitTimings(timings([translation([unit([[0, [0, 2], 1, 2]])], {
+			language: 'zh', texts: ['说汉语'], scripts: { Hant: { texts: ['說漢語'], tr: [[[0, [0, 3]]]] } },
+		})], { lang: 'zh', source: { cues: [[1000, 2000, 'a']], texts: ['汉语'] } }));
+		const source = { ...layers.source, script: 'Hans', scripts: { Hant: { texts: ['漢語'] } } };
+		const zh = { ...layers.translations[0], script: 'Hans' };
+		// Layers are stored as JSON.
+		const t = assembleTimings(JSON.parse(JSON.stringify({ lang: 'zh', source, translations: [zh] })));
+		expect(() => validateV3(t)).not.toThrow();
+		// Today's reader takes only the fields it knows: the source shows its stored text, and neither layer's `script`
+		// nor the source's rendering is carried; the translation's rendering is, as before.
+		expect(t.source).toStrictEqual({ cues: [[1000, 2000, 'a']], texts: ['汉语'] });
+		expect(t.translations[0]).not.toHaveProperty('script');
+		expect(t.translations[0]).toMatchObject({ language: 'zh', texts: ['说汉语'], scripts: { Hant: { texts: ['說漢語'], tr: [[[0, [0, 3]]]] } } });
+		expect(t).toStrictEqual(assembleTimings(layers));
+	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));
 	});
