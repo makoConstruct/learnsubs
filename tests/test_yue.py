@@ -633,6 +633,10 @@ class FilmWordsTest(unittest.TestCase):
         self.assertEqual(yue.guessed(line), ["同圓", "規畫個", "正六角形"])
         tokenize = yue.knowing({}, {"同圓": ["同", "圓"], "規畫個": ["規", "畫", "個"], "正六角形": ["正六角形"]})
         self.assertEqual(self.cut(tokenize, line), "同|圓規|畫|個|正六角形")
+        # a join is of whole parts only, and no part is cut again: with 規畫 "plan" a part, 圓+規畫 is no word, and
+        # 規畫 survives
+        tokenize = yue.knowing({}, {"同圓": ["同", "圓"], "規畫個": ["規畫", "個"], "正六角形": ["正六角形"]})
+        self.assertEqual(self.cut(tokenize, line), "同|圓|規畫|個|正六角形")
         # the parts that touch no word across the boundary stay as given, even where they are no lexicon word
         line = "面向同雙手掹住條扶把"  # "face (the barre) and grab the barre with both hands"
         self.assertEqual(yue.guessed(line), ["面向同雙手", "掹住條扶把"])

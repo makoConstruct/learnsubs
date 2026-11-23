@@ -25,11 +25,13 @@ Each part rests on an experiment in work/chinese-support/experiments:
   alone, as Mandarin's are, since showing it between its neighbours was no better beyond noise on E8's film-like lines
   (36 and 31 lines wrong, against 38 and 33 alone; two askings of one way differ by 5) and left 132 to 146 of 324
   answers unreadable (5 of 312 alone); a guess nobody judged is cut where its edge is a common word (GLUED, measured
-  on E8's film-like lines); a word lying across two guesses side by side, each cut in parts, is one where the rarer
-  character at the join is seldom a word alone and it starts with no measure word (正|仆 and 街|嚟|㗎: 仆街 "bastard";
-  _across; measured 2026-11-24, work/cantonese-followups/cuts: lines wrong unchanged at 38 and 33, lenient 22 and 19,
-  UD F1 88.8 and 89.0 from 88.7 and 88.9, 8 joins on the measured texts, none wrong); and a surname standing alone
-  before a 2-character name joins it (陳|大文 to 陳大文 "Chan Tai-man").
+  on E8's film-like lines); the last part of one guess cut in parts and the first of the next beside it are one word
+  where together they are a lexicon word, the rarer character at the join is seldom a word alone and the first is no
+  measure word (正|仆 and 街|嚟|㗎: 仆街 "bastard"; _across; measured 2026-11-24, work/cantonese-followups/cuts, on
+  two askings' cached answers: lines wrong unchanged at 38 and 33, lenient 22 and 19, UD F1 88.8 and 89.0 from 88.7
+  and 88.9; joins at 5 places in 4 lines of the measured texts, 3 right and 2 unsure, none wrong. Both conditions
+  were chosen after seeing two wrong joins, 間房 "a room" and 下人 "servant", on these same texts); and a surname
+  standing alone before a 2-character name joins it (陳|大文 to 陳大文 "Chan Tai-man").
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
@@ -432,19 +434,18 @@ def unglued(word: str, names=(), sure: bool = False) -> tuple[list[str], int]:
     return _unglued(word, names, sure, None)
 
 
-def _across(a: str, own, lo: int, at: int, hi: int) -> list[int] | None:
-    """Where a[lo:hi], the last part of one guess known not to be a word and the first of the next (they meet at
-    `at`), is cut when a word lies across them, else None: a[lo:hi] by _cut, if one of its words spans `at`, the
-    rarer of the two characters either side of `at` is a word alone in HKCanCor at most GLUED times (仆 of 仆街
-    "bastard": once; not 下 of 下人 "servant", 393, where 逗下|人 is "tease someone a bit"), and that word's first
-    character is no measure word (_measure_words: 間|房 "a room" stays apart)."""
-    lengths = _cut(a[lo:hi], own)
-    places = [lo + sum(lengths[:k]) for k in range(len(lengths) + 1)]
+def _across(a: str, lo: int, at: int, hi: int) -> bool:
+    """Whether a[lo:at], the last part of one guess known not to be a word, and a[at:hi], the first part of the next,
+    are one word: together exactly a word of the lexicon, the rarer of the two characters either side of `at` a word
+    alone in HKCanCor at most GLUED times (仆 of 仆街 "bastard": once; not 下 of 下人 "servant", 393, where 逗下|人 is
+    "tease someone a bit"), and its first character no measure word (_measure_words: 間|房 "a room" stays apart).
+    Whole parts only, one each side, and no part is cut again: 圓|規畫 "circle | plan" stays so, and 候|選 and 人
+    can give 候選|人 but never 候選人 "candidate". HKCanCor tags 日 "day", 年 "year", 家 "home", 樓 "floor" and 部
+    "part" alone mostly as measure words too, so no word starting with one is joined: the rule errs toward leaving
+    parts apart. Both conditions were chosen after seeing the two wrong joins (間房, 下人) on the texts measured."""
     alone = _hkcancor()[2]
-    if (any(s < at < e and a[s] not in _measure_words() for s, e in zip(places, places[1:]))
-            and min(alone[a[at - 1]], alone[a[at]]) <= GLUED):
-        return places
-    return None
+    return (a[lo:hi] in _lexicon() and min(alone[a[at - 1]], alone[a[at]]) <= GLUED
+            and a[lo] not in _measure_words())
 
 
 def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dict) -> list[str]:
@@ -471,8 +472,8 @@ def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dic
         if len(parts) > 1:
             split.append((s, e, parts))
     for (_, at, before), (s, _, after) in zip(split, split[1:]):
-        if at == s and (places := _across(a, own, before[-1], at, after[1])):
-            cuts = (cuts - set(range(before[-1] + 1, after[1]))) | set(places)
+        if at == s and _across(a, before[-1], at, after[1]):
+            cuts.discard(at)
     cuts = sorted(cuts)
     names = {(s, e) for s, e, name in words if name}
     out = []
@@ -504,9 +505,9 @@ def knowing(names: dict, words: dict | None = None):
     words: the words guessed (guessed), each with its parts: itself when it is one word, else what it is cut into,
     at every place it stands (機嚟 as 機|嚟). No verdict changes a word beside its guess: 司 of 司|機嚟 "driver" and a
     particle stays as PyCantonese cut it. A guess not in `words`, or whose parts don't spell it, goes by unglued.
-    Where two guesses stand side by side and each is cut in parts (by its verdict or unglued), a word of the lexicon
-    or a name across them is one (_across: 正|仆 and 街|嚟|㗎 as 正|仆街|嚟|㗎 "real bastards"); a guess kept whole is
-    a wall.
+    Where two guesses stand side by side and each is cut in parts (by its verdict or unglued), the last part of the
+    one and the first of the next are one word where together they are a lexicon word (_across: 正|仆 and 街|嚟|㗎 as
+    正|仆街|嚟|㗎 "real bastards"); no part is cut again, and a guess kept whole is a wall.
     Then a surname (yue_names.SURNAMES) standing alone just before a name of 2 characters, or a guess of 2 its verdict
     kept whole, is one word with it (陳|大文 "Chan Tai-man" to 陳大文), never over 4 characters. Numbers and Latin
     words are cut as tokenize cuts them."""

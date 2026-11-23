@@ -549,13 +549,17 @@ measured on real lines and removed:
 - A word across two neighbouring guesses that are each cut in parts is joined (2026-11-24): each guess was cut alone,
   so 正|仆 and 街|嚟|㗎 of 啲正仆街嚟㗎 "they're real bastards" could never give 仆街 "bastard". Free and offline, on
   the same two askings' cached answers: lines wrong 38 (22) and 33 (19) unchanged, F1 88.8 and 89.0 (from 88.7 and
-  88.9), The Last Dance lines 0–39 unchanged. It joins only where the rarer character at the join is a word alone in
-  HKCanCor at most 28 times (GLUED) and the word's first character is not mostly a measure word there: joining every
-  lexicon word across the boundary made 間房 "a room" and 下人 "servant" (for 逗下人 "tease someone a bit") and
-  cost a line in each count. On every text with saved verdicts it made 8 joins at 4 places: 圓規 "compasses", 婚禮
-  "wedding", 仆街 right, 候選 of 候選人 "candidate" unsure; none wrong. Four rules were tried, and the two
-  conditions were chosen after seeing those two wrong joins (work/cantonese-followups/cuts). A doubled word (正正經經
-  "properly" from 正經) was not made one: only one such word not in the lexicon occurs in the measured lines.
+  88.9), The Last Dance lines 0–39 unchanged. The last part of one guess and the first of the next are joined only
+  where together they are exactly a lexicon word (no part is cut again), the rarer character at the join is a word
+  alone in HKCanCor at most 28 times (GLUED), and the first character is not mostly a measure word there (HKCanCor
+  also tags 日 "day", 年 "year", 家 "home" so, so the rule errs toward leaving parts apart). Joining every lexicon
+  word across the boundary made 間房 "a room" and 下人 "servant" (for 逗下人 "tease someone a bit") and cost a line in
+  each count. On every text with saved verdicts it joins at 5 places in 4 lines, and the two askings join the same
+  places: 圓規 "compasses", 婚禮 "wedding" and 仆街 (the case that prompted the change) right, and 候選 twice in one
+  line unsure, where the study word is 候選人 "candidate" (one part from each side can't make it); none wrong. Four
+  rules were tried, and both conditions were chosen after seeing those two wrong joins on these same texts
+  (work/cantonese-followups/cuts). A doubled word (正正經經 "properly" from 正經) was not made one: only one such word
+  not in the lexicon occurs in the measured lines.
 - Names. Full names PyCantonese's lexicon knows stay whole (李嘉誠 "Li Ka-shing"). Names a Latin-script translation
   spells are matched by Hong Kong spellings (陳 Chan, 張 Cheung) from a table of 207 surnames and 284 given-name
   characters that Claude wrote from its own knowledge, and by each character's usual Jyutping reading. False matches
