@@ -179,9 +179,9 @@ def asr_section(d, lang, spend=lambda usd: None):
     """Write the existing downstream source contract from a generated ASR transcript. spend: as readings.annotate.
 
     A transcript whose words the aligner timed (Lang.times "aligner": Cantonese's, align.chunk_words) had them timed
-    inside each chunk before the film's own words were known (vocab.py, which may cut a line into other words than the
-    aligner's: 司|機嚟 "driver, come" into 司機|嚟): its words are cut into characters first (by_character), so a word
-    cut out of a timed word takes its characters' share of the time, not the whole word's."""
+    inside each chunk before the film's own words were known (vocab.py, which may cut a guess the aligner timed whole,
+    by its verdict or by the free rule: 嚟拍檔 "come + partner" into 嚟|拍檔): its words are cut into characters first
+    (by_character), so a word cut out of a timed word takes its characters' share of the time, not the whole word's."""
     raw = (d / "transcript.json").read_bytes()
     transcript = json.loads(raw)
     cues = load_cues(d / "src.srt", lang.clean)

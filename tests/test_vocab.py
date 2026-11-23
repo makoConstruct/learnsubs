@@ -299,7 +299,7 @@ class FilmTest(unittest.TestCase):
                 words, verdicts = [], test.verdicts
                 if body.get("seed", 0) >= vocab.SECOND and test.second is not None:
                     verdicts = test.second
-                for i, word in re.findall(r"^(\d+): (\S+)   (?:between: \S+ and \S+   )?in: ", prompt, re.M):
+                for i, word in re.findall(r"^(\d+): (\S+)   in: ", prompt, re.M):
                     verdict = verdicts.get(word)
                     if verdict is not None:
                         words.append({"i": int(i), "one": True} if verdict is True else
@@ -491,12 +491,9 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(words, again)  # the same question, asked twice: its answers differ
 
     def test_mandarin_s_prompts_are_unchanged(self):
-        """Mandarin's guesses are plain strings: asked about as before, so that the answers kept still answer."""
+        """Mandarin's guesses are asked about as before, so that the answers kept still answer."""
         self.listed, self.verdicts = LISTED, VERDICTS
         self.film(E01 + GUESSED, E01_EN)
-        for prompt in self.prompts():
-            self.assertNotIn("between:", prompt)
-            self.assertNotIn(vocab.AROUND, prompt)
         # The SHA-256 of each request's body, as _ask keys the cache: printed by this test's requests before the
         # neighbours were added (base 48509b48), and pasted here
         self.assertEqual([hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest() for b in self.asked], [
@@ -504,67 +501,40 @@ class FilmTest(unittest.TestCase):
             "0b671bb35fd95ffbdc75ebae3f7fa15ea8e5a7d769e4e1d1072f5f36926b24f2",
             "b0fc8287dd27c138716741df3581f89af8dc212361d84e62be913e1498344d6c"])
 
-    def test_a_guess_with_its_neighbours_is_asked_about_with_them(self):
-        """A language whose guesses come with the words either side (Cantonese's, from a later task): PyCantonese cuts
-        佢係咪的士司機嚟㗎 "is he a taxi driver?" as 佢|係|咪|的士|司|機嚟|㗎, 司機 "driver" broken beside the
-        guessed 機嚟. A stand-in for that language here, on Mandarin's rules but for these two."""
-        line = "佢係咪的士司機嚟㗎"
-        given = []
-
-        def guessed(text, names=()):
-            return [("司", "機嚟", "㗎")] if text == line else []
-
-        def knowing(names, words):
-            given.append(words)
-            return ZH.tokenize
-
-        lang = replace(ZH, guessed=guessed, knowing=knowing)
-        self.listed, self.verdicts = [], {"機嚟": ["司機", "嚟", "㗎"]}
-        self.film([(1000, 3000, "你好"), (5000, 7000, line)], lang=lang)
-        words = self.prompts()[1]
-        self.assertIn(vocab.AROUND, words)
-        self.assertIn("\n0: 機嚟   between: 司 and 㗎   in: 佢係咪的士司機嚟㗎\n", words)
-        self.assertTrue(words.startswith(vocab.WORDS.split("\n")[0].format(L="Chinese") + "\n" + vocab.AROUND + "\n"))
-        self.assertEqual(given[0], {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
-        (entry,) = self.record()["words"]
-        self.assertEqual(entry, {"word": "機嚟", "before": "司", "after": "㗎", "places": 1, "line": line, "t0": 5000,
-                                 "t1": 7000, "parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
-        self.assertIn("1 word guessed, 1 split", self.printed.getvalue())  # a re-cut is counted with the splits
-
-    def test_a_guess_at_the_edge_of_its_stretch_has_no_neighbour_there(self):
-        line = "機嚟㗎"
-        lang = replace(ZH, guessed=lambda text, names=(): [("", "機嚟", "㗎")] if text == line else [],
-                       knowing=lambda names, words: ZH.tokenize)
-        self.listed, self.verdicts = [], {}
-        self.film([(5000, 7000, line)], lang=lang)
-        self.assertIn("\n0: 機嚟   between: - and 㗎   in: 機嚟㗎\n", self.prompts()[1])
-
-    def test_a_language_s_guesses_never_mix_words_alone_and_with_neighbours(self):
-        lang = replace(ZH, guessed=lambda text, names=(): [("司", "機嚟", "㗎"), "這新"],
-                       knowing=lambda names, words: ZH.tokenize)
-        self.listed, self.verdicts = [], {}
-        with self.assertRaisesRegex(ValueError, "some guesses come with their neighbours and some without"):
-            self.film([(5000, 7000, "佢係咪的士司機嚟㗎")], lang=lang)
-
     def test_a_cantonese_film_s_words(self):
         """Cantonese's own rules (learnsubs/langs/yue.py): PyCantonese cuts 李嘉誠同梁振英都係香港人 "Li Ka-shing and Leung
         Chun-ying are both Hong Kongers" as 李|嘉誠|同梁振英都|係|香港人, and 佢係咪的士司機嚟㗎 "is he a taxi driver?"
-        as 佢|係|咪|的士|司|機嚟|㗎. The model lists the two names, and re-cuts 司|機嚟|㗎 in both askings."""
+        as 佢|係|咪|的士|司|機嚟|㗎. The model lists the two names, and cuts the guess 機嚟 in both askings, which see it
+        alone, as Mandarin's guesses are seen."""
         yue = langs.get("yue")
-        self.listed, self.verdicts = ["李嘉誠", "梁振英"], {"機嚟": ["司機", "嚟", "㗎"]}
+        self.listed, self.verdicts = ["李嘉誠", "梁振英"], {"機嚟": ["機", "嚟"]}
         lang = self.film([(1000, 3000, "佢係咪的士司機嚟㗎"), (5000, 7000, "李嘉誠同梁振英都係香港人")], lang=yue)
         record = self.record()
         self.assertEqual([(n["name"], n["by"]) for n in record["names"]], [("李嘉誠", "model"), ("梁振英", "model")])
-        self.assertEqual(record["words"], [{"word": "機嚟", "before": "司", "after": "㗎", "places": 1,
-                                            "line": "佢係咪的士司機嚟㗎", "t0": 1000, "t1": 3000, "parts": ["司機", "嚟", "㗎"],
-                                            "by": "model", "said": ["around", "around"]}])
-        self.assertIn("\n0: 機嚟   between: 司 and 㗎   in: 佢係咪的士司機嚟㗎\n", self.prompts()[1])
-        self.assertEqual(cut(lang.tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司機|嚟|㗎")
+        self.assertEqual(record["words"], [{"word": "機嚟", "places": 1, "line": "佢係咪的士司機嚟㗎", "t0": 1000, "t1": 3000,
+                                            "parts": ["機", "嚟"], "by": "model", "said": ["split", "split"]}])
+        self.assertIn("\n0: 機嚟   in: 佢係咪的士司機嚟㗎\n", self.prompts()[1])
+        self.assertTrue(self.prompts()[1].startswith(vocab.WORDS.split("\n")[0].format(L="Cantonese") + "\n"))
+        # 司機 "driver" stays broken as PyCantonese broke it: the known loss of asking about each guess alone (a verdict
+        # on 機嚟 says nothing of 司 beside it)
+        self.assertEqual(cut(lang.tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
         self.assertEqual(cut(lang.tokenize, "李嘉誠同梁振英都係香港人"), "李嘉誠|同|梁振英|都|係|香港人")
         self.assertEqual(cut(yue.tokenize, "李嘉誠同梁振英都係香港人"), "李|嘉誠|同梁振英都|係|香港人")
         self.assertEqual((lang.code, lang.clean), (yue.code, yue.clean))
         self.assertEqual(len(self.spent), 3)  # the names, and the words asked twice
         self.assertIn("2 more the model lists; 1 word guessed, 1 split; $0.00060", self.printed.getvalue())
+
+    def test_a_cantonese_guess_written_twice_is_asked_about_once(self):
+        """嚟拍檔 "come + partner", which PyCantonese guesses in The Last Dance's 千祈唔好嚟拍檔呢個字啊 "whatever you do,
+        don't come out with the word 'partner'" (its cut: 千祈|唔好|嚟拍檔|呢|個|字|啊), and in 唔好嚟拍檔 (made up from
+        it): one item, its places counted, and its verdict cuts it wherever it stands."""
+        self.listed, self.verdicts = [], {"嚟拍檔": ["嚟", "拍檔"]}
+        lines = [(1000, 3000, "千祈唔好嚟拍檔呢個字啊"), (5000, 7000, "唔好嚟拍檔")]
+        lang = self.film(lines, lang=langs.get("yue"))
+        self.assertEqual([(w["word"], w["places"], w["parts"]) for w in self.record()["words"]],
+                         [("嚟拍檔", 2, ["嚟", "拍檔"])])
+        self.assertEqual(re.findall(r"^\d+: .*$", self.prompts()[1], re.M), ["0: 嚟拍檔   in: 千祈唔好嚟拍檔呢個字啊"])
+        self.assertEqual([cut(lang.tokenize, text) for _, _, text in lines], ["千祈|唔好|嚟|拍檔|呢|個|字|啊", "唔好|嚟|拍檔"])
 
     def test_without_a_translation_the_model_is_asked_without_a_hint(self):
         self.listed, self.verdicts = ["乔苓", "朱总"], {}
@@ -662,12 +632,6 @@ class FilmTest(unittest.TestCase):
                          "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
 
 
-# 佢係咪的士司機嚟㗎 "is he a taxi driver?", which PyCantonese cuts 佢|係|咪|的士|司|機嚟|㗎: 機嚟 is guessed, between 司
-# and 㗎; 司機 is "driver", 嚟 and 㗎 particles
-AROUND = ("司", "㗎")  # the words either side of 機嚟 in 佢係咪的士司機嚟㗎 "is he a taxi driver?"
-RECUT = (False, ["司機", "嚟", "㗎"])
-
-
 class JudgedTest(unittest.TestCase):
     """What becomes of a guessed word by the model's verdicts on it, one from each of its two askings, and the free
     rule: split when two of the three say so. With verdicts it gave for S01E01's and S01E02's lines."""
@@ -726,93 +690,6 @@ class JudgedTest(unittest.TestCase):
         none = (False, None)
         self.assertEqual(self.judged("财报", none, none), {"parts": ["财", "报"], "by": "model", "said": ["split", "split"]})
         self.assertEqual(self.judged("想傍个", none, (False, ["想", "傍个"]))["parts"], ["想", "傍个"])
-
-    # A guess asked about with its neighbours: an asking may cut the three together (around) instead of the word
-
-    def around(self, *verdicts, around=AROUND):
-        return vocab.judged(ZH, "機嚟", list(verdicts), {}, around=around)
-
-    def test_parts_are_a_cut_of_the_word_or_of_the_three_by_their_length(self):
-        said = vocab._said
-        self.assertEqual(said("機嚟", (False, ["機", "嚟"]), AROUND), ["機", "嚟"])  # the word's cut, as without
-        self.assertEqual(said("機嚟", RECUT, AROUND), ["司機", "嚟", "㗎"])
-        self.assertEqual(said("機嚟", (False, ["司機", "嚟㗎"]), AROUND), ["司機", "嚟㗎"])
-        # as long as the three: cut at their lengths (the model mends a character: 机 simplified for 機)
-        self.assertEqual(said("機嚟", (False, ["司机", "嚟", "㗎"]), AROUND), ["司機", "嚟", "㗎"])
-        self.assertEqual(said("機嚟", (False, ["機嚟"]), AROUND), None)  # one part is no cut, as without
-        self.assertEqual(said("機嚟", (False, ["司機嚟㗎"]), AROUND), None)
-        self.assertEqual(said("機嚟", (False, ["司機", "嚟"]), AROUND), None)  # neither as long as the word nor the three
-        self.assertEqual(said("機嚟", (True, None), AROUND), ["機嚟"])
-        self.assertEqual(said("機嚟", (False, None), AROUND), [])
-        # without the three, or with nothing either side, a cut as long as the three is of something else
-        self.assertEqual(said("機嚟", RECUT), None)
-        self.assertEqual(said("機嚟", (False, ["機", "嚟"]), ("", "")), ["機", "嚟"])
-        self.assertEqual(said("機嚟", (False, ["機", "嚟", "㗎"]), ("", "")), None)
-
-    def test_a_cut_of_the_three_that_keeps_both_neighbours_is_a_verdict_on_the_word(self):
-        """司|機嚟|㗎 keeps the word whole, and 司|機|嚟|㗎 cuts it, as 機嚟 and 機|嚟 would: the neighbours are as the
-        tokenizer cut them, so only the word is judged. Where there is no neighbour on one side, only the other must
-        be kept."""
-        said = vocab._said
-        whole, split = (False, ["司", "機嚟", "㗎"]), (False, ["司", "機", "嚟", "㗎"])
-        self.assertEqual(said("機嚟", whole, AROUND), ["機嚟"])
-        self.assertEqual(said("機嚟", split, AROUND), ["機", "嚟"])
-        self.assertEqual(said("機嚟", (False, ["司", "机", "嚟", "㗎"]), AROUND), ["機", "嚟"])  # at their lengths
-        self.assertEqual(said("機嚟", (False, ["機嚟", "㗎"]), ("", "㗎")), ["機嚟"])
-        self.assertEqual(said("機嚟", (False, ["司", "機", "嚟"]), ("司", "")), ["機", "嚟"])
-        # one neighbour changed: a re-cut
-        self.assertEqual(said("機嚟", (False, ["司", "機", "嚟㗎"]), AROUND), ["司", "機", "嚟㗎"])
-        # both askings agree on the word, one answering with the three: a verdict, by the model
-        self.assertEqual(self.around(whole, (True, None)), {"parts": ["機嚟"], "by": "model", "said": ["one", "one"]})
-        self.assertEqual(self.around(split, (False, ["機", "嚟"])),
-                         {"parts": ["機", "嚟"], "by": "model", "said": ["split", "split"]})
-        # the tokenizer's own cut given back twice is the word kept, not a re-cut
-        self.assertEqual(self.around(whole, whole), {"parts": ["機嚟"], "by": "model", "said": ["one", "one"]})
-
-    def test_a_recut_is_taken_when_both_askings_give_it(self):
-        self.assertEqual(self.around(RECUT, RECUT), {"parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
-        # one asking re-cutting and the other splitting the word: the re-cut is no verdict, and the word goes as a word
-        # one asking judged does (the free rule decides)
-        split = (False, ["機", "嚟"])
-        self.assertEqual(self.around(RECUT, split), vocab.judged(ZH, "機嚟", [None, split], {}))
-        self.assertEqual(self.around(RECUT, split)["said"], [None, "split"])
-        self.assertEqual(self.around(split, RECUT)["by"], "frequency")
-        # two different re-cuts: both no verdict
-        self.assertEqual(self.around(RECUT, (False, ["司機", "嚟㗎"])), vocab.judged(ZH, "機嚟", [None, None], {}))
-        self.assertEqual(self.around(RECUT, (False, ["司機", "嚟㗎"]))["said"], [None, None])
-        # one asking alone is not both
-        self.assertEqual(self.around(RECUT, None)["said"], [None, None])
-        self.assertEqual(self.around(RECUT)["said"], [None])
-
-    def test_every_pair_of_answers_but_one_re_cut_twice_goes_as_without_the_neighbours(self):
-        """The 7 x 7 table: each asking cuts the word, re-cuts the three, says one word, says not one word with no
-        parts, gives nothing that can be read, or gives the three with both neighbours as they were and the word whole
-        or cut. Only two same re-cuts differ from asking without the neighbours; the three with both neighbours kept
-        are the verdict on the word they give (the word, or its cut); any other re-cut is no verdict on the word."""
-        answers = {"word-cut": (False, ["機", "嚟"]), "around-cut": RECUT, "word": (True, None),
-                   "not-a-word": (False, None), "unparseable": (False, ["機"]),
-                   "kept-whole": (False, ["司", "機嚟", "㗎"]), "kept-cut": (False, ["司", "機", "嚟", "㗎"])}
-        alone = {"around-cut": None, "kept-whole": (True, None), "kept-cut": (False, ["機", "嚟"])}
-        for a, first in answers.items():
-            for b, second in answers.items():
-                with self.subTest(first=a, second=b):
-                    got = self.around(first, second)
-                    if a == b == "around-cut":
-                        self.assertEqual(got, {"parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
-                    else:
-                        # as without the neighbours (where neither cut the three, the same answers exactly)
-                        self.assertEqual(got, vocab.judged(ZH, "機嚟", [alone.get(a, first), alone.get(b, second)], {}))
-
-    def test_the_diagonal(self):
-        free = vocab.judged(ZH, "機嚟", [None, None], {})
-        self.assertEqual(self.around((False, ["機", "嚟"]), (False, ["機", "嚟"])),
-                         {"parts": ["機", "嚟"], "by": "model", "said": ["split", "split"]})
-        self.assertEqual(self.around(RECUT, RECUT)["parts"], ["司機", "嚟", "㗎"])
-        self.assertEqual(self.around((True, None), (True, None)), {"parts": ["機嚟"], "by": "model", "said": ["one", "one"]})
-        none = (False, None)
-        self.assertEqual(self.around(none, none), vocab.judged(ZH, "機嚟", [none, none], {}))
-        self.assertEqual((self.around(none, none)["by"], self.around(none, none)["said"]), ("model", ["split", "split"]))
-        self.assertEqual(self.around((False, ["機"]), (False, ["機"])), {**free, "said": [None, None]})
 
 
 if __name__ == "__main__":

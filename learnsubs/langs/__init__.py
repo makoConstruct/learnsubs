@@ -230,17 +230,15 @@ class Lang:
     # lines are split): None until it does, and every film is split by `tokenize` alone. spelt: a film's lines and
     # the names its translation may spell in Latin letters (lower case) -> each place a line writes one, (line, start,
     # end, the spelling). nameable: a string of a line can be a name the tokenizer must be told (no dictionary word).
-    # guessed: a line, and the names known -> the words in it the tokenizer guessed, in no dictionary, each the word
-    # or (before, word, after), with the words the tokenizer put either side of it in its stretch ("" at an edge), for
-    # the model to see it between them and re-cut the three. unglued: such a word, and the names -> its parts when
-    # nobody judged it (itself when it stays one word) and the number that was decided on. knowing: {name: the
-    # spelling its translation gives it, or ""} and {guess, as guessed gave it: its parts, which for a guess with
-    # neighbours may be a cut of the three} -> `tokenize` for that film, a name's reading following its spelling.
+    # guessed: a line, and the names known -> the words in it the tokenizer guessed, in no dictionary. unglued: such a
+    # word, and the names -> its parts when nobody judged it (itself when it stays one word) and the number that was
+    # decided on. knowing: {name: the spelling its translation gives it, or ""} and {guessed word: its parts} ->
+    # `tokenize` for that film, a name's reading following its spelling.
     # hyphens: a name its Latin translation spells may join its syllables with hyphens, as Hong Kong writes Tai-man
     # (the module's HYPHENS; vocab.spellings).
     spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
     nameable: Callable[[str], bool] | None = None
-    guessed: Callable[..., list[str] | list[tuple[str, str, str]]] | None = None
+    guessed: Callable[..., list[str]] | None = None
     unglued: Callable[..., tuple[list[str], int]] | None = None
     knowing: Callable[[dict, dict], Callable[[str], list[Word]]] | None = None
     hyphens: bool = False

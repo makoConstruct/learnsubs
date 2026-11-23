@@ -203,8 +203,8 @@ class SourceTimingTests(unittest.TestCase):
 
 class ByCharacterTests(unittest.TestCase):
     """A Cantonese transcript's words were timed by the aligner inside each chunk before the film's own words were
-    known (align.chunk_words, then vocab.py): the film's tokenizer may cut a word out of a timed one (司|機嚟 "driver,
-    come" to 司機|嚟), which takes its characters' share of its time."""
+    known (align.chunk_words, then vocab.py): the film's tokenizer may cut a word out of a timed one (a guess cut by its
+    verdict or by the free rule: 嚟拍檔 "come + partner" to 嚟|拍檔), which takes its characters' share of its time."""
 
     def test_a_word_of_han_characters_is_one_a_character_sharing_its_interval_in_equal_parts(self):
         words = [{"word": "機嚟", "start": 1.0, "end": 1.4, "score": 0.8},
@@ -257,15 +257,14 @@ class ByCharacterTests(unittest.TestCase):
     def test_a_word_the_film_s_tokenizer_cuts_out_of_a_timed_word_takes_its_characters_share(self):
         from dataclasses import replace
         from learnsubs.langs import yue
-        film = replace(langs.in_script(langs.get("yue"), "Hant"),
-                       tokenize=yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}))
+        film = replace(langs.in_script(langs.get("yue"), "Hant"), tokenize=yue.knowing({}, {"機嚟": ["機", "嚟"]}))
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         cues = self.cantonese(d, film)["cues"]
         words = [(w["surface"], w["start"], w["end"]) for line in cues for w in line["words"]]
-        # 司機 from 司's start to the middle of 機嚟, 嚟 from there to 機嚟's end; and 走啦 "go (particle)", a guess
-        # the model gave no verdict on, cut by the free rule (yue.unglued): each half of the timed word's interval
+        # 機嚟 cut by its verdict, and 走啦 "go (particle)", a guess the model gave no verdict on, cut by the free rule
+        # (yue.unglued): each half of the timed word's interval
         self.assertEqual(words, [("佢", 0.5, 0.75), ("係", 0.75, 1.0), ("咪", 1.0, 1.25), ("的士", 1.25, 1.75),
-                                 ("司機", 1.75, 2.25), ("嚟", 2.25, 2.5), ("㗎？", 2.5, 2.75),
+                                 ("司", 1.75, 2.0), ("機", 2.0, 2.25), ("嚟", 2.25, 2.5), ("㗎？", 2.5, 2.75),
                                  ("我哋", 3.25, 3.75), ("走", 3.75, 4.0), ("啦。", 4.0, 4.25)])
         starts = [a for _, a, _ in words]
         self.assertEqual(len(set(starts)), len(starts))  # no two words share a start

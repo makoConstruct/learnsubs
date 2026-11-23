@@ -73,7 +73,7 @@ ENGINES = {
     # timed as a transcriber's words with times of their own would be (1: the lines were cut first, on times shared by
     # letters, and each run of chunks they spanned aligned together). frames, han: as above. words-4 (here and for
     # supplied subtitles): a Cantonese film's lines are split into words knowing its own too (vocab.py with
-    # langs/yue.py: its names, the model's verdict on each word PyCantonese guessed, a cut beside one mended), and here
+    # langs/yue.py: its names, and the model's verdict on each word PyCantonese guessed, asked about alone), and here
     # a word so cut out of a word the aligner timed takes its characters' share of that word's time
     # (source_timing.by_character); Mandarin's and every other language's words are as they were
     "align-chunks": "chunks-2 frames-1 words-4 han-1",

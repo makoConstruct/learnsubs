@@ -22,11 +22,11 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
 4. Where the two askings differ or only one judged a word, Lang.unglued, the free rule, decides; and it alone for
    a guess with no verdict (the model failed, or left it out).
 
-A language may show each guess between the words its tokenizer put either side of it (Lang.guessed, AROUND), and
-then a verdict may re-cut the three, which is taken only when both askings give the same cut (judged): what remained
-wrong in the Cantonese experiment's simulation of this step (E8) was mostly a confident cut beside a guess, 司|機嚟
-for 司機 "driver" and a particle, which the guess alone can't mend, and the model's single answers vary, as Mandarin's
-do. Mandarin's guesses are the words alone, asked about as before.
+A guess is asked about alone, in Cantonese as in Mandarin: shown between the words either side of it, for the model
+to re-cut a confident cut beside it (司|機嚟 for 司機 "driver" and a particle), it was no better beyond noise on E8's
+199 film-like Cantonese lines (lines with a split wrong for study, two askings each: 36 and 31, against 38 and 33
+alone; two askings of one way differ by 5), and 132 to 146 of 324 answers could not be read, against 5 of 312
+(work/chinese-varieties-4b/alone, 2026-11-24).
 
 Against the labels of the 147 words jieba guessed on the two films (65 places of names, 8 of names glued to a
 neighbour, 35 of real words, 175 of glues), 1 and 4 alone keep and set right 65, 6, 33 and 132; with 2 and 3, 65, 8,
@@ -76,12 +76,6 @@ WORDS = """A program split the lines of a {L} film into words. The strings below
 
 Reply with JSON only: {{"words": [{{"i": 0, "one": true}}, {{"i": 1, "one": false, "parts": ["...", "..."]}}, ...]}}"""
 KNOWN = "The program already knows these names of the film: {names}.\n"
-# For a language whose guesses come with their neighbours (Lang.guessed): WORDS with this after its first paragraph,
-# and each item said between them
-AROUND = ("Each string is shown with the words the program put just before and after it in its line (- where there "
-          "is none). Where the program cut those wrongly too, give as the parts the words of all three together, in "
-          "order: 司 機嚟 㗎 is 司機 嚟 㗎.")
-WORDS_AROUND = WORDS.replace("\n", "\n" + AROUND + "\n", 1)
 
 NEAR_MS = 3000  # how far from a line of the translation a line of the source may be, and still write the name it spells
 # The files' offset is the densest 4 s of the differences between a spelt name's line and each line that spells it
@@ -374,13 +368,7 @@ ASKINGS = 2  # how often each guessed word is asked about
 SECOND = 10  # the seed of the second asking's request (the first has none, and 1 and 2 when it is asked again)
 
 
-def _around(word: str, around: tuple[str, str] | None) -> str | None:
-    """The guess with its neighbours (`around`: the words before and after it, "" for none), where it has one: None
-    where it has none."""
-    return around[0] + word + around[1] if around is not None and any(around) else None
-
-
-def _said(word: str, verdict, around: tuple[str, str] | None = None) -> list[str] | None:
+def _said(word: str, verdict) -> list[str] | None:
     """One asking's verdict on a guessed word ((whether it is one word, its parts as given), or None), as its parts:
     [word] for one word; [] for not one word with no parts at all; None for no verdict.
 
@@ -388,14 +376,7 @@ def _said(word: str, verdict, around: tuple[str, str] | None = None) -> list[str
     given). Parts that don't spell it but are as long cut it at their lengths: the model mends a character as it
     answers (该|干嘛 "should, do what" for the file's 该千嘛, which is cut 该|千嘛). Parts that fit neither way are of
     something else than the word, and no verdict on it: of 财报 "financial report", in 第三季度财报之前 "before the
-    third quarter's report", it once answered 财报|数据 "report, data".
-
-    around: the words either side of the guess, (before, after), "" for none, where it was shown between them: parts as
-    long as the three, spelling them or not, are a cut of the three (司機|嚟|㗎 for 機嚟 between 司 and 㗎), and never
-    of the word, which is shorter. A cut of the three that leaves both neighbours as they were (its first part is the
-    word before, where there is one, and its last the word after) is a verdict on the word, the parts between: 司|機嚟|㗎
-    keeps it whole and 司|機|嚟|㗎 cuts it, as 機嚟 and 機|嚟 would. Else two askings that agree on the word, one
-    answering with the three, would be no verdict, and the tokenizer's own cut given back would be a re-cut."""
+    third quarter's report", it once answered 财报|数据 "report, data"."""
     one, parts = verdict or (None, None)
     if one:
         return [word]
@@ -403,26 +384,19 @@ def _said(word: str, verdict, around: tuple[str, str] | None = None) -> list[str
         return None
     if not isinstance(parts, list):
         return []
-    if len(parts) < 2 or not all(isinstance(p, str) and p for p in parts):
-        return None
-    whole = next((w for w in (word, _around(word, around)) if w is not None and sum(map(len, parts)) == len(w)), None)
-    if whole is None:
+    if len(parts) < 2 or not all(isinstance(p, str) and p for p in parts) or sum(map(len, parts)) != len(word):
         return None
     cut, at = [], 0
     for p in parts:
-        cut.append(whole[at:at + len(p)])
+        cut.append(word[at:at + len(p)])
         at += len(p)
-    if whole != word:  # a cut of the three: of the word where it leaves both neighbours as they were
-        before, after = around
-        if (not before or cut[0] == before) and (not after or cut[-1] == after):
-            return cut[bool(before):len(cut) - bool(after)]
     return cut
 
 
-def judged(lang, word: str, verdicts: list, names, around: tuple[str, str] | None = None) -> dict:
+def judged(lang, word: str, verdicts: list, names) -> dict:
     """What becomes of a guessed word by the model's verdicts on it, one from each asking (_said takes them):
     {"parts": itself when it stays one word, "by": "model" or "frequency", "said": what each asking said ("one",
-    "split", "around" or None), "edge": the free rule's number, where it had a say}.
+    "split" or None), "edge": the free rule's number, where it had a say}.
 
     The model is asked twice because it doesn't answer the same request the same way: asked 5 times about the words
     guessed on Link Click S01E01 and S01E02, it kept 26, 28, 32, 31 and 32 of the 35 places of real words (财报
@@ -432,21 +406,8 @@ def judged(lang, word: str, verdicts: list, names, around: tuple[str, str] | Non
     askings agree, that is the verdict, and the free rule has no say; where they differ, or only one judged the word,
     the free rule decides. By any two of those five answers that kept 31 to 34 of the 35 and split 165 to 171 of the
     175. A word neither asking judged goes by the free rule alone, as every word does when the model can't be asked.
-    A split is the first asking's that gave parts, and the dictionary's cut when none did.
-
-    around: the words either side of the guess, (before, after), where it was shown between them (_said). A cut of the
-    three that leaves both neighbours as they were is a verdict on the word, as above. Any other cut of the three (a
-    re-cut) is taken only when every asking gave that same cut: "parts" is it, "by" "model", and each asking "said"
-    "around". Otherwise a re-cut is no verdict on the word (None), and the rest goes as above."""
-    said = [_said(word, v, around) for v in verdicts]
-    around = _around(word, around)
-
-    def recut(s):  # a cut of the three (a cut of the word spells the word, which is shorter)
-        return around is not None and s is not None and "".join(s) == around
-
-    if len(said) > 1 and all(recut(s) and s == said[0] for s in said):
-        return {"parts": said[0], "by": "model", "said": ["around"] * len(said)}
-    said = [None if recut(s) else s for s in said]
+    A split is the first asking's that gave parts, and the dictionary's cut when none did."""
+    said = [_said(word, v) for v in verdicts]
     about = {"said": [None if s is None else "one" if s == [word] else "split" for s in said]}
     heard = [s for s in said if s is not None]
     splits = [s for s in heard if s != [word]]
@@ -459,14 +420,6 @@ def judged(lang, word: str, verdicts: list, names, around: tuple[str, str] | Non
     return {"parts": parts, "by": "model" if agreed else "frequency", **about, **({} if agreed else {"edge": edge})}
 
 
-def _item(i: int, guess: dict) -> str:
-    """A guess as WORDS lists it: with its neighbours where it has them (WORDS_AROUND)."""
-    if "before" in guess:
-        before, after = guess["before"] or "-", guess["after"] or "-"
-        return f"{i}: {guess['word']}   between: {before} and {after}   in: {guess['line']}"
-    return f"{i}: {guess['word']}   in: {guess['line']}"
-
-
 def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
@@ -477,9 +430,8 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
     "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
     lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual}], "declined":
-    [{"name", "why"}] (accepted's), "respelt" and "left" (rewrite's), "words": [{"word", "before" and "after" (its
-    neighbours, for a guess that has them), "places", "line", "t0", "t1": the first line it is in, and judged's
-    "parts", "by", "said" and "edge"}]}."""
+    [{"name", "why"}] (accepted's), "respelt" and "left" (rewrite's), "words": [{"word", "places", "line", "t0", "t1":
+    the first line it is in, and judged's "parts", "by", "said" and "edge"}]}."""
     if getattr(lang, "knowing", None) is None:
         return lang
     src = load_cues(d / "src.srt", lang.clean)
@@ -511,24 +463,17 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
         record["names"].append({"name": name, "by": "model", "places": sum(name in text for text in texts)})
     record.update(declined=declined, respelt=respelt, left=left)
 
-    # The model's verdict on each word the tokenizer still guesses, with the first line it is in: each guess as
-    # guessed gives it, the word or the word with its neighbours, which the model sees it between
-    guesses: dict = {}
+    # The model's verdict on each word the tokenizer still guesses, with the first line it is in
+    guesses: dict[str, dict] = {}
     for c in src:
-        for g in lang.guessed(c.text, names):
-            beside = {"before": g[0], "after": g[2]} if isinstance(g, tuple) else {}
-            guess = guesses.setdefault(g, {"word": g[1] if beside else g, **beside, "places": 0, "line": c.text,
-                                           "t0": c.start, "t1": c.end})
+        for word in lang.guessed(c.text, names):
+            guess = guesses.setdefault(word, {"word": word, "places": 0, "line": c.text, "t0": c.start, "t1": c.end})
             guess["places"] += 1
-    # A language's guesses are all words alone (Mandarin's) or all with their neighbours (Cantonese's): a batch's prompt
-    # is chosen by its guesses, and a mix in one batch would show the words alone the paragraph about neighbours
-    if len({isinstance(g, tuple) for g in guesses}) > 1:
-        raise ValueError(f"{lang.code}: some guesses come with their neighbours and some without")
+    asked = list(guesses.values())
     known = KNOWN.format(names=", ".join(names)) if names else ""
-    items = list(guesses.items())
-    batches = [items[k:k + BATCH] for k in range(0, len(items), BATCH)]
-    prompts = [(WORDS_AROUND if any("before" in g for _, g in batch) else WORDS).format(
-        L=lang.name, known=known, items="\n".join(_item(i, g) for i, (_, g) in enumerate(batch))) for batch in batches]
+    batches = [asked[k:k + BATCH] for k in range(0, len(asked), BATCH)]
+    prompts = [WORDS.format(L=lang.name, known=known, items="\n".join(
+        f"{i}: {g['word']}   in: {g['line']}" for i, g in enumerate(batch))) for batch in batches]
     answers, why = ask([(prompt, 8000, _judged(len(batch)), k * SECOND)
                         for prompt, batch in zip(prompts, batches) for k in range(ASKINGS)], tally)
     if why or None in answers:
@@ -536,11 +481,10 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     words = {}
     for n, batch in enumerate(batches):
         askings = answers[n * ASKINGS:(n + 1) * ASKINGS]
-        for i, (key, guess) in enumerate(batch):
-            around = (guess["before"], guess["after"]) if "before" in guess else None
-            guess.update(judged(lang, guess["word"], [(a or {}).get(i) for a in askings], names, around))
-            words[key] = guess["parts"]
-    record["words"] = list(guesses.values())
+        for i, guess in enumerate(batch):
+            guess.update(judged(lang, guess["word"], [(a or {}).get(i) for a in askings], names))
+            words[guess["word"]] = guess["parts"]
+    record["words"] = asked
 
     # A name the translation spells is read as it spells it (单 as shàn in a name spelt "Shan"): said where that
     # isn't the name's usual reading
@@ -557,7 +501,7 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     if respelt or left:
         trace.note("vocab.respelt", lines=respelt, left=left)
     trace.note("vocab.words", words=record["words"])
-    split = sum(len(parts) > 1 for parts in words.values())  # a re-cut of a guess with its neighbours among them
+    split = sum(len(parts) > 1 for parts in words.values())
     one_way = f", written one way in {_n(len(respelt), 'line')}" if respelt else ""
     print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells{one_way}, {len(listed)} "
           f"more the model lists; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}", flush=True)

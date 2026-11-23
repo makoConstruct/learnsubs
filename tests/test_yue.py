@@ -522,17 +522,24 @@ class FilmWordsTest(unittest.TestCase):
                          ("郭志斌話事人", False)):  # Li Ka-shing, Kwok Chi-bun, Hong Kong, "everyone", "I", too long
             self.assertEqual(yue.nameable(word), ok, word)
 
-    def test_guessed_words_come_with_their_neighbours(self):
-        self.assertEqual(yue.guessed("佢係咪的士司機嚟㗎"), [("司", "機嚟", "㗎")])     # "is he a taxi driver?"
+    def test_guessed_words_are_the_words_alone(self):
+        self.assertEqual(yue.guessed("佢係咪的士司機嚟㗎"), ["機嚟"])     # "is he a taxi driver?"
         self.assertEqual(yue.guessed("李嘉誠同梁振英都係香港人", {"李嘉誠": "", "梁振英": ""}), [])  # names are words
-        # a neighbour that is a name is none: "brother Man", with 文哥 a name
-        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，"), [("係", "哈魯", "文哥"), ("哈魯", "文哥", "")])
-        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，", {"文哥": ""}), [("係", "哈魯", "")])
+        # "this one must be Halu, brother Man": 文哥 is no guess once it is a name
+        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，"), ["哈魯", "文哥"])
+        self.assertEqual(yue.guessed("誒呢位一定係哈魯文哥，", {"文哥": ""}), ["哈魯"])
+        # a word guessed twice in a line is listed twice, as zh.guessed lists it
+        self.assertEqual(yue.guessed("佢係咪的士司機嚟㗎？佢係咪的士司機嚟㗎"), ["機嚟", "機嚟"])
 
-    def test_a_recut_mends_a_confident_cut(self):
-        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
-        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司機|嚟|㗎")
+    def test_a_verdict_cuts_or_keeps_the_guess_alone(self):
         self.assertEqual(self.cut(yue.tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機嚟|㗎")  # plain, as 4a
+        # 司機 "driver" stays broken as PyCantonese broke it: a verdict on 機嚟 says nothing of 司 beside it. The known
+        # loss of asking about each guess alone (the ruling of 2026-11-24: the neighbours did no better on real lines)
+        tokenize = yue.knowing({}, {"機嚟": ["機", "嚟"]})
+        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
+        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎？佢係咪的士司機嚟㗎"),  # at every place it stands
+                         "佢|係|咪|的士|司|機|嚟|㗎|佢|係|咪|的士|司|機|嚟|㗎")
+        self.assertEqual(self.cut(yue.knowing({}, {"機嚟": ["機嚟"]}), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機嚟|㗎")
 
     def test_names_the_lexicon_knows_are_words(self):
         tokenize = yue.knowing({"李嘉誠": "", "梁振英": ""}, {})
@@ -544,12 +551,12 @@ class FilmWordsTest(unittest.TestCase):
 
     def test_a_surname_joins_its_given_name(self):
         self.assertEqual(self.cut(yue.knowing({"大文": "taiman"}, {}), "陳大文今日"), "陳大文|今日")  # "Chan Tai-man today"
-        kept = yue.knowing({}, {("陳", "大文", "今日"): ["大文"]})
+        kept = yue.knowing({}, {"大文": ["大文"]})
         self.assertEqual(self.cut(kept, "陳大文今日"), "陳大文|今日")
         # not a guess with no verdict (the free rule cuts 大|文 by 大 "big", 174), nor one the model cut, nor after a
         # character that is no surname
         self.assertEqual(self.cut(yue.knowing({}, {}), "陳大文今日"), "陳|大|文|今日")
-        self.assertEqual(self.cut(yue.knowing({}, {("陳", "大文", "今日"): ["大", "文"]}), "陳大文今日"), "陳|大|文|今日")
+        self.assertEqual(self.cut(yue.knowing({}, {"大文": ["大", "文"]}), "陳大文今日"), "陳|大|文|今日")
         self.assertEqual(self.cut(yue.knowing({"大文": ""}, {}), "我大文今日"), "我|大文|今日")
 
     def test_a_glued_particle_is_split_by_the_free_rule(self):
@@ -564,8 +571,9 @@ class FilmWordsTest(unittest.TestCase):
         self.assertEqual(yue.unglued("陳大文", {"大文": ""}, sure=True)[0], ["陳", "大文"])  # the film's names are words
 
     def test_readings_follow_the_film_s_words(self):
-        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
-        self.assertEqual([w.above for w in tokenize("佢係咪的士司機嚟㗎")][4:6], ["si1 gei1", "lai4"])
+        tokenize = yue.knowing({"李嘉誠": ""}, {"機嚟": ["機", "嚟"]})
+        self.assertEqual([w.above for w in tokenize("佢係咪的士司機嚟㗎")][4:7], ["si1", "gei1", "lai4"])
+        self.assertEqual([w.above for w in tokenize("李嘉誠話")], ["lei5 gaa1 sing4", "waa6"])  # "Li Ka-shing says"
 
     # The riskiest places
 
@@ -586,33 +594,20 @@ class FilmWordsTest(unittest.TestCase):
         self.assertEqual(self.cut(tokenize, "郭志斌哥"), "郭志斌|哥")
         self.assertEqual(self.cut(tokenize, "斌哥同志斌"), "斌哥|同|志斌")  # "brother Bun and Chi-bun"
 
-    def test_adjacent_guesses_whose_windows_overlap(self):
+    def test_guesses_side_by_side_each_go_by_their_own_verdict(self):
         """Real lines of The Last Dance, as Qwen heard them. 到時正正經經著套西裝 "then dress properly in a suit":
-        PyCantonese 到時|正正經|經著|套|西裝, two guesses side by side. The first's re-cut takes the second's word."""
+        PyCantonese 到時|正正經|經著|套|西裝, two guesses side by side."""
         line = "到時正正經經著套西裝。"
-        self.assertEqual(yue.guessed(line), [("到時", "正正經", "經著"), ("正正經", "經著", "套")])
-        tokenize = yue.knowing({}, {("到時", "正正經", "經著"): ["到時", "正正經經", "著"],
-                                    ("正正經", "經著", "套"): ["正正經經著", "套"]})
-        self.assertEqual(self.cut(tokenize, line), "到時|正正經經|著|套|西裝")
-        # 做婚禮同做喪禮 "doing a wedding or a funeral": 做婚|禮同|做喪禮, three in a row. The first re-cut takes the
-        # second, and the third's neighbour: its re-cut is no verdict any more, its cut of the word still is.
+        self.assertEqual(yue.guessed(line), ["正正經", "經著"])
+        tokenize = yue.knowing({}, {"正正經": ["正正經"], "經著": ["經", "著"]})
+        self.assertEqual(self.cut(tokenize, line), "到時|正正經|經|著|套|西裝")
+        # 做婚禮同做喪禮 "doing a wedding or a funeral": 做婚|禮同|做喪禮, three in a row, each cut or kept by its own
         line = "做婚禮同做喪禮，喂。"
         self.assertEqual(self.cut(yue.tokenize, line), "做婚|禮同|做喪禮|喂")
-        verdicts = {("", "做婚", "禮同"): ["做", "婚禮", "同"], ("做婚", "禮同", "做喪禮"): ["禮", "同"],
-                    ("禮同", "做喪禮", ""): ["做喪禮"]}
-        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做喪禮|喂")
-        verdicts[("禮同", "做喪禮", "")] = ["禮", "同做", "喪禮"]  # no verdict now: the free rule cuts it (做, 615)
-        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做|喪禮|喂")
-        # without the first, each goes by its own verdict, left to right
-        del verdicts[("", "做婚", "禮同")]
-        verdicts[("禮同", "做喪禮", "")] = ["做喪禮"]
+        self.assertEqual(yue.guessed(line), ["做婚", "禮同", "做喪禮"])
+        verdicts = {"做婚": ["做", "婚"], "禮同": ["禮", "同"], "做喪禮": ["做喪禮"]}
         self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做喪禮|喂")
-
-    def test_a_recut_keeps_the_cut_of_a_neighbour_it_gives_back_as_it_was(self):
-        """做婚 is cut 做|婚 by its own verdict; 禮同's re-cut gives 做婚 back as it was shown, and cuts 做喪禮: 做婚 keeps
-        its own cut, which the re-cut, whose model saw 做婚 as one, says nothing about."""
-        line = "做婚禮同做喪禮，喂。"
-        verdicts = {("", "做婚", "禮同"): ["做", "婚"], ("做婚", "禮同", "做喪禮"): ["做婚", "禮", "同", "做", "喪禮"]}
+        verdicts["做喪禮"] = ["做", "喪禮"]
         self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做|喪禮|喂")
 
     def test_names_as_long_are_placed_leftmost_first(self):
@@ -634,20 +629,21 @@ class FilmWordsTest(unittest.TestCase):
                               env={**__import__("os").environ, "PYTHONHASHSEED": seed}).stdout for seed in "1234"}
         self.assertEqual(len(out), 1, out)
 
-    def test_a_recut_as_long_as_the_three_is_cut_at_its_lengths(self):
-        # the model mends a character as it answers: 机 simplified for 機
-        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司机", "嚟", "㗎"]})
-        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司機|嚟|㗎")
-        # parts of neither length go by the free rule: 機嚟 is cut by it
-        tokenize = yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟"]})
+    def test_parts_as_long_as_the_guess_cut_it_at_their_lengths(self):
+        # the model mends a character as it answers: 机 simplified for 機 (vocab._said cuts the word at their lengths)
+        tokenize = yue.knowing({}, {"機嚟": ["机", "嚟"]})
         self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
+        # parts of another length are no verdict, and the free rule cuts 機嚟 (by 機, 65): a cut of 司|機嚟|㗎 together
+        # re-cuts nothing, and nor does a verdict keyed by the guess with its neighbours
+        for words in ({"機嚟": ["司機", "嚟", "㗎"]}, {"機嚟": ["司機", "嚟"]}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}):
+            self.assertEqual(self.cut(yue.knowing({}, words), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎", words)
 
     def test_a_guess_not_judged_goes_by_the_free_rule(self):
         self.assertEqual(self.cut(yue.knowing({}, {}), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
         self.assertEqual(self.cut(yue.knowing({}), "我哋去音樂會"), "我哋|去|音樂|會")  # no guess: as PyCantonese cut it
 
     def test_a_line_with_no_film_words_is_cut_as_tokenize_cuts_it(self):
-        tokenize = yue.knowing({"郭志斌": ""}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
+        tokenize = yue.knowing({"郭志斌": ""}, {"機嚟": ["機", "嚟"]})
         for line in ("佢哋喺邊度？", "我有2個仔", "阿John話close file", "3：15見", "$20"):
             self.assertEqual([(w.surface, w.core, w.above, w.roman) for w in tokenize(line)],
                              [(w.surface, w.core, w.above, w.roman) for w in yue.tokenize(line)], line)
@@ -658,10 +654,10 @@ class FilmWordsTest(unittest.TestCase):
         from learnsubs import langs
         hans = langs.in_script(langs.get("yue"), "Hans")
         line = "佢系咪的士司机嚟㗎"
-        self.assertEqual(hans.guessed(line), [("司", "机嚟", "㗎")])
-        self.assertEqual(yue.guessed(line), [("佢", "系咪", "的士"), ("司", "机嚟㗎", "")])  # read as written: not so
-        tokenize = hans.knowing({}, {("司", "机嚟", "㗎"): ["司机", "嚟", "㗎"]})
-        self.assertEqual([(w.core, w.above) for w in tokenize(line)][4:6], [("司机", "si1 gei1"), ("嚟", "lai4")])
+        self.assertEqual(hans.guessed(line), ["机嚟"])
+        self.assertEqual(yue.guessed(line), ["系咪", "机嚟㗎"])  # read as written: not so
+        tokenize = hans.knowing({}, {"机嚟": ["机", "嚟"]})
+        self.assertEqual([(w.core, w.above) for w in tokenize(line)][4:7], [("司", "si1"), ("机", "gei1"), ("嚟", "lai4")])
         self.assertEqual(hans.unglued("机嚟"), (["机", "嚟"], 65))
         self.assertTrue(hans.nameable("郭志斌"))
         self.assertFalse(hans.nameable("大家"))
@@ -674,8 +670,7 @@ class FilmWordsTest(unittest.TestCase):
         self.assertEqual((lang.knowing, lang.guessed, lang.unglued, lang.nameable), (yue.knowing, yue.guessed,
                                                                                     yue.unglued, yue.nameable))
         hant = langs.in_script(lang, "Hant")
-        self.assertEqual(self.cut(hant.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}), "佢係咪的士司機嚟㗎"),
-                         "佢|係|咪|的士|司機|嚟|㗎")
+        self.assertEqual(self.cut(hant.knowing({}, {"機嚟": ["機", "嚟"]}), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
 
     def test_a_film_of_1500_lines_is_split_quickly(self):
         """knowing's tokenize runs once a line in a job: 1,500 of HKCanCor's lines, with 60 names and 300 judged
@@ -688,7 +683,7 @@ class FilmWordsTest(unittest.TestCase):
         words = {}
         for line in lines:
             for g in yue.guessed(line, names):
-                words.setdefault(g, [g[1]])
+                words.setdefault(g, [g])
             if len(words) >= 300:
                 break
         words = dict(list(words.items())[:300])
@@ -708,6 +703,12 @@ class ReadingsTest(unittest.TestCase):
         self.assertEqual(yue.jyutping("佢知就得咯。")[4], "lo3")  # "as long as he knows, that's fine"
         self.assertEqual(yue.jyutping("咯血")[0], "gok1")  # "cough blood": as ToJyutping reads it
         self.assertEqual(yue.jyutping("咯痰")[0], "gok1")  # "cough phlegm"
+
+    def test_下_after_逗_is_a_bit(self):
+        from learnsubs.langs import yue
+        line = "咁你幫手逗下人得唔得啊？"  # "so can you help me tease someone a bit?" (The Last Dance, as Qwen heard it)
+        self.assertEqual(yue.jyutping(line)[4:6], ["dau6", "haa5"])
+        self.assertEqual(yue.jyutping("逗下午")[1], "haa6")  # "afternoon" after it stays as ToJyutping reads it
 
     def test_行_is_the_trade_in_its_words(self):
         from learnsubs.langs import yue
