@@ -1,19 +1,20 @@
 """What the job lets a local run change, offline: its paid answers kept across runs (job_caches with `paid`, and
 transcribe.CACHE), files read and written at file:// URLs in place of signed ones, and (test_pipeline) its aligner. And
-the script a Chinese source is read in, where the job takes it from."""
+the script a Chinese source is read in, where the job takes it from, and what times a new source's words."""
 import asyncio
 import contextlib
 import io
 import json
 import tempfile
 import unittest
+from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
 
-from learnsubs import credentials, gloss, jev, job, langs, readings, transcribe, vocab, wordgloss
+from learnsubs import credentials, gloss, jev, job, langs, readings, source_timing, transcribe, vocab, wordgloss
 from learnsubs.langs import han
 from learnsubs.sealed import unseal
 
@@ -451,6 +452,132 @@ class SourceScriptTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertIsNone(self.reopened(kind, layer))  # made before scripts were recorded: read as it was
                 self.assertEqual(self.reopened(kind, {**layer, "script": "Hant"}), "Hant")
+
+
+# "That guy is handsome.", "Let's go.": traditional Cantonese, 嗰 "that" a character simplified writes the same
+CANTONESE = ["嗰個人好靚仔。", "我哋走啦。"]
+
+
+class TimedByTheAlignerTest(unittest.TestCase):
+    """What times a new source's words: a transcript in a language whose `times` is "aligner" (Cantonese) the aligner,
+    a run of chunks at a time (align.align_transcript), its GPU spent as alignment's is; any other transcript its
+    transcriber's word times (asr_section); supplied subtitles, in any language, align_section, checked against the
+    audio (check_alignment)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+
+    def new_job(self, code: str, supplied: bool) -> SimpleNamespace:
+        """Step 1 of a new job in `code` on CANTONESE, transcribed (by a transcriber whose answer is those lines, one
+        chunk's segment) or supplied, and step 2 up to its first stage, offline. Returns what timed the source (its
+        name and the script of the Lang it was given), what was spent, the alignment checks, the events and the source
+        layer published."""
+        out = SimpleNamespace(timed=[], spent=[], checked=[], events=[], published=[])
+
+        def transcript_srt(d, lang, songs=(), spend=None):
+            srt(d / "src.srt", CANTONESE)
+            (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0.0, "end": 2.0, "text": "".join(
+                CANTONESE)}], "words": [], "model": lang.transcriber}, ensure_ascii=False))
+
+        def as_srt(path, out_path, lang=None, other=None):
+            srt(out_path, CANTONESE)
+            return []
+
+        def command(args, **kwargs):
+            if args[0] == "ffmpeg":
+                Path(args[-1]).write_bytes(b"")
+            return SimpleNamespace(stdout="1")
+
+        def timing(name):
+            def timed(*args, spend=None):  # each word of the line a tenth of a second, from its cue's start
+                from learnsubs.text import load_cues
+                d, lang = args[-2:]
+                out.timed.append((name, lang.script))
+                cues = []
+                for c in load_cues(d / "src.srt", lang.clean):
+                    words = lang.tokenize(c.text)
+                    for k, w in enumerate(words):
+                        w.start, w.end, w.score = round(c.start / 1000 + k / 10, 3), round(c.start / 1000 + (k + 1) / 10, 3), 0.9
+                    cues.append({"start": words[0].start, "end": words[-1].end, "offset": 0, "text": c.text,
+                                 "words": [asdict(w) for w in words]})
+                (d / "src_aligned.json").write_text(json.dumps({"lang": lang.code, "cues": cues}, ensure_ascii=False))
+            return timed
+
+        def upload_layers(rep, key, layers):
+            out.published.append(layers)
+            return {role: f"stored/{role}" for role in layers}
+
+        rebuilds = []
+
+        def rebuilt(source, lang, d):  # step 1's, before it publishes the layer, and step 2's, which stops here
+            rebuilds.append(lang.script)
+            if len(rebuilds) == 2:
+                raise Stop
+
+        aligner = SimpleNamespace(make_aligner=lambda lang, remote=True: SimpleNamespace(gpu_seconds=20, usd_per_s=0.0005),
+                                  align_section=timing("align_section"), align_transcript=timing("align_transcript"))
+        rep = SimpleNamespace(published=lambda: {"source": None, "translations": []},
+                              send=lambda *events, **k: out.events.extend(events) or True,
+                              stage=lambda *a, **k: None, log=lambda *a, **k: None, record=None,
+                              spend=lambda kind, usd, generated=False: out.spent.append((kind, usd)))
+        the_job = {"kind": "entry", "lang": code, "key": "12" * 32, "formatVersion": job.FORMAT_VERSION,
+                   "inputs": {"audio": "audio", **({"src_subs": "source"} if supplied else {})}}
+        with patch.dict("sys.modules", {"learnsubs.align": aligner}), \
+                patch.object(job, "fetch", lambda url, path, limit=None: path.write_text("x")), \
+                patch.object(job, "as_srt", as_srt), patch.object(transcribe, "transcript_srt", transcript_srt), \
+                patch.object(source_timing, "asr_section", timing("asr_section")), \
+                patch.object(job, "check_alignment", lambda result: out.checked.append(len(result["cues"]))), \
+                patch.object(job.subprocess, "run", command), patch.object(job, "coarse_sync", return_value={}), \
+                patch.object(vocab, "film", lambda lang, d, **k: lang), patch.object(job, "upload_layers", upload_layers), \
+                patch.object(job, "rebuilt", rebuilt), patch.object(job, "store_debug"), \
+                patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), credentials.offline(), \
+                self.assertRaises(Stop):
+            job.run(the_job, rep)
+        [layers] = out.published
+        out.layer = layers["source"]
+        return out
+
+    def test_a_cantonese_transcript_is_timed_by_the_aligner_and_its_layer_is_traditional_and_rebuilds(self):
+        from learnsubs.addition import rebuild_source
+        made = self.new_job("yue", supplied=False)
+        self.assertEqual(made.timed, [("align_transcript", "Hant")])
+        self.assertEqual([usd for kind, usd in made.spent if kind == "align"], [0.01])  # 20 s of GPU at $0.0005
+        self.assertEqual(made.checked, [])  # a transcript is not checked against the audio
+        [source] = [e for e in made.events if e["type"] == "source"]
+        self.assertEqual(source["kind"], "transcript")
+        self.assertNotIn("check", source)
+        self.assertEqual(source["engine"]["align"], "mms chunks-1 frames-1 words-3 han-1")
+        layer = made.layer
+        self.assertEqual((layer["script"], layer["texts"]), ("Hant", CANTONESE))
+        self.assertEqual(layer["scripts"]["Hans"]["texts"], ["嗰个人好靓仔。", "我哋走啦。"])  # 嗰 kept
+        self.assertEqual([w["read"][0] for w in layer["words"]],
+                         ["go2 go3", "jan4", "hou2", "leng3 zai2", "ngo5 dei6", "zau2 laa1"])  # Jyutping
+        # Reopened by a later job, as step 2 reads it: the language's own Lang in the script its layer records
+        yue = langs.in_script(langs.get("yue"), layer["script"])
+        rebuild_source(layer, yue, self.d)
+        again = json.loads((self.d / "src_aligned.json").read_text())["cues"]
+        self.assertEqual([line["text"] for line in again], CANTONESE)
+        self.assertEqual([(w["surface"], w["start"], w["end"]) for line in again for w in line["words"]],
+                         [("嗰個", 0.0, 0.1), ("人", 0.1, 0.2), ("好", 0.2, 0.3), ("靚仔。", 0.3, 0.4),
+                          ("我哋", 1.0, 1.1), ("走啦。", 1.1, 1.2)])
+
+    def test_a_mandarin_transcript_keeps_its_transcriber_s_word_times_and_spends_nothing_on_alignment(self):
+        made = self.new_job("zh", supplied=False)
+        self.assertEqual([name for name, _ in made.timed], ["asr_section"])
+        [source] = [e for e in made.events if e["type"] == "source"]
+        self.assertEqual(source["engine"]["align"], "transcriber-timestamps frames-1 words-3 han-1")
+        self.assertEqual([kind for kind, _ in made.spent if kind == "align"], [])
+        self.assertEqual(made.checked, [])
+
+    def test_supplied_cantonese_subtitles_are_aligned_and_checked_as_any_language_s(self):
+        made = self.new_job("yue", supplied=True)
+        self.assertEqual(made.timed, [("align_section", "Hant")])
+        self.assertEqual([usd for kind, usd in made.spent if kind == "align"], [0.01])
+        self.assertEqual(made.checked, [2])
+        [source] = [e for e in made.events if e["type"] == "source"]
+        self.assertEqual(source["kind"], "subtitles")
 
 
 # "Hello", "thank you": the Taiwan gloss's lines, 謝 only traditional writes, and the mainland one's.

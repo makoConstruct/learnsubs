@@ -7,7 +7,11 @@ The reading aids readings.py writes (Arabic and Hebrew vowelled forms among them
 The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a free-of-cost <star> token
 at both ends to absorb neighbouring speech; a line found outside its cue on no evidence, or on a neighbour's words, is
 aligned again inside it (CtcAligner.align_lines).
+
+A transcript with no word times of its own (Cantonese's: Lang.times "aligner") is aligned too (align_transcript): each
+run of the chunks it was transcribed in that its lines span, all of those lines' words together inside it.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -104,24 +108,17 @@ def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns, 
     return len(low), improved
 
 
-def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lambda usd: None):
-    """Aligns against the raw mix. With separate=True, aligns against vocals.wav when the whole section was
-    separated, otherwise separates and realigns only the low-confidence cues. spend: as readings.annotate."""
-    audio_path = d / "vocals.wav"
-    hybrid = separate and not audio_path.exists()
-    if not separate or hybrid:
-        audio_path = d / "src_mono16k.wav"
+def decoded(d: Path, audio_path: Path) -> None:
+    """audio_path (in d) made from d/src_full.wav, 16 kHz mono, unless it is there."""
     if not audio_path.exists():
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(d / "src_full.wav"), "-ac", "1", "-ar", "16000",
                         str(audio_path)], check=True)
-    cues = load_cues(d / "src.srt", lang.clean)
-    # each word as the subtitles' own readings say it is said, where they gave one (切れ者(もん))
-    cues_words = [((c.start / 1000, c.end / 1000), words) for c, words in zip(cues, source_words(d / "src.srt", lang, cues))]
-    # Before the columns are planned: a stream may read what the aids write (Word.above).
-    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)], spend)
-    # with the columns of the words as written that a file's reading says otherwise: align_said tries both
-    columns = aligner.plan_columns(cues_words + [(None, [replace(w, said="") for _, words in cues_words
-                                                         for w in words if w.said])])
+
+
+def emissions(aligner: CtcAligner, d: Path, audio_path: Path, columns: list[int]) -> tuple["torch.Tensor", float]:
+    """The model's emissions for audio_path over `columns` (aligner.plan_columns), which become the aligner's columns,
+    with the seconds of a frame. Kept in d (emissions_<audio>_<model key>.pt) and taken from there while they are newer
+    than the audio and were made for the same columns and the same cut of the audio for the model."""
     cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
     fresh = cache.exists() and cache.stat().st_mtime > audio_path.stat().st_mtime
     cached = torch.load(cache) if fresh else None
@@ -135,6 +132,26 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
         assert sr == SR
         em, frame_s = aligner.emissions(audio, columns)
         torch.save((em, frame_s, columns, cut), cache)
+    return em, frame_s
+
+
+def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lambda usd: None):
+    """Aligns against the raw mix. With separate=True, aligns against vocals.wav when the whole section was
+    separated, otherwise separates and realigns only the low-confidence cues. spend: as readings.annotate."""
+    audio_path = d / "vocals.wav"
+    hybrid = separate and not audio_path.exists()
+    if not separate or hybrid:
+        audio_path = d / "src_mono16k.wav"
+    decoded(d, audio_path)
+    cues = load_cues(d / "src.srt", lang.clean)
+    # each word as the subtitles' own readings say it is said, where they gave one (切れ者(もん))
+    cues_words = [((c.start / 1000, c.end / 1000), words) for c, words in zip(cues, source_words(d / "src.srt", lang, cues))]
+    # Before the columns are planned: a stream may read what the aids write (Word.above).
+    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, cues_words)], spend)
+    # with the columns of the words as written that a file's reading says otherwise: align_said tries both
+    columns = aligner.plan_columns(cues_words + [(None, [replace(w, said="") for _, words in cues_words
+                                                         for w in words if w.said])])
+    em, frame_s = emissions(aligner, d, audio_path, columns)
     from .transcribe import sung
     songs = [k for k, c in enumerate(cues) if sung(c.raw)]  # a song's lines are no evidence of the file's shift
     offsets, stats = aligner.estimate_offsets(em, frame_s, cues_words, sung=songs)
@@ -176,6 +193,113 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
         json.dumps(result, ensure_ascii=False, indent=1))
     scores = [w["score"] for c in out for w in c["words"] if w["score"] is not None]
     print(f"  {len(out)} cues, {sum(len(c['words']) for c in out)} words, mean char prob {np.mean(scores):.2f}")
+
+
+OVERLAP_S = 0.001  # a line overlaps a chunk by more than this: src.srt's times are whole milliseconds, cut short
+
+
+def windows(lines: list[tuple[float, float]], chunks: list[tuple[float, float]]) -> list[tuple[float, float, list[int]]]:
+    """Where a transcript timed by the aligner has its lines aligned: the chunks it was transcribed in (`chunks`, (start,
+    end) s, in order: its segments, one a chunk) joined into one run wherever a line (`lines`, (start, end) s, in order)
+    overlaps more than one (transcribe.join_fragments joins a fragment a chunk's end cut to the next line), each run with
+    the lines, by index, that overlap it: (start, end, lines). A line overlapping no chunk is a window of its own span,
+    and a run no line overlaps (a chunk whose text was all dropped) is none. In time order."""
+    hits = [[k for k, (a, b) in enumerate(chunks) if min(end, b) - max(start, a) > OVERLAP_S] for start, end in lines]
+    joined = set()  # k: chunk k runs on into chunk k + 1
+    for ks in hits:
+        joined.update(range(min(ks, default=0), max(ks, default=0)))
+    runs, run_of = [], []  # [first chunk, last chunk, its lines]; each chunk's run
+    for k in range(len(chunks)):
+        if k - 1 not in joined:
+            runs.append([k, k, []])
+        runs[-1][1] = k
+        run_of.append(len(runs) - 1)
+    out = []
+    for n, ks in enumerate(hits):
+        if ks:
+            runs[run_of[ks[0]]][2].append(n)
+        else:
+            out.append((lines[n][0], lines[n][1], [n]))
+    out += [(chunks[first][0], chunks[last][1], idx) for first, last, idx in runs if idx]
+    return sorted(out, key=lambda w: (w[0], w[2]))
+
+
+def finish_lines(lines: list[tuple[tuple[float, float], list]], start: float, end: float) -> None:
+    """CtcAligner.finish for each of a window's lines (((cue start, cue end) s, words), in order) inside the window,
+    from start to end s, as align_section finishes each cue inside its own span. A line's span runs from where its cue
+    starts to where the next one's does, each held between the words with a time of their own either side of it: so the
+    words without one between two of a line's are put between them, those before its first or after its last up to
+    its neighbours' (a pause the words of two lines without times share is split where the later one's cue starts),
+    and no line reaches into another's."""
+    after, s = [], end  # for each line, the earliest start of a word with a time of its own in it or a later one
+    for _, words in reversed(lines):
+        s = min([s] + [w.start for w in words if w.start is not None])
+        after.append(s)
+    after.reverse()
+    cuts, e = [start], start  # e: the latest end of such a word in an earlier line
+    for k in range(1, len(lines)):
+        e = max([e] + [w.end for w in lines[k - 1][1] if w.start is not None])
+        cuts.append(min(max(lines[k][0][0], e), after[k]))
+    cuts.append(end)
+    for (_, words), a, b in zip(lines, cuts, cuts[1:]):
+        CtcAligner.finish(words, a, b)
+
+
+def align_transcript(aligner: CtcAligner, d: Path, lang, spend=lambda usd: None) -> None:
+    """d/src_aligned.json for a transcript with no word times of its own (Lang.times "aligner": transcribe_section's
+    segments in d/transcript.json are its chunks, text only), from its lines in d/src.srt: each window's (windows: a
+    chunk, or the run of chunks its lines span) lines' words aligned together inside it, in one path (align_cue, with
+    its PAD_S and <star> ends: as experiment E2 measured, condition A), against src_mono16k.wav. A word found
+    outside its window, wholly or in part, has no time of its own, nor has one the model has no letters for (Latin
+    words and 㗎 for MMS's pinyin: not aligned at all in a window of only those): such words are put between their
+    neighbours (finish_lines), and each line runs from its first word to its last (frames.by_words). A transcriber's
+    lines keep no shift (offset 0); the supplied subtitles' search for one, their guards and the check that they fit
+    the audio don't apply. The emissions are made, and kept, as align_section's are. spend: as readings.annotate."""
+    raw = (d / "transcript.json").read_bytes()
+    transcript = json.loads(raw)
+    audio_path = d / "src_mono16k.wav"
+    decoded(d, audio_path)
+    cues = load_cues(d / "src.srt", lang.clean)
+    lines = [((c.start / 1000, c.end / 1000), lang.tokenize(c.text)) for c in cues]
+    aids = readings.annotate(lang, [(c.text, words) for c, (_, words) in zip(cues, lines)], spend)
+    columns = aligner.plan_columns(lines)  # after the aids, which a stream may read
+    found = windows([span for span, _ in lines], [(s["start"], s["end"]) for s in transcript.get("segments", [])])
+    stream = streams.STREAMS[aligner.spec.stream]
+    em = frame_s = None  # made for the first window with anything to align
+    untimed = 0
+    for start, end, idx in found:
+        words = [w for k in idx for w in lines[k][1]]
+        if any(stream(words, aligner.vocab, aligner.spec.blank).ids):
+            if em is None:
+                em, frame_s = emissions(aligner, d, audio_path, columns)
+            aligner.align_cue(em, frame_s, start, end, words)
+        for w in words:
+            if w.start is not None and not start <= w.start <= w.end <= end:
+                w.start = w.end = w.score = None
+        untimed += sum(w.start is None for w in words)
+        finish_lines([lines[k] for k in idx], start, end)
+    out = [{"start": s, "end": e, "offset": 0, "text": c.text, "words": [asdict(w) for w in words]}
+           for c, ((s, e), words) in zip(cues, lines)]
+    # Each line from its first word to its last: every word has a time now, its own or one between its neighbours'.
+    frames.by_words(cues, out, lambda w: w["start"] is not None, frames.shortest)
+    if trace.active():
+        from .transcribe import MAX_CUE_S
+        trace.note("align.windows", windows=[{"t0": round(a * 1000), "t1": round(b * 1000), "lines": idx}
+                                             for a, b, idx in found])
+        # Informational, as for a transcript with its transcriber's times: words without a time of their own, and the
+        # longest line (transcribe.sentence_cues)
+        trace.note("check", name="untimed.words", value=untimed, op="<=", threshold=0, **{"pass": untimed <= 0})
+        longest = max(((c.end - c.start) / 1000 for c in cues), default=0)
+        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
+                   **{"pass": longest <= MAX_CUE_S})
+    result = {"lang": lang.code, "audio": audio_path.name, "readings": aids,
+              "timing": {"method": "aligner", "model": transcript.get("model"),
+                         "transcript_sha256": hashlib.sha256(raw).hexdigest(), "windows": len(found),
+                         "untimed_words": untimed},
+              "cues": out}
+    (d / "src_aligned.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, allow_nan=False))
+    print(f"  {len(out)} lines aligned in {len(found)} windows: {sum(len(words) for _, words in lines)} words, "
+          f"{untimed} without a time of their own")
 
 
 def main():

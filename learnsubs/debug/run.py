@@ -73,14 +73,14 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
     A job that fails ends its events with `failed`, as job.report_job reports it, and the next variant runs: run raises
     only for a run that can't start (a variant's inputs missing, a hybrid without both sources or that names no
     function: hybrids.Unavailable). The hybrid is made only from two sources that were compared: not when either job
-    failed. The supplied subtitles are aligned by `aligner`, or else on this machine's CPU
-    (local_align), or else as a production job aligns them.
+    failed. The supplied subtitles, and a transcript with no word times of its own (Cantonese's), are aligned by
+    `aligner`, or else on this machine's CPU (local_align), or else as a production job aligns them.
 
     offline: nothing is paid for. Each job runs with credentials.offline(): an answer in the run's paid/ is used, and
     a request that isn't there is not sent; the stage that needed it fails, saying how many of its requests weren't
     (a transcript's fails its job; a gloss's or a scoring's skips that translation, and the other goes on). The
-    supplied subtitles are then aligned on this machine's CPU, whatever local_align says: the CTC app is a Modal
-    call."""
+    supplied subtitles (and such a transcript) are then aligned on this machine's CPU, whatever local_align says: the
+    CTC app is a Modal call."""
     source = options.get("source", "both")
     if source not in VARIANTS + ("both",):
         raise ValueError(f"source is {source!r}, not subtitles, transcript or both")
@@ -235,12 +235,14 @@ def run_variant(spec: dict, d: Path, lang, paid: Path, emissions: Path, *, align
             "at": datetime.fromtimestamp(epoch_ns / 1e9, timezone.utc).isoformat(timespec="milliseconds"),
             "epoch_ms": epoch_ns // 1_000_000}))
         try:
-            if "src_subs" in spec["inputs"]:  # only supplied subtitles are aligned
+            # supplied subtitles are aligned, and a transcript with no word times of its own (Lang.times "aligner")
+            aligned = "src_subs" in spec["inputs"] or getattr(lang, "times", None) == "aligner"
+            if aligned:
                 carry_emissions(emissions, d)
             with job.job_caches(d, paid), credentials.offline() if offline else contextlib.nullcontext():
                 job.check_format(spec)
                 job.job_languages(spec)
-                if aligner is None and (local_align or offline) and "src_subs" in spec["inputs"]:
+                if aligner is None and (local_align or offline) and aligned:
                     from ..align import make_aligner
                     aligner = make_aligner(lang, remote=False)
                 wanted = ["subtitles", "gloss"] if spec["inputs"].get("tr_subs") else ["gloss"]

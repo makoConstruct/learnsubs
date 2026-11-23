@@ -65,6 +65,12 @@ ENGINES = {
     # source records the script its lines are in and carries them in the other (layers.py, langs/han.py: OpenCC 1.4.2's
     # t2s with 著 as the particle 着, or s2tw alone)
     "align-transcript": "transcriber-timestamps frames-1 words-3 han-1",
+    # after the aligner's model key (and marker), for a transcript with no word times of its own (Lang.times "aligner":
+    # Cantonese's, one segment of text a chunk). chunks: each run of chunks its lines span aligned together inside
+    # them, with the engine's padding and <star> ends; a word found outside its run, or with no letters for the model,
+    # put between its neighbours, a line's own up to where the next line's cue starts (align.align_transcript).
+    # frames, words, han: as above
+    "align-chunks": "chunks-1 frames-1 words-3 han-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
@@ -151,17 +157,23 @@ def built() -> dict:
         return {}
 
 
-def align_engine(lang) -> str:
-    """What timed subtitles the viewer supplied: the routed model spec's key (and its marker, when the way it hears the
-    audio has changed), and how their lines were framed."""
+def align_engine(lang, how: str = "align-subtitles") -> str:
+    """What timed subtitles the viewer supplied (or, how="align-chunks", a transcript with no word times of its own):
+    the routed model spec's key (and its marker, when the way it hears the audio has changed), and how their lines
+    were framed."""
     spec = models.for_language(lang.code)
-    return " ".join(filter(None, (spec.key, spec.marker, ENGINES["align-subtitles"])))
+    return " ".join(filter(None, (spec.key, spec.marker, ENGINES[how])))
 
 
 def source_engine(lang, transcribed: bool) -> dict:
     """What made a source layer, by stage."""
     from .gloss import MODEL
-    align = ENGINES["align-transcript"] if transcribed else align_engine(lang)
+    if not transcribed:
+        align = align_engine(lang)
+    elif getattr(lang, "times", None) == "aligner":  # a Lang, or a test's stand-in without it
+        align = align_engine(lang, "align-chunks")
+    else:
+        align = ENGINES["align-transcript"]
     heard = (ENGINES["heard"],) if getattr(lang, "heard", None) else ()  # a Lang, or a test's stand-in without it
     return {**({"transcribe": " ".join((lang.transcriber, ENGINES["transcribe"], *heard))} if transcribed else {}),
             "align": f"{align}; {MODEL} {ENGINES['readings']}" if any(lang.asks) else align}

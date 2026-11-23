@@ -462,8 +462,10 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
     alone, in a `source` event, before any translation is made, and only once the timed source has been rebuilt from
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
     when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
-    subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote). The
-    layer has the signs of the film's tracks and of the source subtitles' file (job_signs), on its timeline."""
+    subtitles, and a transcript with no word times of its own (Lang.times "aligner"), are aligned by `aligner`, when
+    given (the local debugger's), or else by the CTC app's (remote); only subtitles are checked against the audio
+    (check_alignment). The layer has the signs of the film's tracks and of the source subtitles' file (job_signs), on
+    its timeline."""
     from .serve import source_engine
     from .transcribe import marked_songs, merged, transcript_srt
 
@@ -572,15 +574,20 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).
         lang = vocab.film(lang, d, transcribed=transcribed, tr_language=job_languages(job)[1], spend=readings_spend)
-        if transcribed:
+        if transcribed and getattr(lang, "times", None) != "aligner":  # its words keep their transcriber's times
             from .source_timing import asr_section
             asr_section(d, lang, spend=readings_spend)
-        else:
-            from .align import align_section, make_aligner
+        else:  # supplied subtitles, or a transcript with no word times of its own (Cantonese's), a run of chunks at a time
+            from .align import make_aligner
             if aligner is None:
                 aligner = make_aligner(lang, remote=True)
             try:
-                align_section(aligner, d, lang, spend=readings_spend)
+                if transcribed:
+                    from .align import align_transcript
+                    align_transcript(aligner, d, lang, spend=readings_spend)
+                else:
+                    from .align import align_section
+                    align_section(aligner, d, lang, spend=readings_spend)
             finally:
                 rep.spend("align", aligner.gpu_seconds * aligner.usd_per_s)  # the CTC app's GPU, for the remote calls
         result = json.loads((d / "src_aligned.json").read_text())

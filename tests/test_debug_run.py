@@ -166,6 +166,21 @@ class RunWithoutFilmTest(Temp):
             run.run(self.run_dir, {**OPTIONS, "source": "subtitles"}, local_align=False, offline=True)
         self.assertEqual(asked, [False])  # never the CTC app: that is a Modal call
 
+    def test_a_transcript_the_aligner_times_is_aligned_on_this_machine_too(self):
+        # Cantonese's (Lang.times "aligner"), with the run's emissions carried in; a Japanese transcript is not aligned
+        for lang, made in (("yue", [False]), ("ja", [])):
+            asked, given = [], []
+            align = SimpleNamespace(make_aligner=lambda lang, remote=True: asked.append(remote) or FakeAligner())
+
+            def make_source(spec, rep, d, lang, *, aligner=None):
+                given.append(aligner is not None)
+                raise ValueError("stop")
+
+            with self.subTest(lang=lang), patch.dict(sys.modules, {"learnsubs.align": align}), \
+                    patch.object(run, "carry_emissions") as carried, patch.object(job, "make_source", make_source), quiet():
+                run.run(self.run_dir, {**OPTIONS, "lang": lang, "source": "transcript"})
+                self.assertEqual((asked, given, carried.call_count), (made, [bool(made)], len(made)))
+
     def test_a_run_whose_inputs_are_missing_raises_before_anything_runs(self):
         (self.run_dir / "inputs" / "src.subs").unlink()
         with patch.object(job, "make_source") as make_source:

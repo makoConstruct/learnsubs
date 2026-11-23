@@ -35,6 +35,21 @@ class SourceTimingTests(unittest.TestCase):
         self.assertEqual(len(native), 1)
         self.assertEqual(native[0][1], Path("work/provided"))
 
+    def test_a_transcript_the_aligner_times_is_aligned_by_the_section_runner(self):
+        # Cantonese's (Lang.times "aligner"); a French transcript keeps its transcriber's word times
+        from learnsubs import extract, __main__ as runner
+        cfg = {"sources": {"yue": {"lang": "yue", "src_sub_stream": None}, "fr": {"lang": "fr", "src_sub_stream": None}},
+               "sections": [{"name": "cantonese", "source": "yue"}, {"name": "french", "source": "fr"}]}
+        timed = []
+        with patch.object(extract, "load_config", return_value=cfg), \
+                patch("sys.argv", ["learnsubs", "--only=align"]), \
+                patch.object(source_timing, "asr_section", lambda d, lang: timed.append(("asr_section", d.name))), \
+                patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(
+                    make_aligner=lambda lang, remote=True, force=None: "mms",
+                    align_transcript=lambda aligner, d, lang: timed.append(("align_transcript", d.name, aligner)))}):
+            runner.main()
+        self.assertEqual(timed, [("align_transcript", "cantonese", "mms"), ("asr_section", "french")])
+
     def test_model_flag_sets_the_environment_switch(self):
         from learnsubs import __main__ as runner
         seen = []
