@@ -13,11 +13,17 @@ forms at each such character was tried, and on a whole film (Link Click S01E01) 
 
 Written Cantonese made traditional (`to_hant(..., cantonese=True)`) then takes CANTONESE's rules after `s2tw`: 係 "to
 be" where `s2tw` keeps 系 or writes 繫 "tie", and Hong Kong's spelling of its particles and words. Rules 1 to 10 are
-the experiment's on Qwen's Cantonese transcripts (work/chinese-support, e1b-merge, qwen_usable.py), with one moved:
-its rule 1 put the lookbehind after 系, where it looks at 系 itself and never matches, so 體系 "system" became 體係.
-Rules 11 and 12 the experiment proposed and did not apply. With rules 1 to 10 as it had them, 1.5 characters per
-1,000 were wrong on the 12,805 positions checked. Every rule replaces one code point by one (𠮶, outside the Basic
-Multilingual Plane, by 嗰), so a line keeps its length."""
+the experiment's on Qwen's Cantonese transcripts (work/chinese-support, e1b-merge, qwen_usable.py); rules 11 and 12 it
+proposed and did not apply. Where they differ from its code:
+- Rule 1's lookbehind is moved before 系: the experiment put it after, where it looks at 系 itself and never matches,
+  so 體系 "system" became 體係.
+- Rules 6, 7, 10 and 12 were revised on 2026-11-24 from counts in the experiment's own 379 Qwen texts. 吓 "huh?, a bit"
+  replaces 嚇 "scare" only before a punctuation mark or the end, or after a verb that takes 下 "a bit" (the old rule
+  made 嚇我 "scare me" and 嚇一跳 "gave a start" 吓). 鬱 keeps 陰鬱 "gloomy", 鬱鬱 "depressed", 鬱結 "pent-up". 咧
+  keeps 大大咧咧 "happy-go-lucky" and 咧嘴 "grin". 只 "only" stays after 萬一 "what if", 唯一 "the only", 之一 "one of".
+With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
+Every rule replaces one code point by one (𠮶, outside the Basic Multilingual Plane, by 嗰), so a line keeps its
+length."""
 import re
 import unicodedata
 from typing import Iterable
@@ -51,13 +57,15 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     ("\U00020BB6", "嗰"),  # 𠮶 "that"
     ("揾", "搵"),  # "find"
     (r"曬(?![太乾衫黑傷])", "晒"),  # "all, completely"; 曬太陽 "sunbathe" kept
-    (r"(?<![驚恐威])嚇(?![親到死倒人壞])", "吓"),  # "a bit"; wrong once in the experiment: 嚇自己 "scare yourself"
-    (r"(?<![憂抑沉])鬱(?![悶金])", "郁"),  # "move"; 憂鬱 "melancholy" kept
+    # "huh?" and "a bit": before a punctuation mark or the end, or after a verb that takes 下 "a bit"; else "scare"
+    (r"(?<![驚恐威])嚇(?=[\s，。！？、；：,.!?;:…」』）)]|$)|(?<=[睇試諗搵唱等傾行坐問食玩聽講飲息瞓洗執學望])嚇", "吓"),
+    (r"(?<![憂抑沉陰蔥鬱])鬱(?![悶金結積鬱])", "郁"),  # "move"; 憂鬱 "melancholy", 陰鬱 "gloomy", 鬱結 "pent-up" kept
     (r"(?<!喧)譁", "嘩"),  # "wow"
     ("噶", "㗎"),  # a particle
-    ("咧", "呢"),  # a particle
+    (r"(?<!咧)咧(?![咧嘴])", "呢"),  # a particle; 大大咧咧 "happy-go-lucky", 咧嘴 "grin" kept
     ("箇", "個"),  # the measure word
-    (r"(?<=[呢嗰一])只", "隻"),  # the measure word after "this", "that", "one"
+    # the measure word after "this", "that", "one"; not "only" after 萬一 "what if", 唯一 "the only", 之一 "one of"
+    (r"(?<=[呢嗰])只|(?<![萬唯之]一)(?<=一)只", "隻"),
 ))
 
 

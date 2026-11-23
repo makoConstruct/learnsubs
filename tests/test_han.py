@@ -102,7 +102,7 @@ class CantoneseRulesTest(unittest.TestCase):
                  ("系咪", "係咪"),              # "isn't it"
                  ("𠮶个", "嗰個"), ("揾工", "搵工"),  # "that one", "look for work"
                  ("做晒", "做晒"), ("晒太阳", "曬太陽"),  # "all done"; "sunbathe" keeps 曬
-                 ("等吓", "等吓"), ("吓一跳", "吓一跳"),  # "wait a bit", "a start"
+                 ("等吓", "等吓"), ("吓一跳", "嚇一跳"),  # "wait a bit"; "gave a start" keeps 嚇 "scare"
                  ("郁手", "郁手"), ("忧郁", "憂鬱"),  # "make a move"; "melancholy" keeps 鬱
                  ("哗", "嘩"),                  # "wow"
                  ("噶喇", "㗎喇"), ("你咧？", "你呢？"),  # particles: 噶 to 㗎, 咧 to 呢 ("and you?")
@@ -117,31 +117,72 @@ class CantoneseRulesTest(unittest.TestCase):
         for line in ("我系学生", "你咧？", "一只狗"):
             self.assertEqual(han.to_hant(line), OpenCC("s2tw").convert(line))
 
-    def test_s2tw_s_tie_as_to_be(self):
+    def assert_cantonese(self, cases):
+        for simplified, traditional in cases:
+            with self.subTest(simplified):
+                self.assertEqual(han.to_hant(simplified, cantonese=True), traditional)
+                self.assertEqual(len(traditional), len(simplified))
+
+    def test_tie_is_to_be(self):
         # Where s2tw gives 繫 "tie" for 系, rule 2 makes it 係 (25 times in the experiment's transcripts)
         self.assertEqual(han.to_hant("即系好犀利", cantonese=True), "即係好犀利")  # "that is, really amazing"
 
+    def test_huh_and_a_bit_but_not_scare(self):
+        # s2tw makes every 吓 嚇 "scare"; rule 6 makes it 吓 again before a punctuation mark or after a verb
+        self.assert_cantonese([("吓？", "吓？"),              # "huh?"
+                               ("高少少吓。", "高少少吓。"),  # "a bit higher"
+                               ("睇吓我", "睇吓我"),          # "take a look at me"
+                               ("等吓", "等吓"),              # "wait a moment"
+                               ("唔好吓我", "唔好嚇我"),      # "don't scare me"
+                               ("吓一跳", "嚇一跳"),          # "gave a start"
+                               ("自己吓自己", "自己嚇自己"),  # "scaring yourself"
+                               ("惊吓。", "驚嚇。"),          # "fright"
+                               ("吓死", "嚇死")])             # "scared to death"
+
+    def test_move_but_not_gloom(self):
+        # s2tw makes every 郁 鬱 "gloomy"; rule 7 makes it 郁 "move" outside these words
+        self.assert_cantonese([("唔好郁", "唔好郁"),          # "don't move"
+                               ("忧郁", "憂鬱"),              # "melancholy"
+                               ("阴郁", "陰鬱"),              # "gloomy"
+                               ("郁郁寡欢", "鬱鬱寡歡"),      # "depressed and joyless"
+                               ("郁结", "鬱結"),              # "pent-up"
+                               ("郁闷", "鬱悶")])             # "stifled"
+
+    def test_the_particle_ne(self):
+        self.assert_cantonese([("其实咧，", "其實呢，"),      # "actually..."
+                               ("有咩分别咧？", "有咩分別呢？"),  # "what's the difference?"
+                               ("大大咧咧", "大大咧咧"),      # "happy-go-lucky"
+                               ("咧嘴笑", "咧嘴笑")])         # "grin"
+
+    def test_the_measure_word_but_not_only(self):
+        # s2tw already writes 隻 in 呢只手, 一只狗, and in 半只鹅 "half a goose", 几只 "a few", 两只 "two"; it leaves 只
+        # after 嗰, 同一 and 萬一
+        self.assert_cantonese([("呢只手", "呢隻手"),          # "this hand"
+                               ("嗰只系", "嗰隻係"),          # "that one is"
+                               ("一只狗", "一隻狗"),          # "a dog"
+                               ("同一只", "同一隻"),          # "the same one"
+                               ("万一只系", "萬一只係")])      # "what if it's only"
+
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant
-        # rules 3 and 4 find nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is still one code point.
+        # rules 3 and 4 find nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is replaced as one.
         cases = [("真系", "真係"),      # "really"
                  ("即繫", "即係"),      # "that is"
                  ("𠮶個", "嗰個"),      # "that one"
                  ("揾工", "搵工"),      # "look for work"
                  ("做曬", "做晒"),      # "all done"
-                 ("等嚇", "等吓"),      # "wait a bit"
-                 ("鬱手", "郁手"),      # "make a move"
+                 ("嚇？", "吓？"),      # "huh?"
+                 ("唔好鬱", "唔好郁"),  # "don't move"
                  ("譁", "嘩"),          # "wow"
                  ("噶喇", "㗎喇"),      # a particle
-                 ("你咧", "你呢"),      # "and you?"
+                 ("其實咧，", "其實呢，"),  # "actually..."
                  ("箇", "個"),          # the measure word
-                 ("嗰只狗", "嗰隻狗")]  # "that dog"
+                 ("同一只", "同一隻")]  # "the same one"
         self.assertEqual(len(han.CANTONESE), len(cases))
         for (pattern, replacement), (before, after) in zip(han.CANTONESE, cases):
             with self.subTest(pattern.pattern):
                 self.assertEqual(pattern.sub(replacement, before), after)
                 self.assertEqual(len(after), len(before))
-        self.assertEqual(len("𠮶"), 1)
 
 
 class KnownLimits(unittest.TestCase):
