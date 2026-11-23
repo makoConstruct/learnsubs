@@ -161,7 +161,7 @@ def write_transcript(d: Path, chunks: list[tuple[float, float]], lines: list[tup
     (d / "transcript.json").write_text(json.dumps(
         {"segments": [{"start": a, "end": b, "text": "x"} for a, b in chunks], "words": [], "cost": 0.0,
          "audio": "src_full.wav", "model": "qwen/qwen3-asr-1.7b"}), encoding="utf-8")
-    clock = lambda ms: f"00:00:{ms // 1000:02d},{ms % 1000:03d}"
+    clock = lambda ms: f"00:{ms // 60000:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
     (d / "src.srt").write_text("".join(f"{k + 1}\n{clock(a)} --> {clock(b)}\n{text}\n\n"
                                        for k, (a, b, text) in enumerate(lines)), encoding="utf-8")
 
@@ -189,6 +189,17 @@ class AlignTranscriptTest(unittest.TestCase):
         aligner.align_cue = recorded
         return aligner
 
+    def assert_inside(self, windows, out):
+        """Each line of `out` (src_aligned.json's cues) inside its window, longer than nothing, its words inside it, and
+        none before the end of the one before."""
+        for k, (line, (a, b)) in enumerate(zip(out, windows, strict=True)):
+            with self.subTest(line=k):
+                self.assertTrue(a <= line["start"] < line["end"] <= b, (a, b, line["start"], line["end"]))
+                for w in line["words"]:
+                    self.assertTrue(line["start"] <= w["start"] <= w["end"] <= line["end"])
+                if k:
+                    self.assertLessEqual(out[k - 1]["end"], line["start"])
+
     def test_windows_are_the_chunks_joined_where_a_line_spans_more_than_one(self):
         from learnsubs.align import windows
         self.assertEqual(windows([(0, 2), (2, 5), (5, 9)], [(0, 5), (5, 12)]), [(0, 5, [0, 1]), (5, 12, [2])])
@@ -213,8 +224,9 @@ class AlignTranscriptTest(unittest.TestCase):
         kept.mkdir()
         with trace.recording(kept), contextlib.redirect_stdout(io.StringIO()):
             align_transcript(aligner, self.d, self.yue)
-        # one call a window, with all of its words, and no bounds: the engine's padding and <star> ends
-        self.assertEqual(cues, [(0.0, 10.0, ["你", "好。", "我哋", "走啦。"], ()), (10.0, 20.0, ["佢", "喺度。"], ())])
+        # one call a window, with all of its words, held inside it
+        self.assertEqual(cues, [(0.0, 10.0, ["你", "好。", "我哋", "走啦。"], (0.0, 10.0)),
+                                (10.0, 20.0, ["佢", "喺度。"], (10.0, 20.0))])
         result = json.loads((self.d / "src_aligned.json").read_text())
         self.assertEqual(set(result), {"lang", "audio", "readings", "timing", "cues"})
         self.assertEqual((result["lang"], result["audio"]), ("yue", "src_mono16k.wav"))
@@ -248,7 +260,7 @@ class AlignTranscriptTest(unittest.TestCase):
                  (4000, 8000, "OK，走啦。"),  # "OK, let's go.", a line joined across the first two chunks
                  (9000, 10000, "OK。"),  # no letters at all
                  (10000, 11500, "我哋走啦。"),  # "Let's go."
-                 (12500, 15000, "佢喺度。"),  # "He's here.", heard only past its chunk's end: nothing inside it
+                 (12500, 15000, "佢喺度。"),  # "He's here.", heard only past its chunk's end
                  (16500, 18000, "㗎。")]  # a chunk of only the particle: nothing to align
         chunks = [(0.0, 6.0), (6.0, 12.0), (12.0, 16.0), (16.0, 20.0)]
         write_transcript(self.d, chunks, lines)
@@ -258,25 +270,20 @@ class AlignTranscriptTest(unittest.TestCase):
             align_transcript(aligner, self.d, self.yue)
         self.assertEqual([c[:2] for c in cues], [(0.0, 12.0), (12.0, 16.0)])  # the last window isn't aligned
         result = json.loads((self.d / "src_aligned.json").read_text())
-        self.assertEqual({k: result["timing"][k] for k in ("windows", "untimed_words")}, {"windows": 3, "untimed_words": 6})
+        self.assertEqual({k: result["timing"][k] for k in ("windows", "untimed_words")}, {"windows": 3, "untimed_words": 4})
         out = result["cues"]
         timed = [[w["score"] is not None for w in line["words"]] for line in out]
-        self.assertEqual(timed, [[True, True, True, False], [False, True], [False], [True, True], [False, False], [False]])
+        self.assertEqual(timed, [[True, True, True, False], [False, True], [False], [True, True], [True, True], [False]])
         # The particle and the OK after it share the pause between 咪 and 走: it is split where the second line's cue
-        # starts. "OK。" fills its own pause, up to where the next line's cue starts. The words heard past their window
-        # have none of their own: they are spread over it. A window without letters is its line's.
+        # starts. "OK。" fills its own pause, up to where the next line's cue starts. A window without letters is its
+        # line's.
         self.assertEqual([(w["start"], w["end"]) for w in out[0]["words"][-1:] + out[1]["words"][:1]],
                          [(1.32, 4.0), (4.0, 5.0)])
-        self.assertEqual([(line["start"], line["end"]) for line in out[2:]],
-                         [(9.0, 10.0), (10.0, 10.56), (12.0, 16.0), (16.0, 20.0)])
-        windows = [(0.0, 12.0)] * 4 + [(12.0, 16.0), (16.0, 20.0)]
-        for k, (line, (a, b)) in enumerate(zip(out, windows)):
-            with self.subTest(line=k):
-                self.assertTrue(a <= line["start"] <= line["end"] <= b)
-                for w in line["words"]:
-                    self.assertTrue(line["start"] <= w["start"] <= w["end"] <= line["end"])
-                if k:
-                    self.assertLessEqual(out[k - 1]["end"], line["start"])
+        self.assertEqual([(line["start"], line["end"]) for line in out[2:4] + out[5:]],
+                         [(9.0, 10.0), (10.0, 10.56), (16.0, 20.0)])
+        # The words heard only past their window are placed inside it all the same, and their line with them
+        self.assertTrue(all(12.0 <= w["start"] <= w["end"] <= 16.0 for w in out[4]["words"]))
+        self.assert_inside([(0.0, 12.0)] * 4 + [(12.0, 16.0), (16.0, 20.0)], out)
         # The layer this source makes records its script and its lines in simplified, and is rebuilt as it was.
         layer = source_layer(self.d, self.yue, result)
         self.assertEqual((layer["script"], layer["scripts"]["Hans"]["texts"][0]), ("Hant", "你系咪㗎？"))
@@ -289,6 +296,62 @@ class AlignTranscriptTest(unittest.TestCase):
         self.assertEqual([[(w["surface"], w["start"], w["end"]) for w in line["words"]] for line in again],
                          [[(w["surface"], w["start"], w["end"]) for w in line["words"]] for line in out])
 
+
+    def aligned(self, chunks, lines, said, seconds=30):
+        """align_transcript's lines for a transcript of `chunks` and `lines`, the model hearing `said`; and its calls."""
+        from learnsubs.align import align_transcript
+        write_transcript(self.d, chunks, lines, seconds)
+        calls, cues = [], []
+        with contextlib.redirect_stdout(io.StringIO()):
+            align_transcript(self.aligner(said, calls, cues), self.d, self.yue)
+        return json.loads((self.d / "src_aligned.json").read_text())["cues"], cues
+
+    def test_a_line_with_no_word_of_its_own_is_never_held_to_nothing(self):
+        # "Hello." heard at 1 s, the particle 㗎 alone, "Let's go." heard at 6 s, in one 0-12 s chunk. With the cues
+        # starting at 0.5, 7 and 8 s, or at 0.5, 0.8 and 1 s, the particle's line was held to 6.0-6.0 or 1.26-1.26
+        # (both its cuts at a timed word): it has the time between the two lines' words instead.
+        for starts in ((500, 7000, 8000), (500, 800, 1000)):
+            with self.subTest(starts=starts):
+                out, _ = self.aligned([(0.0, 12.0)], [(starts[0], starts[1], "你好。"), (starts[1], starts[2], "㗎。"),
+                                                      (starts[2], 11000, "我哋走啦。")],
+                                      [(1.0, "nihao"), (6.0, "wodiezoula")])
+                self.assertEqual((out[1]["start"], out[1]["end"]), (1.26, 6.0))
+                self.assert_inside([(0.0, 12.0)] * 3, out)
+        # Two such lines share that time by their cues' lengths: the particle's 1 s, "OK"'s 3 s
+        out, _ = self.aligned([(0.0, 12.0)], [(500, 7000, "你好。"), (7000, 7200, "㗎。"), (7200, 7800, "OK。"),
+                                              (7800, 11000, "我哋走啦。")], [(1.0, "nihao"), (6.0, "wodiezoula")])
+        self.assertEqual([(line["start"], line["end"]) for line in out[1:3]], [(1.26, 2.445), (2.445, 6.0)])
+        self.assert_inside([(0.0, 12.0)] * 4, out)
+        # Where the words either side touch (好 ends at 1.26 s as 我 starts), each gives up its second half
+        out, _ = self.aligned([(0.0, 6.0)], [(500, 1000, "你好。"), (1000, 1200, "㗎。"), (1200, 5000, "我哋走啦。")],
+                              [(1.0, "nihao"), (1.26, "wodiezoula")])
+        self.assertEqual((out[1]["start"], out[1]["end"]), (1.19, 1.39))
+        self.assert_inside([(0.0, 6.0)] * 3, out)
+
+    def test_a_transcript_with_nothing_the_aligner_can_time_is_refused_before_anything_is_paid_for(self):
+        from learnsubs.align import align_transcript
+        # "OK, go." "Yes.": Latin words, which MMS's pinyin has no letters for
+        write_transcript(self.d, [(0.0, 6.0)], [(500, 2000, "OK，go。"), (2500, 4000, "Yes。")])
+        calls, cues = [], []
+        with self.assertRaisesRegex(ValueError, "no words the aligner can time"):
+            align_transcript(self.aligner([], calls, cues), self.d, self.yue)
+        self.assertEqual((calls, cues), ([], []))  # no emissions made: nothing sent to the CTC app
+        self.assertFalse((self.d / "src_aligned.json").exists())
+
+    def test_a_run_of_chunks_too_long_for_one_window_is_aligned_a_chunk_at_a_time(self):
+        from learnsubs.align import MAX_WINDOW_S, windows
+        # six 25 s chunks, a line straddling each boundary (more of it after), and one inside each: one run, 150 s
+        chunks = [(25.0 * k, 25.0 * k + 25) for k in range(6)]
+        lines = sorted([(25 * k + 8, 25 * k + 18) for k in range(6)] + [(25 * k + 23, 25 * k + 30) for k in range(5)])
+        self.assertGreater(150, MAX_WINDOW_S)
+        found = windows(lines, chunks)
+        self.assertEqual(found, [(0.0, 25.0, [0])] + [(25.0 * k, 25.0 * k + 25, [2 * k - 1, 2 * k]) for k in range(1, 6)])
+        self.assertEqual(windows(lines[:4], chunks), [(0.0, 75.0, [0, 1, 2, 3])])  # a run of 75 s stays one
+        out, cues = self.aligned(chunks, [(a * 1000, b * 1000, "我哋走啦。") for a, b in lines],
+                                 [(a + 1, "wodiezoula") for a, b in lines], seconds=160)
+        self.assertEqual([c[:2] for c in cues], [(a, b) for a, b, _ in found])
+        given = {k: (a, b) for a, b, idx in found for k in idx}
+        self.assert_inside([given[k] for k in range(len(lines))], out)
 
 @unittest.skipUnless(HAS_TORCH, "needs torch, torchaudio and soundfile")
 class SaidOrWrittenTest(unittest.TestCase):
