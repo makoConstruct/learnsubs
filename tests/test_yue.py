@@ -310,6 +310,8 @@ class HeardTest(unittest.TestCase):
         from learnsubs.langs import yue
         self.assertEqual(yue.heard("咁富翁都未死噶，嗬？", 6.9), ("咁富翁都未死㗎，嗬？", []))  # "so the rich man isn't dead yet, huh?"
         self.assertEqual(yue.heard("今日嗰个靓仔点啊？", 3.0)[0], "今日嗰個靚仔點啊？")        # "how's that handsome guy today?"
+        # and CantoCaptions' spellings (han.SPELLINGS): "where can I find someone to chat with?"
+        self.assertEqual(yue.heard("我去边度搵人倾计？", 3.0)[0], "我去邊度揾人傾偈？")
 
     def test_every_guard_that_changed_a_chunk_is_named_in_order(self):
         from learnsubs.langs import yue
@@ -775,6 +777,27 @@ class ReadingsTest(unittest.TestCase):
         self.assertEqual(yue.jyutping("佢知就得咯。")[4], "lo3")  # "as long as he knows, that's fine"
         self.assertEqual(yue.jyutping("咯血")[0], "gok1")  # "cough blood": as ToJyutping reads it
         self.assertEqual(yue.jyutping("咯痰")[0], "gok1")  # "cough phlegm"
+
+    def test_a_particle_closing_a_clause_is_read_as_the_conventions_write_it(self):
+        # CantoCaptions' particle table, where ToJyutping reads another syllable (another word's: 哩 li1 "this", 嚕 lou1
+        # of 嚕囌 "nagging"); the tone of the others is left, a transcript doesn't write it
+        from learnsubs.langs import yue
+        last = lambda text: yue.jyutping(text)[len(text.rstrip("。？！，")) - 1]
+        for text, reading in (("奇妙哩。", "le5"),       # "how odd" (HKCanCor, read le5 there)
+                              ("唔得㗇", "gaa5"),        # "that won't do"
+                              ("好嘢嚱？", "he2"),       # "great, eh?"
+                              ("佢走咗嚛。", "lok3"),     # "he's gone now"
+                              ("準備好嚕。", "lu3")):     # "it's ready" (Tatoeba)
+            self.assertEqual(last(text), reading, text)
+        self.assertEqual(yue.jyutping("佢走咗嚛喎")[3], "lok3")  # before another particle
+        # not inside a word, nor before a word or 下: "gurgle", "mile", "this one", "this time"
+        self.assertEqual(last("咕嚕。"), yue._converter().get_jyutping_list("咕嚕。")[1][1])  # as ToJyutping reads it
+        self.assertEqual(yue.jyutping("一英哩。")[2], yue.jyutping("一英哩")[2])
+        self.assertEqual(yue.jyutping("哩個")[0], "li1")
+        self.assertEqual(yue.jyutping("哩下")[0], "li1")
+        # the pairs that differ only in tone, or in n and l, are left: 嗎 maa1, 呀 aa3, 呢 ne1, 嗱 naa4
+        for text, reading in (("係嗎？", "maa1"), ("係呀。", "aa3"), ("你呢？", "ne1")):
+            self.assertEqual(last(text), reading, text)
 
     def test_下_after_逗_is_a_bit(self):
         from learnsubs.langs import yue

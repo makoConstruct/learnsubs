@@ -7,7 +7,8 @@ Each part rests on an experiment in work/chinese-support/experiments:
   mai6 "isn't it", 唧 zek1, 坐 co5 "sit", and 下 haa5 "a bit" after 23 verbs: 睇下 "have a look") and 呀 read aa3.
   About 1.3 wrong readings per 100 characters on film (medium confidence; about 2 without the overrides). And words
   real runs read wrong (_WORDS): the particle 咯 lo3, 行 hong4 "trade" in 行外人 "outsider" and 行內人 "insider", and
-  下 haa5 after 逗 "tease" (逗下 "tease a bit").
+  下 haa5 after 逗 "tease" (逗下 "tease a bit"). And five particles closing a clause as CantoCaptions' table reads
+  them, where ToJyutping reads another syllable (_PARTICLES: 哩 le5, not li1).
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
@@ -63,6 +64,20 @@ _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學�
 # (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next". Not 下邊
 # "underneath": 下 "a bit" before 邊個 "who", 邊度 "where" is commoner (睇下邊個先到 "let's see who arrives first").
 _DOWN_WORDS = ("下午", "下面", "下次", "下晝")
+# The sentence-final particles of CantoCaptions' table (github.com/notHulK11/CantoCaptions, README "Simple
+# Sentence-final Particles", read 2026-11-24; its readings followed, none of its text used), one character for each
+# syllable and tone. ToJyutping disagrees with it at 26 of its 52 characters closing a line. 21 are left: 19 differ by
+# tone alone or by n and l (嗎 maa1 for maa5, 呀 aa3 for aa4, 呢 ne1 for le1), 𡅅 by tone and ng (ngaak6 for aak3),
+# and 嘞 laa3 for laak3, which dictionaries give too; a transcript's characters come from a recogniser that writes no
+# tone, so the table's tone is not known to be what was said. These five ToJyutping reads as another syllable,
+# another word's (哩 li1, as 呢 "this" in HKCanCor's spelling; 嚕 lou1 of 嚕囌 "nagging"), and closing a clause they
+# are read as the table has them (_house). On E7's references (HKCanCor, CantoMap, 500 film lines; 2026-11-24,
+# work/cantonese-followups/conventions) only 哩 occurs so: 2 readings made right (奇妙哩 "how odd" le5), none made wrong
+# that were right, 2 of HKCanCor's 哩 "this" before a comma (最後哩, "the last... this") read le5 for li1 where it says
+# ni1. None occurs in the three transcripts measured.
+_PARTICLES = {"㗇": "gaa5", "嚱": "he2", "哩": "le5", "嚛": "lok3", "嚕": "lu3"}
+_TABLE = frozenset("吖嗄啊呀咓𠻺𡅅罷噃𠺢𠿪㗎嘎㗇噶𠺝𠸏嘅啩吓下嚱嗬啦𠸎喇嗱嚹嘞呢咧哩囖咯囉嚛嚕嘛嗎咩𠻹哇喎啝𡁜吒咋喳𠾵咤啫唧")
+_CLAUSE_END = frozenset(" ,.?!…~，。？！、～；;：:」』\"”")
 
 # What a line is cut into before PyCantonese: a number expression, a Latin word, a stretch of Han characters
 _NUMBER = r"(?:(?:US|HK)?\$)?\d+(?:,\d{3})*(?:[.:：/-]\d+)?%?"  # ： a full-width colon, in a time (3：15)
@@ -91,18 +106,31 @@ def _converter():
 def _house(text: str, i: int, reading: str | None) -> str | None:
     """The house rules, on a character as it stands: 呀 aa3 (ToJyutping reads 呀嘛 aa6 maa5); 吓 haa2 "huh?" where it is
     an utterance of its own (the line's first character, or the first after a mark or a space: 吓？, 吓，我冇 "huh, I
-    didn't"), else haa5 "a bit" after a word (睇吓我 "take a look at me", 高少少吓 "a bit higher"), whatever the verb."""
+    didn't"), else haa5 "a bit" after a word (睇吓我 "take a look at me", 高少少吓 "a bit higher"), whatever the verb;
+    a particle of _PARTICLES closing a clause (_closes) as CantoCaptions' table reads it (奇妙哩 "how odd": le5)."""
     c = text[i]
     if c == "呀":
         return "aa3"
     if c == "吓":
         return "haa5" if i and text[i - 1].isalnum() else "haa2"
+    if c in _PARTICLES and _closes(text, i):
+        return _PARTICLES[c]
     return reading
+
+
+def _closes(text: str, i: int) -> bool:
+    """Whether text[i] closes a clause as a particle: the line's last character, or before a mark or another particle
+    of the table (but 下 or 罷: 哩下 "this time"), and inside no word of the lexicon (咕嚕 "gurgle", 英哩 "mile")."""
+    after = text[i + 1:i + 2]
+    if after and not (after in _CLAUSE_END or after in _TABLE - {"下", "罷"}):
+        return False
+    return not any(text[s:e] in _lexicon() for s in range(max(0, i - 3), i + 1)
+                   for e in range(max(i + 1, s + 2), min(len(text), s + 4) + 1))
 
 
 def jyutping(text: str) -> list[str | None]:
     """One reading per character of `text`, None where it has none (a mark, a Latin letter, a digit): ToJyutping with
-    the overrides, on the whole line, then the house rules for 呀 and 吓 (_house)."""
+    the overrides, on the whole line, then the house rules for 呀, 吓 and five particles (_house)."""
     return [_house(text, i, r) for i, (_, r) in enumerate(_converter().get_jyutping_list(text))]
 
 
