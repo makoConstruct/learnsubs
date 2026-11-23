@@ -694,7 +694,7 @@
 	video-player { display: block; margin-top: 8px; }
 	.learn-player:not(:fullscreen):not(.expanded) .viewport { --fit-h: max(180px, calc(100dvh - var(--player-head) - 88px)); flex: none; height: var(--fit-h); aspect-ratio: auto; }
 	.learn-player.tight:not(:fullscreen):not(.expanded) .viewport { height: auto; aspect-ratio: var(--ar); max-height: var(--fit-h); }
-	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: var(--player-frame); color: #f5f5f5; width: 100%; border-radius: 8px; overflow: hidden; }
+	.learn-player { --hl: #ececea; display: flex; flex-direction: column; background: var(--player-frame); color: #f5f5f5; width: 100%; overflow: hidden; }
 	/* The chat, when there is one, runs the stage's full height beside the picture and its controls. */
 	.stage { display: flex; min-height: 0; }
 	.main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
@@ -719,7 +719,7 @@
 	.plain-subtitles { position: absolute; bottom: 6%; left: 4%; right: 4%; pointer-events: none; text-align: center; white-space: pre-line; font-size: calc(clamp(14px, 4cqh, 42px) * var(--size)); line-height: 1.3; color: oklch(.97 0 0); text-shadow: 0 1px 3px oklch(.1 0 0), 1px 0 2px oklch(.1 0 0), -1px 0 2px oklch(.1 0 0); }
 	.controls { position: relative; flex-shrink: 0; padding: 0 14px 8px; background: var(--player-controls); color-scheme: dark; }
 	.control-row { display: flex; align-items: center; gap: 4px; }
-	.icon-button, select { font: inherit; color: #d5cdc9; background: transparent; border: 0; border-radius: 6px; cursor: pointer; transition: background 120ms, color 120ms; }
+	.icon-button, select { font: inherit; color: #d5cdc9; background: transparent; border: 0; cursor: pointer; transition: background 120ms, color 120ms; }
 	.icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; flex-shrink: 0; }
 	.play { color: #fff; }
 	.icon-button:disabled { opacity: 0.3; cursor: default; }
@@ -742,8 +742,8 @@
 		.speed-control select, .speed-control select::picker(select) { appearance: base-select; }
 		.speed-control select { align-items: center; }
 		.speed-control select::picker-icon { display: none; }
-		.speed-control select::picker(select) { margin-block: 4px; padding: 4px; border: 1px solid #ffffff1f; border-radius: 8px; background: #2b2420; box-shadow: 0 6px 24px #0008; }
-		.speed-control option { padding: 6px 10px; border-radius: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+		.speed-control select::picker(select) { margin-block: 4px; padding: 4px; border: 0; background: #2b2420; box-shadow: 0 6px 24px #0008; }
+		.speed-control option { padding: 6px 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 		.speed-control option:hover, .speed-control option:focus-visible { background: #ffffff14; outline: none; }
 		.speed-control option:checked { color: #fff; }
 		.learn-player:is(:fullscreen, .expanded) .speed-control select::picker(select) { position-area: block-start span-inline-end; position-try-fallbacks: none; }
@@ -753,8 +753,8 @@
 	}
 	media-time-slider, media-volume-slider { position: relative; display: flex; align-items: center; height: 24px; cursor: pointer; touch-action: none; }
 	media-volume-slider { width: 64px; height: 40px; }
-	media-slider-track { position: absolute; left: 0; right: 0; height: 3px; border-radius: 4px; background: #ffffff24; }
-	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; border-radius: inherit; }
+	media-slider-track { position: absolute; left: 0; right: 0; height: var(--line); background: #ffffff24; }
+	media-slider-buffer, media-slider-fill { position: absolute; left: 0; height: 100%; }
 	media-slider-buffer { width: var(--media-slider-buffer); background: #ffffff30; }
 	media-slider-fill { width: var(--media-slider-fill); background: var(--hl); }
 	media-volume-slider media-slider-fill { background: #bcb0aa; }
@@ -763,23 +763,21 @@
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
 	/* The time under the pointer on the timeline, and a picture of the film there: above the timeline, over the foot of
 	   the picture; where the controls are at the screen's top, under them. */
-	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid #ffffff1f; border-radius: 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
+	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
 	.scrub-preview.scrubbing { visibility: visible; }
 	.scrub-preview.pictured:not(.in-picture) { padding: 4px 4px 3px; }
-	.scrub-preview canvas { display: none; border-radius: 3px; }
+	.scrub-preview canvas { display: none; }
 	.scrub-preview.pictured:not(.in-picture) canvas { display: block; }
 	/* ... or over the film, covering its subtitles, which are of where it plays. */
 	.scrub-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; visibility: hidden; }
 	.scrub-picture.shown { visibility: visible; }
 	.learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { bottom: auto; top: calc(100% + 52px); }
-	.loop-range { position: absolute; top: -3px; height: 9px; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
+	.loop-range { position: absolute; top: -3px; height: calc(var(--line) + 6px); background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
-	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; border-radius: 0; }
-	/* On a phone the frame runs to the screen's edges. */
-	@media (max-width: 700px) {
-		.learn-player:not(:fullscreen):not(.expanded) { width: 100vw; margin-inline: calc(50% - 50vw); border-radius: 0; }
-	}
+	.learn-player:fullscreen, .learn-player.expanded { width: 100%; height: 100%; }
+	/* The frame runs to the page's edges (the body's width, which leaves out a scrollbar). */
+	.learn-player:not(:fullscreen):not(.expanded) { width: 100cqw; margin-inline: calc(50% - 50cqw); }
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .stage, .learn-player.expanded .stage { flex: 1; position: relative; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
