@@ -6,6 +6,7 @@
 	import { langWordGap, trText } from './ass';
 	import { langTag, scriptFont, textDir } from '../languages';
 	import type { Theme, Word } from './learnsub';
+	import { P3_QUERY, parseP3, srgbToP3 } from './wide-gamut';
 
 	let {
 		blocks,
@@ -19,6 +20,7 @@
 		position = 'bottom',
 		study = false,
 		stilled = false,
+		wide = undefined,
 		reach = $bindable(0)
 	}: {
 		blocks: Block[]; time: number; theme: Theme; unit?: string; lang?: string; trLang?: string;
@@ -29,6 +31,9 @@
 		study?: boolean;
 		/** With `study`: no word is active, so every word is at rest in its colour. */
 		stilled?: boolean;
+		/** With `study`: the sets' colours in Display P3 (theme pause_colors_p3) rather than sRGB (pause_colors). By
+		 * default, where this browser and the screen its window is on show P3. */
+		wide?: boolean;
 		/** How far into the layer from its edge (its top, or its bottom) its shown lines reach, in px (0 with none), for what
 		 * is drawn beside them (Signs.svelte's card). */
 		reach?: number;
@@ -39,7 +44,16 @@
 
 	const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 	let idle = $derived(rgb(theme.idle_color)), active = $derived(rgb(theme.active_color)), oc = $derived(rgb(theme.outline_color));
+	let activeP3 = $derived(srgbToP3(active));
 	let shown = $derived(visible(blocks, time));
+	// Whether the screen shows Display P3, following the window to another screen.
+	let showsP3 = $state(false);
+	$effect(() => {
+		const q = matchMedia(P3_QUERY), seen = () => (showsP3 = q.matches);
+		seen();
+		q.addEventListener('change', seen);
+		return () => q.removeEventListener('change', seen);
+	});
 
 	let layerBox: HTMLElement;
 	function measure() {
@@ -69,12 +83,13 @@
 	let srcSide = $derived(side(lang, srcScript)), trSide = $derived(side(trLang, trScript));
 
 	/** Styles for the outline layer and the fill layer of one word at activation a (render.py's Look), going from `base`
-	 * at rest to the active colour. */
-	function look(a: number, plain: boolean, base = idle) {
+	 * at rest to the active colour; with `p3`, `base` is Display P3 channels (0–1) and the word is drawn in P3. */
+	function look(a: number, plain: boolean, base = idle, p3 = false) {
 		const th = theme, top = plain ? th.tr_only_opacity : th.active_opacity;
 		const rs = th.above_size / th.src_size; // readings are outlined in proportion
 		const op = th.idle_opacity + (top - th.idle_opacity) * a;
-		const col = `rgb(${base.map((c, k) => c + (active[k] - c) * a).join(' ')} / ${op})`;
+		const to = p3 ? activeP3 : active, mix = base.map((c, k) => c + (to[k] - c) * a);
+		const col = p3 ? `color(display-p3 ${mix.map((c) => +c.toFixed(4)).join(' ')} / ${op})` : `rgb(${mix.join(' ')} / ${op})`;
 		const px = (x: number) => `calc(${x.toFixed(3)} * var(--u))`;
 		return {
 			outline: `-webkit-text-stroke:${px(2 * (th.outline + th.thicken * a))} rgb(${oc.join(' ')} / ${op});` +
@@ -85,14 +100,15 @@
 		};
 	}
 	type Look = ReturnType<typeof look>;
-	let pause = $derived(study ? theme.pause_colors.map(rgb) : []);
+	let p3 = $derived(wide ?? showsP3);
+	let pause = $derived(study ? (p3 ? theme.pause_colors_p3.map(parseP3) : theme.pause_colors.map(rgb)) : []);
 	/** The look of a block's src word k, or with `tr` its translated word k. With `study`, where the block draws its links,
 	 * a word goes from its set's colour, and is at rest while `stilled`. */
 	function wordLook(b: Block, k: number, tr = false): Look {
 		const a = (tr ? b.trAct : b.srcAct)[k](time), plain = tr && !b.sharp;
 		if (!study || !b.sharp) return look(a, plain);
 		const set = (tr ? b.trSet : b.srcSet)[k];
-		return look(stilled ? 0 : a, plain, set < 0 ? idle : pause[set % pause.length]);
+		return set < 0 ? look(stilled ? 0 : a, plain) : look(stilled ? 0 : a, plain, pause[set % pause.length], p3);
 	}
 	/** A gloss's styles: always in the translation's font, which the spoken line's own would otherwise override, each of
 	 * its lines a row of the readings' height (plan.ts counts them so), at rest in the idle colour and outlined as a
