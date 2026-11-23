@@ -126,6 +126,15 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   Romantic Comedy SNAFU* S02E04) is chosen; the job's fit check then refuses it at alignment. On the 615 files of the
   media server and the test media folder (2026-11-18), the tiers chose a track in 478 more of 1,333 file-and-language
   cases and changed one earlier choice (Terminator Salvation: `Full` over `SDH`).
+- **A Chinese track's text decides between Chinese and Cantonese, once the form has read it.** Hong Kong releases tag
+  written Cantonese (the spoken words) and standard written Chinese (a translation of them) alike `chi` or `zh`. A
+  subtitle track whose tag or name says Chinese or Cantonese is in the one its text reads as (`trackLanguage`, from the
+  track's `textLanguage`: `languageFromText` in `text-language.ts`, two distinct characters of written Cantonese such as
+  嘅 "of", 唔 "not", 佢 "he" and 哋 (plural) in its first 400 lines), and only between those two: text read as anything else, or not read, leaves
+  the tag's language. The debugger notes such a track as `in zh, by its text` (or `yue`). A supplied translation's
+  language (`subtitleLanguage`) goes the same way. Written Cantonese in simplified characters is never a Cantonese
+  film's spoken line (the design's decision D8: the film is transcribed), however its script is known: by its tag or
+  name (`trackScript`), else by its text (`textScript`, `hanScript`).
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to

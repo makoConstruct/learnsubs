@@ -1,5 +1,8 @@
-/** What language a subtitle track or file is in, when nothing tags it: its name, then its text. */
-import { isTranslationLanguage, languageFromName, normalizeLanguage } from '../languages';
+/** What language a subtitle track or file is in, when nothing tags it: its name, then its text; and, for one tagged or
+ * named Chinese or Cantonese, which of the two its text is. */
+import { isChinese, isTranslationLanguage, languageFromName, normalizeLanguage } from '../languages';
+import type { HanScript } from '../learnsub/v3';
+import { hanScript } from '../render/han-script';
 import { assText, parseTimed } from './parse';
 
 /** A subtitle file's dialogue lines, as plain text: SRT and WebVTT cues, or an ASS script's Dialogue lines. */
@@ -68,8 +71,16 @@ export function languageFromText(lines: readonly string[]): string | null {
 	return isTranslationLanguage(best.code) ? best.code : null;
 }
 
+/** What a subtitle file's dialogue is in, each left out where its text doesn't say: its language (languageFromText) and
+ * its Chinese script (hanScript). A track's textLanguage and textScript (track-choice.ts TrackChoice). */
+export function textTraits(text: string): { textLanguage?: string; textScript?: HanScript } {
+	const lines = dialogueTexts(text), textLanguage = languageFromText(lines), textScript = hanScript(lines);
+	return { ...(textLanguage ? { textLanguage } : {}), ...(textScript ? { textScript } : {}) };
+}
+
 /** A subtitle file's or track's language: its tag, its name (a file's, `film.fr.srt` or `Film French.srt`), its text,
- * else `fallback`. Only a language a translation can be in counts. */
+ * else `fallback`. Only a language a translation can be in counts. Where the tag or the track's name says Chinese or
+ * Cantonese and the text is one of them, the text's: Hong Kong releases tag written Cantonese and written Chinese alike. */
 export function subtitleLanguage(source: { tag?: string; name?: string; fileName?: string }, lines: readonly string[] | undefined, fallback: string): string {
 	const usable = (code: string | null | undefined) => (code && isTranslationLanguage(code) ? code : undefined);
 	const tag = source.tag ? normalizeLanguage(source.tag) : undefined;
@@ -80,5 +91,11 @@ export function subtitleLanguage(source: { tag?: string; name?: string; fileName
 		for (const part of parts.slice(-2).reverse()) if (/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(part) && usable(normalizeLanguage(part))) return normalizeLanguage(part);
 		return usable(languageFromName(parts.slice(-2).join(' ')));
 	};
-	return usable(tag) ?? usable(source.name && languageFromName(source.name)) ?? fromFile() ?? usable(lines && languageFromText(lines)) ?? fallback;
+	const fromText = () => usable(lines && languageFromText(lines));
+	const labelled = usable(tag) ?? usable(source.name && languageFromName(source.name));
+	if (labelled) {
+		const read = isChinese(labelled) ? fromText() : undefined;
+		return read && isChinese(read) ? read : labelled;
+	}
+	return fromFile() ?? fromText() ?? fallback;
 }

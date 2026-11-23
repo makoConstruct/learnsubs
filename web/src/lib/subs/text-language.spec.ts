@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dialogueTexts, languageFromText, subtitleLanguage } from './text-language';
+import { dialogueTexts, languageFromText, subtitleLanguage, textTraits } from './text-language';
 
 const lines = (text: string) => Array.from({ length: 30 }, () => text);
 
@@ -54,6 +54,31 @@ describe('subtitleLanguage', () => {
 	});
 	it('trusts a code only at the end of a file name, where players put it', () => {
 		expect(subtitleLanguage({ fileName: 'It.Follows.2014.srt' }, undefined, 'de')).toBe('de');
+	});
+	// "I don't know what you want, but now isn't the time; they're all here", in written Cantonese; "I don't know what
+	// you want, but now isn't the time", in written Chinese.
+	const cantonese = lines('我唔知你想點，但係而家唔係時候，佢哋都喺度。'), writtenChinese = lines('我不知道你想要什么，但现在不是时候。');
+	it('takes a Chinese track\'s text over its tag or name, between written Chinese and written Cantonese only', () => {
+		expect(subtitleLanguage({ tag: 'zh' }, cantonese, 'en')).toBe('yue');
+		expect(subtitleLanguage({ tag: 'yue' }, writtenChinese, 'en')).toBe('zh');
+		expect(subtitleLanguage({ name: '中文' }, cantonese, 'en')).toBe('yue'); // 中文 "Chinese"
+		expect(subtitleLanguage({ tag: 'zh' }, undefined, 'en')).toBe('zh');
+		expect(subtitleLanguage({ tag: 'zh' }, lines('お前が何をしたいのか分からないけど、今はその時じゃない。'), 'en')).toBe('zh'); // Japanese text
+		expect(subtitleLanguage({ tag: 'en' }, cantonese, 'de')).toBe('en');
+	});
+});
+
+describe('textTraits', () => {
+	const srt = (line: string) => Array.from({ length: 30 }, (_, i) => `${i + 1}\n00:00:${String(i + 10).padStart(2, '0')},000 --> 00:00:${String(i + 10).padStart(2, '0')},900\n${line}\n`).join('\n');
+	it('is the language and the Chinese script a subtitle file\'s dialogue is in', () => {
+		expect(textTraits(srt('我唔知你想點，但係而家唔係時候，佢哋都喺度。'))).toEqual({ textLanguage: 'yue', textScript: 'Hant' });
+		expect(textTraits(srt('我唔知你想点，但系而家唔系时候，佢哋都喺度。'))).toEqual({ textLanguage: 'yue', textScript: 'Hans' }); // the same, simplified
+		expect(textTraits(srt('我不知道你想要什么，但现在不是时候。'))).toEqual({ textLanguage: 'zh', textScript: 'Hans' });
+		expect(textTraits(srt('我不知道你想要什麼，但現在不是時候。'))).toEqual({ textLanguage: 'zh', textScript: 'Hant' }); // the same, traditional
+	});
+	it('leaves out what it cannot tell', () => {
+		expect(textTraits('')).toEqual({});
+		expect(textTraits(srt('I don’t know what you want from me, but this is not the way to do it.'))).toEqual({ textLanguage: 'en' });
 	});
 });
 

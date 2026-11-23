@@ -4,15 +4,29 @@ import type { HanScript } from '../learnsub/v3';
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
 	isForced?: boolean; commentary?: boolean; description?: boolean; original?: boolean;
+	/** What a subtitle track's dialogue was read as (text-language.ts textTraits), set by whoever has read it (the Get
+	 * page): its language and its Chinese script. They decide only between written Chinese and written Cantonese, for a
+	 * track whose tag or name says one of them (trackLanguage, simplifiedCantonese); absent, the tag and name decide. */
+	textLanguage?: string; textScript?: HanScript;
 }>;
 
 const words = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
-export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name'>): string {
+/** A track's language: its tag's, else its name's ('und' for neither). Where that is Chinese or Cantonese and the
+ * track's text was read as one of them (textLanguage), the text's: Hong Kong releases tag written Cantonese and written
+ * Chinese alike `chi` or `zh`. Any other language its text was read as changes nothing. */
+export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name' | 'textLanguage'>): string {
+	const labelled = labelLanguage(track), text = track.textLanguage;
+	return text && isChinese(labelled) && isChinese(text) ? text : labelled;
+}
+/** A track's language by its tag, else its name, with nothing of its text. */
+function labelLanguage(track: Pick<TrackChoice, 'language' | 'name'>): string {
 	const tag = normalizeLanguage(track.language);
 	if (tag && !['und', 'mul', 'zxx', 'mis'].includes(tag)) return tag;
 	return languageFromName(track.name) ?? 'und';
 }
+/** The debugger's note on a track in `language` (trackLanguage): where its text, not its tag or name, gave it, it says so. */
+const languageNote = (t: TrackChoice, language: string) => `in ${language}${language === labelLanguage(t) ? '' : ', by its text'}`;
 
 /** The words of an audio track's title that say it is Mandarin, lower-case: the entries of `zh`'s names that name the
  * spoken variety, not a script (简中, 繁中, chs and cht name scripts). The design's audio rule ("A Cantonese film's
@@ -299,8 +313,9 @@ const TIER_NOTES = ['plain', 'qualified', 'SDH', 'other label', 'secondary'];
 const TIER_RULES = ['only-plain', 'qualified', 'sdh', 'other-label', 'secondary'];
 const TIER_TRACKS = ['a plain track', 'a qualified track', 'an SDH track', 'a track with another label', 'a secondary track'];
 /** Whether `t` is Cantonese in simplified characters: never a Cantonese film's spoken line, until such tracks are measured
- * against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese is a candidate. */
-const simplifiedCantonese = (t: TrackChoice, language: string) => language === 'yue' && trackScript(t) === 'Hans';
+ * against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese is a candidate.
+ * Its script is what its tag or name says (trackScript), else what its text was read as (textScript). */
+const simplifiedCantonese = (t: TrackChoice, language: string) => language === 'yue' && (trackScript(t) ?? t.textScript) === 'Hans';
 /** The full tracks in `language` whose label is of `kind`. */
 function spokenCandidates(tracks: readonly TrackChoice[], language: string, kind: LabelKind): TrackChoice[] {
 	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && !simplifiedCantonese(t, language)
@@ -389,7 +404,7 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 		const tier = tiers.findIndex((tier) => tier.includes(t));
 		const note = tier >= 0 ? TIER_NOTES[tier] + (tier > chosenTier ? `; ${TIER_TRACKS[chosenTier]} comes first` : '')
 			: !t.supported ? 'unsupported' : isPartialSubtitle(t) ? 'partial'
-			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : simplifiedCantonese(t, lang) ? 'in simplified characters'
+			: trackLanguage(t) !== lang ? languageNote(t, trackLanguage(t)) : simplifiedCantonese(t, lang) ? 'in simplified characters'
 			: `names another language: ${t.name}`;
 		return { number: t.number, score: null, note };
 	});
