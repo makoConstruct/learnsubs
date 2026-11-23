@@ -24,6 +24,8 @@ dependencies = [
     "pypinyin>=0.55.0",
     "cn2an>=0.5.24",
     "icu4py>=1.1.0",
+    # Replaced opencc-python-reimplemented (2026-11-23). Both install into site-packages/opencc/, so an environment that
+    # had the old one needs `uv sync` then `uv sync --reinstall-package opencc`, or `import opencc` fails.
     "OpenCC==1.4.2",
     "kiwipiepy>=0.24.1",
     "ko-pron>=1.3",

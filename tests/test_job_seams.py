@@ -358,8 +358,8 @@ class SourceScriptTest(unittest.TestCase):
 
     def test_a_new_job_on_a_simplified_source_carries_traditional_without_asking_a_model(self):
         # The rendering is s2tw's: an offline run sends nothing for it. SIMPLIFIED is TRADITIONAL's first five lines in
-        # simplified characters, and "we eat noodles", whose 面 s2tw writes as 麵: 20 characters only simplified
-        # writes, so the script is the lines', not Chinese's default.
+        # simplified characters, and "we eat noodles", whose 面 s2tw writes as 麵. (Hans is also Chinese's default, so
+        # this pins that nothing is asked, not that the script was detected: the traditional job above pins that.)
         source, scripts = self.new_job(SIMPLIFIED)
         self.assertEqual((source["script"], source["texts"]), ("Hans", SIMPLIFIED))
         self.assertEqual(source["scripts"], {"Hant": {"texts": [han.to_hant(line) for line in SIMPLIFIED]}})

@@ -81,7 +81,7 @@ timed by the forced aligner, as supplied subtitles are.
 - Real money: no change to balances, ledger rows or card fields. A job's price must still cover what it now does
   (the estimator's terms are named below).
 - Text is stored as written. A rendering never replaces it.
-- Conversions used here keep length: one code point in, one out (measured on 20,749 lines, no exception), so a
+- Conversions used here keep length: one code point in, one out (measured on 23,375 lines, 20,749 traditional and 2,626 simplified, no exception), so a
   rendering's lines have the same positions as the stored ones.
 - Layers stay format 5: new fields are optional, and a reader that doesn't know them shows the stored script.
 - The site's catalogues follow CLAUDE.md: Claude writes and reviews every message; no translation service or model.
@@ -143,10 +143,11 @@ One module, `learnsubs/langs/han.py`, pipeline only. The site never converts.
     wrong at about 1% of these positions and the model changes about 3% of the ones it had right: on Link Click
     S01E01 the model fixed 2 characters and broke 7 (`s2tw` matched the official track at 197 of 199 positions, the
     model's text at 193). It cost $0.001 a film. A pass that asks only at the few characters where `s2tw`'s errors
-    concentrate was not tried; the 16 known errors are kept as a test fixture for it, and the removed code is commit
-    e09aa93f.
+    concentrate was not tried; the 16 known errors are kept as a test fixture for it, and the removed code is
+    in commits e09aa93f, d1bd9ac1 and 499cd8bd ("Where a simplified character has several traditional forms, the gloss
+    model chooses" and the two after it), taken out in 20b7da14.
 - A conversion that changes any line's length is not used: the layer is written with no rendering, and the trace
-  says so. The figure above is from 20,749 lines, not from every phrase the tables hold.
+  says so. The figure above is from 23,375 lines, not from every phrase the tables hold.
 
 `layers.py` adds the rendering to source and translation layers alike, after pairing and scoring, which never see it.
 
@@ -360,7 +361,7 @@ Cantonese job includes the aligner's time, which a transcribed job in other lang
 
 - **Conversion:** a shared fixture of lines with their two renderings (the 16 places `s2tw` erred on the official
   tracks, 嗰, the six exceptions), read by Python and by the site's rendering tests; length kept on the experiment's
-  20,749 lines, run once, not in CI.
+  23,375 lines, run once, not in CI.
 - **Layers:** a traditional Mandarin source and a simplified gloss each carry `script` and the other rendering; a layer
   in one script only has no field; old layers load.
 - **The site:** `rebuild`, `inScript` and the `.ass` export on a source-side rendering; the preference derived from
