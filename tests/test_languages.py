@@ -144,6 +144,24 @@ class NotedWordsTest(unittest.TestCase):
         # a supplied simplified source is read as tokenize reads it (in_script): its 啰 is 囉
         self.assertEqual(langs.in_script(langs.get("yue"), "Hans").noted(["係", "啰"]), {"啰": noted(["咯"])["咯"]})
 
+    def test_a_cantonese_particle_character_in_an_ordinary_word_has_no_note(self):
+        noted = langs.get("yue").noted
+        # 呢 "this" before a measure word, a number, 度 "here" and the like, or itself again; the particle elsewhere,
+        # last in its line too
+        for line in (["放低", "啊", "呢", "個"], ["我", "呢", "度"], ["呢", "呢", "幾副"], ["呢", "啲", "賣", "㗎"],
+                     ["呢", "邊", "都"], ["呢", "排", "好忙"], ["呢", "三", "日"], ["呢", "張", "嘢"]):
+            with self.subTest(line=line):
+                self.assertNotIn("呢", noted(line))
+        for line in (["有咩", "分別", "呢"], ["門面", "靚啲", "呢", "我", "諗"], ["叫", "我", "嚟", "呢", "同", "你"]):
+            with self.subTest(line=line):
+                self.assertIn("呢", noted(line))
+        # a word the tokenizer splits: 喇叭 "horn", 喇嘛 "lama", 升呢 "level up", 啫哩 "jelly"
+        self.assertEqual(noted(["按", "喇", "叭"]), {})
+        self.assertEqual(noted(["佢", "係", "喇", "嘛"]), {})
+        self.assertEqual(noted(["升", "呢", "喇"]), {"喇": noted(["喇"])["喇"]})
+        self.assertEqual(noted(["食", "啫", "哩"]), {})
+        self.assertIn("喇", noted(["好", "喇"]))
+
     def test_cantonese_notes_are_all_labels_which_every_translation_language_can_be_told(self):
         # a translation language without the notes written is told notes whose roles are all labels (wordgloss._labels)
         for word in "嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟".split():

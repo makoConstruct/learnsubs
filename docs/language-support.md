@@ -599,16 +599,35 @@ in one asking each. 嘅 had five labels in one clip. Cantonese now has notes (`y
 嘅 㗎 啊 啦 咯 喎 啫 嘛 呢 嚟, every role a label, with the other spellings of each told the same note (喇 啦's, 呀 吖
 啊's and so on); 畀 "give, let, by" was tried and dropped (its glosses as right without a note). With them, 0 bare
 labels in every asking (Japanese, told the labels as the fallback gives them: 9 of 78 before, 0 after). Tokens
-judged right / wrong / unsure, before → after (two askings each on the first excerpt, one on the second): into
-Chinese 32/2/4 and 29/2/1 → 78/8/7 and 77/9/7 of 93, and 30/2/0 of 105 → 93/7/14 of 114 (a unit unglossed before);
-into English 36/8/0 and 42/10/0 → 73/1/4 and 73/2/3 of 78, and 54/13/7 → 95/4/15 of 114. The rest before were bare
-labels or the particle repeated; a gloss that is the Mandarin or English word for the use (的, 吧, 罢了 "that's all")
-counts as right. Still wrong after: 嘅 closing a line labelled a modifier (左右佢嘅喎 "can't sway him, you know"), 喎
-objecting labelled hearsay, 啊 after a topic labelled an exclamation. Glosses of the words without notes changed 7.9% (Chinese) and 18.6% (English) between before and after,
-against 8.3% and 14.7% between the two askings before; no unit was left without glosses after (1 of 633 before). The
-requests cost about 14% more ($0.021 to $0.024 per 1,000 units). The judgements are Claude's, a non-fluent reader's;
-no fluent speaker checked the notes or the glosses. Notes written in English and Chinese only: the other 76
-translation languages are told the labels the fallback asks for.
+judged right / wrong / unsure, before → after (two askings each on the first excerpt, one on the second; the first
+notes, before the fix below): into Chinese 32/2/4 and 29/2/1 → 79/8/6 and 78/9/6 of 93, and 30/2/0 of 105 → 92/8/14
+of 114 (a unit unglossed before); into English 36/8/0 and 42/10/0 → 73/2/3 and 73/3/2 of 78, and 54/13/7 → 94/5/15
+of 114. The rest before were bare labels or the particle repeated; a gloss that is the Mandarin or English word for
+the use (的, 吧, 罢了 "that's all") counts as right. Still wrong after: 嘅 closing a line labelled a modifier
+(左右佢嘅喎 "can't sway him, you know"), 啊 after a topic labelled an exclamation.
+
+A review found the first notes told 呢 "this" (呢|個 "this one", 呢|度 "here") the particle's note, which made three
+right glosses of it wrong on the second excerpt; such a 呢, and a noted character inside a word the tokenizer splits
+(喇|叭 "horn"), now gets no note (`_plain`). Of the review's rewordings, each tried in two askings into Chinese on the
+first excerpt alone and with the others in two into English and one each on the second, right / wrong per asking
+(Chinese, then English) with the first note → with the new one: 喎 with hearsay only for words given as someone
+else's, 2/2 and 2/2 → 3/0 and 3/0, 4/0 and 4/0 → 4/0 and 4/0 (on the second excerpt into English 2/0 → 1/1); 嘅 with
+a noun straight after it for possessive and modifier, 15/1 and 13/3 → 15/2 and 15/2, 15/0 and 16/0 → 16/0 and 15/0
+(second excerpt into Chinese 12/1 → 10/3); 啫's only for a statement not a question, plus a role for gladness, 2/1 and
+3/0 → 2/1 and 3/0; 咯 with a friendly request, 3/0 throughout; 啊 with 吖嘛 "you see", 15/4 and 17/2 → 15/4 and 17/2,
+19/1 and 18/2 → 20/0 and 19/1. Kept. 啦 with obviousness only after 㗎, a change of state never after it and a role
+for listing, 9/0 and 7/2 → 8/1 and 8/1, which made 梗係...啦 "of course ..." a change of state: dropped. The Chinese
+label for assertion is [断言] "assertion" in place of [肯定], which reads as "affirmative" under a negative line.
+
+Glosses of the words without notes changed 7.9% (Chinese) and 18.6% (English) between before and after, against
+8.3% and 14.7% between the two askings before. The two English askings with the notes also differ from each other by
+18.1%, so the English before-to-after change is not plainly noise. No unit was left without glosses after (1 of 633
+before). The requests cost about 14% more ($0.021 to $0.024 per 1,000 units), which is inside the 35% spread between
+the two askings before. **Worse**: in 9 of 28 askings into Chinese with notes, one batch of about 20 lines answered
+with a fault of form (的[修饰] "of [modifier]", or a label without its brackets), against 0 of 3 before; nothing
+checks for it. The judgements are Claude's, a non-fluent reader's; no fluent speaker checked the notes or the
+glosses. Notes written in English and Chinese only: the other 76 translation languages are told the labels the
+fallback asks for.
 
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle

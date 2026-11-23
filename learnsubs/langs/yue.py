@@ -519,51 +519,58 @@ def knowing(names: dict, words: dict | None = None):
 # labelled five ways in one clip, and 嚟 closing "it is a ...", which it glossed "come" (measured 2026-11-24 on two
 # clips of The Last Dance: docs/language-support.md; 畀 "give, let, by" had a note tried and dropped, its glosses as
 # right without). Each role is the gloss to write, a dash, and when the word plays it; a gloss in square brackets is a
-# label. A role is one use as a grammar of Cantonese gives the uses (Matthews and Yip's), checked against CantoCaptions'
-# notes on how the particles differ (github.com/notHulK11/CantoCaptions, standards/particle-usage, read 2026-11-24; no
-# text of it is used). Every role is a label, so a translation language without the notes written is told them too
-# (wordgloss._labels). A particle that has a meaning of its own in its line (呢 "this", 嚟 "come") is glossed with it,
-# as the notes' preamble tells the model. Keyed as Hong Kong writes the words.
+# label. A role is one use of the word, written from the model's own knowledge of how the reference grammars of
+# Cantonese account for the particles and from CantoCaptions' guide to how they differ (github.com/notHulK11/
+# CantoCaptions, standards/particle-usage, read 2026-11-24; no text of it is used); no printed grammar was consulted
+# and no fluent speaker checked them. Every role is a label, so a translation language without the notes written is
+# told them too (wordgloss._labels). A particle that has a meaning of its own in its line (嚟 "come") is glossed with
+# it, as the notes' preamble tells the model; 呢 "this" and a particle's character inside an ordinary word the
+# tokenizer splits (喇|叭 "horn") have no note at all (_plain). Keyed as Hong Kong writes the words.
 # A transcript's particles come from a recogniser that writes no tone: 啊 for aa1, aa3 and aa4, 啦 for laa1 and laa3.
 # So each role is told by the line around it, not by the tone, and a particle's note covers the uses of the spellings
 # written for it (_SPELLINGS: 啦 has 喇's, and 喇 is told the same note).
 # docs/word-gloss-notes.md says how a note is written, and what must be done in the other languages when one changes.
 _NOTES = {
-    "嘅": "[possessive] — only before a noun, after a noun or pronoun that owns it (我嘅書, 佢嘅車); [modifier] — only "
-          "before a noun, after an adjective, an amount, a phrase or a clause that describes it (好靚嘅衫, 我買嘅嘢, "
-          "落雨嘅時候); [nominalizer] — with no noun after it, standing for the thing or person meant, which could be "
-          "named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — as the last word of a statement or before a particle "
-          "that closes it, often after 係, 會 or 唔會, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)",
-    "㗎": "[assertion] — closing a statement of a fact the speaker stresses or explains, alone or before 啦, 喎 or 嘛 "
-          "(呢度好貴㗎, 佢唔食辣㗎); [question] — closing a question (點解㗎, 你係咪老師㗎, 邊個講㗎)",
-    "啊": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); "
-          "[exclamation] — closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); "
-          "[softening] — closing a calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); "
-          "[pause] — after a topic, a name called or a first clause, before the rest of the sentence, which may be "
-          "in the next line (阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of "
-          "surprise or of remembering (啊，係你)",
-    "啦": "[new situation] — closing a statement of a change, of something now done or decided, or of a time come, "
-          "often with 咗, 而家 or 已經 (我返嚟喇, 食咗飯啦, 夠鐘喇); [suggestion] — closing a request, a suggestion or a "
+    "嘅": "[possessive] — with a noun straight after it, after a noun or pronoun that owns that noun (我嘅書, "
+          "佢嘅車); [modifier] — with a noun straight after it, after an adjective, an amount, a phrase or a "
+          "clause that describes that noun (好靚嘅衫, 我買嘅嘢, 落雨嘅時候); [nominalizer] — with no noun after it, standing "
+          "for the thing or person meant, which could be named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — with no "
+          "noun after it, closing a statement or clause or before a particle, after a verb, an adjective or a "
+          "pronoun, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)",
+    "㗎": "[assertion] — closing a statement of a fact the speaker stresses or explains, alone or before 啦, 喎 "
+          "or 嘛 (呢度好貴㗎, 佢唔食辣㗎); [question] — closing a question (點解㗎, 你係咪老師㗎, 邊個講㗎)",
+    "啊": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); [exclamation] "
+          "— closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); [softening] — closing a "
+          "calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); [pause] — after a topic, "
+          "a name called or a first clause, before the rest of the sentence, which may be in the next line "
+          "(阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of surprise or of "
+          "remembering (啊，係你); [obviousness] — before 嘛, as 吖嘛 or 啊嘛, appealing to what the listener should see "
+          "(佢係老闆吖嘛, 冇錢啊嘛)",
+    "啦": "[new situation] — closing a statement of a change, of something now done or decided, or of a time "
+          "come, often with 咗, 而家 or 已經 (我返嚟喇, 食咗飯啦, 夠鐘喇); [suggestion] — closing a request, a suggestion or a "
           "command (一齊去啦, 坐低啦, 唔好嘈啦); [agreement] — after 好 or 得, giving in or saying yes (好啦, 得啦); "
           "[obviousness] — closing a statement the speaker takes as plain or as known, often after 㗎 or with 梗係 "
           "(梗係佢啦, 你知㗎啦)",
-    "咯": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds obvious, often "
-          "with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new situation] "
-          "— closing a statement of a change or of something now done (夠鐘咯, 我走咯)",
-    "喎": "[hearsay] — closing what someone else said, passed on, often after 話 or 聽講 (佢話唔嚟喎, 聽講好貴喎); "
-          "[reminder] — closing a point the speaker wants the listener to take note of, a warning or an objection "
-          "(小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just noticed or just remembered that the "
-          "speaker did not expect (原來係你喎, 好好食喎, 係喎)",
-    "啫": "[only] — closing a statement that plays something down, as no more than that (講笑啫, 一陣啫, 少少錢啫); "
-          "[challenge] — closing a question, often one with 點解 or 咩, that challenges the listener or makes light of the "
-          "matter (點解唔早啲講啫, 驚咩啫)",
+    "咯": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds "
+          "obvious, often with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new "
+          "situation] — closing a statement of a change or of something now done (夠鐘咯, 我走咯); [suggestion] — "
+          "closing a friendly request or proposal (一齊去食飯咯)",
+    "喎": "[reminder] — closing a point the speaker wants the listener to take note of, a warning, an objection "
+          "or a correction of what the listener said (小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just "
+          "noticed or just remembered that the speaker did not expect (原來係你喎, 好好食喎, 係喎); [hearsay] — only "
+          "closing words the line gives as someone else's, often after 話 or 聽講, not the speaker's own view "
+          "(佢話唔嚟喎, 聽講好貴喎)",
+    "啫": "[only] — closing a statement, not a question, that plays something down, as no more than that (講笑啫, "
+          "一陣啫, 少少錢啫); [challenge] — closing a question, often one with 點解 or 咩, that challenges the listener "
+          "or makes light of the matter (點解唔早啲講啫, 驚咩啫); [glee] — closing an exclamation of relief or delight "
+          "(好彩唧)",
     "嘛": "[obviousness] — closing a statement as plainly so, often a reason the listener should see (佢係老闆嘛, "
           "我講咗㗎嘛); [confirmation] — after 係 or 啱 closing a question, asking the listener to agree (係嘛, 啱嘛)",
-    "呢": "[question] — closing a question, often with a question word, or after a person or thing asked about (點算呢, "
-          "你呢, 邊個呢); [pause] — after a topic or a first clause in mid-sentence, before the rest (我呢, 其實呢, "
+    "呢": "[question] — closing a question, often with a question word, or after a person or thing asked about "
+          "(點算呢, 你呢, 邊個呢); [pause] — after a topic or a first clause in mid-sentence, before the rest (我呢, 其實呢, "
           "你肯幫手呢)",
-    "嚟": "[classifying] — after a noun, before 嘅 or 㗎 closing the sentence, saying what kind of thing or person "
-          "something is (佢係醫生嚟嘅, 呢啲係乜嘢嚟㗎)",
+    "嚟": "[classifying] — after a noun, before 嘅 or 㗎 closing the sentence, saying what kind of thing or "
+          "person something is (佢係醫生嚟嘅, 呢啲係乜嘢嚟㗎)",
 }
 # The other spellings of a noted word, each with the word whose note it is told: written for the same syllable in
 # another tone (喇 laa3 for 啦 laa1, 囉 and 囖 lo1 for 咯 lo3, 呀 aa4 and 吖 aa1 for 啊 aa3, 唧 zek1 for 啫 ze1, 嘎 gaa4
@@ -571,14 +578,41 @@ _NOTES = {
 _SPELLINGS = {"喇": "啦", "囉": "咯", "囖": "咯", "呀": "啊", "吖": "啊", "唧": "啫", "嘎": "㗎", "噃": "喎"}
 
 
+# 呢 is "this" (ni1), not the particle (ne1), before a measure word, a number, 呢 itself again (呢呢幾副 "these few")
+# or the second half of 呢度 "here", 呢邊 "this side", 呢排 "lately", 呢樣 "this thing", 呢陣 "now", 呢處 "here", which
+# the tokenizer may cut off. Read from every 呢 of the two Last Dance excerpts' units and from what HKCanCor's 哩 "this"
+# (its spelling of ni1) stands before. Wrong still: 呢 before a noun used as a measure (呢盒嘢 "this box of stuff",
+# 呢壇嘢 "this job") gets the note; a particle 呢 before 啲, 一 or 個 (HKCanCor: 18 of its 2,731) gets none.
+_NUMERALS = frozenset("一二兩三四五六七八九十百千萬幾半0123456789")
+_NEAR = frozenset("度邊排樣陣處")
+# Ordinary words with a noted character that the tokenizer splits (PyCantonese 3.x: 喇|叭), found among the lexicon's
+# words of two characters holding one: 喇叭 "horn", 喇嘛 "lama", 升呢 "level up", 騎呢 "weird", 咕唧 "squelch", 啫哩
+# "jelly", 呢喃 "murmur".
+_IN_WORDS = frozenset({"喇叭", "喇嘛", "升呢", "騎呢", "咕唧", "啫哩", "呢喃"})
+
+
+def _plain(words: list[str], k: int) -> bool:
+    """Whether words[k], a noted character, is part of an ordinary word here, and no particle (the comments above)."""
+    word = words[k]
+    before = words[k - 1][-1:] if k else ""
+    after = words[k + 1][:1] if k + 1 < len(words) else ""
+    if before + word in _IN_WORDS or word + after in _IN_WORDS:
+        return True
+    return word == "呢" and after != "" and (after in _measure_words() or after in _NUMERALS or after in "呢哩"
+                                             or after in _NEAR)
+
+
 def _noted(cores: list[str], script: str | None) -> dict[str, str]:
-    """noted, of a line written in `script`, each word looked up as its analysis copy has it (_analysis)."""
-    a, out, start = _analysis("".join(cores), script), {}, 0
+    """noted, of a line written in `script`, each word looked up as its analysis copy has it (_analysis). A 呢 that
+    ends the line is the particle."""
+    a, words, start = _analysis("".join(cores), script), [], 0
     for core in cores:
-        word = a[start:start + len(core)]
-        if (note := _NOTES.get(_SPELLINGS.get(word, word))) is not None:
-            out.setdefault(core, note)
+        words.append(a[start:start + len(core)])
         start += len(core)
+    out = {}
+    for k, (core, word) in enumerate(zip(cores, words)):
+        if (note := _NOTES.get(_SPELLINGS.get(word, word))) is not None and not _plain(words, k):
+            out.setdefault(core, note)
     return out
 
 

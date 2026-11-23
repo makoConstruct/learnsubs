@@ -63,9 +63,9 @@ A role that is a word of its own in any language (and, but, or, if, also, still,
 ## Cantonese: a character that doesn't say its tone
 
 Cantonese's notes (`_NOTES` in `learnsubs/langs/yue.py`) are for its sentence-final particles, 嘅 and 嚟. Their uses
-are a reference grammar's (Matthews and Yip), checked against CantoCaptions' notes on how the particles differ
-(github.com/notHulK11/CantoCaptions, which states no licence: its facts are used, none of its text). A
-transcript's particles come from a speech recogniser that writes no tone: it writes 啊 for aa1, aa3 and aa4 alike,
+were written from the model's own knowledge of how the reference grammars account for the particles and from
+CantoCaptions' guide to how they differ (github.com/notHulK11/CantoCaptions, which states no licence: its facts are
+used, none of its text). No printed grammar was consulted and no fluent speaker checked them. A transcript's particles come from a speech recogniser that writes no tone: it writes 啊 for aa1, aa3 and aa4 alike,
 and 啦 for laa1 (a suggestion) and laa3 (a change of state). So:
 
 - **A role is told by its context in the line, never by its tone or its spelling.** "Closing a request, a suggestion
@@ -74,6 +74,10 @@ and 啦 for laa1 (a suggestion) and laa3 (a change of state). So:
   same note (`_SPELLINGS`: 喇 is told 啦's, 囉 and 囖 咯's, 呀 and 吖 啊's, 唧 啫's, 嘎 㗎's, 噃 喎's). Subtitles that
   do write the tone are read with the same roles. A request whose lines have two spellings of one note tells it once,
   under both (`啦, 喇: ...`).
+- **A character can be a particle or part of something else**, once the tokenizer has split the line: 呢 is "this"
+  before a measure word or a number (呢個 "this one", 呢度 "here", cut 呢|個), and 喇 is half of 喇叭 "horn". The
+  module says where a noted character is no particle (`_plain` in `yue.py`), and such a word is told no note: told
+  one, the model gave 呢 "this" a particle's label.
 - **Every role is a label.** A note with a word among its glosses is not told to a translation language that hasn't
   written it (`wordgloss._labels`), which is 76 of them. A particle that has a meaning of its own in its line (呢
   "this", 嚟 "come") needs no role for it: the notes' preamble tells the model to gloss that meaning.

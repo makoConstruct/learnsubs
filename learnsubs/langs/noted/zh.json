@@ -249,27 +249,27 @@
    "roles": [
     [
      "[所属]",
-     "只用在名词之前，前面是拥有它的名词或代词 (我嘅書, 佢嘅車)"
+     "后面紧接名词，前面是拥有这个名词的名词或代词 (我嘅書, 佢嘅車)"
     ],
     [
      "[修饰]",
-     "只用在名词之前，前面是修饰它的形容词、数量、短语或小句 (好靚嘅衫, 我買嘅嘢, 落雨嘅時候)"
+     "后面紧接名词，前面是修饰这个名词的形容词、数量、短语或小句 (好靚嘅衫, 我買嘅嘢, 落雨嘅時候)"
     ],
     [
      "[名词化]",
      "后面没有名词，代指所说的人或事物，那个人或事物可以补在它后面 (呢本係我嘅, 紅色嘅好睇)"
     ],
     [
-     "[肯定]",
-     "用作陈述句的最后一个词，或用在结束句子的语气词之前，常在係、會或唔會之后，表示事情就是如此 (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
+     "[断言]",
+     "后面没有名词，用在动词、形容词或代词之后，结束陈述句或小句，或用在语气词之前，表示事情就是如此 (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
     ]
    ],
-   "en": "[possessive] — only before a noun, after a noun or pronoun that owns it (我嘅書, 佢嘅車); [modifier] — only before a noun, after an adjective, an amount, a phrase or a clause that describes it (好靚嘅衫, 我買嘅嘢, 落雨嘅時候); [nominalizer] — with no noun after it, standing for the thing or person meant, which could be named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — as the last word of a statement or before a particle that closes it, often after 係, 會 or 唔會, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
+   "en": "[possessive] — with a noun straight after it, after a noun or pronoun that owns that noun (我嘅書, 佢嘅車); [modifier] — with a noun straight after it, after an adjective, an amount, a phrase or a clause that describes that noun (好靚嘅衫, 我買嘅嘢, 落雨嘅時候); [nominalizer] — with no noun after it, standing for the thing or person meant, which could be named after it (呢本係我嘅, 紅色嘅好睇); [assertion] — with no noun after it, closing a statement or clause or before a particle, after a verb, an adjective or a pronoun, for how things are (佢唔會走嘅, 係我揀嘅喎, 好難搵嘅啫)"
   },
   "㗎": {
    "roles": [
     [
-     "[肯定]",
+     "[断言]",
      "用在陈述句末尾，强调或解释一个事实，可单用，也可用在啦、喎或嘛之前 (呢度好貴㗎, 佢唔食辣㗎)"
     ],
     [
@@ -300,9 +300,13 @@
     [
      "[叹词]",
      "单独用在一行的开头，表示惊讶或想起什么的声音 (啊，係你)"
+    ],
+    [
+     "[显然]",
+     "用在嘛之前，即吖嘛或啊嘛，提醒对方本该明白的事 (佢係老闆吖嘛, 冇錢啊嘛)"
     ]
    ],
-   "en": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); [exclamation] — closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); [softening] — closing a calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); [pause] — after a topic, a name called or a first clause, before the rest of the sentence, which may be in the next line (阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of surprise or of remembering (啊，係你)"
+   "en": "[question] — closing a question, with a question word or without (你去邊啊, 幾時返啊, 你唔記得啊); [exclamation] — closing an exclamation, a protest or an urgent command (好痛啊, 唔好啊, 快啲走啊); [softening] — closing a calm statement, answer or request, making it less blunt (我今日好忙啊, 係啊, 食多啲啊); [pause] — after a topic, a name called or a first clause, before the rest of the sentence, which may be in the next line (阿明啊, 呢件事啊, 如果你唔去啊); [interjection] — alone at the start of a line, a sound of surprise or of remembering (啊，係你); [obviousness] — before 嘛, as 吖嘛 or 啊嘛, appealing to what the listener should see (佢係老闆吖嘛, 冇錢啊嘛)"
   },
   "啦": {
    "roles": [
@@ -338,39 +342,47 @@
     [
      "[新情况]",
      "用在陈述句末尾，表示变化或已经做完的事 (夠鐘咯, 我走咯)"
+    ],
+    [
+     "[建议]",
+     "用在友好的请求或提议末尾 (一齊去食飯咯)"
     ]
    ],
-   "en": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds obvious, often with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new situation] — closing a statement of a change or of something now done (夠鐘咯, 我走咯)"
+   "en": "[obviousness] — closing a statement of what plainly follows, or of a way out the speaker finds obvious, often with 咪 or 就 (咪得囉, 噉就算咯, 搭的士囉); [agreement] — after 係 or 好, agreeing (係囉, 好囉); [new situation] — closing a statement of a change or of something now done (夠鐘咯, 我走咯); [suggestion] — closing a friendly request or proposal (一齊去食飯咯)"
   },
   "喎": {
    "roles": [
     [
-     "[转述]",
-     "用在转述别人所说的话的末尾，表示这话是从别人那里听来的，常在話或聽講之后 (佢話唔嚟喎, 聽講好貴喎)"
-    ],
-    [
      "[提醒]",
-     "用在说话人要对方留意的话末尾，如警告或异议 (小心啲喎, 噉唔得喎, 記得帶遮噃)"
+     "用在说话人要对方留意的话末尾，如警告、异议或纠正对方说的话 (小心啲喎, 噉唔得喎, 記得帶遮噃)"
     ],
     [
      "[意外]",
      "用在说话人刚发现或刚想起、出乎意料的事末尾，带有惊讶的语气 (原來係你喎, 好好食喎, 係喎)"
+    ],
+    [
+     "[转述]",
+     "只用在这一行说明是别人的话的末尾，常在話或聽講之后，不是说话人自己的看法 (佢話唔嚟喎, 聽講好貴喎)"
     ]
    ],
-   "en": "[hearsay] — closing what someone else said, passed on, often after 話 or 聽講 (佢話唔嚟喎, 聽講好貴喎); [reminder] — closing a point the speaker wants the listener to take note of, a warning or an objection (小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just noticed or just remembered that the speaker did not expect (原來係你喎, 好好食喎, 係喎)"
+   "en": "[reminder] — closing a point the speaker wants the listener to take note of, a warning, an objection or a correction of what the listener said (小心啲喎, 噉唔得喎, 記得帶遮噃); [surprise] — closing something just noticed or just remembered that the speaker did not expect (原來係你喎, 好好食喎, 係喎); [hearsay] — only closing words the line gives as someone else's, often after 話 or 聽講, not the speaker's own view (佢話唔嚟喎, 聽講好貴喎)"
   },
   "啫": {
    "roles": [
     [
      "[而已]",
-     "用在把事情往小里说的陈述句末尾，表示不过如此 (講笑啫, 一陣啫, 少少錢啫)"
+     "用在陈述句末尾而不是问句末尾，把事情往小里说，表示不过如此 (講笑啫, 一陣啫, 少少錢啫)"
     ],
     [
      "[质问]",
      "用在问句末尾，问句常带點解或咩，表示质问对方或不把事情当回事 (點解唔早啲講啫, 驚咩啫)"
+    ],
+    [
+     "[欣喜]",
+     "用在表示庆幸或高兴的感叹末尾 (好彩唧)"
     ]
    ],
-   "en": "[only] — closing a statement that plays something down, as no more than that (講笑啫, 一陣啫, 少少錢啫); [challenge] — closing a question, often one with 點解 or 咩, that challenges the listener or makes light of the matter (點解唔早啲講啫, 驚咩啫)"
+   "en": "[only] — closing a statement, not a question, that plays something down, as no more than that (講笑啫, 一陣啫, 少少錢啫); [challenge] — closing a question, often one with 點解 or 咩, that challenges the listener or makes light of the matter (點解唔早啲講啫, 驚咩啫); [glee] — closing an exclamation of relief or delight (好彩唧)"
   },
   "嘛": {
    "roles": [
