@@ -1,4 +1,4 @@
-import { isSecondaryTrack, trackLanguage, type AudioChoice } from '../render/track-choice';
+import { audioTrackLanguage, isSecondaryTrack, trackLanguage, type AudioChoice } from '../render/track-choice';
 
 /** A row of entries.byFile, as far as a title's page reads it: a recording the archive knows the viewer's file for, the
  * file's audio track for it, and whether it is a compatible copy (matched by comparing audio) and not the exact file. */
@@ -16,8 +16,9 @@ export function copyState<E extends { _id: string; workId?: string }>(rows: read
 }
 
 /** The file's audio track to compare with each recording it isn't known for (`matched`: the ids of those it is), by
- * recording id: its first track tagged with the recording's language that isn't commentary or description. A file
- * whose one track says no language is compared with each. A recording the file has no such track for is left out. */
+ * recording id: its first track in the recording's language (audioTrackLanguage: one tagged only Chinese is Cantonese
+ * when its title says so) that isn't commentary or description. A file whose one track says no language is compared with
+ * each. A recording the file has no such track for is left out. */
 export function compareTracks(recordings: readonly { _id: string; lang: string }[], matched: ReadonlySet<string>,
 	audio: readonly AudioChoice[]): Map<string, number> {
 	const full = audio.filter((a) => !isSecondaryTrack(a));
@@ -25,7 +26,7 @@ export function compareTracks(recordings: readonly { _id: string; lang: string }
 	const tracks = new Map<string, number>();
 	for (const r of recordings) {
 		if (matched.has(r._id)) continue;
-		const track = full.find((a) => trackLanguage({ language: a.language, name: a.name ?? '' }) === r.lang) ?? untagged;
+		const track = full.find((a) => audioTrackLanguage(a) === r.lang) ?? untagged;
 		if (track) tracks.set(r._id, track.number);
 	}
 	return tracks;

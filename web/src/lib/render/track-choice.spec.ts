@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { audioTrackLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -507,5 +507,41 @@ describe('whether a file has a simplified and a traditional Chinese track', () =
 		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-Hant', '', { supported: false })], 'zh')).toBe(false);
 		expect(hasScriptPair([track(1, 'ja-Hans', ''), track(2, 'ja-Hant', '')], 'ja')).toBe(false);
 		expect(hasScriptPair([track(1, 'zh-Hans', ''), track(2, 'zh-Hant', '')], 'ja')).toBe(false);
+	});
+});
+
+describe('an audio track tagged only Chinese, by its title', () => {
+	const lang = (language: string, name: string) => audioTrackLanguage({ language, name });
+	it('is Cantonese when its title names Cantonese and not Mandarin', () => {
+		// "Cantonese" in both scripts, formal and everyday; "Chinese (Cantonese)"
+		for (const name of ['粤语', '粵語', '廣東話', '广东话', 'Cantonese', 'Chinese (Cantonese)', '中文(粤语)', '中文（粵語）'])
+			expect(lang('chi', name), name).toBe('yue');
+		for (const tag of ['zh', 'zho', 'zh-HK', 'zh-Hant']) expect(lang(tag, '粤语'), tag).toBe('yue');
+	});
+	it('stays Chinese for a Mandarin title, no title, a plain Chinese one, or both varieties', () => {
+		// "Mandarin" (several spellings), "Chinese", "Cantonese/Mandarin"
+		for (const name of ['国语', '國語', '普通话', '普通話', '华语', '華語', 'Mandarin', '', '中文', 'Chinese', '粤语/国语', 'Mandarin & Cantonese'])
+			expect(lang('chi', name), name).toBe('zh');
+	});
+	it('reads no title over a tag that names the variety, or another language', () => {
+		expect(lang('cmn', '粤语')).toBe('zh');          // cmn says Mandarin
+		expect(lang('yue', '国语')).toBe('yue');
+		expect(lang('zh-yue', '')).toBe('yue');
+		expect(lang('jpn', 'Cantonese')).toBe('ja');
+		expect(lang('und', '粤语')).toBe('yue');          // untagged: its name, as trackLanguage reads names
+		expect(lang('eng', '')).toBe('en');              // any other language as before
+	});
+	it('chooses The Last Dance\'s Cantonese track as Cantonese, and its Mandarin one when Chinese is chosen', () => {
+		const audio = [{ number: 1, language: 'zh', name: '国语' }, { number: 2, language: 'zh', name: '粤语' }]; // Mandarin first
+		const c = chooseTracks({ audio, text: [], spoken: ['zh', 'yue'], native: 'en', learning: null });
+		expect([c.lang.value, c.audioTrack.value]).toEqual(['zh', 1]); // first-foreign: the first track's language
+		expect(chooseTracks({ audio, text: [], spoken: ['zh', 'yue'], native: 'en', learning: 'yue' }).audioTrack)
+			.toMatchObject({ value: 2, rule: 'in-language' });
+		expect(c.lang.considered.map((x) => x.note)).toEqual(['in zh', 'in yue, by its title']);
+		expect(defaultAudio([track(1, 'zh', '国语', { isDefault: true }), track(2, 'zh', '粤语')], 'yue')).toBe(2);
+	});
+	it('counts two Chinese tracks of different titles as two languages for the dub test', () => {
+		const audio = [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];
+		expect(chooseTracks({ audio, text: [], spoken: ['zh', 'yue'], native: 'en', learning: null }).dub).toBe(true); // no originals known
 	});
 });

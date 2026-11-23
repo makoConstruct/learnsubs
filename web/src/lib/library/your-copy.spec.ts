@@ -42,4 +42,10 @@ describe('compareTracks', () => {
 		expect([...compareTracks([en], new Set(), [commentary])]).toEqual([]);
 		expect([...compareTracks([ja], new Set(), [{ number: 1, language: 'und' }, { number: 2, language: 'und' }])]).toEqual([]); // two untagged: which is it?
 	});
+	it('compares a Cantonese recording with the Chinese-tagged track whose title says Cantonese', () => {
+		// The Last Dance: 国语 "Mandarin" first, 粤语 "Cantonese" second, both tagged only Chinese
+		const audio = [{ number: 1, language: 'chi', name: '国语' }, { number: 2, language: 'chi', name: '粤语' }];
+		expect([...compareTracks([{ _id: 'r', lang: 'yue' }], new Set(), audio)]).toEqual([['r', 2]]);
+		expect([...compareTracks([{ _id: 'r', lang: 'zh' }], new Set(), audio)]).toEqual([['r', 1]]);
+	});
 });

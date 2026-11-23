@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
+import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageFromName, languageName, languageNames, normalizeLanguage, parseTranslationTag, readerScriptOf,
 	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, timedByAligner, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
@@ -185,5 +185,17 @@ describe('a translation\'s region', () => {
 		expect(translationKey({ kind: 'gloss', language: 'zh', region: 'TW' })).toBe('gloss zh-TW');
 		expect(languageName('zh', 'TW')).not.toBe(languageName('zh'));
 		expect(languageName('zh', 'TW')).toBe('Chinese (Taiwan)');
+	});
+});
+
+describe('what a track may call Cantonese', () => {
+	it('is "Cantonese" in both scripts, formal and everyday, and its English name', () => {
+		// 粤语 and 粵語 "Cantonese" (simplified, traditional); 廣東話 and 广东话 "Guangdong speech"
+		for (const name of ['粤语', '粵語', '廣東話', '广东话', 'cantonese']) expect(languageNames('yue'), name).toContain(name);
+	});
+	it('reads those names as Cantonese before Chinese, and Mandarin as Chinese still', () => {
+		expect(languageFromName('广东话')).toBe('yue');
+		expect(languageFromName('中文(粤语)')).toBe('yue'); // "Chinese (Cantonese)": yue's names are tried before zh's
+		expect(languageFromName('国语')).toBe('zh'); // "Mandarin"
 	});
 });

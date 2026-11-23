@@ -107,8 +107,16 @@ describe('findArchiveMatch', () => {
 		expect(assessed(client)).toEqual(['entry2', 'entry3', 'entry4']);
 		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2, 1, 1]);
 	});
+	it('checks a Cantonese candidate with the Chinese-tagged track titled Cantonese, and a Chinese one with the one titled Mandarin', async () => {
+		// The Last Dance: 国语 "Mandarin" and 粤语 "Cantonese", both tagged only Chinese, as the browser reads them
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'zh', '国语'), track(2, 'zh', '粤语')]);
+		vi.mocked(probeMedia).mockImplementation(async () => profile(600, 'zh') as never);
+		const client = fake({ works, candidates: { work1: [{ ...candidate(1, 600, true, 'yue'), profile: profile(600, 'zh') }, candidate(2, 600, true, 'zh')] } });
+		await findArchiveMatch(client, film, 'fp1-x', options());
+		expect(vi.mocked(probeMedia).mock.calls.map(([, track]) => track)).toEqual([2, 1]);
+	});
 	it('tries no untagged track, with no language chosen on this path', async () => {
-		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und'), track(2, ''), track(3, 'mul')]);
+		vi.mocked(embeddedAudio).mockResolvedValue([track(1, 'und'), track(2, ''), track(3, 'mul'), track(4, 'und', 'Japanese')]);
 		const client = fake({ works, candidates: { work1: [candidate(1)] }, compatible: ['entry1'] });
 		expect(await findArchiveMatch(client, film, 'fp1-x', options())).toBeNull();
 		expect(probeMedia).not.toHaveBeenCalled();

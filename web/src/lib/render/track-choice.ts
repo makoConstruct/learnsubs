@@ -1,4 +1,4 @@
-import { info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
+import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -14,6 +14,28 @@ export function trackLanguage(track: Pick<TrackChoice, 'language' | 'name'>): st
 	return languageFromName(track.name) ?? 'und';
 }
 
+/** The words of an audio track's title that say it is Mandarin, lower-case: the entries of `zh`'s names that name the
+ * spoken variety, not a script (简中, 繁中, chs and cht name scripts). The design's audio rule ("A Cantonese film's
+ * tracks") lists 国语, 國語, 普通话 and "Mandarin"; 普通話, 华语 and 華語 are added, as `zh`'s names already read them as
+ * Chinese. E0's survey of the library (2026-11-23) found only 国语 "Mandarin" and 粤语 "Cantonese" on audio. */
+export const MANDARIN_WORDS: readonly string[] = ['mandarin', '国语', '國語', '普通话', '普通話', '华语', '華語'];
+/** The variety of Chinese a track's title names: 'yue' where it holds one of Cantonese's names (languageNames('yue'):
+ * 粤语, 粵語, 廣東話, 广东话, "Cantonese") and no MANDARIN_WORDS, 'zh' for the reverse, undefined for neither or both.
+ * Matched as languageFromName matches names (holdsName). */
+export function namedVariety(name: string): 'yue' | 'zh' | undefined {
+	const cantonese = holdsName(name, languageNames('yue')), mandarin = holdsName(name, MANDARIN_WORDS);
+	return cantonese === mandarin ? undefined : cantonese ? 'yue' : 'zh';
+}
+/** An audio track's language: trackLanguage, except that a track it reads as `zh` is Cantonese when its title says so
+ * (namedVariety), unless its tag is `cmn`, which says Mandarin. The design's audio rule: a tag of `chi` or `zh` says only
+ * Chinese, and The Last Dance, the one film in E0's survey with two Chinese audio tracks, tells them apart only by
+ * their titles, 粤语 "Cantonese" and 国语 "Mandarin". A `yue` or `zh-yue` tag is never overridden. */
+export function audioTrackLanguage(t: { language: string; name?: string }): string {
+	const language = trackLanguage({ language: t.language, name: t.name ?? '' });
+	if (language !== 'zh' || t.language.trim().toLowerCase().split(/[-_]/)[0] === 'cmn') return language;
+	return namedVariety(t.name ?? '') ?? 'zh';
+}
+
 function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number): number | null {
 	const candidates = tracks.filter((t) => t.supported);
 	return candidates.reduce<TrackChoice | null>((a, b) => !a || score(b) > score(a) ? b : a, null)?.number ?? null;
@@ -27,7 +49,7 @@ export function isSecondaryTrack(t: { name?: string; commentary?: boolean; descr
 export function defaultAudio(tracks: readonly TrackChoice[], language: string | null): number | null {
 	const preferred = language && trackLanguage({ language, name: '' });
 	return best(tracks, (t) => {
-		return (trackLanguage(t) === preferred ? 100 : 0) - (isSecondaryTrack(t) ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
+		return (audioTrackLanguage(t) === preferred ? 100 : 0) - (isSecondaryTrack(t) ? 200 : 0) + (t.isDefault ? 5 : 0) + (t.original ? 3 : 0);
 	});
 }
 
@@ -293,6 +315,12 @@ type ChoiceInput<L extends string> = {
 	lang?: L | null;
 };
 const UNTAGGED = ['', 'und', 'mul', 'zxx', 'mis'];
+/** An audio track's language as chooseTracks reads it: an untagged track's tag as it is ('und', ''), so that it is in no
+ * language and only the one being learned claims it; a tagged one's audioTrackLanguage, its title read when the tag says
+ * only Chinese. */
+const audioIn = (a: AudioChoice) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
+/** The debugger's note on an audio track's language: where its title, not its tag, gave it, it says so. */
+const audioNote = (a: AudioChoice, language: string) => language === normalizeLanguage(a.language) ? '' : ', by its title';
 
 /** The Get page's defaults, in the order it takes them: the spoken language (defaultSpoken; untagged audio leaves it to
  * the one being learned), the audio track (the first in that language, else the first), then chooseSubtitles. Each
@@ -303,10 +331,11 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 	const lang: Decision<L | null> = input.lang !== undefined ? { value: input.lang, rule: 'given', considered: [] } : spokenLanguage();
 	function spokenLanguage(): Decision<L | null> {
 		const considered = audio.map((a) => {
-			const code = normalizeLanguage(a.language);
-			return { number: a.number, score: null, note: UNTAGGED.includes(code) ? 'untagged' : spoken.includes(code as L) ? `in ${code}` : `in ${code}, not a spoken language` };
+			const code = audioIn(a);
+			return { number: a.number, score: null, note: UNTAGGED.includes(code) ? 'untagged'
+				: (spoken.includes(code as L) ? `in ${code}` : `in ${code}, not a spoken language`) + audioNote(a, code) };
 		});
-		const tagged = defaultSpoken(audio.map((a) => a.language), spoken, [...preferred, ...(learning ? [learning] : [])], native);
+		const tagged = defaultSpoken(audio.map(audioIn), spoken, [...preferred, ...(learning ? [learning] : [])], native);
 		if (tagged) {
 			const rule = preferred.includes(tagged) ? 'series' : tagged === learning ? 'learning' : tagged !== native ? 'first-foreign' : 'native';
 			return { value: tagged, rule, considered };
@@ -315,11 +344,11 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 		return untagged && learning ? { value: learning, rule: 'untagged-learning', considered } : { value: null, rule: 'none', considered };
 	}
 	const spokenIn = lang.value;
-	const inLanguage = audio.find((a) => !!spokenIn && normalizeLanguage(a.language) === spokenIn);
+	const inLanguage = audio.find((a) => !!spokenIn && audioIn(a) === spokenIn);
 	const audioTrack: Decision<number | null> = {
 		value: (inLanguage ?? audio[0])?.number ?? null,
 		rule: inLanguage ? 'in-language' : audio.length ? 'first' : 'none',
-		considered: audio.map((a) => ({ number: a.number, score: null, note: `in ${normalizeLanguage(a.language) || 'und'}` })),
+		considered: audio.map((a) => { const code = audioIn(a); return { number: a.number, score: null, note: `in ${code || 'und'}${audioNote(a, code)}` }; }),
 	};
 	return { lang, audioTrack, ...chooseSubtitles({ ...input, lang: spokenIn }) };
 }
@@ -338,7 +367,7 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 	const tr = lang === native ? null : defaultSubtitles(text, native, 'Hant');
 	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
 
-	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map((a) => a.language));
+	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map(audioIn));
 	const tiers = TIERS.map((kind) => lang ? spokenCandidates(text, lang, kind) : []);
 	// A tier only when the ones before it have no track at all: two plain tracks are ambiguous, not a reason to take a third.
 	const chosenTier = Math.max(0, tiers.findIndex((tier) => tier.length));

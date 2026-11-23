@@ -204,7 +204,7 @@
           "below": {"id": "romanUrdu", "by": "llm", "ask": "the word in Roman Urdu as Urdu speakers type it, as pronounced (\"nahin\", \"kya\", \"hai\", \"aap\")"}}}},
     "uz": {"name": "Uzbek", "aliases": ["uzb"], "script": "Latn"},
     "vi": {"name": "Vietnamese", "aliases": ["vie"], "script": "Latn"},
-    "yue": {"name": "Cantonese", "aliases": ["yue"], "script": "Hant", "scripts": ["Hans", "Hant"], "segmenter": "pycantonese",
+    "yue": {"name": "Cantonese", "aliases": ["yue"], "names": ["粵語", "粤语", "廣東話", "广东话"], "script": "Hant", "scripts": ["Hans", "Hant"], "segmenter": "pycantonese",
       "spoken": {"iso3": "chi", "quote": ["「", "」"], "transcriber": "qwen/qwen3-asr-1.7b", "times": "aligner",
         "checked": {"transcribe": "unscripted", "align": "none", "influence": "none", "aids": "library"},
         "credits": ["字幕"],

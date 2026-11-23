@@ -54,6 +54,14 @@ it looked at, so a debugging tool can apply the same rules as the site.
 Untagged audio leaves the language to the one being learned, or to the viewer. Language and track follow each other when
 either is changed. An untagged track leaves the language alone.
 
+A track tagged only Chinese (`chi`, `zho`, `zh`, `zh-HK`, `zh-Hant`: not `cmn`, which says Mandarin) is Cantonese when its
+title says so (`audioTrackLanguage`): it holds one of Cantonese's names, the registry's `yue.names` and Intl's (粤语 and
+粵語 "Cantonese", 廣東話 and 广东话 "Guangdong speech", "Cantonese"), and none of `MANDARIN_WORDS` (国语 and 國語
+"national language", 普通话 and 普通話 "common speech", 华语 and 華語 "Chinese speech", "Mandarin"). A title with both,
+or neither, leaves it Chinese. A `yue` or `zh-yue` tag is never overridden. The Last Dance's two audio tracks, both tagged
+`chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The debugger notes such a track as
+`in yue, by its title`.
+
 A gloss into the language being spoken gets a confirmation first (`SameLanguage.svelte`), which is rarely what anyone wants.
 
 ### 2. Audio track
@@ -61,6 +69,11 @@ A gloss into the language being spoken gets a confirmation first (`SameLanguage.
 `chooseTracks`: the first track in the chosen language, or the first track. A known file opens on a track it's known for. Commentary and
 description tracks are never compared with a family or used for automatic joining (`isSecondaryTrack`). In the player,
 `defaultAudio` scores them down as well.
+
+A track's language here is `audioTrackLanguage`, its title read where its tag says only Chinese (above): the Get page's
+audio track, the player's (`defaultAudio`), the track a copy is compared with a family by (`compareTracks`,
+`findArchiveMatch`), and the audio languages the dub test counts (`likelyDub`: a file with a 粤语 "Cantonese" and a 国语
+"Mandarin" track has two).
 
 ### 3. Spoken text: subtitles or transcribing
 

@@ -215,19 +215,24 @@ export function languageNames(code: string): string[] {
 	return names;
 }
 
+/** A track's free-text name as names are looked for in it: NFKC, lower-case, trimmed, and that without diacritics. */
+const asLabel = (name: string) => { const text = name.normalize('NFKC').toLowerCase().trim(); return { text, folded: fold(text) }; };
+/** Whether `label` (asLabel) holds the lower-case name `n`: a name in a script without spaces ('日本語') anywhere in it,
+ * any other as a whole word, diacritics aside. */
+function holds(label: { text: string; folded: string }, n: string): boolean {
+	if (!/\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u.test(n)) return label.text.includes(n);
+	return new RegExp(`(^|[^\\p{L}])${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(label.folded);
+}
+/** Whether a track's free-text name holds one of `names` (lower-case, as languageNames gives them), matched as
+ * languageFromName matches a language's names. */
+export const holdsName = (name: string, names: readonly string[]) => { const label = asLabel(name); return names.some((n) => holds(label, n)); };
+
 /** The language a track's free-text name gives, e.g. 'Japanese', '日本語', 'Français (SDH)', 'Maori', 'Farsi' or just
  * 'jpn', or undefined. Names are languageNames. */
 export function languageFromName(name: string): string | undefined {
-	const text = name.normalize('NFKC').toLowerCase().trim(), folded = fold(text);
-	const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+	const label = asLabel(name);
+	const words = label.text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 	// A bare code counts only as the whole name: 'it', 'is', 'may' and 'per' are also words.
 	if (words.length === 1 && (info(words[0]) || ALIAS.has(words[0]))) return normalizeLanguage(words[0]);
-	for (const code of LANGUAGES) {
-		for (const n of languageNames(code)) {
-			// Names in scripts without spaces ('日本語') are matched anywhere in the text.
-			const unspaced = !/\p{Script=Latin}|\p{Script=Cyrillic}|\p{Script=Greek}/u.test(n);
-			if (unspaced ? text.includes(n) : new RegExp(`(^|[^\\p{L}])${fold(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(folded)) return code;
-		}
-	}
-	return undefined;
+	return LANGUAGES.find((code) => languageNames(code).some((n) => holds(label, n)));
 }
