@@ -400,17 +400,26 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 
 /** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
  * unless that is what's spoken (defaultSubtitles; of equal Chinese tracks, the traditional one, wherever the film was
- * made); and the spoken subtitles defaultSpokenSubtitles chooses (rules "only-plain", "simplified" or "traditional" for
- * a Chinese pair chosen by spokenScript, "qualified"), else, when no track in the language has a plain or a qualified label, the one
+ * made); with none, on a Cantonese film, its written-Chinese track, likewise the traditional one of a pair (rule
+ * "written-chinese": a Hong Kong film's Chinese subtitles translate its speech, E5); and the spoken subtitles
+ * defaultSpokenSubtitles chooses (rules "only-plain", "simplified" or "traditional" for a Chinese pair chosen by
+ * spokenScript, "qualified"), else, when no track in the language has a plain or a qualified label, the one
  * labelled SDH (rule "sdh": its speaker names and sounds are less trouble than a transcription's mishearings); none when
  * the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
-	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: languageNote(t, trackLanguage(t)) }
+	const own = lang === native ? null : defaultSubtitles(text, native, 'Hant');
+	// With nothing in the viewer's language, a Cantonese film's written-Chinese track: a translation of its speech, which
+	// differs from it in 95.4% of windows (E5). A Chinese track whose text was read as Cantonese isn't one (trackLanguage).
+	const writtenChinese = own === null && lang === 'yue' && lang !== native;
+	const trIn = writtenChinese ? 'zh' : native;
+	const tr = writtenChinese ? defaultSubtitles(text, trIn, 'Hant') : own;
+	const trConsidered = text.map((t) => trackLanguage(t) !== trIn ? { number: t.number, score: null, note: languageNote(t, trackLanguage(t)) }
 		: !t.supported ? { number: t.number, score: null, note: 'unsupported' }
-		: { number: t.number, score: subtitleScore(t, native, 'Hant'), note: `in ${native}` });
-	const tr = lang === native ? null : defaultSubtitles(text, native, 'Hant');
-	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
+		: { number: t.number, score: subtitleScore(t, trIn, 'Hant'),
+			note: writtenChinese ? `written Chinese${labelLanguage(t) === trIn ? '' : ', by its text'}` : `in ${native}` });
+	const trRule = lang === native ? 'native-spoken' : tr === null ? 'none' : writtenChinese ? 'written-chinese' : 'fullest';
+	const trSubs = { value: tr, rule: trRule, considered: trConsidered };
 
 	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map(audioIn));
 	const tiers = TIERS.map((kind) => lang ? spokenCandidates(text, lang, kind) : []);

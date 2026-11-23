@@ -212,7 +212,13 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
   names are preferred, forced and signs tracks avoided, SDH slightly avoided. Of two otherwise equal Chinese tracks, the
   traditional one, wherever the film was made: nothing spoken depends on it, and traditional to simplified is the more
   exact conversion, which a reader of simplified reads it in. The plain player, which knows nothing of the film, keeps
-  simplified for its own choice of a Chinese track. With none, the choice is None.
+  simplified for its own choice of a Chinese track. With none, on a Cantonese film (and a viewer whose language isn't
+  Cantonese), the film's written-Chinese track is chosen (rule `written-chinese`), the traditional one of a simplified
+  and a traditional pair, wherever the film was made: a Hong Kong film's Chinese subtitles are standard written Chinese,
+  a translation of the speech, whose content words differ from it in 95.4% of windows (E5; the experiment results
+  report's "The Cantonese path as measured", item 2). A Chinese track whose text was read as Cantonese is not one; a
+  Chinese track whose text wasn't read, or was read as written Chinese whatever its label says (粵語 "Cantonese"), is.
+  Otherwise the choice is None.
 - **A gloss** in the viewer's language is always made, even when subtitles in that language were
   supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
   one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such

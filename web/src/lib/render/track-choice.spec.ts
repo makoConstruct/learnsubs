@@ -668,3 +668,59 @@ describe('the label of a Chinese subtitle track whose text decided its variety',
 		expect(c.srcSubs).toMatchObject({ value: null, considered: [{ note: 'names another language: 日本語 Chinese' }] }); // 日本語 "Japanese"
 	});
 });
+
+describe('written Chinese on a Cantonese film', () => {
+	// The Last Dance's subtitles, 简体 "simplified" and 繁体 "traditional", beside its audio titled 粤语 "Cantonese".
+	const pair = [track(4, 'zh', '简体'), track(5, 'zh', '繁体')];
+	const audio = [{ number: 1, language: 'zh', name: '粤语' }];
+	const subs = (native: string, text: TrackChoice[], lang = 'yue') =>
+		chooseSubtitles({ text, audio, spoken: ['zh', 'yue'], native, learning: null, lang });
+	it('is the translation selected when the file has none in the viewer\'s language: the traditional one of a pair', () => {
+		expect(subs('en', pair).trSubs).toMatchObject({ value: 5, rule: 'written-chinese' });
+		expect(subs('en', pair, 'yue').trSubs.considered.map((c) => c.note)).toEqual(['written Chinese', 'written Chinese']);
+		expect(subs('ja', [track(4, 'zh', '简体')]).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' });
+	});
+	it('gives way to a track in the viewer\'s own language', () => {
+		expect(subs('en', [...pair, track(6, 'eng', 'English')]).trSubs).toMatchObject({ value: 6, rule: 'fullest' });
+		expect(subs('zh', pair).trSubs).toMatchObject({ value: 5, rule: 'fullest' });
+	});
+	it('is never the spoken line, and is not taken for a Mandarin film or for a Cantonese viewer', () => {
+		expect(subs('en', pair).srcSubs.value).toBeNull();
+		expect(subs('en', pair, 'zh').trSubs).toMatchObject({ value: null, rule: 'none' });
+		expect(subs('yue', pair).trSubs).toMatchObject({ value: null, rule: 'native-spoken' });
+	});
+	it('is not written Cantonese', () => {
+		const cantonese = track(4, 'zh', '', { textLanguage: 'yue', textScript: 'Hant' });
+		expect(subs('en', [cantonese]).trSubs).toMatchObject({ value: null, rule: 'none' });
+		expect(subs('en', [cantonese]).srcSubs).toMatchObject({ value: 4 });
+	});
+	it('is a track read as written Chinese whatever its label says, or a Chinese one not read at all', () => {
+		// Read as written Chinese, labelled 粵語 "Cantonese" for the audio beside it.
+		expect(subs('en', [track(4, 'chi', '粵語', { textLanguage: 'zh', textScript: 'Hant' })]).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' });
+		// Tagged Cantonese, its text written Chinese: so noted.
+		expect(subs('en', [track(4, 'yue', '', { textLanguage: 'zh' })]).trSubs)
+			.toMatchObject({ value: 4, rule: 'written-chinese', considered: [{ note: 'written Chinese, by its text' }] });
+		// A Chinese tag alone is written Chinese until its text says otherwise.
+		expect(subs('en', [track(4, 'chi', '')]).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' });
+		// Of a written-Chinese and a written-Cantonese track, the written-Chinese one, which the spoken line isn't.
+		const both = subs('en', [track(4, 'chi', '简体', { textLanguage: 'zh' }), track(5, 'chi', '繁体', { textLanguage: 'yue', textScript: 'Hant' })]);
+		expect([both.trSubs.value, both.trSubs.rule, both.srcSubs.value]).toEqual([4, 'written-chinese', 5]);
+	});
+	it('is chosen of a pair with no script in its labels by their labels alone, not by the script their text was read in', () => {
+		// defaultSubtitles reads a script from tags and labels (trackScript), never from textScript: with no script in
+		// either, the two tie and the first is taken, here the simplified one.
+		const read = [track(4, 'chi', '', { textLanguage: 'zh', textScript: 'Hans' }), track(5, 'chi', '', { textLanguage: 'zh', textScript: 'Hant' })];
+		expect(subs('en', read).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' });
+		expect(hasScriptPair(read, 'zh')).toBe(false);
+	});
+	it('is no track when the file has no Chinese one, or it isn\'t supported', () => {
+		expect(subs('en', []).trSubs).toMatchObject({ value: null, rule: 'none', considered: [] });
+		expect(subs('en', [track(4, 'fre', 'Français')]).trSubs).toMatchObject({ value: null, rule: 'none', considered: [{ note: 'in fr' }] });
+		expect(subs('en', [track(4, 'zh', '', { supported: false })]).trSubs).toMatchObject({ value: null, rule: 'none', considered: [{ note: 'unsupported' }] });
+	});
+	it('leaves every other film as it was', () => {
+		// A Japanese film with Chinese subtitles and none in English: no translation, as before.
+		expect(chooseSubtitles({ text: pair, audio: [{ number: 1, language: 'jpn' }], spoken: ['ja', 'zh', 'yue'], native: 'en', learning: null, lang: 'ja' }).trSubs)
+			.toMatchObject({ value: null, rule: 'none', considered: [{ note: 'in zh' }, { note: 'in zh' }] });
+	});
+});
