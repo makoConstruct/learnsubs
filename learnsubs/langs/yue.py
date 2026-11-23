@@ -9,8 +9,8 @@ Each part rests on an experiment in work/chinese-support/experiments:
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
-  94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A word with no letters (Latin, the particle 㗎, 嗰
-  "that") is timed between its neighbours.
+  94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A word with no letters (Latin, the particle
+  㗎, 嗰 "that") is timed between its neighbours.
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
@@ -26,6 +26,9 @@ shown = zh.shown
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find")
 _OVERRIDES = {"返": "faan1", "咪": "mai6", "唧": "zek1", "坐": "co5"}
 _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學望揾"
+# Words that start with 下 haa6, which stay so after those verbs: "afternoon", "below", "next time", "afternoon",
+# "underneath" (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next".
+_DOWN_WORDS = ("下午", "下面", "下次", "下晝", "下邊")
 
 # What a line is cut into before PyCantonese: a number expression, a Latin word, a stretch of Han characters
 _NUMBER = r"(?:(?:US|HK)?\$)?\d+(?:,\d{3})*(?:[.:/-]\d+)?%?"
@@ -37,18 +40,36 @@ _TOKEN = re.compile(f"(?P<number>{_NUMBER})|(?P<latin>{_LATIN})|(?P<han>{_HAN})"
 @functools.cache
 def _converter():
     """ToJyutping with the overrides: `customize` gives a converter of its own and leaves the module's as it was (its
-    entries are kept on the shared trie's nodes under this converter, weakly: hence the cache)."""
+    entries are kept on the shared trie's nodes under this converter, weakly: hence the cache). ToJyutping takes the
+    longest entry that matches where it stands, so <verb>下 would read the 下 of a word starting there haa5 too (飲下午茶):
+    each such word gets a longer entry after each verb, the word read as ToJyutping reads it."""
     import ToJyutping
+    read = lambda text: " ".join(r for _, r in ToJyutping.get_jyutping_list(text))
     entries = dict(_OVERRIDES)
     for verb in _VERBS_A_BIT:
-        entries[verb + "下"] = f"{_OVERRIDES.get(verb) or ToJyutping.get_jyutping_list(verb)[0][1]} haa5"
+        said = _OVERRIDES.get(verb) or read(verb)
+        entries[verb + "下"] = f"{said} haa5"
+        for word in _DOWN_WORDS:
+            entries[verb + word] = f"{said} {read(word)}"
     return ToJyutping.customize(entries)
+
+
+def _house(text: str, i: int, reading: str | None) -> str | None:
+    """The house rules, on a character as it stands: 呀 aa3 (ToJyutping reads 呀嘛 aa6 maa5); 吓 haa2 "huh?" where it is
+    an utterance of its own (the line's first character, or the first after a mark or a space: 吓？, 吓，我冇 "huh, I
+    didn't"), else haa5 "a bit" after a word (睇吓我 "take a look at me", 高少少吓 "a bit higher"), whatever the verb."""
+    c = text[i]
+    if c == "呀":
+        return "aa3"
+    if c == "吓":
+        return "haa5" if i and text[i - 1].isalnum() else "haa2"
+    return reading
 
 
 def jyutping(text: str) -> list[str | None]:
     """One reading per character of `text`, None where it has none (a mark, a Latin letter, a digit): ToJyutping with
-    the overrides, on the whole line, then every 呀 aa3 (ToJyutping reads 呀嘛 aa6 maa5)."""
-    return ["aa3" if c == "呀" else r for c, r in _converter().get_jyutping_list(text)]
+    the overrides, on the whole line, then the house rules for 呀 and 吓 (_house)."""
+    return [_house(text, i, r) for i, (_, r) in enumerate(_converter().get_jyutping_list(text))]
 
 
 def _analysis(text: str, script: str | None) -> str:
@@ -62,8 +83,8 @@ def _analysis(text: str, script: str | None) -> str:
 
 
 def _pieces(a: str):
-    """`a` cut into pieces that cover it, each (start, end, kind): "number", "latin", a word of PyCantonese's ("han"), or
-    what is between them ("other"), a run of letters or digits of another script on its own."""
+    """`a` cut into pieces that cover it, each (start, end, kind): "number", "latin", a word of PyCantonese's ("han"),
+    or what is between them ("other"), a run of letters or digits of another script on its own."""
     import pycantonese
     at = 0
     for m in _TOKEN.finditer(a):

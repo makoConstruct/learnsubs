@@ -90,8 +90,8 @@ class NumbersTest(unittest.TestCase):
 
 
 class WordsTest(unittest.TestCase):
-    """Cantonese's words (learnsubs/langs/yue.py): PyCantonese's cut, Jyutping over each word, and the aligner's letters,
-    toneless pinyin of what the word says."""
+    """Cantonese's words (learnsubs/langs/yue.py): PyCantonese's cut, Jyutping over each word, and the aligner's
+    letters, toneless pinyin of what the word says."""
     def words(self, text):
         from learnsubs.langs import yue
         return [(w.surface, w.core, w.above, w.roman) for w in yue.tokenize(text)]
@@ -159,3 +159,26 @@ class WordsTest(unittest.TestCase):
             self.assertEqual(spans.call_count, 0)
             yue.tokenize("我有2個仔")  # "I have two sons"
             self.assertEqual(spans.call_count, 1)
+
+    def test_hah_alone_is_huh_and_after_a_word_is_a_bit(self):
+        from learnsubs.langs import yue
+        at = lambda text: [r for c, r in zip(text, yue.jyutping(text)) if c == "吓"]
+        # an utterance of its own (haa2): "huh?"; "on the road… huh?"; "huh, I didn't"; "huh, what did you say?"
+        for text in ("吓？", "上路喎，吓？", "吓，我冇", "吓話？"):
+            self.assertEqual(at(text), ["haa2"], text)
+        # after a word, "a bit" (haa5): "take a look at me", "lend a hand", "a bit higher", "like this, sort of",
+        # "do a bit", "try a bit" (which ToJyutping reads haa5 already)
+        for text in ("睇吓我", "幫吓手", "高少少吓。", "咁樣吓，", "做吓", "試吓"):
+            self.assertEqual(at(text), ["haa5"], text)
+        self.assertEqual(at("等吓，吓？"), ["haa5", "haa2"])  # "wait a moment, huh?"
+
+    def test_a_verb_before_a_word_that_starts_with_down_leaves_its_reading(self):
+        from learnsubs.langs import yue
+        down = lambda text: [r for c, r in zip(text, yue.jyutping(text)) if c == "下"]
+        self.assertEqual(down("我哋去飲下午茶"), ["haa6"])  # "we're going for afternoon tea"
+        self.assertEqual(down("坐下面嗰度"), ["haa6"])      # "sit down below there"
+        self.assertEqual(down("等下晝先講"), ["haa6"])      # "wait till the afternoon to talk"
+        self.assertEqual(down("我哋講下次先"), ["haa6"])    # "let's talk about next time first"
+        self.assertEqual(down("飲下茶"), ["haa5"])          # "have some tea"
+        self.assertEqual(yue.jyutping("坐下"), ["co5", "haa5"])  # "sit a bit"
+        self.assertEqual(down("睇下一個"), ["haa5"])        # "take a look at one" as often as "see the next one"

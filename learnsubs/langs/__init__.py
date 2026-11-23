@@ -7,14 +7,15 @@ name (for prompts and Jev questions), other codes for it, its script, whether it
 Spoken languages: each has a `spoken` record in languages.json (its tags, quotes, transcriber, what times its
 transcript, aligner, how its numbers are spelled, its reading aids and the prompts for them), and get(code) makes its
 Lang from that. A language written with spaces between words needs nothing else: spaced.py splits, cleans and
-romanises it. One that isn't (Japanese, Chinese, Cantonese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
-for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang), for the debugger's comparison
-of two sources (`compare_words`, `same_word`) and for a film's own words, the names and slang no dictionary has
-(`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py) and for the word a word serves
-(`host`: see Lang, and influence.hosts) and for the words of grammar that play several roles (`noted`: see Lang, and
-wordgloss.py), and, for a language whose text may be in either of two scripts (its entry's `scripts`), its functions
-reading text in one of them (`in_script`: see in_script, and Lang.script). To add a spoken
-language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
+romanises it. One that isn't (Japanese, Chinese, Cantonese) brings a module named by its code with `clean`,
+`tokenize` and `compare_key`, and may bring rules for subtitles written for the deaf and hard of hearing (`shown`,
+`noise`: see Lang), for the debugger's comparison of two sources (`compare_words`, `same_word`) and for a film's own
+words, the names and slang no dictionary has (`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and
+vocab.py) and for the word a word serves (`host`: see Lang, and influence.hosts) and for the words of grammar that
+play several roles (`noted`: see Lang, and wordgloss.py), and, for a language whose text may be in either of two
+scripts (its entry's `scripts`), its functions reading text in one of them (`in_script`: see in_script, and
+Lang.script). To add a spoken language: its record, its code in `spoken` (the order the site lists them), and a
+fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
 text splits into words (text.tokenize_tr). They are TrLang, from translation(code), and a gloss may be asked for in a
