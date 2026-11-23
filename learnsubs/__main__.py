@@ -7,7 +7,7 @@ section's language (learnsubs/ctc/models.py; MMS stays registered as "mms").
 --model=KEY uses that registered aligner for every language (sets LEARNSUBS_ALIGNER).
 --local runs the aligner on the CPU instead of a Modal GPU (~2x realtime vs seconds).
 separate only runs with --separate (alignment on the raw mix is as good on our test clips, and separation is slow).
-(llm_influence and evaluate are experiments, run them as modules.)
+(llm_influence is an experiment, run it as a module.)
 """
 import importlib
 import os

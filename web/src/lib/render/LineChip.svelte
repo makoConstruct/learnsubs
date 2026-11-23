@@ -1,7 +1,7 @@
 <script lang="ts" generics="Size extends number">
-	// One subtitle line's controls, in one bordered chip: what the caller puts in it (the line's name, as a checkbox's
+	// One subtitle line's controls, in one chip: what the caller puts in it (the line's name, as a checkbox's
 	// label where the line can be hidden, or a button), then its size, stepped through `sizes` with − and + or picked
-	// from the list between them. A chip whose checkbox is off is drawn dashed and dim.
+	// from the list between them. A chip whose checkbox is off is drawn hatched and dim.
 	import type { Snippet } from 'svelte';
 
 	let { label, size = $bindable(), sizes, sizeLabel, children }: {
@@ -26,19 +26,18 @@
 </span>
 
 <style>
-	.chip { --edge: color-mix(in srgb, var(--ink) 28%, var(--bg)); display: inline-flex; align-items: stretch; height: 36px; border: 1.5px solid var(--edge); border-radius: 7px; font-size: 14px; white-space: nowrap; min-width: 0; max-width: 100%; }
-	.chip:has(> :global(label) :global(input:not(:checked))) { border-style: dashed; color: var(--dim); }
-	/* The parts a caller puts in: each a name with its icon, divided from the one before. */
-	.chip > :global(*) { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 9px; font: inherit; font-weight: 500; color: inherit; background: none; border: 0; margin: 0; }
+	.chip { --fill: color-mix(in srgb, var(--ink) 9%, var(--bg)); --fill-hover: color-mix(in srgb, var(--ink) 16%, var(--bg)); display: inline-flex; align-items: stretch; gap: var(--line); height: 36px; font-size: 14px; white-space: nowrap; min-width: 0; max-width: 100%; }
+	/* Off, a line is a place nothing is shown in. */
+	.chip:has(> :global(label) :global(input:not(:checked))) { --fill: transparent; color: var(--dim); }
+	.chip:has(> :global(label) :global(input:not(:checked))) > :global(label) { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
+	/* The parts a caller puts in: each a name with its icon, filled, and parted from the one before by a line of the page. */
+	.chip > :global(*) { display: inline-flex; align-items: center; gap: 8px; padding: 0 10px 0 9px; font: inherit; font-weight: 500; color: inherit; background: var(--fill); border: 0; border-radius: 0; margin: 0; }
 	/* In a row narrower than the chip, its names give way and are cut short: the steps and the swap keep their width. */
 	.chip > :global(*) { min-width: 0; overflow: hidden; }
 	.chip > :global(button:not([aria-pressed])), .chip > .step { flex-shrink: 0; }
-	.chip > :global(* + *) { border-inline-start: 1.5px solid var(--edge); }
-	.chip > :global(:first-child) { border-start-start-radius: 5px; border-end-start-radius: 5px; }
-	.chip > :global(:last-child) { border-start-end-radius: 5px; border-end-end-radius: 5px; }
 	.chip > :global(label), .chip > :global(button) { cursor: pointer; }
-	.chip > :global(label:hover), .chip > :global(button:hover:not(:disabled)) { background: var(--soft); }
-	/* The checkbox is the whole name, unseen: the chip's border and colour say whether it is on. */
+	.chip > :global(label:hover), .chip > :global(button:hover:not(:disabled)) { background: var(--fill-hover); }
+	/* The checkbox is the whole name, unseen: the chip's fill and colour say whether it is on. */
 	.chip > :global(label) { position: relative; }
 	.chip > :global(label) :global(input) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 	.chip > :global(label:has(input:focus-visible)), .chip > :global(button:focus-visible), .step :focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -54,8 +53,7 @@
 	.chip > :global(button[aria-pressed="false"]) { color: var(--dim); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
 	.chip > .step { gap: 0; padding: 0; font: 12px var(--sans); font-variant-numeric: tabular-nums; }
 	.step button { width: 26px; height: 100%; padding: 0; font: 15px var(--sans); color: var(--dim); background: none; border: 0; cursor: pointer; }
-	.step button:last-child { border-start-end-radius: 5px; border-end-end-radius: 5px; }
-	.step button:hover:not(:disabled) { color: var(--ink); background: var(--soft); }
+	.step button:hover:not(:disabled) { color: var(--ink); background: var(--fill-hover); }
 	.step button:disabled { opacity: .35; cursor: default; }
 	.step select { appearance: none; height: 100%; min-width: 40px; padding: 0 2px; font: inherit; color: inherit; background: none; border: 0; text-align: center; text-align-last: center; cursor: pointer; }
 </style>

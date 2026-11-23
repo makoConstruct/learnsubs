@@ -4,6 +4,7 @@ import { DEFAULT_THEME, type Theme, type Unit, type Word } from './learnsub';
 import { plan, still, translationOnly, type Block } from './plan';
 import { displayPlan } from './pagination';
 import Subtitles from './Subtitles.svelte';
+import { parseP3 } from './wide-gamut';
 import { readingTheme } from '../languages';
 
 // Spoken A B C D E, translated a b c d. a goes with A, c with D, and the group of B and C with d: the sets are A a (0),
@@ -90,6 +91,22 @@ describe('the study look', () => {
 			expect(s.style).not.toContain(WHITE);
 			expect(s.style).toContain(`-webkit-text-stroke:${px(layer === 'fill' ? 0 : 2 * th.outline)}`);
 		}
+	});
+
+	it('draws the sets in Display P3 where the screen shows it, and nothing else', () => {
+		const P3 = th.pause_colors_p3.map((c) => `color(display-p3 ${parseP3(c).join(' ')} / 1)`);
+		const stilled = draw(blocks, SAID, th, { study: true, stilled: true, wide: true });
+		expect(styleOf(stilled, 'fill', 'A')).toEqual([fill(P3[0], 0)]);
+		expect(styleOf(stilled, 'fill', 'dd')).toEqual([fill(P3[1], 0)]);
+		expect(styleOf(stilled, 'fill', 'cc')).toEqual([fill(P3[2], 0)]);
+		expect(styleOf(stilled, 'fill', 'E')).toEqual([fill(IDLE, 0)]); // in no set: the idle colour, as in sRGB
+		expect(styleOf(stilled, 'outline', 'A')).toEqual(styleOf(draw(blocks, SAID, th, { study: true, stilled: true }), 'outline', 'A'));
+		// while playing, a word being said goes from its set's colour to the active colour, white in P3 too
+		const playing = draw(blocks, SAID, th, { study: true, wide: true });
+		expect(styleOf(playing, 'fill', 'A')).toEqual([fill('color(display-p3 1 1 1 / 1)', 1)]);
+		expect(styleOf(playing, 'fill', 'B')).toEqual([fill(P3[1], 0)]);
+		// without the study look, nothing changes
+		expect(draw(blocks, SAID, th, { wide: true })).toBe(draw(blocks, SAID, th));
 	});
 
 	it('colours the reading over a word, the reading in its place and its romanised form', () => {

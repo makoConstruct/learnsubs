@@ -15,7 +15,17 @@
   "max_overlap_cut": 1.0,
   "idle_color": "#d0d0d0",
   "active_color": "#FFFFFF",
-  "pause_colors": ["#FFC857", "#6FD3FF", "#8EE38E", "#FF9EC4", "#B9A2FF", "#FF8A5B", "#F2E86D", "#7BE0C3"],
+  "pause_colors": ["#70D3FF", "#09F43B", "#FF9EC4", "#AB8CFF", "#FF8A5C", "#F8E809", "#09EAC0", "#FDBB07"],
+  "pause_colors_p3": [
+    "color(display-p3 0.5126 0.8209 0.9989)",
+    "color(display-p3 0.2374 0.9765 0.0268)",
+    "color(display-p3 0.9989 0.5944 0.7670)",
+    "color(display-p3 0.6528 0.5430 0.9983)",
+    "color(display-p3 0.9986 0.5188 0.3037)",
+    "color(display-p3 0.9744 0.9118 0.0330)",
+    "color(display-p3 0.0348 0.9397 0.7505)",
+    "color(display-p3 0.9778 0.7337 0.0244)"
+  ],
   "idle_opacity": 1.0,
   "active_opacity": 1.0,
   "tr_only_opacity": 0.9,

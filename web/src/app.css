@@ -26,7 +26,7 @@ colour meanings
   /* The mark's knobs (src/lib/cowatch/Knob.svelte): their size, the space between them and between them and the mark, and the length of the dash at their value; how far a bounded one turns from end to end (degrees); how far
      from its centre a drag must go before it turns; how many degrees of drag turn the hue knob one; the tap's slider. */
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
-  --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; /* the home page's clip and the player: dark in both themes */
+  --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
   --line:6px;
   --thick-line:7px;

@@ -68,9 +68,11 @@
 </div>
 
 <style>
-	.telemetry { flex: 0 0 auto; max-height: 14em; overflow-y: auto; padding: 2px 12px 8px; font: 11px var(--sans); font-variant-numeric: tabular-nums; border-bottom: 3px solid #ffffff10; }
+	.telemetry { flex: 0 0 auto; max-height: 50dvh; overflow-y: auto; padding: 2px 12px 8px; font: 11px var(--sans); font-variant-numeric: tabular-nums; border-bottom: 3px solid #ffffff10; }
 	.turn { color: #f0b26a; }
-	ul { list-style: none; margin: 0; padding: 0; }
+	/* A line wider than the panel runs past its edge and scrolls sideways with no scrollbar, which would add to the
+	   panel's height and push the comments down. */
+	ul { list-style: none; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; }
 	li { padding: 3px 0; }
 	li + li { border-top: 1px solid #ffffff0d; }
 	.line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-variant-numeric: tabular-nums; }
