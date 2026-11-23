@@ -63,7 +63,9 @@ def cut_subs(path, start, end, out, styles=None):
     subs.save(str(out))
 
 
-def extract_section(cfg, sec, video=True):
+def extract_section(cfg, sec, video=True, local=False):
+    """Cuts a section out of its film into WORK/<name>; with no subtitles in the spoken language, transcribes it.
+    local: a transcript whose words the aligner times is aligned on this machine's CPU (transcribe.runner_aligner)."""
     d = WORK / sec["name"]
     d.mkdir(parents=True, exist_ok=True)
     film = source(cfg, sec)
@@ -88,19 +90,19 @@ def extract_section(cfg, sec, video=True):
            *(["-metadata:s:a:1", "language=eng", "-disposition:a:1", "0"] if dub is not None else []),
            str(d / "clip.mkv"))
     if not (d / "src.srt").exists():
-        from .transcribe import transcript_srt  # no subtitles in the spoken language: the transcript is the text
-        transcript_srt(d, lang, film.get("whisper_prompt"))
+        from .transcribe import runner_aligner, transcript_srt  # no subtitles in the spoken language: a transcript
+        transcript_srt(d, lang, film.get("whisper_prompt"), aligner=runner_aligner(lang, local))
 
 
 def main():
     cfg = load_config()
     WORK.mkdir(exist_ok=True)
-    names = sys.argv[1:]
+    names = [a for a in sys.argv[1:] if not a.startswith("--")]
     for sec in cfg["sections"]:
         if not names or sec["name"] in names:
             print("extracting", sec["name"], flush=True)
             extract_subs(source(cfg, sec))
-            extract_section(cfg, sec)
+            extract_section(cfg, sec, local="--local" in sys.argv)
 
 
 if __name__ == "__main__":

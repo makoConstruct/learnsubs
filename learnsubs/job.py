@@ -463,9 +463,10 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
     it (rebuilt), as step 2 needs: a layer that can't be fails the job here, with nothing published. Leaves d/tr.subs
     when the supplied translation subtitles could be fetched, and the rebuilt source in d/translations. Supplied source
     subtitles are aligned by `aligner`, when given (the local debugger's), or else by the CTC app's (remote), and checked
-    against the audio (check_alignment); so are the words of a transcript with no word times of its own (Lang.times
-    "aligner"), as it is transcribed, which is then timed as any transcript is. The layer has the signs of the film's
-    tracks and of the source subtitles' file (job_signs), on its timeline."""
+    against the audio (check_alignment). The words of a transcript with no word times of its own (Lang.times
+    "aligner") are aligned by the same aligner as it is transcribed, and not checked against the audio: the transcript
+    is then timed as any transcript is. The layer has the signs of the film's tracks and of the source subtitles' file
+    (job_signs), on its timeline."""
     from .serve import source_engine
     from .transcribe import marked_songs, merged, transcript_srt
 

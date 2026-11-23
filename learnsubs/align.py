@@ -196,12 +196,13 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     print(f"  {len(out)} cues, {sum(len(c['words']) for c in out)} words, mean char prob {np.mean(scores):.2f}")
 
 
-# A word of a transcript timed by the aligner (chunk_words) ends no later than this after it starts, and this more for
-# each character it says beyond its first (said_characters): MMS can stretch a word it barely hears over a silence,
-# its first letters where it was said and its last at the next speech. In The Last Dance (550-850 s) it spread one 收
-# ("collect", heard for 叔 "uncle") over a 7.6 s silence, and the line holding it ran 7.93 s; with every word ended
-# no more than a flat 1.0 s after its start, the two real 300 s clips' longest lines were 4.28 and 3.76 s. A word of
-# several characters takes longer to say: 一九九七年 ("the year 1997") may run 2.2 s.
+# A word of a transcript timed by the aligner (chunk_words), whether the aligner timed it or not, lasts no longer than
+# this, and this more for each character it says beyond its first (said_characters): MMS can stretch a word it barely
+# hears over a silence, its first letters where it was said and its last at the next speech. In The Last Dance
+# (550-850 s) it spread one 收 ("collect", heard for 叔 "uncle") over a 7.6 s silence, and the line holding it ran
+# 7.93 s; with every word ended no more than a flat 1.0 s after its start, the two real 300 s clips' longest lines were
+# 4.28 and 3.76 s. A word the aligner couldn't time (spread) was likewise put over the whole pause beside it, which the
+# line rules then never saw. A word of several characters takes longer to say: 一九九七年 ("the year 1997") may run 2.2 s.
 CAPPED_WORD_S, CAPPED_CHARACTER_S = 1.0, 0.3
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")
 
@@ -214,10 +215,16 @@ def said_characters(word) -> int:
     return n or math.ceil(len(re.sub(r"[^A-Za-z]", "", word.core)) / 3)
 
 
+def longest_s(word) -> float:
+    """How long `word` may last (s): CAPPED_WORD_S, and CAPPED_CHARACTER_S for each character it says beyond its
+    first."""
+    return CAPPED_WORD_S + CAPPED_CHARACTER_S * max(0, said_characters(word) - 1)
+
+
 def capped(word) -> bool:
-    """Ends a word the aligner timed no later than its characters take to say (CAPPED_WORD_S, CAPPED_CHARACTER_S) after
-    its start, which stays; whether it was shortened."""
-    longest = CAPPED_WORD_S + CAPPED_CHARACTER_S * max(0, said_characters(word) - 1)
+    """Ends a word the aligner timed no later than its characters take to say (longest_s) after its start, which stays;
+    whether it was shortened."""
+    longest = longest_s(word)
     if word.end - word.start <= longest:
         return False
     word.end = round(word.start + longest, 3)
@@ -226,11 +233,15 @@ def capped(word) -> bool:
 
 def spread(words, start: float, end: float) -> None:
     """Times each run of a chunk's `words` that have none (a word the aligner couldn't place) between the words either
-    side of it that have one, or the chunk's start or end (s): in order, each by its share of the run's letters and a
-    millisecond at least. Where those words touch, the word before gives up the second half of its time (its end is the
-    aligner's least sure time: the word's last letter, run on to the next word), or, at the chunk's start, the word
-    after the first half of its own. So every word is in order and lasts a millisecond at least as stored, as a
-    transcriber's must for source_timing.inherit_timestamps to take it, unless the chunk is shorter than its words."""
+    side of it that have one, or the chunk's start or end (s), in order. Each lasts as long as a word of its characters
+    may (longest_s), the run packed against the word before it, or, at the chunk's start, against the word after it:
+    the rest of the time between them stays a pause, as the line rules must see it. Where that time is shorter than
+    the run's, or the chunk has no word with a time, the run shares it, each word by its share of the run's letters and
+    a millisecond at least. Where the words either side touch, the word before gives up the second half of its time
+    (its end is the aligner's least sure time: the word's last letter, run on to the next word), or, at the chunk's
+    start, the word after the first half of its own. So every word is in order and lasts a millisecond at least as
+    stored, as a transcriber's must for source_timing.inherit_timestamps to take it, unless the chunk is shorter than
+    its words."""
     ms = lambda t, to: to(round(t * 1000, 6))  # a time in whole milliseconds, rounded `to` math.floor or math.ceil
     k = 0
     while k < len(words):
@@ -250,6 +261,14 @@ def spread(words, start: float, end: float) -> None:
         elif b - a < n and after is not None:
             b = min(ms((after.start + after.end) / 2, math.ceil), ms(after.end, math.floor) - 1)
             after.start = b / 1000
+        longest = [round(longest_s(w) * 1000) for w in words[k:m]]
+        if (before or after) and b - a >= sum(longest):
+            at = a if before else b - sum(longest)  # against the word before it, else the word after it
+            for w, ms_long in zip(words[k:m], longest):
+                w.start, at = at / 1000, at + ms_long
+                w.end = at / 1000
+            k = m
+            continue
         total = max(0, b - a)
         floors = 1 if total >= n else 0  # under a millisecond a word only where the chunk itself is that short
         sizes = [max(1, len(re.sub(r"\W|_", "", w.surface))) for w in words[k:m]]
@@ -277,7 +296,8 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
     past its bounds when they hold too few frames for the words) has no time of its own, nor has one the model has no
     letters for (Latin words, and 㗎 and 嗰 for MMS's pinyin: a chunk of only those isn't aligned at all). A word the
     aligner timed ends no later than its characters take to say (capped); then the words without a time are put
-    between their neighbours (spread), and each word's end runs on to the next's start (CtcAligner.finish).
+    beside their timed neighbours, each no longer than its characters take to say (spread), and each word's end runs
+    on to the next's start where that is under 0.25 s away (CtcAligner.finish).
     Raises ValueError, before anything is paid for, when no chunk has a word the model has letters for: as asr_section
     does for a transcript none of whose words have times, nothing would be heard to time it."""
     audio_path = d / "src_mono16k.wav"

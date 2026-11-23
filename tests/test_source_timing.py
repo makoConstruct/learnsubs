@@ -50,6 +50,34 @@ class SourceTimingTests(unittest.TestCase):
             runner.main()
         self.assertEqual(timed, [("asr_section", "cantonese"), ("asr_section", "french")])
 
+    def test_local_makes_the_section_runner_time_a_transcript_s_words_on_this_machine(self):
+        # Cantonese's words are timed by the aligner as it is transcribed (extract's transcript_srt, transcribe's
+        # transcribe_section): with --local, on the CPU, as supplied subtitles are; else by the CTC app, made when
+        # needed. A French transcript has its transcriber's times: no aligner either way.
+        from learnsubs import extract, transcribe, __main__ as runner
+        cfg = {"sources": {"yue": {"lang": "yue", "src_sub_stream": None, "movie": "m.mkv", "src_audio_stream": 1},
+                           "fr": {"lang": "fr", "src_sub_stream": None, "movie": "m.mkv", "src_audio_stream": 1}},
+               "sections": [{"name": "cantonese", "source": "yue", "start": 0, "end": 10},
+                            {"name": "french", "source": "fr", "start": 0, "end": 10}]}
+        for flags, want in (([], [None, None]), (["--local"], ["mms on the CPU", None])):
+            for stage in ("extract", "transcribe"):
+                with self.subTest(flags=flags, stage=stage), tempfile.TemporaryDirectory() as temp:
+                    given = []
+                    stub = SimpleNamespace(make_aligner=lambda lang, remote=True, force=None:
+                                           "mms on the CPU" if not remote else "mms on the CTC app")
+                    with patch.object(extract, "load_config", return_value=cfg), \
+                            patch.object(transcribe, "load_config", return_value=cfg), \
+                            patch.object(extract, "WORK", Path(temp)), patch.object(transcribe, "WORK", Path(temp)), \
+                            patch.object(extract, "sh"), patch("sys.argv", ["learnsubs", f"--only={stage}", *flags]), \
+                            patch.object(transcribe, "transcript_srt",
+                                         lambda d, lang, prompt=None, aligner=None: given.append(aligner)), \
+                            patch.object(transcribe, "transcribe_section",
+                                         lambda d, lang, cues, aligner=None: given.append(aligner) or
+                                         {"audio": "src_full.wav", "cost": 0.0}), \
+                            patch.dict("sys.modules", {"learnsubs.align": stub}), patch("builtins.print"):
+                        runner.main()
+                    self.assertEqual(given, want)
+
     def test_model_flag_sets_the_environment_switch(self):
         from learnsubs import __main__ as runner
         seen = []

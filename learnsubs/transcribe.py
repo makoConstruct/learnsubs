@@ -371,14 +371,32 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
 
 def _heard_segment(lang, answer: dict, a: float, b: float) -> tuple[dict | None, list[str]]:
     """The transcript's one segment for the chunk from a to b s, where the aligner times the language's words: the
-    answer's text as the language's `heard` keeps it, over the chunk's span (the answer's times are not used: the
-    aligner's words are timed inside it); None for no text, as an empty answer gives no segment. And the guards that changed it: a chunk a guard changed or dropped
-    is noted (transcribe.heard; the conversion to traditional characters alone is not)."""
-    text = (answer.get("text") or "").strip()
+    answer's text as the language's `heard` keeps it, less its sentences that are a stock line (_without_stock_lines),
+    over the chunk's span (the answer's times are not used: the aligner's words are timed inside it); None for no text,
+    as an empty answer gives no segment. And the guards that changed it: a chunk a guard changed or dropped is noted
+    (transcribe.heard; the conversion to traditional characters alone is not)."""
+    text = answer.get("text")
+    text = text.strip() if isinstance(text, str) else ""
     kept, guards = lang.heard(text, b - a) if getattr(lang, "heard", None) else (text, [])
     if guards:
         trace.note("transcribe.heard", t0=_ms(a), t1=_ms(b), guards=guards, before=text, after=kept)
+    kept = _without_stock_lines(lang, kept, a, b)
     return {"start": a, "end": b, "text": kept} if kept.strip() else None, guards
+
+
+def _without_stock_lines(lang, text: str, a: float, b: float) -> str:
+    """A chunk's text (a to b s) less each of its sentences that is a stock line (Lang.hallucinations: a video's
+    "subscribe", "thanks for watching"), each noted as transcript_lines notes a segment it drops, over the chunk's
+    span: where the aligner times the words, a segment is a whole chunk, up to MAX_CHUNK_S of dialogue, and the line
+    left out is never aligned. The rest is kept as written."""
+    pieces = re.split(f"({SENTENCE_END})", text)  # each sentence, then the space after it
+    kept = []
+    for sentence, space in zip(pieces[::2], [*pieces[1::2], ""]):
+        if lang.hallucinations.search(sentence):
+            _note_dropped(a, b, sentence.strip(), "hallucination")
+        else:
+            kept.append(sentence + space)
+    return "".join(kept).strip()
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=(), aligner=None):
@@ -914,6 +932,16 @@ def compare(d: Path, lang, aligned_name="src_aligned.json"):
     return summary, report
 
 
+def runner_aligner(lang, local: bool):
+    """The aligner the section runner (python -m learnsubs: its extract and transcribe stages) gives transcribe_section
+    for `lang`: where the aligner times the language's words (Lang.times "aligner"), with --local, the model on this
+    machine's CPU, as source_timing.main aligns supplied subtitles; else None (the CTC app's, made only when needed)."""
+    if getattr(lang, "times", None) != "aligner" or not local:
+        return None
+    from .align import make_aligner
+    return make_aligner(lang, remote=False)
+
+
 def main():
     cfg = load_config()
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -924,7 +952,7 @@ def main():
             provided = next(((d / f"{side}.srt", clean) for side, clean in (("tr", clean_tr), ("src", lang.clean))
                              if sub_file(film, side) is not None), None)
             cues = load_cues(*provided) if provided else []
-            res = transcribe_section(d, lang, cues)
+            res = transcribe_section(d, lang, cues, aligner=runner_aligner(lang, "--local" in sys.argv))
             print(sec["name"], f"transcribed {res['audio']}, cost ${res['cost']:.5f}")
             if (d / "src_aligned.json").exists():
                 summary, report = compare(d, lang)

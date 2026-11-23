@@ -279,10 +279,10 @@ class HeardTranscriptTest(unittest.TestCase):
     segment over the chunk's own span, its text as the language's `heard` keeps it, and the transcript's words are
     the aligner's for those segments (align.chunk_words), before any is dropped as silent."""
 
-    def transcribed(self, lang, answers, aligned=None):
-        """transcribe_section on chunks answered with `answers` ((start, end, answer) each), and its trace's notes.
-        aligned: a list given each call of align.chunk_words (aligner, segments) when the aligner times the words, each
-        segment's text its one word over its span."""
+    def transcribed(self, lang, answers, aligned=None, kind="transcribe.heard"):
+        """transcribe_section on chunks answered with `answers` ((start, end, answer) each), and its trace's notes of
+        `kind`. aligned: a list given each call of align.chunk_words (aligner, segments) when the aligner times the
+        words, each segment's text its one word over its span."""
         spans = [(a, b) for a, b, _ in answers]
 
         def chunk_words(aligner, d, lang, segments):
@@ -298,7 +298,7 @@ class HeardTranscriptTest(unittest.TestCase):
                 result = transcribe.transcribe_section(d, lang, aligner="mms" if aligned is not None else None)
             trace_file = d / "trace.jsonl"
             notes = [json.loads(l) for l in trace_file.read_text().splitlines()] if trace_file.exists() else []
-        return result, [n for n in notes if n["kind"] == "transcribe.heard"]
+        return result, [n for n in notes if n["kind"] == kind]
 
     def test_a_cantonese_chunk_is_one_segment_of_its_guarded_traditional_text(self):
         line = "我唔知你想點但係而家唔係時候佢哋都喺度"  # 19 characters said in 2 s: "I don't know what you want, but..."
@@ -327,6 +327,23 @@ class HeardTranscriptTest(unittest.TestCase):
             (236350, 245725, ["repeat"], QWEN["aw3-26"]["answer"]["text"], "不要！不要！不要"),
             (144050, 150542, ["script"], "ไอ้สร้างอะ", ""),  # Thai alone: nothing left, no segment
             (250000, 252000, ["dense"], line, "")])           # dropped whole, no segment
+
+    def test_a_stock_phrase_in_a_cantonese_chunk_drops_its_sentence_alone(self):
+        # "Hello. Thanks for watching! Let's go.": the video sign-off 多謝大家收看 "thanks for watching" is left out of
+        # the chunk's text before its words are aligned, and noted over the chunk's span; the sentences either side
+        # stay. 订阅 "subscribe" alone (in simplified, as Qwen often writes) leaves a chunk with no speech.
+        aligned = []
+        answers = [(0.0, 10.0, {"text": "你好。多謝大家收看！走啦。"}), (10.0, 14.0, {"text": "订阅"})]
+        result, notes = self.transcribed(langs.get("yue"), answers, aligned, "transcribe.dropped")
+        self.assertEqual(result["segments"], [{"start": 0.0, "end": 10.0, "text": "你好。走啦。"}])
+        self.assertEqual(aligned[0][1], result["segments"])
+        self.assertEqual([(n["t0"], n["t1"], n["text"], n["why"]) for n in notes],
+                         [(0, 10000, "多謝大家收看！", "hallucination"), (10000, 14000, "訂閱", "hallucination")])
+
+    def test_an_answer_whose_text_is_not_a_string_is_a_chunk_with_no_speech(self):
+        for answer in ({"text": None}, {"text": 5}, {"text": ["你好"]}, {}):
+            with self.subTest(answer=answer):
+                self.assertEqual(transcribe._heard_segment(langs.get("yue"), answer, 0.0, 5.0), (None, []))
 
     def test_the_guards_match_the_characters_e1bs_did(self):
         """yue's G2 and G3 write their ranges as escapes; E1b's qwen_usable.py wrote them as the characters themselves,
@@ -369,6 +386,18 @@ class HallucinationTest(unittest.TestCase):
             self.assertTrue(LANG.hallucinations.search(line), line)
         for line in ("第一，你只有十二个小时。", "謝謝你來看我", "我订了位子"):
             self.assertFalse(LANG.hallucinations.search(line), line)
+
+    def test_a_segment_the_transcriber_timed_is_dropped_whole(self):
+        # Mandarin: "Hello. Chinese subtitles. Let's go." in one of the transcriber's own segments
+        from learnsubs import trace
+        res = {"segments": [{"start": 1.0, "end": 4.0, "text": "你好。中文字幕。走吧。"}], "words": [],
+               "sound": [{"start": 0.0, "end": 10.0}], "subtitle_support": []}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print"):
+                self.assertEqual(transcribe.transcript_lines(res, langs.get("zh")), [])
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual([(n["t0"], n["t1"], n["text"], n["why"]) for n in notes if n["kind"] == "transcribe.dropped"],
+                         [(1000, 4000, "你好。中文字幕。走吧。", "hallucination")])
 
 
 def words(rows):
