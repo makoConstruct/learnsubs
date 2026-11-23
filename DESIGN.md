@@ -421,7 +421,9 @@ they follow it. Cantonese has one catalogue, `yue.json`, whatever script its rea
 written in the catalogue's language, so a traditional reader gets it in `zh-Hant`. `/you` lists Chinese twice in the
 viewer's own language, as "Simplified Chinese" and "Traditional Chinese", named by `Intl` for `zh-Hans` and `zh-Hant`
 in English and in themselves; choosing one sets the language and the script, and following the browser again forgets
-both. Every other language, Cantonese too, is listed once, and the learning language lists Chinese once.
+both. It is offered too to a Chinese or Cantonese reader who chose only the script, in the player; a viewer whose
+language is another keeps, when they follow the browser, the script they chose for Chinese films. Every other
+language, Cantonese too, is listed once, and the learning language lists Chinese once.
 
 **A Chinese layer records its script and carries the other** (2026-11-23, in the pipeline;
 `docs/superpowers/specs/2026-11-23-chinese-varieties-design.md`). A layer in a language whose entry lists `scripts`

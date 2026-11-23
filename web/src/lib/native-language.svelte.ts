@@ -4,7 +4,7 @@
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { LANGUAGES, displayLocales, info, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag } from './languages';
+import { LANGUAGES, displayLocales, info, isChinese, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag } from './languages';
 import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -40,12 +40,18 @@ export function setNativeLanguage(code: string) {
 	write(NATIVE, code);
 }
 
-/** Forget the choice, and the script chosen for Chinese with it, and follow the browser again. */
+/** Whether the viewer chose their language, or, for one written in either Han script (Chinese, Cantonese: languages.ts
+ * isChinese), the script they read it in: what resetNativeLanguage forgets. */
+export const nativeChosen = () => nativeLanguage.chosen || (isChinese(nativeLanguage.code) && !!chosenChineseScript());
+
+/** Forget the choice and follow the browser again; for a viewer whose language is written in either Han script, forget
+ * the script they chose with it. Another viewer keeps the script they read Chinese films in. */
 export function resetNativeLanguage() {
+	const left = nativeLanguage.code;
 	nativeLanguage.code = fromBrowser();
 	nativeLanguage.chosen = false;
 	write(NATIVE, null);
-	setChineseScript(null);
+	if (isChinese(left)) setChineseScript(null);
 }
 
 export function setLearningLanguage(code: string | null) {

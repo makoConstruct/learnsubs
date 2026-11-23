@@ -93,6 +93,18 @@ test.describe('a browser that names the mainland', () => {
 		expect(await kept(page)).toEqual({ language: null, script: null });
 		expect(errors).toEqual([]);
 	});
+	test('who chose only the script, in the player, follows the browser back to simplified on /you', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('chineseScript', 'Hant'));
+		await page.goto(`${base()}/you`);
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
+		expect(await kept(page)).toEqual({ language: null, script: 'Hant' });
+		await expect(page.getByText(traditional['site.you.chose'])).toBeVisible();
+		await page.getByRole('button', { name: traditional['site.you.follow'], exact: true }).click();
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
+		await expect(nativeList(page)).toHaveValue('zh-Hans');
+		await navIn(page, simplified);
+		expect(await kept(page)).toEqual({ language: null, script: null });
+	});
 });
 
 test.describe('the player\'s Traditional switch', () => {
@@ -127,6 +139,31 @@ test.describe('the player\'s Traditional switch', () => {
 		await traditionalChoice.uncheck();
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
 		await navIn(page, simplified);
+		expect(errors).toEqual([]);
+	});
+	test('changes the name of the language a gloss is offered in with the sentence it is in', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		// The film has no English gloss, which the link asks for (library.ts glossParam): the offer is on screen.
+		await fakeEntry(page, film, assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations) } as Layers), { lang: 'zh', minutes: 1, offer: { kind: 'anon', left: 3 } });
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto(`${base()}/watch?entry=1&gloss=en`);
+		await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+		await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+		// English in each script, as Intl names it (英语 and 英文, both "English"): the two differ.
+		const named = (tag: string) => page.evaluate((tag) => new Intl.DisplayNames([tag], { type: 'language' }).of('en')!, tag);
+		const [hans, hant] = [await named('zh-Hans'), await named('zh-Hant')];
+		expect(hant).not.toBe(hans);
+		const offer = page.locator('section.add-gloss'), chosen = offer.locator('#gloss-language option[value="en"]');
+		const sentence = (messages: Record<string, string>, name: string) => messages['watch.gloss.missing'].replace('{language}', name);
+		await expect(offer.getByText(sentence(simplified, hans))).toBeVisible();
+		await expect(chosen).toHaveText(hans);
+		const label = await page.evaluate(() => new Intl.DisplayNames([document.documentElement.lang], { type: 'script' }).of('Hant')!);
+		await page.getByLabel(label, { exact: true }).check();
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
+		await expect(offer.getByText(sentence(traditional, hant))).toBeVisible();
+		await expect(chosen).toHaveText(hant);
 		expect(errors).toEqual([]);
 	});
 });

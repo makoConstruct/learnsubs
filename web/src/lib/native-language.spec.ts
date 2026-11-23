@@ -80,6 +80,18 @@ describe('the script a viewer reads Chinese in', () => {
 		expect(v.readerScript()).toBe('Hans');
 		expect(kept).toEqual({});
 	});
+	it.each([
+		['Chinese', 'zh', undefined], ['Cantonese', 'yue', undefined], ['Chinese from the browser', null, undefined], ['German', 'de', 'Hant'],
+	] as const)('is forgotten when a viewer whose language is %s follows the browser again only if that language is written in either script', async (_, native, left) => {
+		const kept: Record<string, string> = { ...(native && { 'native-language': native }), chineseScript: 'Hant' };
+		const v = await viewer(['zh-CN'], kept);
+		expect(v.nativeChosen()).toBe(true);   // /you offers to follow the browser
+		v.resetNativeLanguage();
+		expect(kept).toEqual(left ? { chineseScript: left } : {});
+		expect(v.chosenChineseScript()).toBe(left);
+		// The German viewer now reads Chinese, their browser's, in the script they kept: offered to follow it again.
+		expect(v.nativeChosen()).toBe(!!left);
+	});
 	it('is offered on /you as two Chinese, Cantonese once, and chosen with the language', async () => {
 		const kept: Record<string, string> = {};
 		const v = await viewer(['zh-TW'], kept), options = v.nativeOptions(), values = options.map((o) => o.value);

@@ -8,7 +8,7 @@
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
 	import { LANGUAGES, SPOKEN, displayLocales, languageList, languageName } from '#lib/languages.ts';
-	import { browserLanguages, chooseNative, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage } from '#lib/native-language.svelte.ts';
+	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
@@ -207,7 +207,7 @@
 	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
 	<p class="dim small" style="margin-top:10px">
 		{t('site.you.nativeHelp')}
-		{#if nativeLanguage.chosen}
+		{#if nativeChosen()}
 			{t('site.you.chose')}{#if fromBrowser.length}{' '}<button class="linkbtn" onclick={resetNativeLanguage}>{t('site.you.follow')}</button>{/if}
 		{:else if fromBrowser.length}
 			{t('site.you.fromBrowser')}
