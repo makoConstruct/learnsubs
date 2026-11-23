@@ -159,6 +159,15 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("惊吓。", "驚嚇。"),                  # "fright"
                                ("恐吓", "恐嚇")])                     # "threaten"
 
+    def test_scare_before_a_word_that_follows_scare(self):
+        # 嚇 "scare" stays before 咗 (done), 走 "away", 醒 "awake", 大 "grown up", as it does before 親 and 到
+        self.assert_cantonese([("吓咗一跳", "嚇咗一跳"),              # "got a start"
+                               ("吓走", "嚇走"),                      # "scare away"
+                               ("吓走晒啲雀", "嚇走晒啲雀"),          # "scared all the birds away"
+                               ("吓醒", "嚇醒"),                      # "startled awake"
+                               ("我唔系吓大嘅", "我唔係嚇大嘅"),      # "I don't scare easily" (not scared into growing up)
+                               ("吓？走啦", "吓？走啦")])             # "huh? let's go": a mark between
+
     def test_move_but_not_gloom(self):
         # s2tw makes every 郁 鬱 "gloomy"; rule 7 makes it 郁 "move" outside these words
         self.assert_cantonese([("唔好郁", "唔好郁"),          # "don't move"

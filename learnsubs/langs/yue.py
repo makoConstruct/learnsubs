@@ -34,7 +34,7 @@ _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學�
 _DOWN_WORDS = ("下午", "下面", "下次", "下晝")
 
 # What a line is cut into before PyCantonese: a number expression, a Latin word, a stretch of Han characters
-_NUMBER = r"(?:(?:US|HK)?\$)?\d+(?:,\d{3})*(?:[.:/-]\d+)?%?"
+_NUMBER = r"(?:(?:US|HK)?\$)?\d+(?:,\d{3})*(?:[.:：/-]\d+)?%?"  # ： a full-width colon, in a time (3：15)
 _LATIN = r"[A-Za-z]+(?:['’][A-Za-z]+)*"
 _HAN = r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]+"
 _TOKEN = re.compile(f"(?P<number>{_NUMBER})|(?P<latin>{_LATIN})|(?P<han>{_HAN})")

@@ -4,18 +4,20 @@ spoken(text) rewrites only number expressions; everything else is left as writte
 (each consumes its match, so later rules never see it):
 
   1. full-width digits/letters to ASCII
-  2. fixed tokens: G/F 地下, N/F N樓, 7-11 seven eleven, No.N number N
+  2. fixed tokens: G/F 地下, N/F N樓, 7-11 seven eleven (also beside a Han character), No.N number N
   3. digit strings read digit by digit (2 as 二, 0 as 零): 8-digit phone numbers (with or without a space), 999 /
      any run with a leading 0, 3+ digits glued to Latin letters (CX888), 3+ digits before 號巴士/號車/號線 or after 搭
-  4. clock h:mm (two-digit minutes): hour 2 is 兩點, 13-23 as the 12-hour hour; :00 點, :30 點半, a multiple of five
+  4. clock h:mm or h：mm (two-digit minutes): hour 2 is 兩點, 13-23 as the 12-hour hour; :00 點, :30 點半, a multiple of five
      from :10 to :50 點 + minutes/5 (3:15 三點三), else 點 + minutes + 分 (3:05 三點零五分, 3:17 三點十七分)
   5. scores: n:m with one-digit m, a whole-line n-m, 比 already written -> 比
   6. ranges: n-m / n、m with m = n+1 before a non-digit (2-3個 兩三個)
-  7. money: [HK]$ / US$ amounts (蚊 or 美金; N.50 N蚊半, N.D0 N蚊D, 0.D0 D毫), amounts before 萬/億
+  7. money: [HK]$ / US$ amounts (蚊 or 美金, a 蚊 written after it said once; N.50 N蚊半, N.D0 N蚊D, 0.D0 D毫),
+     amounts before 萬/億
   8. N.D萬 / N.D億 short forms (3.5萬 三萬五)
   9. N% 百分之N; a/b b分之a; -N度 零下N度; °C 度
  10. years: 1000-2999 before 年 digit by digit unless 前/來/左右/間 follows; N月N日 -> 號 (speech says 號)
- 11. N.5 before a time noun -> N個半 (1.5小時 一個半小時); other decimals N點DDD
+ 11. N.5 before a time noun -> N個半, a 個 written after it said before 半 (1.5小時 一個半小時, 2.5個鐘 兩個半鐘);
+     other decimals N點DDD
  12. a number after a space and an English word -> English words (Level 3 Level three); glued -> Cantonese (5G 五G)
  13. cardinals: 10-19 without 一; 21-29 as 廿X (also 21-29萬); a leading 2 before 百/千/萬/億 as 兩; a bare 2
      before a measure word as 兩, but 二 after 第, before 樓/號/月/比/%/., in dates and digit strings
@@ -25,8 +27,11 @@ Left alone because the text cannot decide (see results.md): which spoken clock f
 Cantonese numerals after an English word, 日 or 號 (we say 號), 卅/卌 and the spoken aa6 contraction, short forms
 (千二, 兩萬五) when digits are written in full, 兩 or 二 before a non-leading 百.
 
-Copied unchanged from work/chinese-support/experiments/e10-numbers/yue_numbers.py, where it gave the preferred spoken
-form of 34 of the 36 held-out forms on its first run (results.md there); spans(text) is added below it.
+Copied from work/chinese-support/experiments/e10-numbers/yue_numbers.py, where it gave the preferred spoken form of 34
+of the 36 held-out forms on its first run (results.md there); spans(text) is added below it. Changed since, where a
+defect put a wrong reading on a common line, each of the 221 measured forms reading as before: 7-11, N/F and G/F
+beside a Han character (去7-11買嘢 "go to 7-Eleven to buy things"), 2.5個鐘 ("two and a half hours", was 兩半個鐘),
+$3.50蚊 ("three dollars fifty", was 三蚊半蚊), a time with a full-width colon (３：１５).
 """
 import re
 
@@ -148,9 +153,10 @@ def spoken(text: str) -> str:
         subs.append((re.compile(pattern), fn))
 
     # 2. fixed tokens
-    rule(r"\bG/F\b", lambda m: "地下")
-    rule(r"(\d+)/F\b", lambda m: cardinal(int(m[1]), nian=True) + "樓")
-    rule(r"\b7-11\b", lambda m: "seven eleven")
+    # (?<![A-Za-z\d]), not \b: a Han character is a word character, so \b fails between it and a digit or letter
+    rule(r"(?<![A-Za-z\d])G/F(?![A-Za-z\d])", lambda m: "地下")
+    rule(r"(\d+)/F(?![A-Za-z\d])", lambda m: cardinal(int(m[1]), nian=True) + "樓")
+    rule(r"(?<![A-Za-z\d])7-11(?![A-Za-z\d])", lambda m: "seven eleven")
     rule(r"\bNo\.\s?(\d+)", lambda m: "number " + _en(int(m[1])))
     # 3. digit strings
     rule(r"(?<!\d)\d{4} ?\d{4}(?!\d)", lambda m: digits(m[0]))
@@ -158,7 +164,7 @@ def spoken(text: str) -> str:
     rule(r"(?<=[A-Za-z])\d{3,}", lambda m: digits(m[0]))
     rule(r"\d{3,}(?=號(?:巴士|車|線))|(?<=搭)\d{3,}", lambda m: digits(m[0]))
     # 4. clock
-    rule(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])", lambda m: _clock(int(m[1]), int(m[2])))
+    rule(r"(?<![\d:：])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d:：])", lambda m: _clock(int(m[1]), int(m[2])))
     # 5. scores
     rule(r"(?<![\d:])(\d+):(\d)(?![\d:])", lambda m: cardinal(int(m[1])) + "比" + cardinal(int(m[2])))
     rule(r"^(\d+)-(\d+)$", lambda m: cardinal(int(m[1])) + "比" + cardinal(int(m[2])))
@@ -168,7 +174,7 @@ def spoken(text: str) -> str:
     # 7. money
     rule(r"(?:HK)?\$(\d+(?:\.\d+)?)(?=[萬億])", lambda m: m[1])  # $1.2億: no 蚊, rule 8 reads it
     rule(r"US\$(" + _NUM + r"(?:\.\d+)?)", lambda m: _money(m[1], "美金"))
-    rule(r"(?:HK)?\$(" + _NUM + r"(?:\.\d+)?)", lambda m: _money(m[1], "蚊"))
+    rule(r"(?:HK)?\$(" + _NUM + r"(?:\.\d+)?)蚊?", lambda m: _money(m[1], "蚊"))  # $3.50蚊 三蚊半: 蚊 said once
     # 8. N.D萬
     rule(r"(\d+)\.(\d)([萬億])", lambda m: cardinal(int(m[1]), "兩") + m[3] + _D[int(m[2])])
     # 9. percent, fractions, below zero, degrees
@@ -180,8 +186,8 @@ def spoken(text: str) -> str:
     rule(r"(?<!\d)([12]\d{3})(?=年(?!前|來|来|左右|間|间))", lambda m: digits(m[1]))
     rule(r"(?<=月)(\d{1,2})日", lambda m: _bare(int(m[1]), "月", "號") + "號")
     # 11. decimals
-    rule(r"(\d+)\.5(?=" + "|".join(_TIME_NOUN) + ")",
-         lambda m: cardinal(int(m[1]), "兩") + ("個半" if not m.string[m.end():].startswith("個") else "半"))
+    rule(r"(\d+)\.5(?=" + "|".join(_TIME_NOUN) + ")個?",  # 2.5個鐘 兩個半鐘: the 個 written after it said before 半
+         lambda m: cardinal(int(m[1]), "兩") + "個半")
     rule(r"(\d+)\.(\d+)", lambda m: _dec(m[0]))
     # 12. English word, space, number
     rule(r"(?<=[A-Za-z] )(\d+)\b", lambda m: _en(int(m[1])))
@@ -206,7 +212,7 @@ def _spoken_or_none(text: str) -> str | None:
 
 
 def _splits_a_word(s: str, k: int) -> bool:
-    """A cut at k falls inside a Latin word or a run of digits (No.1 said "number one" keeps its N, 2024 stays whole)."""
+    """A cut at k falls inside a Latin word or a run of digits (2024 stays whole, not 2 and 024)."""
     pair = s[k - 1:k + 1]
     return 0 < k < len(s) and pair.isascii() and (pair.isalpha() or pair.isdigit())
 
@@ -218,16 +224,17 @@ def spans(text: str) -> list[tuple[int, int, str]]:
     spoken() is its own judge of where an expression ends: a position k is a safe cut when spoken(text[:k]) +
     spoken(text[k:]) == spoken(text), and the text between two consecutive safe cuts is a piece said as the matching
     stretch of spoken(text). A piece said differently is a span, less the start and end it shares with what it is said
-    as (2個 said 兩個 is the span 2 -> 兩). No cut or trim falls inside a Latin word or a run of digits on either side
-    (2024 is not 2 and 024), and no trim leaves a span without text."""
+    as (2個 said 兩個 is the span 2 -> 兩). No cut or trim falls inside a Latin word or a run of digits of the text
+    (2024 is not 2 and 024), and no trim leaves a span without text. What the text is said as may be cut anywhere: No.1
+    is one span (no shorter piece is said as part of "number one"), and in No.1Alpha "Alpha" is a span's neighbour,
+    not part of it."""
     said = spoken(text)
     if said == text:
         return []
     cuts = [(0, 0)]  # (k in text, length of spoken(text[:k]) in said)
     for k in range(1, len(text)):
         head, tail = _spoken_or_none(text[:k]), _spoken_or_none(text[k:])
-        if head is not None and tail is not None and head + tail == said and not (
-                _splits_a_word(text, k) or _splits_a_word(said, len(head))):
+        if head is not None and tail is not None and head + tail == said and not _splits_a_word(text, k):
             cuts.append((k, len(head)))
     cuts.append((len(text), len(said)))
     out = []
@@ -238,12 +245,12 @@ def spans(text: str) -> list[tuple[int, int, str]]:
         p = 0
         while p < min(len(src), len(dst)) and src[p] == dst[p]:
             p += 1
-        while _splits_a_word(src, p) or _splits_a_word(dst, p):
+        while _splits_a_word(src, p):
             p -= 1
         q = 0
         while q < min(len(src), len(dst)) - p and src[-1 - q] == dst[-1 - q]:
             q += 1
-        while _splits_a_word(src, len(src) - q) or _splits_a_word(dst, len(dst) - q):
+        while _splits_a_word(src, len(src) - q):
             q -= 1
         if p + q == len(src):  # nothing of the text left: keep a neighbouring character in the span
             p, q = (p - 1, q) if p else (p, q - 1)

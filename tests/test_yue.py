@@ -68,6 +68,44 @@ class NumbersTest(unittest.TestCase):
                         at = end
                     self.assertEqual(said + text[at:], spoken(text))
 
+    def test_a_shop_or_a_floor_is_read_beside_han_characters_as_it_is_alone(self):
+        from learnsubs.langs.yue_numbers import spans, spoken
+        self.assertEqual(spoken("7-11"), "seven eleven")              # 7-Eleven, the shop
+        self.assertEqual(spoken("去7-11買嘢"), "去seven eleven買嘢")  # "go to 7-Eleven to buy things"
+        self.assertEqual(spans("去7-11買嘢"), [(1, 5, "seven eleven")])
+        self.assertEqual(spoken("12/F"), "十二樓")                    # "12th floor"
+        self.assertEqual(spoken("喺12/F等"), "喺十二樓等")            # "wait on the 12th floor"
+        self.assertEqual(spans("喺12/F等"), [(1, 5, "十二樓")])
+        self.assertEqual(spoken("G/F"), "地下")                       # "ground floor"
+        self.assertEqual(spoken("G/F見"), "地下見")                   # "see you on the ground floor"
+        self.assertEqual(spoken("喺G/F見"), "喺地下見")               # "see you on the ground floor"
+        self.assertEqual(spans("喺G/F見"), [(1, 4, "地下")])
+
+    def test_a_half_before_a_time_word_is_said_after_its_measure_word(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("2.5個鐘"), "兩個半鐘")      # "two and a half hours"
+        self.assertEqual(spoken("2.5個月"), "兩個半月")      # "two and a half months"
+        self.assertEqual(spoken("1.5小時"), "一個半小時")    # "an hour and a half"
+
+    def test_dollars_written_after_an_amount_are_said_once(self):
+        from learnsubs.langs.yue_numbers import spans, spoken
+        self.assertEqual(spoken("$3.50蚊"), "三蚊半")        # "three dollars fifty"
+        self.assertEqual(spans("$3.50蚊"), [(0, 6, "三蚊半")])
+        self.assertEqual(spoken("$20蚊"), "二十蚊")          # "twenty dollars"
+        self.assertEqual(spoken("$3.50"), "三蚊半")
+
+    def test_a_time_with_a_full_width_colon_is_read_as_a_time(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("３：１５"), "三點三")       # "3:15", in five-minute units
+        self.assertEqual(spoken("3：15見"), "三點三見")      # "see you at 3:15"
+        self.assertEqual(spoken("佢話：好"), "佢話：好")     # "he said: fine": no time, the colon kept
+
+    def test_a_latin_word_after_a_number_is_not_part_of_its_span(self):
+        from learnsubs.langs.yue_numbers import spans, spoken
+        self.assertEqual(spoken("No.1Alpha"), "number oneAlpha")
+        self.assertEqual(spans("No.1Alpha"), [(0, 4, "number one")])
+        self.assertEqual(spans("2024年"), [(0, 4, "二零二四")])  # "the year 2024": a run of digits stays whole
+
     def test_a_line_without_numbers_is_read_once(self):
         from learnsubs.langs import yue_numbers
         with unittest.mock.patch.object(yue_numbers, "spoken", wraps=yue_numbers.spoken) as spoken:
@@ -117,6 +155,8 @@ class WordsTest(unittest.TestCase):
         self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("我有2個仔")][2], ("2", "loeng5", "liang"))
         self.assertEqual([(w.surface, w.above) for w in yue.tokenize("3:15見")],   # "see you at 3:15"
                          [("3:15", "saam1 dim2 saam1"), ("見", "gin3")])
+        self.assertEqual([(w.surface, w.above) for w in yue.tokenize("3：15見")],  # the same, with a full-width colon
+                         [("3：15", "saam1 dim2 saam1"), ("見", "gin3")])
         self.assertEqual([(w.surface, w.above, w.roman) for w in yue.tokenize("$20")], [("$20", "ji6 sap6 man1", "ershiwen")])
         self.assertEqual("".join(w.roman for w in yue.tokenize("我有2個仔")), "woyoulianggezai")
 
