@@ -353,6 +353,9 @@
 	function cancelMaking() {
 		if (beforeRow) {
 			({ src: srcSubs, chosen: spokenChosen } = beforeRow);
+			// The texts may have been read while the row held the spoken line, which was then not picked again: the line put
+			// back is picked again now, with them, unless the viewer had chosen it, and the translation beside it.
+			if (!spokenChosen) pickSpokenSubtitles();
 			if (!trChosen) pickTranslation();
 		}
 		beforeRow = null; makingFor = null; separateFor = null;

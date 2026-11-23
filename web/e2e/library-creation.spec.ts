@@ -1488,4 +1488,30 @@ test.describe('subtitles whose text arrives late', () => {
   await expect(spoken).toHaveValue('none');
   await expect(translation).toHaveValue('t3');
  });
+
+ test('a Found row cancelled after the texts arrived leaves the spoken line the texts choose', async ({ page }) => {
+  // A Cantonese family known on the first of two Cantonese tracks, and a Chinese-tagged track of written Cantonese: no
+  // row for it until its text is read, which is only once a form is shown. A subtitle file dropped on the file row opens
+  // the form and the texts are read; Cancel puts the spoken line back as it was before the row, and picks it again with
+  // them: the track, by its text. The second track's form shows it.
+  await page.addInitScript(([srt, track]) => {
+   localStorage.setItem('native-language', 'en'); localStorage.removeItem('learning-language');
+   Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [track], subtitleTexts: { 3: srt },
+    audioTracks: [{ number: 1, language: 'chi', name: '粤语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: 'Cantonese', channels: 2, seconds: 600 }], // 粤语 "Cantonese"
+    fileRows: [{ entry: { _id: 'entry-7', no: 7, title: 'Film', words: 1000, lang: 'yue' }, audioTrack: 1 }],
+    layers: { sources: [{ _id: 'source-t', kind: 'transcript', createdAt: new Date(2026, 9, 2, 12).getTime(), level: 2, mine: false, translations: [], making: false }] } });
+  }, [srt, chineseTrack] as const);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
+  const fileRow = page.locator('.version-rows [data-row="file"]');
+  await expect(page.locator('.version-rows [data-row]')).toHaveCount(1); // the file row alone: the track reads as Chinese
+  await fileRow.locator('input[type=file]').setInputFiles({ name: 'Film.yue.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) });
+  await expect(page.locator('form')).toContainText('Film.yue.srt');
+  await read(page);
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('combobox', { name: 'Audio', exact: true }).selectOption('2');
+  await expect(page.getByRole('heading', { name: 'Not in the archive for this audio track yet' })).toBeVisible();
+  await expect(page.getByLabel('Cantonese subtitles', { exact: true })).toHaveValue('t3');
+  await expect(page.getByLabel('Translation subtitles', { exact: true })).toHaveValue('none');
+ });
 });
