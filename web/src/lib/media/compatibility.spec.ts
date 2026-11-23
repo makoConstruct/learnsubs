@@ -153,7 +153,7 @@ describe('a track tagged only Chinese, against a Cantonese or a Chinese recordin
 			expect(reported(tag), tag).toBe('zh');
 			expect([languagesAgree(reported(tag), 'yue'), languagesAgree(reported(tag), 'zh')], tag).toEqual([true, true]);
 		}
-		for (const tag of ['chi', 'zho']) expect(languagesAgree(tag, 'yue'), tag).toBe(true); // a bare tag, as an older tab could send
+		for (const tag of ['chi', 'zho']) expect(languagesAgree(tag, 'yue'), tag).toBe(true); // the tag as written, before normalising
 		for (const tag of ['yue', 'zh-yue']) {
 			expect(reported(tag, '国语'), tag).toBe('yue'); // a title never overrides a tag that names the variety
 			expect([languagesAgree(reported(tag), 'yue'), languagesAgree(reported(tag), 'zh')], tag).toEqual([true, false]);
@@ -167,7 +167,7 @@ describe('a track tagged only Chinese, against a Cantonese or a Chinese recordin
 			expect(languagesAgree(track, language), `${track} ${language}`).toBe(agrees);
 	});
 	it('holds two tracks to one language when either says less: plain Chinese beside Cantonese, not Mandarin beside it', () => {
-		expect(mismatch(at('yue'), at('zh'))).toBeNull(); // a reference from the 粤语 "Cantonese" track; a copy from an older tab, or untitled
+		expect(mismatch(at('yue'), at('zh'))).toBeNull(); // a reference from the 粤语 "Cantonese" track; a copy's untitled Chinese-tagged track
 		expect(mismatch(at('zh'), at('yue'))).toBeNull();
 		expect(mismatch(at('cmn'), at('zh'))).toBeNull();
 		expect(mismatch(at('yue'), at('cmn'))).toBe('languages');

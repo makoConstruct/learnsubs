@@ -179,7 +179,7 @@ describe('an untagged track', () => {
 
 describe('a Cantonese recording made from a track tagged only Chinese', () => {
 	// The Last Dance's tracks as a site tab reports them (reportedAudioLanguage): 粤语 "Cantonese" as `yue`, 国语
-	// "Mandarin" as `cmn`; an older tab sends the bare tag `zh` for either.
+	// "Mandarin" as `cmn`. An older tab sends the bare tag `zh` for either, as a new one does for an untitled Chinese track.
 	const said = (language: string) => ({ ...profile, audio: { ...profile.audio, language } });
 	const job = async (t: ReturnType<typeof convexTest>, lang: 'yue' | 'zh' = 'yue') =>
 		t.mutation(api.jobs.create, { fp: 'original', size: 100, lang, title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
@@ -202,11 +202,11 @@ describe('a Cantonese recording made from a track tagged only Chinese', () => {
 		await expect(t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: said('cmn'), reference })).rejects.toThrow(/cowatch\.compatBadAudio/);
 		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
 	});
-	it('matches a copy\'s track titled Cantonese, or one an older tab reports as Chinese, and refuses its track titled Mandarin', async () => {
+	it('matches a copy\'s track titled Cantonese, or an untitled one tagged only Chinese, and refuses its track titled Mandarin', async () => {
 		const { t, entryId } = await made('yue', 'yue');
 		const input = { entryId, size: 90, key: candidateKey, reference };
 		expect((await t.action(api.compatibility.assess, { ...input, fp: 'copy', profile: said('yue') })).status).toBe('compatible');
-		expect((await t.action(api.compatibility.assess, { ...input, fp: 'older-tab', profile: said('zh') })).status).toBe('compatible');
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'untitled', profile: said('zh') })).status).toBe('compatible');
 		await expect(t.action(api.compatibility.assess, { ...input, fp: 'mandarin', profile: said('cmn') })).rejects.toThrow(/cowatch\.compatBadAudio/);
 		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'mandarin' })).toBeNull();
 	});
@@ -218,6 +218,13 @@ describe('a Cantonese recording made from a track tagged only Chinese', () => {
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
 		await t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: said('yue'), reference });
 		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
+	});
+	it('registers an entry\'s reference from a bare Chinese tag, as an older tab on the watch page sends it', async () => {
+		const { t, entryId } = await made('yue', 'yue');
+		await t.run(async ctx => { for (const row of await ctx.db.query('entryMedia').collect()) await ctx.db.delete(row._id); });
+		await sealedSource();
+		await t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: said('zh'), reference });
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toMatchObject([{ profile: { audio: { language: 'zh' } } }]);
 	});
 	it('leaves a Chinese recording matched as before: a Mandarin or plain Chinese track, never a Cantonese one', async () => {
 		const { t, entryId } = await made('zh', 'zh');

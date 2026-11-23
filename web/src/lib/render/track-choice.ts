@@ -1,4 +1,4 @@
-import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
+import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, primarySubtag, scriptOfTag } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -32,7 +32,7 @@ export function namedVariety(name: string): 'yue' | 'zh' | undefined {
  * their titles, 粤语 "Cantonese" and 国语 "Mandarin". A `yue` or `zh-yue` tag is never overridden. */
 export function audioTrackLanguage(t: { language: string; name?: string }): string {
 	const language = trackLanguage({ language: t.language, name: t.name ?? '' });
-	if (language !== 'zh' || t.language.trim().toLowerCase().split(/[-_]/)[0] === 'cmn') return language;
+	if (language !== 'zh' || primarySubtag(t.language) === 'cmn') return language;
 	return namedVariety(t.name ?? '') ?? 'zh';
 }
 /** The language the site reports for an audio track wherever it is sent to Convex or compared with a recording's
@@ -44,7 +44,7 @@ export function audioTrackLanguage(t: { language: string; name?: string }): stri
 export function reportedAudioLanguage(t: { language: string; name?: string }): string {
 	const tag = normalizeLanguage(t.language);
 	if (tag !== 'zh') return tag;
-	if (t.language.trim().toLowerCase().split(/[-_]/)[0] === 'cmn') return 'cmn';
+	if (primarySubtag(t.language) === 'cmn') return 'cmn';
 	const variety = namedVariety(t.name ?? '');
 	return variety === 'yue' ? 'yue' : variety === 'zh' ? 'cmn' : 'zh';
 }

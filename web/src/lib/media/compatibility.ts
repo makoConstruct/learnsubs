@@ -1,5 +1,5 @@
 /** Versioned, compact evidence. No decoded media is persisted. */
-import { normalizeLanguage } from '../languages';
+import { normalizeLanguage, primarySubtag } from '../languages';
 export type MediaProfile = {
 	version: 1;
 	video: { start: number; end: number };
@@ -38,7 +38,7 @@ const UNTAGGED = ['und', 'mul', ''];
  * Cantonese. */
 export function languagesAgree(track: string, language: string): boolean {
 	const [x, y] = [audioLanguage(track), audioLanguage(language)];
-	const plainChinese = x === 'zh' && ['zh', 'zho', 'chi'].includes(track.trim().toLowerCase().split(/[-_]/)[0]);
+	const plainChinese = x === 'zh' && ['zh', 'zho', 'chi'].includes(primarySubtag(track));
 	return x === y || UNTAGGED.includes(x) || UNTAGGED.includes(y) || (plainChinese && y === 'yue');
 }
 
@@ -49,8 +49,10 @@ export function validProfile(p: MediaProfile): boolean {
 }
 
 /** Which audio a new reference reads and what the server takes. Raise it when either changes: a browser's memory that a
- * file was refused (saveas.ts) holds only for the rules that refused it. */
-export const REFERENCE_RULES = 2;
+ * file was refused (saveas.ts) holds only for the rules that refused it. 3 (2026-11-24): a track tagged only Chinese is
+ * reported as Cantonese or Mandarin when its title says so, and one reported as plain Chinese agrees with a Cantonese
+ * recording, so a Cantonese recording made from a track tagged only Chinese, refused before, takes its reference. */
+export const REFERENCE_RULES = 3;
 
 export function referenceWindows(p: MediaProfile): AudioWindow[] {
 	if (!validProfile(p)) throw new Error('Cannot fingerprint unknown stream timing.');
@@ -119,7 +121,8 @@ export function bestLag(r: number[], c: number[]): { score: number; offset: numb
 }
 
 /** Why two tracks can't be one audio whatever they sound like: their tags disagree, or their timelines do. Each is a track,
- * so either may be the one that says less (`zh` beside `yue`: languagesAgree). */
+ * so either may be the one that says less (languagesAgree): a copy's untitled track tagged only Chinese, reported `zh`,
+ * agrees with an anchor reported `yue` from its title. */
 export function mismatch(a: MediaProfile, b: MediaProfile): 'languages' | 'timelines' | null {
 	if (!languagesAgree(a.audio.language, b.audio.language) && !languagesAgree(b.audio.language, a.audio.language)) return 'languages';
 	return ['video', 'audio'].some(kind => {

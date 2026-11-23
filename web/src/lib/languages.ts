@@ -91,6 +91,9 @@ export const isChinese = (code: string | null | undefined) => !!code && !!info(c
 
 /** A tag's subtags after its primary one, lower-case, `_` read as `-` ('zh_Hant-TW' → ['hant', 'tw']). */
 const subtagsOf = (tag: string) => tag.trim().toLowerCase().split(/[-_]/).slice(1);
+/** A tag's primary subtag as written, lower-case, before any alias is followed ('chi' for 'chi', 'cmn' for 'cmn-Hans',
+ * 'zh' for 'zh_TW'). */
+export const primarySubtag = (tag: string) => tag.trim().toLowerCase().split(/[-_]/)[0];
 /** The Han script a tag names: its script subtag ('zh-Hans', 'zh-Hant-CN'), else its region ('zh-CN' and 'zh-SG'
  * simplified; 'zh-TW', 'zh-HK' and 'zh-MO' traditional). Undefined when it names neither ('zh', 'en-US', 'zh-yue'). It
  * says nothing of the language: a viewer's script is readerScriptOf, a subtitle track's render/track-choice.ts
