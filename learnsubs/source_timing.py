@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import re
 import unicodedata
 from bisect import bisect_left, bisect_right
 from dataclasses import asdict
@@ -118,6 +119,31 @@ def inherit_timestamps(cues_words, provider_words):
             "unmatched_cues": unmatched, "invalid_provider_words": invalid}
 
 
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")  # as align.py's
+
+
+def by_character(words: list[dict]) -> list[dict]:
+    """A transcriber's words ({"word", "start", "end" (s), "score"}, in order), each word whose letters (as _key reads
+    them) are 2 or more Han characters cut into one word a character, the marks after a character staying with it
+    (靚仔。 "handsome guy." is 靚 and 仔。; marks before the first, with the first), the pieces sharing its interval in
+    equal parts, the last ending at its end exactly, each keeping its other fields (its score). Other words (Latin, one
+    character, no valid times) as they are. So inherit_timestamps gives a word equal to a word of `words` exactly its
+    interval, a word joining several their union, and a word cut out of one its characters' share of its time."""
+    out = []
+    for raw in words:
+        text, start, end = raw.get("word"), raw.get("start"), raw.get("end")
+        letters = [k for k, c in enumerate(text) if _key(c)] if isinstance(text, str) else []
+        if (raw.get("type") in ("audio_event", "spacing") or len(letters) < 2
+                or not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end)) or not 0 <= start < end
+                or len(_key(text)) != len(letters) or not all(_HAN.fullmatch(text[k]) for k in letters)):
+            out.append(raw)
+            continue
+        n, cuts = len(letters), [0, *letters[1:], len(text)]
+        out += [{**raw, "word": text[cuts[i]:cuts[i + 1]], "start": start + (end - start) * i / n,
+                 "end": end if i == n - 1 else start + (end - start) * (i + 1) / n} for i in range(n)]
+    return out
+
+
 def respell(provider_words, start_ms, end_ms, old: str, new: str) -> bool:
     """Rewrites the transcriber's words under a line whose text is changed from `old` to `new`, letters for letters
     (a name the transcript wrote several ways, written one way: vocab.py), so that inherit_timestamps still finds
@@ -150,21 +176,25 @@ def respell(provider_words, start_ms, end_ms, old: str, new: str) -> bool:
 
 
 def asr_section(d, lang, spend=lambda usd: None):
-    """Write the existing downstream source contract from a generated ASR transcript. spend: as readings.annotate."""
+    """Write the existing downstream source contract from a generated ASR transcript. spend: as readings.annotate.
+
+    A transcript whose words the aligner timed (Lang.times "aligner": Cantonese's, align.chunk_words) had them timed
+    inside each chunk before the film's own words were known (vocab.py, which may cut a line into other words than the
+    aligner's: 司|機嚟 "driver, come" into 司機|嚟): its words are cut into characters first (by_character), so a word
+    cut out of a timed word takes its characters' share of the time, not the whole word's."""
     raw = (d / "transcript.json").read_bytes()
     transcript = json.loads(raw)
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [(c, lang.tokenize(c.text)) for c in cues]
-    stats = inherit_timestamps(cues_words, transcript.get("words", []))
+    aligned = getattr(lang, "times", None) == "aligner"  # a Lang, or a test's stand-in without it
+    words = transcript.get("words", [])
+    stats = inherit_timestamps(cues_words, by_character(words) if aligned else words)
     if trace.active():  # the transcriber's times are kept: no line is moved
-        from .transcribe import MAX_CUE_S
         trace.note("align.offsets", stats=stats, offsets_s=[0] * len(cues))
-        # Informational: words no transcript words matched, and the longest line (transcribe.sentence_cues)
-        untimed = stats["untimed_words"]
+        # Informational: words no transcript words matched, and those the aligner gave no time of their own (each has
+        # times, put beside its neighbours, and no score: align.chunk_words, whose note align.chunks counts them too)
+        untimed = stats["untimed_words"] + (sum(w.get("score") is None for w in words) if aligned else 0)
         trace.note("check", name="untimed.words", value=untimed, op="<=", threshold=0, **{"pass": untimed <= 0})
-        longest = max(((c.end - c.start) / 1000 for c in cues), default=0)
-        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
-                   **{"pass": longest <= MAX_CUE_S})
     if not stats["timed_words"]:
         raise ValueError("The transcription has no usable word timestamps matching its text; cannot time this learnsub.")
     aids = readings.annotate(lang, [(c.text, ws) for c, ws in cues_words], spend)
@@ -173,6 +203,11 @@ def asr_section(d, lang, spend=lambda usd: None):
     # Each line from its first timed word to its last, as aligned subtitles' are, not at its segment's times: a
     # segment can start seconds before its first word and end seconds after its last.
     frames.by_words(cues, out, lambda w: w["start"] is not None and w["end"] is not None)
+    if trace.active():  # informational: the longest line as published, framed by its words (its cut: sentence_cues)
+        from .transcribe import MAX_CUE_S
+        longest = max((round(line["end"] - line["start"], 3) for line in out), default=0)
+        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
+                   **{"pass": longest <= MAX_CUE_S})
     result = {"lang": lang.code, "audio": transcript.get("audio", "src_full.wav"), "readings": aids,
               "timing": {"method": "asr", "model": transcript.get("model"),
                          "transcript_sha256": hashlib.sha256(raw).hexdigest(), **stats}, "cues": out}

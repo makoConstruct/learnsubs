@@ -170,6 +170,34 @@ class CardTest(Temp):
         self.assertEqual(code, 0)
         self.assertIn("n/a", out)
 
+    def untimed_job(self, n: int, lang: str, transcript=True):
+        """A transcript job in `lang` that noted untimed.words 0, its lines' words all matched (align.offsets), and
+        (transcript) a transcript.json of three words, one with no score; returns the check as the scorecard has it."""
+        job = FakeJob(self.run, n, variants=["transcript"], options={"lang": lang})
+        job.source("transcript", [(1000, 2000, "我哋走啦㗎。")])
+        noted = {"name": "untimed.words", "value": 0, "op": "<=", "threshold": 0, "pass": True}
+        job.set("align", "transcript", checks=[noted])
+        job.note("transcript", "align.offsets", stats={"timed_words": 3, "untimed_words": 0, "unmatched_cues": 0,
+                                                       "invalid_provider_words": 0}, offsets_s=[0])
+        job.write()
+        if transcript:
+            (self.run / f"job.{n}" / "transcript" / "transcript.json").write_text(json.dumps({"words": [
+                {"word": "我哋", "start": 1.0, "end": 1.3, "score": 0.6},
+                {"word": "走啦", "start": 1.3, "end": 1.6, "score": 0.0},
+                {"word": "㗎。", "start": 1.6, "end": 1.9, "score": None}]}, ensure_ascii=False), encoding="utf-8")
+        [check] = [c for c in self.scored(n, "none")["checks"] if c["name"] == "untimed.words"]
+        return {k: check[k] for k in ("value", "pass")}
+
+    def test_a_transcript_the_aligner_timed_counts_the_words_it_could_not_time(self):
+        """Cantonese's transcript words were timed by the aligner, and one it couldn't time was put beside its
+        neighbours with no score (align.chunk_words): every line's words then matched, and a job made before
+        source_timing.asr_section counted such words noted 0 (The Last Dance, 2153 s to 2453 s: 0 where 22 of its 615
+        words had no time of their own). The scorecard counts them in the job's transcript.json. Other languages, and
+        a job whose directory is gone, are as noted."""
+        self.assertEqual(self.untimed_job(1, "yue"), {"value": 1, "pass": False})  # 㗎 "(particle)"; 走啦 scored 0.0
+        self.assertEqual(self.untimed_job(2, "zh"), {"value": 0, "pass": True})
+        self.assertEqual(self.untimed_job(3, "yue", transcript=False), {"value": 0, "pass": True})
+
     def test_a_run_of_one_source_has_no_comparison_and_its_song_invariant_says_it_is_not_told(self):
         job = FakeJob(self.run, 1, variants=["transcript"])
         job.source("transcript", TRANSCRIPT)

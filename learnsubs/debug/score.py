@@ -20,7 +20,7 @@ import unicodedata
 from . import bundle, query, reading
 from .query import wrapped
 from .reading import Reading, clock
-from .tracks import sung
+from .tracks import load_json, sung
 
 SHORT_LINE_S = 0.5  # a source line shorter than this is counted (a viewer can't read it)
 SHORT_PAGE_S, LONG_PAGE_S = 0.6, 7.0  # a page shown for less, or more, is counted (pagination's own limit is 7 s)
@@ -218,9 +218,35 @@ def rules(r: Reading, decided: list[dict]) -> dict:
 
 
 def checks(r: Reading) -> list[dict]:
-    """The checks the job noted, in order, each with its stage."""
-    return [{"stage": s["id"], "variant": s["variant"], "translation": s["translation"], **c}
-            for s in r.stages for c in s.get("checks") or []]
+    """The checks the job noted, in order, each with its stage; a transcript's untimed.words, where the aligner timed
+    its words, as aligner_untimed counts them."""
+    out = [{"stage": s["id"], "variant": s["variant"], "translation": s["translation"], **c}
+           for s in r.stages for c in s.get("checks") or []]
+    for c in out:
+        if c["name"] == "untimed.words" and (n := aligner_untimed(r, c["variant"])) is not None:
+            c.update({"value": n, "pass": n <= c["threshold"]})
+    return out
+
+
+def aligner_untimed(r: Reading, v: str) -> int | None:
+    """A transcript's words with no time of their own, in a language whose transcript has none and has its words timed
+    by the aligner (Lang.times "aligner": Cantonese): those of the transcript the aligner couldn't time (each was put
+    beside its neighbours, with no score: align.chunk_words), counted in job.<n>/<variant>/transcript.json, the words
+    source_timing.asr_section times the lines from, and the lines' words none of them matched (its align.offsets
+    note), as asr_section now notes it. A job made before it did noted only the latter, which is every word's time
+    found and so 0. None for another language, or where the job directory or the note isn't there any more."""
+    try:
+        from .. import langs
+        if getattr(langs.get(r.lang()), "times", None) != "aligner":
+            return None
+    except Exception:
+        return None
+    transcript = load_json(r.job_dir / v / "transcript.json")
+    offsets = next(iter(reversed(r.notes(v, "align.offsets"))), None)
+    if not isinstance(transcript, dict) or not offsets:
+        return None
+    return (offsets["stats"]["untimed_words"]
+            + sum(w.get("score") is None for w in transcript.get("words") or []))
 
 
 def compared(r: Reading) -> dict | None:

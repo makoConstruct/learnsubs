@@ -472,11 +472,11 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.d = Path(tmp.name)
 
-    def new_job(self, code: str, supplied: bool) -> SimpleNamespace:
+    def new_job(self, code: str, supplied: bool, film=lambda lang, d, **k: lang) -> SimpleNamespace:
         """Step 1 of a new job in `code` on CANTONESE, transcribed (by a transcriber whose answer is those lines, one
         chunk's segment) or supplied, and step 2 up to its first stage, offline. Returns what timed the source (its
         name and the script of the Lang it was given), what was spent, the alignment checks, the events and the source
-        layer published."""
+        layer published. `film` stands for vocab.film (the film's own words): by default the Lang as it is."""
         out = SimpleNamespace(timed=[], spent=[], checked=[], events=[], published=[], transcribed=[])
 
         def transcript_srt(d, lang, songs=(), spend=None, **aligned):  # given the aligner only where it times the words
@@ -535,7 +535,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
                 patch.object(source_timing, "asr_section", timing("asr_section")), \
                 patch.object(job, "check_alignment", lambda result: out.checked.append(len(result["cues"]))), \
                 patch.object(job.subprocess, "run", command), patch.object(job, "coarse_sync", return_value={}), \
-                patch.object(vocab, "film", lambda lang, d, **k: lang), patch.object(job, "upload_layers", upload_layers), \
+                patch.object(vocab, "film", film), patch.object(job, "upload_layers", upload_layers), \
                 patch.object(job, "rebuilt", rebuilt), patch.object(job, "store_debug"), \
                 patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), credentials.offline(), \
                 self.assertRaises(Stop):
@@ -554,7 +554,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "transcript")
         self.assertNotIn("check", source)
-        self.assertEqual(source["engine"]["align"], "mms chunks-2 frames-1 words-3 han-1")
+        self.assertEqual(source["engine"]["align"], "mms chunks-2 frames-1 words-4 han-1")
         layer = made.layer
         self.assertEqual((layer["script"], layer["texts"]), ("Hant", CANTONESE))
         self.assertEqual(layer["scripts"]["Hans"]["texts"], ["嗰个人好靓仔。", "我哋走啦。"])  # 嗰 kept
@@ -585,6 +585,19 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.checked, [2])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "subtitles")
+        self.assertEqual(source["engine"]["align"], "mms shown-5 frames-7 words-4 han-1")
+
+    def test_what_the_film_s_own_words_cost_is_spent_as_readings(self):
+        """vocab.film's requests (a Cantonese film's names and guessed words) are reported as `readings` spend, as
+        Mandarin's are, which the site counts with the reading aids: nothing else of the job's is that amount."""
+        def film(lang, d, spend, **k):
+            spend(0.0003)
+            return lang
+
+        made = self.new_job("yue", supplied=False, film=film)
+        self.assertIn(("readings", 0.0003), made.spent)
+        self.assertEqual([kind for kind, usd in made.spent if usd == 0.0003], ["readings"])
+        self.assertEqual([usd for kind, usd in made.spent if kind == "readings"], [0.0003])
 
 
 # "Hello", "thank you": the Taiwan gloss's lines, 謝 only traditional writes, and the mainland one's.

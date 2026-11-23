@@ -277,6 +277,37 @@ class RebuildSourceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "text"):
             addition.rebuild_source(source, self.fr, self.d)
 
+    def test_a_cantonese_layer_made_before_a_film_s_own_words_comes_back_as_it_was_stored(self):
+        """A Cantonese source layer made by plan 4a's code (the first 8 lines of its Last Dance replay, cut by
+        work/chinese-varieties-4b/task6/cut_fixture.py) is reopened from its stored words, their runs and their
+        readings, never split again: with the tokenizer, its splitting and the film's own words (yue.knowing) all
+        made to raise, its lines and every word come back exactly. This held before plan 4b too: it pins that nothing
+        4b changes reaches a stored layer. The lines: 好聽啲嘅就食食方飯， "to put it nicely, we eat 'food from all
+        quarters'," / 唔好聽啲嘅就發死人財。 "to put it badly, we profit from the dead." / 我哋要人尊重啊， "we want
+        people's respect," / 首先都要尊重自己先得㗎， "but first we have to respect ourselves," / 係咪？係，係咪啊？知道。
+        "Right? Yes, right? Understood." / 係咪啊？係。 "Right? Yes." / 係咪啊？知道。 "Right? Understood." /
+        咩事咁火啊？ "What are you so angry about?" (食食方飯 is Qwen's hearing of 食四方飯)"""
+        from learnsubs.langs import yue
+        source = json.loads((Path(__file__).parent / "fixtures" / "yue_layer_4a.json").read_text(encoding="utf-8"))
+        lang = langs.in_script(langs.get("yue"), "Hant")  # made first: a Lang made under the patches would keep them
+        raise_ = lambda *a, **k: self.fail("split again")
+        with patch.object(yue, "tokenize", raise_), patch.object(yue, "_words", raise_), \
+                patch.object(yue, "knowing", raise_), patch.object(yue, "_knowing", raise_):
+            for split in (lambda: lang.tokenize("好聽"), lambda: lang.knowing({}, {})("好聽")):
+                with self.assertRaises(AssertionError):  # the patches reach the Lang it is given
+                    split()
+            addition.rebuild_source(source, lang, self.d)
+        cues = json.loads((self.d / "src_aligned.json").read_text(encoding="utf-8"))["cues"]
+        self.assertEqual([line["text"] for line in cues], source["texts"])
+        self.assertEqual(len(cues), 8)
+        got = [(k, w["surface"], w["start"], w["end"], w["above"])
+               for k, line in enumerate(cues) for w in line["words"]]
+        self.assertEqual(got, [(w["cue"], rebuild(source["texts"][w["cue"]], w["runs"]), w["start"], w["end"],
+                                w["read"][0]) for w in source["words"]])
+        self.assertEqual(len(got), 47)
+        self.assertEqual(got[:3], [(0, "好聽", 0.68, 1.041, "hou2 teng1"), (0, "啲", 1.041, 1.201, "di1"),
+                                   (0, "嘅", 1.201, 1.361, "ge3")])  # "nice-sounding", a plural particle, "'s"
+
 
 class AddedTranslationTest(unittest.TestCase):
     def run_job(self, key=KEY, target="de", stored=None, tamper=None, tr_subs=None, scoring=None,

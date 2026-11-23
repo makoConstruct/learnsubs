@@ -1,4 +1,5 @@
 """ASR timestamps are inherited, never acoustically refined or interpolated."""
+import contextlib
 import json
 import os
 import sys
@@ -198,6 +199,100 @@ class SourceTimingTests(unittest.TestCase):
             summary, _ = compare(d, langs.get("fr"))
             self.assertIsNone(summary["mean_align_conf"])
             json.dumps(summary, allow_nan=False)
+
+
+class ByCharacterTests(unittest.TestCase):
+    """A Cantonese transcript's words were timed by the aligner inside each chunk before the film's own words were
+    known (align.chunk_words, then vocab.py): the film's tokenizer may cut a word out of a timed one (司|機嚟 "driver,
+    come" to 司機|嚟), which takes its characters' share of its time."""
+
+    def test_a_word_of_han_characters_is_one_a_character_sharing_its_interval_in_equal_parts(self):
+        words = [{"word": "機嚟", "start": 1.0, "end": 1.4, "score": 0.8},
+                 {"word": "show", "start": 1.4, "end": 1.9, "score": None}]
+        self.assertEqual(source_timing.by_character(words), [
+            {"word": "機", "start": 1.0, "end": 1.2, "score": 0.8},
+            {"word": "嚟", "start": 1.2, "end": 1.4, "score": 0.8},
+            {"word": "show", "start": 1.4, "end": 1.9, "score": None}])
+
+    def test_a_mark_stays_with_the_character_before_it_and_the_last_piece_ends_at_the_word_s_end(self):
+        # 靚仔。 "handsome guy."
+        self.assertEqual(source_timing.by_character([{"word": "靚仔。", "start": 0.25, "end": 0.75, "score": None}]),
+                         [{"word": "靚", "start": 0.25, "end": 0.5, "score": None},
+                          {"word": "仔。", "start": 0.5, "end": 0.75, "score": None}])
+        # three characters: the last piece ends at the word's end exactly, whatever the arithmetic gives
+        pieces = source_timing.by_character([{"word": "「司機嚟", "start": 0.1, "end": 0.4, "score": 0.7}])
+        self.assertEqual([p["word"] for p in pieces], ["「司", "機", "嚟"])  # a mark before the first goes with it
+        self.assertEqual((pieces[0]["start"], pieces[-1]["end"]), (0.1, 0.4))
+        self.assertEqual([p["end"] for p in pieces[:-1]], [p["start"] for p in pieces[1:]])
+        self.assertTrue(all(p["start"] < p["end"] for p in pieces))
+
+    def test_a_word_of_one_character_latin_or_without_valid_times_is_as_it_was(self):
+        # 啊？ a particle "huh?"; 佢哋 "they" with no times; OK㗎 Latin and Han together
+        words = [{"word": "啊？", "start": 1.0, "end": 1.2, "score": 0.5},
+                 {"word": "佢哋", "start": None, "end": None, "score": None},
+                 {"word": "佢哋", "start": 2.0, "end": 2.0, "score": 0.1},
+                 {"word": "OK㗎", "start": 2.0, "end": 2.5, "score": 0.3},
+                 {"word": "3:15", "start": 3.0, "end": 3.5, "score": 0.3}]
+        self.assertEqual(source_timing.by_character(json.loads(json.dumps(words))), words)
+
+    def write_transcript(self, d, lines, words):
+        (d / "src.srt").write_text("".join(f"{k + 1}\n00:00:0{a},000 --> 00:00:0{b},000\n{text}\n\n"
+                                           for k, (a, b, text) in enumerate(lines)), encoding="utf-8")
+        (d / "transcript.json").write_text(json.dumps({"model": "qwen3-asr-flash", "words": words, "segments": [
+            {"text": "".join(t for _, _, t in lines), "start": 0, "end": 9}]}, ensure_ascii=False), encoding="utf-8")
+
+    # 佢係咪的士司機嚟㗎？ "Is he a taxi driver?", PyCantonese's words as the aligner timed them (司機 "driver" broken,
+    # 機嚟 guessed); 我哋走啦。 "Let's go."
+    LINES = [(0, 3, "佢係咪的士司機嚟㗎？"), (3, 5, "我哋走啦。")]
+    TIMED = [("佢", 0.5, 0.75), ("係", 0.75, 1.0), ("咪", 1.0, 1.25), ("的士", 1.25, 1.75), ("司", 1.75, 2.0),
+             ("機嚟", 2.0, 2.5), ("㗎？", 2.5, 2.75), ("我哋", 3.25, 3.75), ("走啦。", 3.75, 4.25)]
+
+    def cantonese(self, d, lang):
+        self.write_transcript(d, self.LINES,
+                              [{"word": w, "start": a, "end": b, "score": 0.5} for w, a, b in self.TIMED])
+        with patch("builtins.print"):
+            source_timing.asr_section(d, lang)
+        return json.loads((d / "src_aligned.json").read_text(encoding="utf-8"))
+
+    def test_a_word_the_film_s_tokenizer_cuts_out_of_a_timed_word_takes_its_characters_share(self):
+        from dataclasses import replace
+        from learnsubs.langs import yue
+        film = replace(langs.in_script(langs.get("yue"), "Hant"),
+                       tokenize=yue.knowing({}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}))
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        cues = self.cantonese(d, film)["cues"]
+        words = [(w["surface"], w["start"], w["end"]) for line in cues for w in line["words"]]
+        # 司機 from 司's start to the middle of 機嚟, 嚟 from there to 機嚟's end; and 走啦 "go (particle)", a guess
+        # the model gave no verdict on, cut by the free rule (yue.unglued): each half of the timed word's interval
+        self.assertEqual(words, [("佢", 0.5, 0.75), ("係", 0.75, 1.0), ("咪", 1.0, 1.25), ("的士", 1.25, 1.75),
+                                 ("司機", 1.75, 2.25), ("嚟", 2.25, 2.5), ("㗎？", 2.5, 2.75),
+                                 ("我哋", 3.25, 3.75), ("走", 3.75, 4.0), ("啦。", 4.0, 4.25)])
+        starts = [a for _, a, _ in words]
+        self.assertEqual(len(set(starts)), len(starts))  # no two words share a start
+
+    def test_where_the_film_s_words_are_the_timed_words_nothing_moves(self):
+        lang = langs.in_script(langs.get("yue"), "Hant")
+        made = []
+        for split in (True, False):
+            d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+            with contextlib.ExitStack() as stack:
+                if not split:
+                    stack.enter_context(patch.object(source_timing, "by_character", lambda words: words))
+                self.cantonese(d, lang)
+            made.append((d / "src_aligned.json").read_bytes())
+        self.assertEqual(made[0], made[1])
+
+    def test_a_transcript_with_times_of_its_own_is_never_cut_into_characters(self):
+        # 我們走吧。 "Let's go." in Mandarin, its transcriber's words with their own times
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.write_transcript(d, [(0, 2, "我們走吧。")], [{"word": "我們", "start": 0.5, "end": 0.9},
+                                                       {"word": "走吧。", "start": 0.9, "end": 1.4}])
+        with patch.object(source_timing, "by_character", side_effect=AssertionError("cut")), patch("builtins.print"):
+            source_timing.asr_section(d, langs.get("zh"))
+        cues = json.loads((d / "src_aligned.json").read_text(encoding="utf-8"))["cues"]
+        # jieba cuts 走吧 "go (particle)" in two: each shares its transcriber's word's whole interval, as before
+        self.assertEqual([(w["surface"], w["start"], w["end"]) for w in cues[0]["words"]],
+                         [("我們", 0.5, 0.9), ("走", 0.9, 1.4), ("吧。", 0.9, 1.4)])
 
 
 def heard(text, start, step=0.2):

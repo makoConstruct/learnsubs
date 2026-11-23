@@ -284,6 +284,24 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(longest, {"kind": "check", "at": longest["at"], "name": "line.longest_s", "value": 8.5,
                                    "op": "<=", "threshold": transcribe.MAX_CUE_S, "pass": False})
 
+    def test_a_transcript_the_aligner_timed_counts_the_words_it_could_not_time_and_its_lines_as_published(self):
+        """Cantonese's words were timed by the aligner (align.chunk_words): one it couldn't time was put beside its
+        neighbours with no score, so every line's words find times, and it is counted as untimed here (as the aligner's
+        own note align.chunks counts it). The longest line is the published one, framed by its words, not its cut."""
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # 我哋走啦。 "Let's go.", its cut 1 s to 6 s; 㗎 a particle MMS has no letters for
+        (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\n我哋走啦㗎。\n\n", encoding="utf-8")
+        (d / "transcript.json").write_text(json.dumps({"words": [
+            {"word": "我哋", "start": 1.5, "end": 1.9, "score": 0.6},
+            {"word": "走啦", "start": 1.9, "end": 2.3, "score": 0.4},
+            {"word": "㗎。", "start": 2.3, "end": 2.6, "score": None}],
+            "segments": [{"text": "我哋走啦㗎。", "start": 1, "end": 6}]}, ensure_ascii=False), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()), trace.recording(d):
+            source_timing.asr_section(d, langs.in_script(langs.get("yue"), "Hant"))
+        untimed, longest = records(d, "check")
+        self.assertEqual((untimed["name"], untimed["value"], untimed["pass"]), ("untimed.words", 1, False))
+        self.assertEqual((longest["name"], longest["value"], longest["pass"]), ("line.longest_s", 1.1, True))
+
     def test_alignment_checks_say_whether_they_applied(self):
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         result = {"offset_stats": {"within_0.3s": 0.1, "cues_used": 3}, "cues": [{"words": [{"score": 0.2}]}]}
