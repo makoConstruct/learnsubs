@@ -717,7 +717,7 @@
 	"watch.error.noKeyframe": "影片沒有可用的關鍵影格。",
 	"watch.error.keyframesFar": "影片關鍵影格間隔過大，無法進行有限範圍的所選音訊播放。",
 	"watch.error.unsupportedCodecs": "在不改變聲道配置的情況下，所選音訊播放不支援 {video} 搭配 {audio}。",
-	"watch.error.unsupportedVideo": "此瀏覽器無法播放 {video} 影片。",
+	"watch.error.unsupportedVideo": "此瀏覽器無法播放 {video} 視訊。",
 	"watch.error.unknownAudioName": "未知音訊",
 	"watch.error.segmentRejected": "瀏覽器拒絕了所選媒體片段。",
 	"watch.error.segmentTooBig": "所選媒體片段超過 32 MiB 的播放限制。",
