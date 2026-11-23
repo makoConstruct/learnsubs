@@ -328,7 +328,8 @@ fails leaves the free rules, and what was found is in the job's `vocabulary.json
 vocabulary is needed once. The lines a transcript is cut into are made before, by the plain tokenizer.
 `docs/language-support.md` has the numbers. A Cantonese film's lines go through the same step, with Cantonese's part
 in `langs/yue.py`: PyCantonese's guesses are asked about each alone, as Mandarin's are (showing each between its
-neighbours was built and measured no better, with 132 to 146 of 324 answers unreadable); names PyCantonese's lexicon
+neighbours was built and measured no better, and many of its answers could not be read: `docs/language-support.md`);
+names PyCantonese's lexicon
 knows stay whole and a surname joins its given name; and a name a Latin translation spells is matched by Hong Kong's
 spellings (陳 Chan, 志 Chi: `langs/yue_names.py`, a table Claude wrote) and each character's usual Jyutping reading,
 not by pinyin. A word the film's own tokenizer cuts out of a word the aligner timed takes its characters' share of
@@ -349,9 +350,8 @@ Any spoken language can be read in any of them. An entry holds every translation
 Taiwan, `TW`, in traditional characters; a Chinese gloss without one is the mainland's), so a Taiwan gloss stands
 beside a mainland one. Its prompt asks, in place of the script's name, for the region's `ask`: Taiwan's asks for
 traditional characters, Taiwan's words, and every person's name in Chinese characters as Taiwan transliterates it,
-never in Latin letters (on one ten-minute excerpt the phrase without the names left a mean of 5.0 lines a run with a
-name in Latin letters over 6 runs, and with them 1.1 over 8). A viewer whose language it lacks can add a gloss in it
-from the Watch page
+never in Latin letters (`docs/language-support.md` has what the names clause changed, measured on one excerpt). A
+viewer whose language it lacks can add a gloss in it from the Watch page
 (`jobs.addTranslation`, with `targetRegion` for a region), or subtitles in it from the video they have open: the
 pipeline opens the source layer with their video's key and runs the translation step a new job runs (above) for that
 one translation, which is published beside the others. The Watch page lists every language a gloss can be made in, and

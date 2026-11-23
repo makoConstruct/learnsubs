@@ -5,8 +5,8 @@ lights up while it's spoken. Each English word lights up in proportion to how mu
 comes from the word being spoken at that moment.
 
 A spoken language is its record in `learnsubs/langs/languages.json` (Japanese, Chinese and Cantonese also have a
-module in `learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what each uses
-and what was checked for it. Older code uses `en` for the
+module in `learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what
+each uses and what was checked for it. Older code uses `en` for the
 translation side; a learnsub can hold translations in several languages.
 
 ```
@@ -104,8 +104,8 @@ uv run python -m learnsubs.debug FILM --job=ID                           # a job
 
 The flags change the choice: `--lang`, `--audio-track=N`, `--src-subs=N|FILE|none`, `--tr-subs=N|FILE|none`,
 `--tr-language`, `--target`, `--target-region=TW` (a Chinese gloss in Taiwan's words and traditional characters),
-`--source=subtitles|transcript|both`, and `--native`, `--learning` and what the Get page
-knows of the work once it is chosen: `--originals=ja,en` (the languages of its native titles: without them a film with
+`--source=subtitles|transcript|both`, and `--native`, `--learning` and what the Get page knows of the work once it is
+chosen: `--originals=ja,en` (the languages of its native titles: without them a film with
 audio in two languages may be a dub, and no spoken-language subtitles are chosen), `--stated=yue` (the languages
 Wikidata states it was made in, which decide over `--originals`) and `--made-in=Q8646` (its countries of origin by
 Wikidata id, which choose between a simplified and a traditional Chinese track). Before choosing, the debugger reads

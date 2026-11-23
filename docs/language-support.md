@@ -311,7 +311,8 @@ registry, and Claude read the lines. Cost: $0.002.
 - Since then a gloss is asked for in its language's script and each batch is checked for it (`langs.wrong_script`),
   and Serbian is stored in Cyrillic with Latin made from it.
 - These ten are the gloss targets marked `"gloss": "sample"` in `languages.json`. Nothing was checked for the other 68.
-  (Chinese and Cantonese glosses were read later, and are marked too: "Mandarin and Cantonese in both scripts", below.)
+  (Chinese and Cantonese glosses were read later, in other ways, and are not marked: "Mandarin and Cantonese in both
+  scripts", below.)
 
 ## Chinese words: a film's own (2026-11-16)
 
@@ -360,14 +361,16 @@ it; DESIGN.md, "Languages"): every Chinese layer records whether it is written i
 and carries a rendering in the other; the viewer chooses the script; a Chinese gloss comes in the mainland's wording
 or, on request, Taiwan's; the site has a traditional catalogue; and Cantonese (`yue`) is a spoken language. Each
 stage's runs, readings and rulings are in `work/chinese-varieties-{1,2a,2b,3,4a,4b,4c,5}/` (git-ignored); every figure
-below has a row, with its condition, in `work/chinese-varieties-5/figures.md` or is in that folder's `linkclick/` and
-`tw-names/` reports.
+below has a row, with its condition, in `work/chinese-varieties-5/figures.md` or is in that folder's
+`linkclick/report.md` or `tw-names/adopted.md` (whose last section has the mend's error rate), or, for the name
+table's false matches, in `learnsubs/langs/yue_names.py` and `tests/test_yue.py`.
 
 What all of it rests on:
 
 - **Few films, short excerpts.** Cantonese: two films, in three five-minute excerpts: The Last Dance 550–850 s and
   Another World 760–1060 s (the experiment's clips, on which the later timing fixes were judged), and The Last Dance
-  2153–2453 s (made from the Get form's defaults, and judged on nothing). Mandarin: Link Click S01E01, the whole
+  2153–2453 s (made from the Get form's defaults; no timing change was judged on it, though two reading overrides and
+  the scorecard's untimed-words count and longest-line measure were fixed from its run). Mandarin: Link Click S01E01, the whole
   episode for the conversions and one five-minute excerpt (12–312 s) made from each of its two subtitle tracks.
   Glosses into Chinese: the first ten minutes of Alice and Steve S01E01, 187 English lines.
 - **No fluent reader or listener.** Every judgement below of a Cantonese transcript, split, reading or gloss, and of
@@ -375,15 +378,21 @@ What all of it rests on:
   and reviewed by Claude.
 - **No hand reference on film.** Cantonese transcription is scored against the experiment's model-built reference
   (itself uncertain at about 15%), and its timing against another recogniser's (MAI's) character times.
+- **Nothing looked at in the player.** The Link Click learnsub was drawn in both scripts through the site's rendering
+  code only; no Cantonese job went through the real site and Convex; Jyutping was drawn in a browser only for three
+  lines served from a fixture.
 
-The design was departed from in nine places, each decided by a measurement and recorded where it applies, in a dated
-"As built" note in the design: the vocabulary step asks about each Cantonese guess alone; names in a Latin translation
-are matched by Hong Kong spellings and a character's usual reading only; the Cantonese gloss check passes `neutral` and
-keeps the last answer; Cantonese words are timed inside each transcribed chunk, capped, before lines are cut; the
-Taiwan gloss asks for names in characters and has stray simplified characters mended; a film's tracks are judged by
-their text and Wikidata's statement as below; Make refuses a translation in the spoken language before a top-up; the
-Cantonese spelling rules were narrowed and extended; and written Cantonese in simplified characters is rendered
-traditional with those rules.
+Building departed from the design in more places than nine (stage 5's `figures.md` lists 22), and the design's dated
+"As built" notes record each where it applies, among them the reader's switch, the traditional catalogue's terms, the
+Taiwan grammar notes, the number readings, the Jyutping overrides and rule 12's guard. Among them these nine: the
+vocabulary step asks about each Cantonese guess alone; names in a Latin translation are matched by Hong Kong spellings
+and a character's usual reading only; the Cantonese gloss check passes `neutral` and keeps the last answer; Cantonese
+words are timed inside each transcribed chunk, capped, before lines are cut; the Taiwan gloss asks for names in
+characters and has stray simplified characters mended; a film's tracks are judged by their text and Wikidata's
+statement as below; Make refuses a translation in the spoken language before a card top-up; the Cantonese spelling
+rules were narrowed and extended; and written Cantonese in simplified characters is rendered traditional with those
+rules. Each was decided by a measurement, but Make's check, which was decided by a defect found: the card was topped up
+for a job the server then refused.
 
 **Converting between the scripts.** Link Click S01E01's traditional track (483 lines), rendered simplified, kept every
 line's length, and 439 of the 483 lines are, word for word, lines of the official simplified track; the rest differ in
@@ -394,18 +403,19 @@ free in stage 5 on the same episode: `to_hans` made no error (each of the 29 sin
 official simplified track is wording, or that track's own typo), and `to_hant` made 3 in the 2,275 characters of lines
 the two tracks share (1.3 per 1,000, where the experiment measured 0.66 to 1.19 on 18,248 characters of The Last Dance's
 and Link Click's subtitles): 惡心 for 噁心 "nauseous", a known error, and two forms Taiwan's standard allows (唸 in 唸叨
-"nag", 汙 in 汙點 "stain").
+"nag", 汙 in 汙點 "stain"), so 1 genuine error in 2,275 characters.
 
 Written Cantonese in simplified characters is rendered traditional with `s2tw` and then the Cantonese spelling rules
 (`han.CANTONESE`). Measured free on two corpora of transcribed Hong Kong speech, UD Cantonese-HK (1,004 sentences) and
 HKCanCor (16,162 utterances), their own traditional text made simplified and back: Cantonese words lost per 1,000 Han
 characters were 29.8 with `s2tw` alone and 0.19 with the rules (UD), 59.2 and 0.11 (HKCanCor); lines with a wrong
-character 315 and 11 of 1,004, and 7,055 and 216 of 16,162; and every wrong character counted, 0.84 and 1.46
-per 1,000, is about the rate of `s2tw` on Mandarin subtitles (above). No line of the 17,166 changed length. Two limits:
-this is native traditional text sent round, not genuine simplified Cantonese subtitles, none of which was found to
-test (their sound-alike spellings, 系 for 喺 "at", 左 for 咗 "done", were never met); and rules 9 to 11 are barely
-exercised by it. Those figures were taken before rules 6 and 12 changed (below) and were not taken again; on the same
-round trip the rules' right and wrong characters went from 10,261 and 14 to 10,296 and 14.
+character 315 and 11 of 1,004, and 7,055 and 216 of 16,162; and every wrong character counted was 0.84 per 1,000 on
+UD, inside the range of `s2tw` on Mandarin subtitles (above), and 1.46 on HKCanCor, above it. No line of the 17,166
+changed length. Two limits: this is native traditional text sent round, not genuine simplified Cantonese subtitles,
+none of which was found to test (their sound-alike spellings, 系 for 喺 "at", 左 for 咗 "done", were never met); and
+rules 9 to 11 are barely exercised by it. Those figures were taken before rules 6 and 12 changed (the design's
+"Transcription" note lists the rules as they stand) and were not taken again; on the same round trip the rules' right
+and wrong characters went from 10,261 and 14 to 10,296 and 14.
 
 **A traditional Mandarin source (stage 5).** Two paid runs of the Link Click excerpt with the same options, one from
 the traditional subtitle track and one from the simplified, $0.0311 and $0.0294 (+6%, for 100 lines against 97):
@@ -450,14 +460,15 @@ Sans TC (not installed), and the Get page's Found view with a found family was n
   asks, 1.1 lines a run (8 runs: 0 in 5, 3 lines in 3, each time the same 30-line batch with Al, Janis and Mike); the
   mainland gloss, 0 in 3 runs. Eight runs are too few to pin the rate down. Taiwan's wording and the script check were
   unchanged. The phrase also writes names in characters in word glosses where the line kept them in Latin letters,
-  which once gave Richie as 瑞奇 "Ruìqí" where the line glosses write 李奇 "Lǐqí".
+  which gave Richie as 瑞奇 "Ruìqí", in both runs with the new phrase, where the line glosses write 李奇 "Lǐqí".
 - Stray simplified characters. In 12 of 18 Taiwan runs a line held a character only simplified writes (难 for 難
   "hard", 见 for 見 "see"), which a batch's script check lets through. Converting each line whole would have mended 15
   lines of the 3,553 saved and changed 76 good ones (發明了 "invented" into 發明瞭, 傢伙 "guy" into 傢夥, 台 "stage" into
   臺), so it was not built. Built instead (`han.mend_simplified`): each such character takes the form the line, made
   simplified and back, has at its place, and nothing else changes. On the 3,553 lines it changed exactly the 15; on
   The Last Dance's and Link Click's traditional tracks, the traditional catalogue and 4,968 saved word glosses,
-  nothing. One stray put at every eligible place of two films' real traditional tracks (3,446 trials): 3,433 restored
+  nothing. One stray put at every eligible place of The Last Dance's and Link Click's real traditional tracks (2,071
+  lines, 3,446 trials): 3,433 restored
   exactly, and no other character changed; of the 13 not restored, 7 are Taiwan's standard form and 6 are errors
   (about 0.15 to 0.17% of single strays). What it gets wrong by design: a character both scripts write is never
   touched (然后 "then" stays as written); a listed character in a person's own name is changed (李慧琼, a Hong Kong
@@ -474,18 +485,22 @@ Sans TC (not installed), and the Get page's Found view with a found family was n
 | The Last Dance 2153–2453 s | 11.2% | this clip 11.2% in the experiment |
 
 - The first excerpt is worse than both its base rates.
-- Every character the spelling rules wrote on the first two excerpts was read and was right (23 and 31); on the third,
-  all but one, where the transcriber had written 佢 "her" as 系 and the rule left it no worse. The rule for 嚇 "scare"
-  and 吓 "a bit, huh?" never met either on film.
+- Every character the spelling rules wrote on the first two excerpts was read by one non-fluent reader and was right
+  (23 and 31), before rules 6 and 12 changed; on the third, all but one, where the transcriber had written 佢 "her" as
+  系 and the rule left it no worse. The rule for 嚇 "scare" and 吓 "a bit, huh?" never met either on film.
 - On The Last Dance 97.6–98.4 s, where nobody speaks, the transcriber wrote 打飛機打到 "jerked off until…". It passes
   every guard, and the English gloss repeats it.
-- Mishearings the gloss then follows: 父王 "Father King" as 富翁 "rich man", 溫哥華 "Vancouver" as 威哥話, a negative
-  唔 "not" lost twice (one gloss said the opposite of the line).
+- Mishearings the gloss then follows: 父王 "Father King" as 富翁 "rich man", 溫哥華 "Vancouver" as 威哥話 "Brother
+  Wai says", a negative 唔 "not" lost twice (one gloss said the opposite of the line).
 - The price was exactly the listed one: $0.00225 for each excerpt's 300 s ($0.027 an audio hour).
 
 **Cantonese timing** (MMS on toneless pinyin, each transcribed chunk's words timed inside it before lines are cut;
 word starts against MAI's character times, counting only words whose first character sits in a run of two or more
-characters the two recognisers agree on):
+characters the two recognisers agree on). The first two rows are free replays of the paid runs with stage 4a's final
+timing code; the third is the paid run of stage 4c. All three were measured before stage 4b gave a Cantonese film its
+own tokenizer, which re-times words cut out of a timed word without moving any line's edges: 4b's runs showed no line
+over 7 s, no zero-length word, no two words of a line sharing a start, the same untimed words and the same longest
+lines, but the within-100 ms and within-300 ms figures were not measured again after that change.
 
 | excerpt | within 100 ms | within 300 ms | words with no time of their own | longest line |
 |---|---|---|---|---|
@@ -495,13 +510,13 @@ characters the two recognisers agree on):
 | the experiment (another recogniser's text, 9 clips, 2,732 words) | 94.2% | 97.5% | 3.1% | |
 
 - The first excerpt is worse than the experiment, and the third is worse on words within 100 ms and on words with no
-  time. The third is the one no fix was judged on, and is what the registry's `align: film` rests on.
+  time. No timing change was judged on the third, and it is what the registry's `align: film` rests on.
 - Words with no time of their own are the particle 㗎, 嗰 "that" and English words, which the aligner has no letters
   for; each is put beside its timed neighbours.
 - As first built (lines cut before alignment, by character share), one line spanned a 7.6 s silence. Timed inside the
-  chunk first, no line holds a step over 2.5 s between its words. A word lasts at most 1.0 s plus 0.3 s for each
-  further character: three words in Another World it shortened may really be that long (嗬啊！ "huh!"), and nobody
-  listened.
+  chunk first, no line of the first two excerpts holds a step over 2.5 s between its words (a free replay). A word
+  lasts at most 1.0 s plus 0.3 s for each further character: three words in Another World it shortened may really be
+  that long (嗬啊！ "huh!"), and nobody listened.
 - Real misses on the third excerpt: a 你 "you" timed 4.0 s early across a pause, taking its line's cut with it; three
   lines of 20 to 40 ms, two of them words neither the film's subtitles nor the reference has (possibly invented).
 - A word the film's own tokenizer cuts out of a timed word takes its characters' share of the time: 87 of 592 and 73 of
@@ -527,13 +542,17 @@ measured on real lines and removed:
 - The written lines' reference is Claude's, and the free rule's threshold was tuned on those same lines.
 - Names. Full names PyCantonese's lexicon knows stay whole (李嘉誠 "Li Ka-shing"). Names a Latin-script translation
   spells are matched by Hong Kong spellings (陳 Chan, 張 Cheung) from a table of 207 surnames and 284 given-name
-  characters that Claude wrote from its own knowledge, and by each character's usual Jyutping reading. Every reading
-  the library knows gave 96 false matches from English words on over 18,000 real lines ("Lie" over 呢係 "this is"); the
-  usual reading with the table, 10. Of 173 real Hong Kong public figures' given names the table found 141 as first
-  written, 144 with a reviewer's additions (the nearly independent figure), and 160 after it was extended from that
-  same set. With the table, 3 false matches on real lines (the reports give that set as 16,162 HKCanCor lines in one
-  place and 19,087 lines in another). On real film it never fired: Another World's English subtitles gave 0 right and
-  0 false matches, and The Last Dance has no translation in Latin letters.
+  characters that Claude wrote from its own knowledge, and by each character's usual Jyutping reading. False matches
+  were counted on 19,087 real Cantonese lines (The Last Dance's subtitles, the excerpts' transcripts, the experiment's
+  written sets, HKCanCor), with no time window. With keys from the capitalised words of real English subtitles
+  (Another World, Link Click), the model's English glosses of the excerpts and 252 common English words, taken whether
+  or not the subtitles also write them in lower case: every reading the library knows gave 96 false matches ("Lie"
+  over 呢係 "this is"), the usual reading with the table 10 ("Since" over 單車 "bicycle" 7 of them). With the keys a
+  translation really gives (a word the file writes in lower case is never a key; 386 keys): 3 ("Mama" over 麻麻
+  "so-so" twice, "Taiwan" once), and the same 3 on HKCanCor's 16,162 lines alone (`tests/test_yue.py`). Of 173 real
+  Hong Kong public figures' given names the table found 141 as first written, 144 with a reviewer's additions (the
+  nearly independent figure), and 160 after it was extended from that same set. On real film it never fired: Another
+  World's English subtitles gave 0 right and 0 false matches, and The Last Dance has no translation in Latin letters.
 - The model lists ordinary words or mishearings as names on a misheard or fantasy film: 5 of Another World's 16, such
   as 公主 "princess". It does not change the split.
 
@@ -553,13 +572,13 @@ as `cantonese`: without it, 41 of 109 single transcript lines were asked again f
 Chinese with no telling word passes in short batches (41 of 123 single lines, 5 of 61 pairs, none at 6 lines or more).
 
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
-debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle track as
-a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as written
-Chinese, and every window of UD (6) and HKCanCor (81) as Cantonese. Written Chinese differs from the speech in content
-words in 95.4% of 239 windows holding both, in 6 clips of The Last Dance (the experiment). Taking it as a translation
-by default cost about $0.027 per five minutes on the real run, roughly doubling the influence part of the job; the
-price shown includes it. Not checked: a work chosen on the form, a Cantonese job through the real site and Convex, the
-finished learnsub in the player.
+debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
+track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as
+written Chinese, and every window of UD (6) and HKCanCor (81) as Cantonese. Written Chinese differs from the speech in
+content words in 95.4% of 239 windows holding both, in 6 clips of The Last Dance (the experiment). Taking it as a
+translation by default cost about $0.027 per five minutes on the real run, roughly doubling the influence part of the
+job; the price shown includes it. Not checked: a work chosen on the form, a Cantonese job through the real site and
+Convex, the finished learnsub in the player.
 
 **What the vocabulary step costs.** Its share of a 90-minute job's predicted price, scaled from the excerpts: 3.7%
 (The Last Dance) and 2.0% (Another World); up to 4.5% on dense written lines. The estimate has no term for it, as
@@ -571,8 +590,8 @@ Open, for the owner, and defects not fixed:
   (`work/chinese-varieties-4b/stage-report.md`, item 1).
 - The influence race, in every language: a job's two translations ask the same question at once and both pay, and a
   replay can differ in a unit (`work/chinese-varieties-4b/report.md`, "Defects found"; seen again on Link Click).
-- Readings nobody checks: the Cantonese ones above, found by reading; Mandarin's 不 and 一 tone changes
-  (`work/chinese-varieties-5/linkclick/report.md`, "Wrong in both runs alike").
+- Readings nobody checks: the Cantonese ones above, found by reading; Mandarin's tone changes of 不 "not" and 一
+  "one" (`work/chinese-varieties-5/linkclick/report.md`, "Wrong in both runs alike").
 - The scorecard's untimed-words check has a threshold of 0 and fails on every Cantonese transcript
   (`work/chinese-varieties-4b/stage-report.md`, item 6).
 - The Taiwan names fault remains in about 3 runs of 8, left there by ruling
@@ -586,6 +605,24 @@ Open, for the owner, and defects not fixed:
 - Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`).
 - The vocabulary step is asked in the text as written, measured on traditional text only on the Link Click excerpt
   (`work/chinese-varieties-5/linkclick/report.md`, "A question for the owner").
+- Rolling Convex back fails once stored works carry `originalLanguages` (`work/chinese-varieties-4c/stage-report.md`,
+  item 1).
+- A Mandarin film with two unlabelled Chinese subtitle tracks, one simplified and one traditional by their text, now
+  takes its subtitles by default where it was transcribed (`work/chinese-varieties-4c/stage-report.md`, item 5).
+- The same track picked by hand as both the spoken line and the translation is accepted and charged for both
+  (`work/chinese-varieties-4c/stage-report.md`, item 6).
+- An untitled Chinese audio track whose subtitles are written Cantonese is still taken as Mandarin
+  (`work/chinese-varieties-4c/stage-report.md`, item 6).
+- A paying re-run asks again, and pays for, a vocabulary or readings request that was re-asked under a new seed, and a
+  batch split after a miscounted answer, though the offline replay predicts nothing (the debugger's kept cache only;
+  `work/chinese-varieties-4b/stage-report.md`, item 7).
+- Rule 6 writes 嚇大家 "scare everyone" as 吓大家 on evidence of 1 real case for and 0 against
+  (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
+- Number readings still wrong: 7-11 before 月餅 "mooncakes", 點心 "dim sum" or 日本 "Japan" is read as numbers where it
+  is the shop; 2.5日幣 "2.5 yen" and 2.5日語 "2.5 Japanese" are read as days; 0912：345 has its first run read as a
+  number (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
+- PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
+  ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 
 ## Per language
 

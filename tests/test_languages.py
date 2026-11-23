@@ -423,7 +423,7 @@ class ReadinessTest(unittest.TestCase):
 
     def test_a_gloss_target_says_only_what_is_known(self):
         sampled = sorted(code for code, e in langs.REGISTRY.items() if "gloss" in e)
-        self.assertEqual(sampled, sorted("sr ka sq ga lo km my de am mn zh yue".split()))
+        self.assertEqual(sampled, sorted("sr ka sq ga lo km my de am mn".split()))
         self.assertEqual({langs.REGISTRY[code]["gloss"] for code in sampled}, {"sample"})
 
     def test_the_language_notes_hold_the_generated_table(self):
