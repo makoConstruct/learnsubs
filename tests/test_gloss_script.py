@@ -132,7 +132,27 @@ class WrongScriptTest(unittest.TestCase):
                 script = langs.SCRIPTS[entry["script"]]
                 self.assertRegex(script["name"], r"script|characters|Hangul")
                 self.assertTrue(script["unicode"])
-                self.assertEqual(langs.script_name(code), script["name"])
+                self.assertEqual(langs.script_name(langs.translation(code)), script["name"])
+
+    def test_a_region_of_a_language_is_asked_for_in_its_script_and_its_words(self):
+        tw, zh = langs.translation("zh", region="TW"), langs.translation("zh")
+        self.assertEqual((tw.code, tw.name, tw.region, tw.script), ("zh", "Chinese", "TW", "Hant"))
+        self.assertEqual((zh.region, zh.script), (None, "Hans"))
+        self.assertEqual(langs.script_name(tw), "traditional Chinese characters, with the words used in Taiwan")
+        self.assertEqual(langs.script_name(zh), "simplified Chinese characters")
+        self.assertEqual(langs.script_name(langs.translation("sr")), "Cyrillic script")
+
+    def test_a_region_a_language_does_not_have_is_refused(self):
+        for code, region in (("de", "TW"), ("zh", "HK"), ("zh", ""), ("yue", "TW")):
+            with self.subTest(code=code, region=region):
+                with self.assertRaises(ValueError):
+                    langs.translation(code, region=region)
+        with self.assertRaises(ValueError):
+            langs.translation("und", region="TW", allow_und=True)
+
+    def test_lines_are_judged_against_the_script_given_in_place_of_their_language_s(self):
+        self.assertIsNone(langs.wrong_script("zh", TRADITIONAL_SUBTITLES, "Hant"))
+        self.assertEqual(langs.wrong_script("zh", SIMPLIFIED, "Hant"), langs.wrong_script("yue", SIMPLIFIED))
 
 
 def answer(lines, cost=0.001):
@@ -141,9 +161,9 @@ def answer(lines, cost=0.001):
 
 
 class GlossScriptTest(unittest.TestCase):
-    def batch(self, target, *answers, cues=3):
-        """gloss_batch into `target` with the provider giving `answers` in turn: what it returned or raised, each
-        cost reported, the requests sent, what was cached, and what it printed."""
+    def batch(self, target, *answers, cues=3, region=None):
+        """gloss_batch into `target` (of `region`) with the provider giving `answers` in turn: what it returned or
+        raised, each cost reported, the requests sent, what was cached, and what it printed."""
         spent, calls, printed = [], [], []
 
         class Client:
@@ -154,7 +174,8 @@ class GlossScriptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, patch.object(gloss, "CACHE", Path(temp)), \
                 patch("asyncio.sleep", AsyncMock()), patch("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a)))):
             try:
-                out = asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), LANG, langs.translation(target), [],
+                tr = langs.translation(target, region=region)
+                out = asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), LANG, tr, [],
                                                     [Cue(i, i + 1, f"line {i}") for i in range(cues)], gloss.Tally(spent.append)))
             except RuntimeError as e:
                 out = e
@@ -195,6 +216,20 @@ class GlossScriptTest(unittest.TestCase):
         self.assertEqual((len(calls), len(spent), len(cached)), (2, 2, 1))
         self.assertEqual(printed, ["  gloss: asked again, the lines are mostly in traditional Chinese characters, not "
                                    "simplified Chinese characters (13 characters written only in traditional, 0 only in simplified)"])
+
+    def test_the_prompt_of_a_taiwan_gloss_names_its_script_and_its_words(self):
+        _, _, calls, _, _ = self.batch("zh", answer(["x", "y", "z"]), region="TW")
+        self.assertIn(" as Chinese writes them. Write the Chinese in traditional Chinese characters, with the words used "
+                      "in Taiwan.\n", calls[0]["messages"][0]["content"])
+
+    def test_a_taiwan_gloss_answered_in_simplified_is_asked_for_again(self):
+        traditional = TRADITIONAL_TRANSCRIPT + TRADITIONAL_E01[:2]
+        out, spent, calls, cached, printed = self.batch("zh", answer(SIMPLIFIED), answer(traditional), cues=len(SIMPLIFIED),
+                                                        region="TW")
+        self.assertEqual(out, traditional)
+        self.assertEqual((len(calls), len(spent), len(cached)), (2, 2, 1))
+        self.assertEqual(printed, ["  gloss: asked again, the lines are mostly in simplified Chinese characters, not "
+                                   "traditional Chinese characters (22 characters written only in simplified, 0 only in traditional)"])
 
     def test_offline_a_cached_answer_in_the_wrong_script_is_one_request_not_sent(self):
         # What an offline run of a film whose cache kept such an answer finds (one cached before the check knew the

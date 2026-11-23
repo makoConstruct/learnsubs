@@ -107,17 +107,18 @@ def _taken(res, rows, tr) -> list[str] | None:
     labels = [g[1:-1].strip() if g[:1] == "[" and g[-1:] == "]" else g for g in (g.strip() for g in labels)]
     if not all(re.fullmatch(r"[^\[\]\n;—]+", g) for g in labels):
         return None
-    return None if langs.wrong_script(tr.code, [" ".join(labels)]) else [f"[{g}]" for g in labels]
+    return None if langs.wrong_script(tr.code, [" ".join(labels)], tr.script) else [f"[{g}]" for g in labels]
 
 
 async def _told(client, sem, lang, tr, units, tally, failed) -> dict[str, str]:
     """The notes the requests for `units` are told, by the note as `lang` gives it: each as it is for a translation
     in the notes' language; otherwise as the translation's language has it written, and for a note it hasn't, as
-    _labels gives it. failed: what stopped a request, when one failed."""
+    _labels gives it. failed: what stopped a request, when one failed. A translation in a region's words (tr.region)
+    has none written: its language's are in the language's own script and words (zh's in simplified, the mainland's)."""
     needed = _needed(lang, units)
     if tr.code == NOTED_IN:
         return {note: noted.note(noted.roles(note)) for note in needed}
-    written = noted.told_in(lang.code, tr.code)
+    written = noted.told_in(lang.code, tr.code) if tr.region is None else {}
     told = {note: written[note] for note in needed if note in written}
     rest = {note: word for note, word in needed.items() if note not in told}
     return told | await _labels(client, sem, lang, tr, rest, tally, failed)
@@ -131,7 +132,7 @@ async def _labels(client, sem, lang, tr, needed, tally, failed) -> dict[str, str
     if not needed:
         return {}
     rows = [(word, gloss, when) for note, word in needed.items() for gloss, when in noted.roles(note)]
-    prompt = LABELS.format(L=lang.name, T=tr.name, S=langs.script_name(tr.code), n=len(rows),
+    prompt = LABELS.format(L=lang.name, T=tr.name, S=langs.script_name(tr), n=len(rows),
                            rows="\n".join(f"{i}: {word}: {gloss} — {when}" for i, (word, gloss, when) in enumerate(rows)))
     body = {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
@@ -189,7 +190,7 @@ def _prompt(lang, tr, units, told) -> str:
                       + f"   translation: {oneline(u['tr_text'])}".rstrip() + "\n"  # empty, without translated words
                       + f"   words: {json.dumps([w['core'] for w in u['src_words']], ensure_ascii=False)}"
                       for i, u in enumerate(units))
-    return PROMPT.format(L=lang.name, T=tr.name, S=langs.script_name(tr.code), n=len(units), lines=lines,
+    return PROMPT.format(L=lang.name, T=tr.name, S=langs.script_name(tr), n=len(units), lines=lines,
                          notes=_notes(lang, tr, units, told))
 
 
@@ -229,8 +230,8 @@ def _lapses(english, units, lines) -> int:
 def _in_script(tr, lines) -> list[list[str] | None] | None:
     """lines without the glosses of each unit whose line is in another script on its own (langs.wrong_script), a
     unit already without (None) staying so; None when the lines left are in another script together."""
-    kept = [g if g is not None and not langs.wrong_script(tr.code, [" ".join(g)]) else None for g in lines]
-    if langs.wrong_script(tr.code, [" ".join(g) for g in kept if g is not None]):
+    kept = [g if g is not None and not langs.wrong_script(tr.code, [" ".join(g)], tr.script) else None for g in lines]
+    if langs.wrong_script(tr.code, [" ".join(g) for g in kept if g is not None], tr.script):
         return None
     return kept
 
@@ -270,7 +271,7 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
         lines = _lines(res, units)
         if lines is None or all(g is None for g in lines):
             continue
-        if off := langs.wrong_script(tr.code, [" ".join(g) for g in lines if g is not None]):
+        if off := langs.wrong_script(tr.code, [" ".join(g) for g in lines if g is not None], tr.script):
             if attempt < ASKS - 1:
                 print(f"  word glosses: asked again, {off}", flush=True)
             rejected = path, res, lines

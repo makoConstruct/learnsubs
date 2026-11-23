@@ -121,7 +121,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
     after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
-                L=lang.name, T=tr.name, S=langs.script_name(tr.code), context=context, n=len(cues), after=after_text,
+                L=lang.name, T=tr.name, S=langs.script_name(tr), context=context, n=len(cues), after=after_text,
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
@@ -148,7 +148,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
         except Exception:
             lines, off = None, None
         if lines is not None:
-            off = langs.wrong_script(tr.code, lines)
+            off = langs.wrong_script(tr.code, lines, tr.script)
             if not off:
                 path.write_text(json.dumps(res))
                 return lines
@@ -168,10 +168,11 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
 
 
 async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: str = "en",
-                    spend=lambda usd: None) -> float:
-    """gloss.srt from src.srt, in language `target`; supplied subtitles (tr.srt) are retained. Returns what it cost;
-    spend is called with each request's cost as it is paid."""
-    tr = langs.translation(target)
+                    spend=lambda usd: None, region: str | None = None) -> float:
+    """gloss.srt from src.srt, in language `target` (in the words of `region`, one of its `regions`, where given);
+    supplied subtitles (tr.srt) are retained. Returns what it cost; spend is called with each request's cost as it is
+    paid."""
+    tr = langs.translation(target, region=region)
     CACHE.mkdir(parents=True, exist_ok=True)
     cues = load_cues(d / "src.srt", turns(lang.clean))
     tally, done = Tally(spend), 0

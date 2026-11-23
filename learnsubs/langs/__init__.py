@@ -17,7 +17,8 @@ reading text in one of them (`in_script`: see in_script, and Lang.script). To ad
 language: its record, its code in `spoken` (the order the site lists them), and a fixture (tests/langs/<code>.json).
 
 Translation languages (the viewer's subtitles, our gloss) need much less: a name for prompts and how the
-text splits into words (text.tokenize_tr). They are TrLang, from translation(code).
+text splits into words (text.tokenize_tr). They are TrLang, from translation(code), and a gloss may be asked for in a
+region's own words (its entry's `regions`: Chinese in Taiwan's), from translation(code, region=...).
 """
 import functools
 import importlib
@@ -66,9 +67,12 @@ def second(code: str) -> dict | None:
     return REGISTRY.get(code, {}).get("second")
 
 
-def script_name(code: str) -> str:
-    """What a prompt calls the script `code` is written in: "Cyrillic script", "simplified Chinese characters"."""
-    return SCRIPTS[REGISTRY[code]["script"]]["name"]
+def script_name(tr: "TrLang") -> str:
+    """What a prompt asks a translation in `tr` to be written in: its region's `ask` ("traditional Chinese characters,
+    with the words used in Taiwan"), else its script's name ("Cyrillic script", "simplified Chinese characters")."""
+    if tr.region is not None:
+        return REGISTRY[tr.code]["regions"][tr.region]["ask"]
+    return SCRIPTS[tr.script]["name"]
 
 
 # A letter's script is read from the start of its Unicode name ("CYRILLIC SMALL LETTER A"), which is the script's
@@ -86,9 +90,10 @@ def _letters(line: str) -> list[str]:
     return [unicodedata.name(c, "") for c in unicodedata.normalize("NFKC", line) if unicodedata.category(c)[0] == "L"]
 
 
-def wrong_script(code: str, lines: list[str]) -> str | None:
-    """Why `lines`, a batch written in language `code`, are not in its script, or None. Counts and script names
-    only, never the text. Latin letters are allowed in any language (names, NASA), so two things fail: a line with
+def wrong_script(code: str, lines: list[str], script: str | None = None) -> str | None:
+    """Why `lines`, a batch written in language `code`, are not in its script (`script` where given: a TrLang's,
+    which a region may make another than the language's), or None. Counts and script names only, never the text.
+    Latin letters are allowed in any language (names, NASA), so two things fail: a line with
     most of its letters in another script that isn't Latin (a Georgian gloss in Russian), and, for a language with
     its own script, a batch of JUDGED letters or more that is mostly Latin (Serbian in Latin letters). And for Chinese
     in simplified or traditional characters, a batch of JUDGED characters or more with more of those only the other
@@ -97,7 +102,8 @@ def wrong_script(code: str, lines: list[str]) -> str | None:
     44 to 104 traditional-only characters and no simplified-only one, where every other batch had 19 or more
     simplified-only characters and no traditional-only one. A name the other script writes, as Taiwan titles a film
     (樂來越愛你 La La Land, 3 such characters), doesn't make a batch of its own script's lines the other's."""
-    script = SCRIPTS[REGISTRY[code]["script"]]
+    mine = REGISTRY[code]["script"] if script is None else script
+    script = SCRIPTS[mine]
     own = tuple(p for u in script["unicode"] for p in _NAMED.get(u, (u.upper(),)))
     named = [_letters(line) for line in lines]
     other: dict[str, int] = {}
@@ -112,7 +118,6 @@ def wrong_script(code: str, lines: list[str]) -> str | None:
     everything = [n for names in named for n in names]
     if own != ("LATIN",) and len(everything) >= JUDGED and sum(n.startswith(own) for n in everything) * 2 < len(everything):
         return f"the lines are mostly in Latin letters, not {script['name']}"
-    mine = REGISTRY[code]["script"]
     if mine in HAN_ONLY and sum(n.startswith("CJK UNIFIED") for n in everything) >= JUDGED:
         text = "".join(lines)
         ours = sum(c in HAN_ONLY[mine] for c in text)
@@ -286,16 +291,23 @@ class TrLang:
     quote: tuple[str, str] = ('"', '"')
     joiner: str = " "            # between words when quoting a phrase
     cased: bool = True           # repeats are found case-insensitively (lower() is a no-op for uncased scripts)
+    region: str | None = None    # a gloss in a region's own words ("TW"): one of its language's `regions`
+    script: str | None = None    # what a gloss in it is asked for and checked in: its region's, else its language's
 
     def q(self, s: str) -> str:
         return self.quote[0] + s + self.quote[1]
 
 
-def translation(code: str, *, allow_und: bool = False) -> TrLang:
-    """The TrLang for a code from TRANSLATION_NAMES. "und" (allow_und: supplied subtitles of unknown language)
-    is named "translated", as in "the translated word". Anything else is a ValueError."""
-    if allow_und and code == UNDETERMINED:
+def translation(code: str, *, region: str | None = None, allow_und: bool = False) -> TrLang:
+    """The TrLang for a code from TRANSLATION_NAMES, in one of its `regions` where `region` is given. "und"
+    (allow_und: supplied subtitles of unknown language) is named "translated", as in "the translated word", and has
+    no script or region. Anything else, and a region the language doesn't have, is a ValueError."""
+    if allow_und and code == UNDETERMINED and region is None:
         return TrLang(code, "translated")
     if not isinstance(code, str) or code not in TRANSLATION_NAMES:
         raise ValueError(f"unsupported translation language {code!r} (see langs.TRANSLATION_NAMES)")
-    return TrLang(code, TRANSLATION_NAMES[code], joiner="" if code in UNSPACED else " ")
+    regions = REGISTRY[code].get("regions", {})
+    if region is not None and (not isinstance(region, str) or region not in regions):
+        raise ValueError(f"unsupported region {region!r} of translation language {code!r} (see languages.json)")
+    script = regions[region]["script"] if region is not None else REGISTRY[code]["script"]
+    return TrLang(code, TRANSLATION_NAMES[code], joiner="" if code in UNSPACED else " ", region=region, script=script)

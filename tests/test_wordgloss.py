@@ -101,7 +101,7 @@ class GlossUnitsTest(unittest.TestCase):
         self.written = {}
         self.enterContext(patch.object(noted, "told_in", lambda spoken, code: self.written.get((spoken, code), {})))
 
-    def run_units(self, respond, units=UNITS, tr="en", lang=JA, offline=False):
+    def run_units(self, respond, units=UNITS, tr="en", lang=JA, offline=False, region=None):
         """gloss_units with each request answered by respond(body): what it returned, the requests sent and the costs
         spent."""
         sent, spent = [], []
@@ -119,7 +119,8 @@ class GlossUnitsTest(unittest.TestCase):
         with patch.object(wordgloss.httpx, "AsyncClient", made), \
                 patch.object(wordgloss, "provider", return_value=("https://provider.invalid", "t")) if not offline \
                 else credentials.offline() as self.unsent:
-            out = asyncio.run(wordgloss.gloss_units(units, lang, langs.translation(tr, allow_und=True), spend=spent.append))
+            out = asyncio.run(wordgloss.gloss_units(units, lang, langs.translation(tr, region=region, allow_und=True),
+                                                    spend=spent.append))
         return out, sent, spent
 
     def test_the_request_for_a_two_line_batch(self):
@@ -278,9 +279,9 @@ class GlossUnitsTest(unittest.TestCase):
                 self.assertEqual((again[0], again[2], sent), (paid[0], paid[2], []))
                 self.assertEqual(self.unsent, {})
 
-    def prompt(self, lang, tr, units):
+    def prompt(self, lang, tr, units, region=None):
         """The request for a batch of `units`, with the notes told as they are when no labels are asked for."""
-        tr = langs.translation(tr)
+        tr = langs.translation(tr, region=region)
         told = asyncio.run(wordgloss._told(None, None, lang, tr, units, None, []))
         return wordgloss._prompt(lang, tr, units, told)
 
@@ -517,6 +518,51 @@ class GlossUnitsTest(unittest.TestCase):
         [kept] = list(self.cache.iterdir())
         self.assertIn("данас", json.loads(kept.read_text())["choices"][0]["message"]["content"])
         self.assertNotIn("danas", "".join(self.printed))  # what the log says holds no text of the film's
+
+    # A Chinese translation in Taiwan's words (region TW), asked for and judged in traditional characters
+
+    def test_a_taiwan_translation_s_prompts_name_its_script_and_its_words(self):
+        phrase = "traditional Chinese characters, with the words used in Taiwan"
+        self.assertIn(f" as short as it can be (one to three words). Write the Chinese in {phrase}.\n- A word",
+                      self.prompt(JA, "zh", UNITS, region="TW"))
+        notes, sent = noted.english()["zh"], []
+
+        def handle(request):
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(
+                {"labels": ["[修飾]", "[所有]", "[名詞化]", "[斷言]", "[完成]", "[新情況]"]}, ensure_ascii=False)}}],
+                "usage": {"cost": 0}})
+
+        async def labels():  # as gloss_units asks for them, which makes the cache's folder first
+            self.cache.mkdir(parents=True)
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handle), base_url="https://provider.invalid") as client:
+                return await wordgloss._labels(client, asyncio.Semaphore(1), ZH, langs.translation("zh", region="TW"),
+                                               {notes["的"]: "的", notes["了"]: "了"}, gloss.Tally(), [])
+        told = asyncio.run(labels())
+        self.assertIn(f"Write each label in Chinese, in {phrase}, as short as it can be", sent[0]["messages"][0]["content"])
+        self.assertTrue(told[notes["的"]].startswith("[修飾] — after an adjective"))
+
+    def test_a_taiwan_translation_is_not_told_the_notes_written_for_the_mainland(self):
+        # noted/zh.json is written in simplified characters, in mainland words
+        note = JA.noted(["か"])["か"]
+        self.written["ja", "zh"] = {note: "[疑问] — 用在问句末尾 (行くか)"}
+        self.assertIn("\n  か: [疑问] — 用在问句末尾 (行くか)\n", self.prompt(JA, "zh", UNITS))
+        self.assertNotIn("  か:", self.prompt(JA, "zh", UNITS, region="TW"))
+
+    def test_word_glosses_in_the_other_chinese_script_get_none_and_those_in_their_own_are_kept(self):
+        traditional = {3: ["今天", "[主題]", "好", "天氣", "是", "[對吧]"], 7: ["哪裡", "[方向]", "去", "[禮貌]", "[疑問]"], 11: ["謝謝"]}
+        simplified = {3: ["今天", "[主题]", "好", "天气", "是", "[对吧]"], 7: ["哪里", "[方向]", "去", "[礼貌]", "[疑问]"], 11: ["谢谢"]}
+        for region, wrong, right in ((None, traditional, simplified), ("TW", simplified, traditional)):
+            with self.subTest(region=region):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                out, sent, _ = self.run_units(lambda body, _: answer([wrong[i] for i in asked_ids(body)]), units=THREE,
+                                              tr="zh", region=region)
+                self.assertEqual(([(asked_ids(b), b.get("seed")) for b in sent], out[0], out[2]),
+                                 ([([3, 7, 11], None), ([3, 7, 11], 1), ([3, 7, 11], 2)], {}, 3))
+                shutil.rmtree(self.cache)
+                out, sent, _ = self.run_units(lambda body, _: answer([right[i] for i in asked_ids(body)]), units=THREE,
+                                              tr="zh", region=region)
+                self.assertEqual((out[0], len(sent)), ({str(i): g for i, g in right.items()}, 1))
 
     def test_three_answers_in_another_script_are_three_requests_and_never_halved(self):
         out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")
