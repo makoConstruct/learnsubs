@@ -428,11 +428,15 @@ the script drawn, not the language's default (`render/han-script.ts sideScript`:
 of reading switches after Latin's, is labelled with `Intl`'s name for `Hant` in the site's language ("Traditional",
 "繁體"), so it adds no message, and shows what is drawn, never the preference alone: on where every Chinese line on
 screen is traditional, off where every one is simplified, and mixed where they differ, as for a viewer who reads no
-Chinese under a traditional spoken line and a simplified gloss. Pressing it sets the preference; a mixed one turns on,
-which chooses traditional. A film with no rendering (every one made before the pipeline change) has no switch and is
-drawn as before. A cowatch guest reads in its own script, from the words the host sends on, and an older peer in the
-stored one. Open: a Serbian line drawn in Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between
-two Chinese subtitle tracks of a film without a learnsub stays simplified.
+Chinese under a traditional spoken line and a simplified gloss. Pressing it sets the preference: on, traditional; off,
+simplified; mixed, the script other than the one the viewer reads now, and traditional for a viewer who reads neither.
+Mixed with a preference means a line has no rendering in it (an older layer beside a new one), so pressing for that
+same script again would change nothing, as often as it was pressed. It is offered only where some line has a rendering
+and a Chinese line is on screen: with the spoken words hidden under a translation in another language it is gone. A
+film with no rendering (every one made before the pipeline change) has no switch and is drawn as before. A cowatch
+guest reads in its own script, from the words the host sends on, and an older peer in the stored one. Open: a Serbian
+line drawn in Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between two Chinese subtitle tracks
+of a film without a learnsub stays simplified.
 
 ## Debugger
 

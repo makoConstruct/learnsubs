@@ -178,6 +178,8 @@
 	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang, learnsub.sourceScript, read) : null);
 	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang, trStored, read));
 	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang, learnsub?.translations[topTranslation]?.script, read) : null);
+	// The scripts of the Chinese lines on screen: the spoken line where it is shown, and each translation shown.
+	const drawnHan = $derived([showSrc ? srcScript : null, trScript, topScript].filter((s) => s !== null));
 	let hasReadings = $derived({
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.above)),
 		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
@@ -680,8 +682,8 @@
 			<LineChip><label title={hasReadings.below ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.below && hasReadings.below} disabled={!hasReadings.below} onchange={(e) => chooseReading('below', e.currentTarget.checked)} /><LineIcon name="below" />{name}</label></LineChip>
 		{/if}
 		{#if hasLatin}<LineChip><LatinScript /></LineChip>{/if}
-		<!-- The script the Chinese lines on screen are drawn in: the spoken line where it is shown, and each translation. -->
-		{#if hasHan}<LineChip><HanScript drawn={[showSrc ? srcScript : null, trScript, topScript].filter((s) => s !== null)} /></LineChip>{/if}
+		<!-- The script the Chinese lines on screen are drawn in, where one of them is. -->
+		{#if hasHan && drawnHan.length}<LineChip><HanScript drawn={drawnHan} /></LineChip>{/if}
 		<!-- "Signs": text in the picture translated (signs, captions, screens, titles), as subtitlers call it; not road signs,
 			signatures or sign language. -->
 		{#if signs.length}<LineChip><label><input type="checkbox" bind:checked={signsOn.on} onchange={keepSigns} /><LineIcon name="signs" />{t('watch.player.signs')}</label></LineChip>{/if}

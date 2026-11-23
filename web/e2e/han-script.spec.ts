@@ -123,3 +123,47 @@ test('a learnsub made before stage 1 has no switch and is drawn as written', asy
 	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
 	expect(errors).toEqual([]);
 });
+
+test('a mixed switch, pressed by a viewer who reads traditional, reads simplified', async ({ page }) => {
+	const partial = timings();
+	delete partial.translations[0].scripts;   // the Chinese gloss, simplified, with no traditional rendering
+	const errors = await open(page, partial, 'Hant');
+	const choice = page.getByLabel('Traditional', { exact: true });
+	const spoken = line(page, 'zh-Hant').filter({ has: page.locator('rt') });
+	await expect(spoken.first()).toContainText('跟著');   // "following", traditional as the viewer reads it
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await choice.click();
+	await expect(line(page, 'zh-Hant')).toHaveCount(0);
+	await expect(line(page, 'zh-Hans').filter({ has: page.locator('rt') }).first()).toContainText('跟着');   // simplified
+	await expect(choice).not.toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	expect(await page.evaluate(() => localStorage.getItem('chineseScript'))).toBe('Hans');
+	await drawnIn(page, 'zh-Hans');
+	if (shots) await page.screenshot({ path: join(shots, 'mixed-pressed.png'), fullPage: true });
+	expect(errors).toEqual([]);
+});
+
+test('with no Chinese line on screen there is no switch', async ({ page }) => {
+	const errors = await open(page, timings());
+	await page.locator('.player-bar .swap').click();   // the Serbian gloss as the lower translation
+	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();   // over the spoken line
+	await page.getByLabel('Spoken words', { exact: true }).uncheck();
+	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('a press that changes no line drawn leaves the switch as drawn', async ({ page }) => {
+	const partial = timings();
+	delete partial.translations[0].scripts;   // the Chinese gloss, simplified, with no traditional rendering
+	const errors = await open(page, partial);
+	await page.getByLabel('Spoken words', { exact: true }).uncheck();   // the spoken line, which has one, hidden
+	const choice = page.getByLabel('Traditional', { exact: true });
+	await expect(choice).not.toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	await choice.click();   // chooses traditional, which the gloss has no rendering in
+	expect(await page.evaluate(() => localStorage.getItem('chineseScript'))).toBe('Hant');
+	await expect(line(page, 'zh-Hans').first()).toContainText('跟着');
+	await expect(choice).not.toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	expect(errors).toEqual([]);
+});

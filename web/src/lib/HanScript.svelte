@@ -3,12 +3,16 @@
 	// is stored in both: the player's spoken line and translations (design: "The reader's script"). It shows what is
 	// drawn, never the preference alone: on where every Chinese line drawn is traditional, off where every one is
 	// simplified, and mixed where they differ (a viewer who reads no Chinese, under a traditional spoken line and a
-	// simplified gloss, or one whose older layer has no rendering in their script). Pressing it chooses a script; a mixed
-	// switch pressed turns on (the browser's own behaviour), which chooses traditional. Named by Intl for 'Hant'
+	// simplified gloss, or one whose older layer has no rendering in their script). Pressing it chooses a script: on,
+	// traditional, and off, simplified; pressed mixed, the script other than the one the viewer reads now, so that the
+	// lines with a rendering in it change (a viewer who reads traditional, under an older simplified gloss with none,
+	// would otherwise press again and again to no effect), and traditional for one who reads neither. The player offers
+	// it only where some line has a rendering and a Chinese line is on screen. Named by Intl for 'Hant'
 	// (languages.ts scriptLabel) in the site's language, so it adds no message to the catalogues.
 	import type { HanScript } from './learnsub/v3';
 	import { i18n } from './i18n/index.svelte.ts';
 	import { scriptLabel } from './languages';
+	import { readerScript } from './native-language.svelte.ts';
 	import { setChineseScript } from './picked.svelte.ts';
 
 	let { drawn }: {
@@ -19,9 +23,10 @@
 	const mixed = $derived(drawn.includes('Hant') && drawn.includes('Hans'));
 	// Read anew when the site's language or its script changes (setDisplayLocale follows both).
 	const label = $derived((i18n.locale, i18n.second, scriptLabel('Hant')));
-	/** A choice that leaves the lines as they were (an older layer with no rendering in it) leaves the box as drawn too. */
+	/** `mixed` is still as it was before the press. A choice that leaves the lines as they were (every line drawn without
+	 * a rendering in it, the one that has being hidden) leaves the box as drawn too. */
 	function choose(input: HTMLInputElement) {
-		setChineseScript(input.checked ? 'Hant' : 'Hans');
+		setChineseScript(mixed ? (readerScript() === 'Hant' ? 'Hans' : 'Hant') : input.checked ? 'Hant' : 'Hans');
 		input.checked = on;
 		input.indeterminate = mixed;
 	}
