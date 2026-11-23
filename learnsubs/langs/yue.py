@@ -13,17 +13,22 @@ Each part rests on an experiment in work/chinese-support/experiments:
   㗎, 嗰 "that") is timed between its neighbours.
 - A transcript (E1b): Qwen3-ASR's text for each chunk, through three guards (a loop cut to two, a run of another
   script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard).
+- Names a Latin translation spells (spelt, for vocab.translation_names): a run of 2 to 4 characters whose syllables a
+  capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
+  志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
+  syllables with a hyphen (Chi-bun, Au-Yeung), and the translation's hyphenated words are read as one (HYPHENS).
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
 import re
 
-from . import han, zh
+from . import han, yue_names, zh
 from .yue_numbers import spans
 from ..text import Word, _core
 
 clean = zh.clean
 shown = zh.shown
+HYPHENS = True  # a name in a Latin translation may join its syllables with hyphens: Chi-bun (vocab.spellings)
 
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find")
 _OVERRIDES = {"返": "faan1", "咪": "mai6", "唧": "zek1", "坐": "co5"}
@@ -171,6 +176,58 @@ def compare_key(text: str) -> str:
     """The toneless Jyutping of `text` as tokenize reads it, a to z only; a Latin word as written, in lower case (as
     said, where a number span takes it in: No.1 "number one")."""
     return _key(text, None)
+
+
+# ---------- names a translation spells (vocab.translation_names) ----------
+
+_RUN = re.compile(_HAN)
+_PAIRS = {s for s in yue_names.SURNAMES if len(s) == 2}  # surnames of two characters, matched as one unit (歐陽)
+
+
+def _units(chars: str) -> list[tuple[int, frozenset[str]]]:
+    """The ways `chars` may start: its first character, and a surname of two that starts it, each (length, forms)."""
+    units = [(1, yue_names.spellings(chars[0]))]
+    if chars[:2] in _PAIRS:
+        units.append((2, yue_names.spellings(chars[:2])))
+    return units
+
+
+def _spells(chars: str, key: str) -> bool:
+    """Whether `key` (a-z) spells `chars`, each character, or a surname of two, by one of its forms (yue_names)."""
+    if not chars:
+        return not key
+    return any(key.startswith(form) and _spells(chars[n:], key[len(form):])
+               for n, forms in _units(chars) for form in forms)
+
+
+def _spelt(texts: list[str], keys, script: str | None) -> list[tuple[int, int, int, str]]:
+    """spelt, of lines written in `script`, each read through its analysis copy (_analysis) as tokenize reads it."""
+    heads: dict[str, list[str]] = {}  # a first syllable's form: the keys that start with it
+    for key in keys:
+        for n in range(1, len(key) + 1):
+            heads.setdefault(key[:n], []).append(key)
+    found = set()
+    for i, text in enumerate(texts):
+        for run in _RUN.finditer(_analysis(text, script)):
+            chars, at = run.group(), run.start()
+            for k in range(len(chars) - 1):
+                for m, forms in _units(chars[k:]):
+                    for form in forms:
+                        for key in heads.get(form, ()):
+                            for n in (2, 3, 4):
+                                if m <= n and k + n <= len(chars) and _spells(chars[k + m:k + n], key[len(form):]):
+                                    found.add((i, at + k, at + k + n, key))
+    return sorted(found)
+
+
+def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
+    """Where lines of a film write what its translation spells: (line, start, end, key) for each run of 2 to 4 Han
+    characters in a line of `texts` that a key spells, each character by one of its forms (yue_names.spellings: its
+    toneless Jyutping by any reading, or as Hong Kong spells it in a name), and a surname of two (歐陽 Au-Yeung, 司徒
+    Szeto) by its own spelling. keys: a-z, each a word the translation writes with a capital, or two or three of them
+    in a row joined, hyphens dropped ("kwokchibun": "Kwok Chi-bun"; vocab.spellings). As zh.spelt, with Hong Kong's
+    spellings for pinyin's. The places are the line's own."""
+    return _spelt(texts, keys, None)
 
 
 def in_script(script: str) -> dict:

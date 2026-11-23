@@ -326,3 +326,78 @@ class HeardTest(unittest.TestCase):
                          f"qwen/qwen3-asr-1.7b {serve.ENGINES['transcribe']} {serve.ENGINES['heard']}")
         self.assertEqual(serve.source_engine(langs.get("zh"), True)["transcribe"],
                          f"{langs.MAI} {serve.ENGINES['transcribe']}")
+
+
+class NamesTest(unittest.TestCase):
+    """Names a Latin translation spells, found in Cantonese lines (yue.spelt) by Jyutping and by Hong Kong's spellings
+    (learnsubs/langs/yue_names.py)."""
+
+    def test_the_table(self):
+        from learnsubs.langs import yue_names
+        self.assertGreaterEqual(len(yue_names.SURNAMES), 140)
+        self.assertGreaterEqual(len(yue_names.GIVEN), 140)
+        for chars, spelt in {**yue_names.SURNAMES, **yue_names.GIVEN}.items():
+            self.assertRegex(chars, r"^[一-鿿]{1,2}$")
+            for s in spelt:
+                self.assertRegex(s, r"^[A-Z][a-z]*(-[A-Za-z][a-z]*)?$")
+        for chars, s in (("陳", "Chan"), ("黃", "Wong"), ("王", "Wong"), ("吳", "Ng"), ("伍", "Ng"), ("張", "Cheung"),
+                         ("鄭", "Cheng"), ("楊", "Yeung"), ("周", "Chow"), ("周", "Chau"), ("曾", "Tsang"), ("莫", "Mok"),
+                         ("葉", "Yip"), ("謝", "Tse"), ("徐", "Tsui"), ("蔡", "Choi"), ("蔡", "Tsoi"), ("許", "Hui"),
+                         ("歐陽", "Au-Yeung"), ("郭", "Kwok"), ("魏", "Ngai"), ("朱", "Chu"), ("杜", "To")):
+            self.assertIn(s, yue_names.SURNAMES[chars], chars)
+        for chars, s in (("志", "Chi"), ("偉", "Wai"), ("國", "Kwok"), ("家", "Ka"), ("嘉", "Ka"), ("俊", "Chun"),
+                         ("文", "Man"), ("明", "Ming"), ("華", "Wah"), ("強", "Keung"), ("輝", "Fai"), ("傑", "Kit"),
+                         ("欣", "Yan"), ("詩", "Sze"), ("慧", "Wai"), ("斌", "Bun"), ("阿", "Ah"), ("道", "To"),
+                         ("生", "Sang"), ("玥", "Yuet"), ("燕", "Yin")):
+            self.assertIn(s, yue_names.GIVEN[chars], chars)
+
+    def test_a_character_is_spelt_by_the_table_and_by_every_jyutping_reading(self):
+        from learnsubs.langs import yue_names
+        self.assertEqual(yue_names.spellings("曾"), {"tsang", "cang", "zang"})  # Tsang, and cang4 "once", zang1
+        self.assertEqual(yue_names.spellings("歐陽"), {"auyeung"})
+        self.assertIn("au", yue_names.spellings("區"))  # the surname Au, and keoi1 "district"
+        self.assertIn("keoi", yue_names.spellings("區"))
+        # A reading without a vowel is no spelling: 唔 m4 "not" would spell the m of "Kam" with 家 Ka; 吳 Ng is the table's
+        self.assertEqual(yue_names.spellings("唔"), frozenset())
+        self.assertEqual(yue_names.spellings("吳"), {"ng"})
+        # Nor a reading of two syllables: ToJyutping's jing1 lei5 for 哩 "mile"
+        self.assertEqual(yue_names.spellings("哩"), {"li", "le", "lei"})
+
+    def test_names_of_the_last_dance_are_matched_by_their_hong_kong_spellings(self):
+        from learnsubs.langs import yue
+        # From The Last Dance's subtitles and Qwen's transcript of its 550-850 s: 叫我志斌得啦 "just call me Chi-bun",
+        # 郭志斌話 "Kwok Chi-bun says", 郭文玥嗎 "Kwok Man-yuet?", 阿明哥叫我嚟 "Brother Ah Ming sent me", 我叫杜生 "I'm
+        # Mr To" (Qwen's hearing of 道生)
+        self.assertEqual(yue.spelt(["叫我志斌得啦"], {"chibun"}), [(0, 2, 4, "chibun")])
+        self.assertEqual(yue.spelt(["郭志斌話"], {"kwokchibun"}), [(0, 0, 3, "kwokchibun")])
+        self.assertEqual(yue.spelt(["郭文玥嗎"], {"kwokmanyuet"}), [(0, 0, 3, "kwokmanyuet")])
+        self.assertEqual(yue.spelt(["阿明哥叫我嚟"], {"ahming"}), [(0, 0, 2, "ahming")])
+        self.assertIn((0, 2, 4, "tosang"), yue.spelt(["我叫杜生"], {"tosang"}))
+        self.assertEqual(yue.spelt(["叫我志斌得啦"], {"ziban"}), [(0, 2, 4, "ziban")])  # Jyutping zi3 ban1 without tones
+
+    def test_a_two_character_surname_is_matched_as_one(self):
+        from learnsubs.langs import yue
+        # "Au-Yeung Chun is here": 歐陽 by its own spelling, not 歐 Au and 陽 joeng4; the places are the line's own
+        self.assertEqual(yue.spelt(["，歐陽俊嚟咗"], {"auyeungchun", "szeto"}), [(0, 1, 4, "auyeungchun")])
+        self.assertEqual(yue.spelt(["司徒"], {"szeto"}), [(0, 0, 2, "szeto")])
+
+    def test_a_one_syllable_name_is_not_matched(self):
+        from learnsubs.langs import yue
+        # Another World, 760-1060 s: "General Mok is innocent" over 莫將軍係無辜㗎, "Uncle Yin" over 燕叔叔
+        self.assertEqual(yue.spelt(["莫將軍係無辜㗎，", "燕叔叔"], {"mok", "yin"}), [])
+
+    def test_a_translation_s_hyphenated_name_is_found_in_the_lines(self):
+        from learnsubs import langs, vocab
+        from learnsubs.text import Cue
+        # Qwen's line at 254 s of the excerpt, and an English line written for this test (the film has none)
+        src = [Cue(254_224, 255_789, "啊，叫我志斌得啦。")]
+        tr = [Cue(254_300, 255_789, "Ah, just call me Chi-bun.")]
+        self.assertTrue(langs.get("yue").hyphens)
+        found = vocab.translation_names(langs.get("yue"), src, tr)
+        self.assertEqual({n: v["spelt"] for n, v in found["names"].items()}, {"志斌": "Chi-bun"})
+
+    def test_mandarin_is_spelt_by_pinyin_as_before(self):
+        from learnsubs import langs
+        from learnsubs.langs import zh
+        self.assertFalse(langs.get("zh").hyphens)
+        self.assertEqual(zh.spelt(["程小时来了"], {"chengxiaoshi", "chibun"}), [(0, 0, 3, "chengxiaoshi")])

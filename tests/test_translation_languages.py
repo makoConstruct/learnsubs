@@ -23,7 +23,7 @@ class RegistryTest(unittest.TestCase):
         from pathlib import Path
         import importlib
         modules = {p.stem for p in Path(langs.__file__).parent.glob("*.py")} - {"__init__", "__main__", "spaced", "scripts", "noted",
-                                                                                "ko_roman", "han", "yue_numbers"}
+                                                                                "ko_roman", "han", "yue_numbers", "yue_names"}
         # A language split by spaces may keep helpers of its own (ko: its grammar's clause ends, transcribe.py), but no
         # Lang: spaced.py makes that.
         helpers = {code for code in modules if code in langs.SPOKEN and code not in langs.UNSPACED}
