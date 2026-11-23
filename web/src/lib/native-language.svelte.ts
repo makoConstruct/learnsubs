@@ -2,10 +2,10 @@
  * - native: what translations and glosses are written in. Until they choose, the first of the browser's preferred
  *   languages (Accept-Language / navigator.languages) that glosses can be written in.
  * - learning: the language they're learning, or null for none in particular (the default). */
-import { chosenChineseScript, latinScript } from './picked.svelte.ts';
+import { chosenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { isTranslationLanguage, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag } from './languages';
-import type { HanScript } from './learnsub/v3';
+import { LANGUAGES, displayLocales, info, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag } from './languages';
+import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
 
@@ -40,11 +40,12 @@ export function setNativeLanguage(code: string) {
 	write(NATIVE, code);
 }
 
-/** Forget the choice and follow the browser again. */
+/** Forget the choice, and the script chosen for Chinese with it, and follow the browser again. */
 export function resetNativeLanguage() {
 	nativeLanguage.code = fromBrowser();
 	nativeLanguage.chosen = false;
 	write(NATIVE, null);
+	setChineseScript(null);
 }
 
 export function setLearningLanguage(code: string | null) {
@@ -73,12 +74,42 @@ export const scriptsRead = (): string[] => {
 	return [...(latinScript() ? ['Latn'] : []), ...(han ? [han] : [])];
 };
 
-/** A language's name in itself and in English, e.g. 'Deutsch' and 'German'. */
-export function languageNames(code: string): { own: string; english: string } {
-	// Where the browser lacks a language's own locale data, DisplayNames falls back to the browser's locale: use English.
-	const names = (locale: string) => { try { const d = new Intl.DisplayNames([locale], { type: 'language' }); return normalizeLanguage(d.resolvedOptions().locale) === locale ? d.of(code) : undefined; } catch { return undefined; } };
-	const english = names('en') ?? code, stored = names(code) ?? english;
+/** A language's name in itself and in English, e.g. 'Deutsch' and 'German'; given a tag with a script, that tag's
+ * ('繁體中文' and 'Traditional Chinese' for 'zh-Hant'). */
+export function languageNames(tag: string): { own: string; english: string } {
+	// Where the runtime lacks the locale data asked for, DisplayNames falls back to its own default locale: a name is taken
+	// only in the language asked for, or in the fallback displayLocales gives it (Hong Kong's traditional Chinese for
+	// Cantonese, which Chromium has no data for), else English is.
+	const names = (locales: string[]) => {
+		try {
+			const d = new Intl.DisplayNames(locales, { type: 'language', fallback: 'none' }), resolved = d.resolvedOptions().locale;
+			return normalizeLanguage(resolved) === normalizeLanguage(locales[0]) || locales.slice(1).includes(resolved) ? d.of(tag) : undefined;
+		} catch { return undefined; }
+	};
+	const english = names(['en']) ?? tag, stored = names(displayLocales(tag)) ?? english;
 	// A language with a second script names itself in the one the viewer reads (picked.svelte.ts latinScript).
-	const second = latinScript() ? secondScript(code) : undefined, own = second ? convert(second.by, stored).text : stored;
-	return { own: own.charAt(0).toLocaleUpperCase(code) + own.slice(1), english };
+	const second = latinScript() ? secondScript(normalizeLanguage(tag)) : undefined, own = second ? convert(second.by, stored).text : stored;
+	return { own: own.charAt(0).toLocaleUpperCase(tag) + own.slice(1), english };
+}
+
+/** The choices of the viewer's own language on /you: one for each language, but one for each of its scripts where it
+ * has a catalogue for a script (languages.json `catalogues`: Chinese, as 'zh-Hans' and 'zh-Hant'), so that choosing
+ * one chooses the script too (picked.svelte.ts setChineseScript). Named by languageNames, in English alphabetical order,
+ * a language's scripts together where its own name would be. */
+export function nativeOptions(): { value: string; code: string; script?: HanScript; own: string; english: string }[] {
+	return LANGUAGES.map((code) => ({ code, names: languageNames(code) })).sort((a, b) => a.names.english.localeCompare(b.names.english, 'en'))
+		.flatMap(({ code, names }) => {
+			const l = info(code), scripts = l?.catalogues ? (l.scripts ?? []).filter((s): s is HanScript => HAN_SCRIPTS.includes(s as HanScript)) : [];
+			if (!scripts.length) return [{ value: code, code, ...names }];
+			return scripts.map((script) => ({ value: langTag(code, script), code, script, ...languageNames(langTag(code, script)) }));
+		});
+}
+/** The choice of nativeOptions the viewer's language is: for a language with a catalogue for a script, its option for
+ * the script they read (readerScript). */
+export const nativeOption = () => (info(nativeLanguage.code)?.catalogues ? langTag(nativeLanguage.code, readerScript()) : nativeLanguage.code);
+/** Choose an option of nativeOptions: its language, and its script where it has one. Another language leaves the
+ * chosen script alone (it still means something to a Cantonese reader). */
+export function chooseNative(option: { code: string; script?: HanScript }) {
+	setNativeLanguage(option.code);
+	if (option.script) setChineseScript(option.script);
 }

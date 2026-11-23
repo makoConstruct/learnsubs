@@ -8,7 +8,7 @@
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
 	import { LANGUAGES, SPOKEN, displayLocales, languageList, languageName } from '#lib/languages.ts';
-	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
+	import { browserLanguages, chooseNative, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
@@ -116,6 +116,8 @@
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
 	const options = $derived(LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en')));
+	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions).
+	const natives = $derived(nativeOptions());
 	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
 	let forgetting = $state<'' | 'busy' | 'done'>('');
 	async function forget() {
@@ -199,8 +201,8 @@
 
 <section class="section measure">
 	<h3>{t('site.you.native')}</h3>
-	<select aria-label={t('site.you.native')} value={nativeLanguage.code} onchange={(e) => setNativeLanguage(e.currentTarget.value)}>
-		{#each options as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
+	<select aria-label={t('site.you.native')} value={nativeOption()} onchange={(e) => { const value = e.currentTarget.value, o = natives.find((n) => n.value === value); if (o) chooseNative(o); }}>
+		{#each natives as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
 	</select>
 	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
 	<p class="dim small" style="margin-top:10px">

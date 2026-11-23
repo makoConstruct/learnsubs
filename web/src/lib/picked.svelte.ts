@@ -59,7 +59,8 @@ export function setLatinScript(on: boolean) {
 const keptHan = (() => { try { return localStorage.getItem('chineseScript'); } catch { return null; } })();
 const han: { script?: HanScript } = $state({ script: HAN_SCRIPTS.find((s) => s === keptHan) });
 export const chosenChineseScript = () => han.script;
-export function setChineseScript(script: HanScript) {
-	han.script = script;
-	try { localStorage.setItem('chineseScript', script); } catch { /* private window */ }
+/** `null` forgets the choice. */
+export function setChineseScript(script: HanScript | null) {
+	han.script = script ?? undefined;
+	try { if (script) localStorage.setItem('chineseScript', script); else localStorage.removeItem('chineseScript'); } catch { /* private window */ }
 }

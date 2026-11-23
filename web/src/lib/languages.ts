@@ -169,9 +169,9 @@ let displayLocale = 'en', unknown = 'Unknown language';
 /** `unknownLanguage`: what 'und' (subtitles in a language nobody said) is called in it. */
 export const setDisplayLocale = (locale: string, unknownLanguage = 'Unknown language') => { displayLocale = locale; unknown = unknownLanguage; };
 export const displayLocaleNow = () => displayLocale;
-/** The locales Intl writes the site's language in, best first: its tag, then for Cantonese Hong Kong's traditional
- * Chinese, which a runtime without Cantonese data falls back to rather than to its own default. */
-export const displayLocales = (): string[] => (displayLocale.split('-')[0] === 'yue' ? [displayLocale, 'zh-Hant-HK'] : [displayLocale]);
+/** The locales Intl writes the site's language in (or the language of `tag`), best first: its tag, then for Cantonese
+ * Hong Kong's traditional Chinese, which a runtime without Cantonese data falls back to rather than to its own default. */
+export const displayLocales = (tag = displayLocale): string[] => (tag.split('-')[0] === 'yue' ? [tag, 'zh-Hant-HK'] : [tag]);
 /** A language's name in the site's language ('Japanese', 'Japanisch'), or its code when the runtime can't name it. With
  * a translation's `region`, Intl's name for its translationTag ('Chinese (Taiwan)'). */
 export function languageName(code: string, region?: string | null): string {

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 async function picked(storage: Record<string, string> | null | 'throws') {
 	vi.resetModules();
 	if (storage === 'throws') vi.stubGlobal('localStorage', { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } });
-	else if (storage) vi.stubGlobal('localStorage', { getItem: (k: string) => storage[k] ?? null, setItem: (k: string, v: string) => { storage[k] = v; } });
+	else if (storage) vi.stubGlobal('localStorage', { getItem: (k: string) => storage[k] ?? null, setItem: (k: string, v: string) => { storage[k] = v; }, removeItem: (k: string) => { delete storage[k]; } });
 	else vi.stubGlobal('localStorage', undefined);
 	return import('./picked.svelte.ts');
 }
@@ -46,6 +46,14 @@ describe('the Chinese script choice', () => {
 		(await picked(kept)).setChineseScript('Hant');
 		expect(kept).toEqual({ chineseScript: 'Hant' });
 		expect((await picked(kept)).chosenChineseScript()).toBe('Hant');
+	});
+	it('is cleared by setting none, and reads as unset again', async () => {
+		const kept: Record<string, string> = { chineseScript: 'Hant' };
+		const p = await picked(kept);
+		p.setChineseScript(null);
+		expect(p.chosenChineseScript()).toBeUndefined();
+		expect(kept).toEqual({});
+		expect((await picked(kept)).chosenChineseScript()).toBeUndefined();
 	});
 	it.each([['no storage', null], ['a private window', 'throws' as const]])('still switches with %s', async (_, storage) => {
 		const p = await picked(storage);

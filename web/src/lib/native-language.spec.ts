@@ -11,6 +11,25 @@ describe('a language\'s own name', () => {
 		expect(languageNames('sr').own).toBe('Српски');
 		setLatinScript(true);
 	});
+	it('is named for a tag\'s script where one is given, and as before where not', () => {
+		const zh = languageNames('zh'), hans = languageNames('zh-Hans'), hant = languageNames('zh-Hant');
+		expect(hans).toEqual({ own: '简体中文', english: 'Simplified Chinese' });
+		expect(hant).toEqual({ own: '繁體中文', english: 'Traditional Chinese' });
+		for (const name of ['own', 'english'] as const) expect(new Set([zh[name], hans[name], hant[name]]).size).toBe(3);
+		expect(languageNames('de')).toEqual({ own: 'Deutsch', english: 'German' });
+	});
+	it('comes in the fallback displayLocales gives a language the runtime has no data for, not in English', () => {
+		// A runtime without Cantonese, as Chromium is: a locale list's 'yue' entries are passed over, as there.
+		const Real = Intl.DisplayNames;
+		vi.stubGlobal('Intl', { ...Intl, DisplayNames: class extends Real {
+			constructor(locales: string | string[], options: Intl.DisplayNamesOptions) { super([locales].flat().filter((l) => !l.startsWith('yue')), options); }
+		} });
+		// Engines name it differently (Node 粵語, Chromium 廣東話): Hong Kong's name, whatever it is, in Han characters.
+		const hongKong = new Real(['zh-Hant-HK'], { type: 'language' }).of('yue');
+		expect(hongKong).toMatch(/^\p{Script=Han}+$/u);
+		expect(languageNames('yue')).toEqual({ own: hongKong, english: 'Cantonese' });
+		expect(languageNames('de').own).toBe('Deutsch');
+	});
 });
 
 /** The two modules afresh, for a browser that prefers `languages` and keeps `kept`. */
@@ -18,7 +37,7 @@ async function viewer(languages: string[], kept: Record<string, string> = {}) {
 	vi.resetModules();
 	vi.stubGlobal('navigator', { languages, language: languages[0] });
 	vi.stubGlobal('localStorage', { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } });
-	return { ...(await import('./native-language.svelte.ts')), ...(await import('./picked.svelte.ts')) };
+	return { ...(await import('./native-language.svelte.ts')), ...(await import('./picked.svelte.ts')), LANGUAGES: (await import('./languages')).LANGUAGES };
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -51,6 +70,32 @@ describe('the script a viewer reads Chinese in', () => {
 		const v = await viewer(['zh-TW']);
 		v.setChineseScript('Hans');
 		expect(v.readerScript()).toBe('Hans');
+	});
+	it('is forgotten with the language when the viewer follows the browser again', async () => {
+		const kept: Record<string, string> = { 'native-language': 'zh', chineseScript: 'Hant' };
+		const v = await viewer(['zh-CN'], kept);
+		expect(v.readerScript()).toBe('Hant');
+		v.resetNativeLanguage();
+		expect(v.chosenChineseScript()).toBeUndefined();
+		expect(v.readerScript()).toBe('Hans');
+		expect(kept).toEqual({});
+	});
+	it('is offered on /you as two Chinese, Cantonese once, and chosen with the language', async () => {
+		const kept: Record<string, string> = {};
+		const v = await viewer(['zh-TW'], kept), options = v.nativeOptions(), values = options.map((o) => o.value);
+		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hans', 'zh-Hant']);
+		expect(values.indexOf('zh-Hant')).toBe(values.indexOf('zh-Hans') + 1);
+		expect(values.filter((value) => value === 'yue')).toHaveLength(1);
+		expect(options).toHaveLength(v.LANGUAGES.length + 1);
+		expect(options.find((o) => o.value === 'zh-Hant')).toMatchObject({ code: 'zh', script: 'Hant', english: 'Traditional Chinese' });
+		expect(v.nativeOption()).toBe('zh-Hant');   // from the browser's tag, before anything is kept
+		expect(kept).toEqual({});
+		v.chooseNative(options.find((o) => o.value === 'zh-Hans')!);
+		expect(v.nativeOption()).toBe('zh-Hans');
+		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hans' });
+		v.chooseNative(options.find((o) => o.value === 'yue')!);   // a language without catalogues leaves the script alone
+		expect(v.nativeOption()).toBe('yue');
+		expect(kept).toEqual({ 'native-language': 'yue', chineseScript: 'Hans' });
 	});
 	it('joins the Latin choice in what the player reads in', async () => {
 		expect((await viewer(['zh-TW'])).scriptsRead()).toEqual(['Latn', 'Hant']);
