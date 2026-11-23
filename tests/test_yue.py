@@ -351,26 +351,29 @@ class NamesTest(unittest.TestCase):
                          ("生", "Sang"), ("玥", "Yuet"), ("燕", "Yin")):
             self.assertIn(s, yue_names.GIVEN[chars], chars)
 
-    def test_a_character_is_spelt_by_the_table_and_by_every_jyutping_reading(self):
+    def test_a_character_is_spelt_by_the_table_and_by_its_usual_jyutping_reading(self):
         from learnsubs.langs import yue_names
-        self.assertEqual(yue_names.spellings("曾"), {"tsang", "cang", "zang"})  # Tsang, and cang4 "once", zang1
+        self.assertEqual(yue_names.spellings("曾"), {"tsang", "cang"})  # the surname Tsang, and cang4 "once"; not zang1
+        self.assertEqual(yue_names.spellings("呢"), {"ne"})  # "this", a particle: not li1 or le1 (呢係 would be "Lie")
+        self.assertEqual(yue_names.spellings("單"), {"daan", "sin"})  # daan1 "single", and the surname Sin (sin6)
         self.assertEqual(yue_names.spellings("歐陽"), {"auyeung"})
         self.assertIn("au", yue_names.spellings("區"))  # the surname Au, and keoi1 "district"
         self.assertIn("keoi", yue_names.spellings("區"))
         # A reading without a vowel is no spelling: 唔 m4 "not" would spell the m of "Kam" with 家 Ka; 吳 Ng is the table's
         self.assertEqual(yue_names.spellings("唔"), frozenset())
         self.assertEqual(yue_names.spellings("吳"), {"ng"})
-        # Nor a reading of two syllables: ToJyutping's jing1 lei5 for 哩 "mile"
-        self.assertEqual(yue_names.spellings("哩"), {"li", "le", "lei"})
+        # Nor a reading of two syllables: ToJyutping's saa1 aa6 for 卅 "thirty"
+        self.assertEqual(yue_names.spellings("卅"), frozenset())
 
     def test_names_of_the_last_dance_are_matched_by_their_hong_kong_spellings(self):
         from learnsubs.langs import yue
-        # From The Last Dance's subtitles and Qwen's transcript of its 550-850 s: 叫我志斌得啦 "just call me Chi-bun",
-        # 郭志斌話 "Kwok Chi-bun says", 郭文玥嗎 "Kwok Man-yuet?", 阿明哥叫我嚟 "Brother Ah Ming sent me", 我叫杜生 "I'm
-        # Mr To" (Qwen's hearing of 道生)
+        # From The Last Dance's subtitles (EXP/e1-transcription/subs/last-dance.hant.srt: 郭志斌 "Kwok Chi-bun", file
+        # line 3447; 你是郭文玥嗎 "are you Kwok Man-yuet?", line 4455) and Qwen's transcript of its 550-850 s (ld1
+        # job.4): 叫我志斌得啦 "just call me Chi-bun", 阿明哥叫我嚟 "Brother Ah Ming sent me", 我叫杜生 "I'm Mr To" (Qwen's
+        # hearing of 道生)
         self.assertEqual(yue.spelt(["叫我志斌得啦"], {"chibun"}), [(0, 2, 4, "chibun")])
-        self.assertEqual(yue.spelt(["郭志斌話"], {"kwokchibun"}), [(0, 0, 3, "kwokchibun")])
-        self.assertEqual(yue.spelt(["郭文玥嗎"], {"kwokmanyuet"}), [(0, 0, 3, "kwokmanyuet")])
+        self.assertEqual(yue.spelt(["郭志斌"], {"kwokchibun"}), [(0, 0, 3, "kwokchibun")])
+        self.assertEqual(yue.spelt(["你是郭文玥嗎？"], {"kwokmanyuet"}), [(0, 2, 5, "kwokmanyuet")])
         self.assertEqual(yue.spelt(["阿明哥叫我嚟"], {"ahming"}), [(0, 0, 2, "ahming")])
         self.assertIn((0, 2, 4, "tosang"), yue.spelt(["我叫杜生"], {"tosang"}))
         self.assertEqual(yue.spelt(["叫我志斌得啦"], {"ziban"}), [(0, 2, 4, "ziban")])  # Jyutping zi3 ban1 without tones

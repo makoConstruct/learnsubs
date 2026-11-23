@@ -11,10 +11,11 @@ names as they are written in English, the commonest first; no outside dataset wa
 nothing to attribute. An entry its writer was not sure of says `# unsure` and why; a reviewer read every such entry and
 a sample of 30 others (.superpowers/sdd/2026-11-24-chinese-varieties-4b-cantonese-vocabulary/task-4-report.md). A
 character that has a surname reading and another (曾 Tsang, the surname, and cang4 "once"; 區 Au and keoi1 "district")
-is listed by its surname's spelling in SURNAMES; its other readings come from Jyutping (spellings). A spelling equal to
-the character's toneless Jyutping is listed too where Hong Kong writes it so (文 Man), though spellings would give it
-anyway. A wrong or missing entry costs a name: its characters are not matched to the translation's spelling, and the
-word is cut as the splitter cuts it.
+is listed by its surname's spelling in SURNAMES, for a character's Jyutping form is its usual reading's only
+(spellings): a name's reading that is not the usual one is here or nowhere (單 Sin, not daan1; 易 Yik, not ji6; 平 Ping,
+not peng4). A spelling equal to the character's toneless Jyutping is listed too where Hong Kong writes it so (文 Man),
+though spellings would give it anyway. A wrong or missing entry costs a name: its characters are not matched to the
+translation's spelling, and the word is cut as the splitter cuts it.
 """
 import functools
 import re
@@ -479,20 +480,29 @@ _VOWEL = re.compile("[aeiou]")
 
 @functools.cache
 def _jyutping(ch: str) -> tuple[str, ...]:
-    """Every reading ToJyutping has for a character, toneless, a to z. Not a sound without a vowel (唔 m4 "not", 吳
-    ng4): 唔 would spell the m of "Kam" after 家 Ka, and the table has 吳 and 伍 Ng. Nor a reading of two syllables
-    (哩 jing1 lei5, "mile"): a character of a name is one."""
+    """ToJyutping's usual reading of a character (the first of its candidates), toneless, a to z; none where it has
+    no vowel (唔 m4 "not", 吳 ng4: 唔 would spell the m of "Kam" after 家 Ka, and the table has 吳 and 伍 Ng) or two
+    syllables (哩 jing1 lei5 "mile" is not 哩's first; a character of a name is one)."""
     import ToJyutping
     readings = ToJyutping.get_jyutping_candidates(ch)[0][1] or ()
-    return tuple(dict.fromkeys(p for r in readings if " " not in r.strip()
-                               and _VOWEL.search(p := re.sub(r"[^a-z]", "", r.lower()))))
+    first = readings[0].strip() if readings else ""
+    plain = re.sub(r"[^a-z]", "", first.lower())
+    return (plain,) if " " not in first and _VOWEL.search(plain) else ()
 
 
 @functools.cache
 def spellings(chars: str) -> frozenset[str]:
     """The forms, a to z, that may spell `chars` (a character, or a surname of two) in a Latin translation: its
-    spellings in SURNAMES and GIVEN in lower case, hyphens and spaces removed ("auyeung"), and for one character each
-    of ToJyutping's readings of it without its tone (曾: tsang, cang, zang)."""
+    spellings in SURNAMES and GIVEN in lower case, hyphens and spaces removed ("auyeung"), and for one character its
+    usual Jyutping reading without its tone (曾: tsang, the surname, and cang, "once").
+
+    Only the usual reading, not each of ToJyutping's candidates: rare readings of particles spell English words (呢
+    li1 and 係 e6 "Lie", 難 no4 and 呢 ne1 "None", 咪 mi1 and 呢 "Mine"). Measured 2026-11-24 with yue.spelt, no time
+    window, over 18,000 real Cantonese lines (The Last Dance's subtitles, Qwen's transcripts of both films' excerpts,
+    E8's Tatoeba and UD Cantonese-HK sets, HKCanCor), the keys being the capitalised words of real English subtitles
+    (Another World, Link Click e01-e03), of the model's English glosses of the excerpts, and 252 common English words:
+    96 false matches with every candidate, 10 with the usual reading only, and every right one kept (43 Hong Kong
+    names: the same 59 right; work/chinese-varieties-4b/names)."""
     forms = {re.sub(r"[^a-z]", "", s.lower()) for s in (*SURNAMES.get(chars, ()), *GIVEN.get(chars, ()))}
     if len(chars) == 1:
         forms.update(_jyutping(chars))
