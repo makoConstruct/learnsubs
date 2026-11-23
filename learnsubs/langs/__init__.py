@@ -143,14 +143,34 @@ def cantonese_label(lines: list[str]) -> str:
     return str(_cantonese_detector().judge("，".join(lines)))
 
 
-def wrong_variety(code: str, lines: list[str]) -> str | None:
-    """Why `lines`, a batch written in language `code`, are not in its variety, or None. Labels only, never the text.
-    Only Cantonese is checked: written in traditional characters as written Chinese is, the gloss model often answers
-    in written Chinese, whose script passes (wrong_script)."""
-    if code != "yue":
-        return None
+# The labels a Cantonese batch passes with. neutral, a batch with no marker of either variety (好。 "OK.", 多謝。
+# "thanks."), as well as cantonese: on E6's 30-line batches no batch was neutral, so it changes nothing there (47 of 48
+# good batches pass, as with cantonese alone, and every batch with 6 or more written-Chinese lines in 30 is caught);
+# on The Last Dance 550-850 s, one line a batch, cantonese alone fails 41 of Qwen's 109 Cantonese lines and neutral as
+# well 1, and still catches 82 of the film's 123 written-Chinese subtitles (123 with cantonese alone), and 20 of 20
+# batches of 6 (Qwen's src.srt and the film's tr.srt in work/chinese-varieties-4a/runs/ld1/job.4/transcript).
+CANTONESE_PASSES = frozenset({"cantonese", "neutral"})
+
+
+def checks_variety(code: str) -> bool:
+    """Whether a batch written in language `code` is checked to be its variety (judge_variety): only Cantonese."""
+    return code == "yue"
+
+
+def judge_variety(code: str, lines: list[str]) -> tuple[str | None, str | None]:
+    """(the detector's label, why the batch isn't in its variety or None) for `lines`, a batch written in language
+    `code`; (None, None) for a language not checked. Labels only, never the text. Only Cantonese is checked: written
+    in traditional characters as written Chinese is, the gloss model often answers in written Chinese, whose script
+    passes (wrong_script)."""
+    if not checks_variety(code):
+        return None, None
     label = cantonese_label(lines)
-    return None if label == "cantonese" else f"cantonesedetect labels the lines {label}, not cantonese"
+    return label, None if label in CANTONESE_PASSES else f"cantonesedetect labels the lines {label}, not cantonese"
+
+
+def wrong_variety(code: str, lines: list[str]) -> str | None:
+    """Why `lines`, a batch written in language `code`, are not in its variety, or None (judge_variety)."""
+    return judge_variety(code, lines)[1]
 
 
 def info(code: str) -> dict:

@@ -174,6 +174,24 @@ class VarietyTest(unittest.TestCase):
         self.assertIsNone(langs.wrong_variety("zh", WRITTEN))   # no other language is checked
         self.assertIsNone(langs.wrong_variety("en", ["Hello."]))
 
+    def test_a_batch_with_no_marker_of_either_variety_passes(self):
+        # Qwen's 好。 "OK." and 多謝。 "thanks." are neutral: cantonese alone failed 41 of its 109 lines one at a time.
+        for lines in (["好。"], ["多謝。"], ["好。", "多謝。"]):
+            with self.subTest(lines=lines):
+                self.assertEqual(langs.judge_variety("yue", lines), ("neutral", None))
+        # So is a short line of written Chinese with no telling word: 我不知道。 "I don't know." (Cantonese 我唔知。).
+        self.assertEqual(langs.judge_variety("yue", ["我不知道。"]), ("neutral", None))
+        self.assertEqual(langs.judge_variety("yue", ["我唔知。"]), ("cantonese", None))
+        self.assertEqual(langs.judge_variety("yue", WRITTEN), ("swc", "cantonesedetect labels the lines swc, not cantonese"))
+        self.assertEqual(langs.judge_variety("zh", WRITTEN), (None, None))
+
+    def test_a_mixed_batch_fails(self):
+        # Two of Qwen's lines ("yes, it's the knife. Er,", "it's all a show anyway."): 係啊 "yes" is Cantonese, the
+        # detector reads 靠把刀 "relying on the knife" as written Chinese. Not a real failure, but one it keeps
+        # failing: the last answer is kept.
+        self.assertEqual(langs.wrong_variety("yue", ["係啊，靠把刀。誒，", "總之都係show嚟嘅啫嘛。"]),
+                         "cantonesedetect labels the lines mixed, not cantonese")
+
 
 def key(request):
     """The name gloss_batch caches an answer under, for the request it was the answer to."""
@@ -342,6 +360,34 @@ class GlossScriptTest(unittest.TestCase):
         self.assertEqual(out, SPOKEN)
         self.assertEqual((len(calls), calls[0]["seed"], len(spent)), (1, 1, 1))
 
+    def test_a_paying_rerun_of_a_kept_batch_sends_nothing(self):
+        # With the cache the first run left (the debugger's, kept between runs): the kept answer is under the batch's
+        # last request, and the run asks for none of those before it, which the first run couldn't use.
+        simplified = SIMPLIFIED[:3] + SIMPLIFIED[:5]
+        for name, answers, kept in (("written Chinese 4 times", [WRITTEN] * 4, WRITTEN),
+                                    ("wrong script, then written Chinese", [simplified] + [WRITTEN] * 3, WRITTEN),
+                                    ("written Chinese, then the wrong script", [WRITTEN] + [simplified] * 3, WRITTEN)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as cache:
+                first = self.batch("yue", *map(answer, answers), cues=len(SPOKEN), cache=cache)
+                again = self.batch("yue", *[answer(SPOKEN)] * 4, cues=len(SPOKEN), cache=cache)
+                self.assertEqual((first[0], len(first[2])), (kept, 4))
+                self.assertEqual((again[0], again[1], again[2]), (kept, [], []))
+
+    def test_a_paying_rerun_and_an_offline_replay_of_the_same_cache_agree(self):
+        # The same lines, and the replay counts as unsent what the paying run sends: none.
+        for name, answers in (("Cantonese the first time", [SPOKEN]), ("written Chinese, then Cantonese", [WRITTEN, SPOKEN]),
+                              ("written Chinese 4 times", [WRITTEN] * 4)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as cache, tempfile.TemporaryDirectory() as copy_:
+                self.batch("yue", *map(answer, answers), cues=len(SPOKEN), cache=cache)
+                for p in Path(cache).iterdir():
+                    (Path(copy_) / p.name).write_bytes(p.read_bytes())
+                out, _, calls, _, _ = self.batch("yue", *[answer(SPOKEN)] * 4, cues=len(SPOKEN), cache=cache)
+                with credentials.offline() as unsent:
+                    replayed = self.batch("yue", cues=len(SPOKEN), cache=copy_)[0]
+                self.assertEqual(replayed, out)
+                self.assertEqual(answers[-1], out)
+                self.assertEqual((len(calls), sum(unsent.values())), (0, 0))
+
     def test_other_languages_are_not_checked(self):
         # A Taiwan gloss is traditional characters, as WRITTEN is, and written Chinese is what it should be.
         out, _, calls, _, printed = self.batch("zh", answer(WRITTEN), cues=len(WRITTEN), region="TW")
@@ -349,7 +395,9 @@ class GlossScriptTest(unittest.TestCase):
 
     def test_other_languages_send_and_cache_what_they_did_before_the_check(self):
         # The requests each batch sends and where its answer is cached, as at 54b48417, before the variety check: the
-        # same, so the caches still answer and no batch costs more.
+        # same, so the caches still answer and no batch costs more. To recompute: `git worktree add <dir> 54b48417`,
+        # copy this file's WRITTEN and these four cases into that tree's tests/test_gloss_script.py, and print
+        # [key(c)[:16] for c in calls] for each (the class's batch helper there has no `cache` and no self.keys).
         for name, target, region, answers, cues, sent, under in (
                 ("en", "en", None, [answer(["I told you.", "Batou!", "Hello."])], 3, ["a23bfc2b54cf3c0c"], 0),
                 ("zh, wrong script then right", "zh", None, [answer(TRADITIONAL_SUBTITLES), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5])],
