@@ -66,6 +66,32 @@ describe('current player translations', () => {
 	});
 });
 
+describe('a translation\'s region (a gloss in the words of one of its language\'s regions)', () => {
+	const code = (raw: unknown) => { try { parseLearnsub(raw); } catch (e) { return e instanceof Fault ? e.code : e; } };
+	const sent = (...translations: object[]) => JSON.parse(JSON.stringify({ version: 3, units: [unit],
+		translations: translations.map((t) => ({ ...t, units: [unit] })) }));
+	it('is kept through a JSON round trip, and left out of a translation without one', () => {
+		const { translations } = parseLearnsub(sent({ kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'zh', region: 'TW' }));
+		expect(translations).toStrictEqual([{ kind: 'gloss', language: 'zh', units: [unit] }, { kind: 'gloss', language: 'zh', region: 'TW', units: [unit] }]);
+	});
+	it('is judged against the language as normalized', () => {
+		expect(parseLearnsub(sent({ kind: 'gloss', language: 'ZH', region: 'TW' })).translations[0]).toMatchObject({ language: 'zh', region: 'TW' });
+	});
+	it.each([
+		['on subtitles', { kind: 'subtitles', language: 'zh', region: 'TW' }],
+		['of another language', { kind: 'gloss', language: 'de', region: 'TW' }],
+		['that is not one of its language\'s', { kind: 'gloss', language: 'zh', region: 'HK' }],
+		['that is empty', { kind: 'gloss', language: 'zh', region: '' }],
+		['that is null', { kind: 'gloss', language: 'zh', region: null }],
+		['that is not text', { kind: 'gloss', language: 'zh', region: ['TW'] }],
+	])('is refused %s', (_, translation) => {
+		expect(code(sent(translation))).toBe('learnsub.region');
+	});
+	it('absent, parses as before', () => {
+		expect(parseLearnsub(sent({ kind: 'gloss', language: 'de' })).translations).toStrictEqual([{ kind: 'gloss', language: 'de', units: [unit] }]);
+	});
+});
+
 describe('reading aids named as they were before they were called above and below', () => {
 	// A cowatch film put on before the rename: its details are kept in the source's browser and held by its peers.
 	const word = (extra: object) => ({ surface: '猫', core: '猫', start: 1, end: 2, ...extra });

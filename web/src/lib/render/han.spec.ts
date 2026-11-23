@@ -2,6 +2,7 @@
  * spoken line with its simplified rendering, a simplified Chinese gloss with its traditional one, a Serbian gloss. */
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/layers-han.json' with { type: 'json' };
+import taiwan from './fixtures/layers-taiwan.json' with { type: 'json' };
 import { assembleTimings, splitTimings, type Layers } from '../learnsub/layers';
 import { validateV3, type Timings } from '../learnsub/v3';
 import { rebuild } from './rebuild';
@@ -152,6 +153,35 @@ describe('a drawn learnsub from a cowatch peer', () => {
 			learnsub.translations[0].units[0].src_words[2].scripts = forms;
 			expect(code(learnsub)).toBe('learnsub.words');
 		});
+});
+
+/** The same film with a second Chinese gloss, in Taiwan's words (layers-taiwan.json): stored in traditional, with its
+ * simplified rendering. Its wording is the first's, as a fixture of structure. */
+describe('layers with a gloss in Taiwan\'s words beside the mainland one', () => {
+	const taiwanLayers = () => structuredClone({ lang: 'zh', ...taiwan.layers }) as unknown as Layers;
+	const taiwanTimings = () => assembleTimings(taiwanLayers());
+	it('assemble into a learnsub with two Chinese glosses, which passes validation, and split back into the same layers', () => {
+		const t = taiwanTimings();
+		expect(() => validateV3(t)).not.toThrow();
+		expect(t.translations.map((x) => [x.kind, x.language, x.region, x.script])).toEqual(
+			[['gloss', 'zh', undefined, 'Hans'], ['gloss', 'zh', 'TW', 'Hant'], ['gloss', 'sr', undefined, undefined]]);
+		expect(t.translations[0]).not.toHaveProperty('region');
+		expect(splitTimings(t)).toStrictEqual(taiwanLayers());
+	});
+	it('are drawn with each translation\'s region, and read in simplified where asked', () => {
+		const { learnsub } = rebuild(taiwanTimings(), 1);
+		expect(learnsub.translations.map((x) => [x.kind, x.language, x.region])).toEqual([['gloss', 'zh', undefined], ['gloss', 'zh', 'TW'], ['gloss', 'sr', undefined]]);
+		expect(learnsub.translations[0]).not.toHaveProperty('region');
+		expect(surfaces(learnsub.units, 'tr_words')).toEqual([['你', '跟著', '我', '快', '兩年', '了'], ['那個', '小夥子', '說']]);
+		const hans = inScript(learnsub.units, ['Hans']);
+		expect(surfaces(hans, 'tr_words')).toEqual([['你', '跟着', '我', '快', '两年', '了'], ['那个', '小伙子', '说']]);
+		expect(glosses(hans)).toEqual([['你', '快要', '跟着', '我', '两年', '了'], ['那个', '小伙子', '说']]);
+	});
+	it('reach a cowatch peer with the region', () => {
+		const parsed = parseLearnsub(JSON.parse(JSON.stringify(rebuild(taiwanTimings(), 1).learnsub)));
+		expect(parsed.translations.map((x) => [x.language, x.region, x.script])).toEqual([['zh', undefined, 'Hans'], ['zh', 'TW', 'Hant'], ['sr', undefined, undefined]]);
+		expect(parsed.translations[0]).not.toHaveProperty('region');
+	});
 });
 
 describe('the study look while paused', () => {

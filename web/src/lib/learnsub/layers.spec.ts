@@ -190,6 +190,18 @@ describe('layers', () => {
 		expect(t.translations[0]).toMatchObject({ language: 'zh', texts: ['说汉语'], scripts: { Hant: { texts: ['說漢語'], tr: [[[0, [0, 3]]]] } } });
 		expect(splitTimings(t)).toEqual(JSON.parse(JSON.stringify({ ...layers, source, translations: [zh] })));
 	});
+	it('keeps a gloss\'s region on its layer, and leaves it out of a translation without one', () => {
+		const t = timings([translation([unit([cat])]), translation([unit([cat])], { kind: 'gloss', language: 'zh' }),
+			translation([unit([cat])], { kind: 'gloss', language: 'zh', region: 'TW' })]);
+		roundTrips(t);
+		const layers = splitTimings(t);
+		expect(layers.translations.map(l => [l.kind, l.language, l.region])).toEqual([['subtitles', 'en', undefined], ['gloss', 'zh', undefined], ['gloss', 'zh', 'TW']]);
+		expect(layers.translations[1]).not.toHaveProperty('region');
+		// Layers are stored as JSON, and assemble into the learnsub that splits into them.
+		const stored = JSON.parse(JSON.stringify(layers));
+		expect(splitTimings(assembleTimings(stored))).toStrictEqual(stored);
+		expect(assembleTimings(stored).translations[1]).not.toHaveProperty('region');
+	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));
 	});

@@ -4,6 +4,8 @@
  * and isn't stored in a layer, and for a learnsub with no translation, which the pipeline never exports. Nor for a
  * Chinese layer's `script` and a source's `scripts`, which only layers carry (the pipeline's export never has them):
  * learnsubs/layers.py check_scripts is the Python check of the rule validateSourceScripts holds a source's to. */
+import { isRegion, translationKey } from '../languages';
+
 export type Cue = [number, number, string];
 export interface CueTrack { cues: Cue[]; texts?: (string | null)[] }
 /** The two scripts Chinese is written in: simplified and traditional. */
@@ -31,6 +33,9 @@ export interface TimingUnit {
 export interface Translation extends CueTrack {
 	kind: TranslationKind;
 	language: string; // BCP 47 primary subtag, or 'und'
+	/** A gloss in the words of one of its language's regions (languages.ts isRegion: TW, of zh); left out for one in
+	 * none's, the mainland's for Chinese. Another translation than the same gloss without it. */
+	region?: string;
 	units: TimingUnit[];
 	/** For Chinese, the Han script its text is in; its `scripts` then holds the other, its lines as long as these. */
 	script?: HanScript;
@@ -138,8 +143,9 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 	for (const t of raw.translations as Translation[]) {
 		if (!object(t) || (t.kind !== 'subtitles' && t.kind !== 'gloss')) invalid('translation kind');
 		if (typeof t.language !== 'string' || !/^([a-z]{2,3})$/.test(t.language)) invalid('translation language');
-		if (seen.has(`${t.kind}:${t.language}`)) invalid('duplicate translation');
-		seen.add(`${t.kind}:${t.language}`);
+		if (t.region !== undefined && (t.kind !== 'gloss' || typeof t.region !== 'string' || !isRegion(t.language, t.region))) invalid('translation region');
+		if (seen.has(translationKey(t))) invalid('duplicate translation');
+		seen.add(translationKey(t));
 		validateTrack(t);
 		validateUnits(t.units, source, t);
 		hanScript(t.script);

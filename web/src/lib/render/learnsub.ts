@@ -2,7 +2,7 @@
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
 import { groupsFit, HAN_SCRIPTS, signsFit, type Cue, type HanScript } from '../learnsub/v3';
-import { normalizeLanguage } from '../languages';
+import { isRegion, normalizeLanguage } from '../languages';
 import { Fault } from '../fault';
 
 export interface Word {
@@ -63,8 +63,9 @@ export interface Unit {
 	groups?: [number[], number[]][];
 }
 
-/** `script`: for Chinese, the Han script its stored text is in (v3.ts Translation), where the pipeline recorded it. */
-export interface RenderTranslation { kind: TranslationKind; language: string; script?: HanScript; units: Unit[] }
+/** `script`: for Chinese, the Han script its stored text is in (v3.ts Translation), where the pipeline recorded it.
+ * `region`: a gloss in the words of one of its language's regions (v3.ts Translation), left out where it has none. */
+export interface RenderTranslation { kind: TranslationKind; language: string; region?: string; script?: HanScript; units: Unit[] }
 export interface Learnsub {
 	version: 3;
 	translations: RenderTranslation[];
@@ -132,8 +133,11 @@ export function parseLearnsub(raw: unknown): Learnsub {
 		if (!Array.isArray(d.translations)) throw new Fault('learnsub.noTranslation');
 		translations = d.translations.map((tr) => {
 			if (!tr || (tr.kind !== 'subtitles' && tr.kind !== 'gloss') || typeof tr.language !== 'string') throw new Fault('learnsub.translation');
-			const script = hanScript(tr.script);
-			return { kind: tr.kind, language: normalizeLanguage(tr.language), ...(script && { script }), units: units(tr.units) };
+			const script = hanScript(tr.script), language = normalizeLanguage(tr.language);
+			// A gloss's region, absent from a host on a build from before regions (2026-11-23).
+			if (tr.region !== undefined && (tr.kind !== 'gloss' || typeof tr.region !== 'string' || !isRegion(language, tr.region)))
+				throw new Fault('learnsub.region');
+			return { kind: tr.kind, language, ...(tr.region !== undefined && { region: tr.region as string }), ...(script && { script }), units: units(tr.units) };
 		});
 	} else if (d.version === 2) {
 		const old = (d.translations ?? {}) as Record<string, unknown>;

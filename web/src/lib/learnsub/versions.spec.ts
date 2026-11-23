@@ -177,6 +177,30 @@ describe('v3 translations in any language', () => {
 		expect(defaultTranslation({ translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'de' }] }, 'en', 'gloss')).toBe(0);
 	});
 });
+describe('a translation\'s region (learnsubs/timings.py validate_v3)', () => {
+	/** current() with a gloss in Chinese, once for each of `regions` (null: without one). */
+	const chineseGlosses = (...regions: unknown[]): any => {
+		const t = current();
+		for (const region of regions) t.translations.push({ ...t.translations[0], kind: 'gloss', language: 'zh', ...(region !== null && { region }) } as any);
+		return t;
+	};
+	it('makes a gloss in a region\'s words another translation than one without', () => {
+		expect(() => validateTimings(chineseGlosses(null, 'TW'))).not.toThrow();
+		expect(() => validateTimings(chineseGlosses('TW'))).not.toThrow();
+		expect(() => validateTimings(current())).not.toThrow(); // no region anywhere: as before
+		for (const regions of [[null, null], ['TW', 'TW']]) expect(() => validateTimings(chineseGlosses(...regions)), String(regions)).toThrow(/duplicate translation/);
+	});
+	it.each([
+		['on subtitles', () => { const t = chineseGlosses(null); Object.assign(t.translations[0], { language: 'zh', region: 'TW' }); return t; }],
+		['of German', () => { const t = chineseGlosses(null); Object.assign(t.translations[1], { language: 'de', region: 'TW' }); return t; }],
+		['Hong Kong', () => chineseGlosses('HK')],
+		['null', () => { const t = chineseGlosses(null); t.translations[1].region = null; return t; }],
+		['empty', () => chineseGlosses('')],
+		['not a string', () => chineseGlosses(['TW'])],
+	])('refuses a region %s', (_, make) => {
+		expect(() => validateTimings(make())).toThrow('Invalid learnsub: translation region');
+	});
+});
 describe('hasBothKinds', () => {
 	it('needs a gloss and subtitles, both in the viewer\'s language', () => {
 		const en = { translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'en' }] } as const;

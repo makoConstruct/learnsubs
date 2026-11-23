@@ -70,8 +70,9 @@ export function rebuild(t: Timings, selection = defaultTranslation(t, 'en')): { 
 	// Each layer's Han script, where the pipeline recorded it (v3.ts SourceTrack, Translation): what its stored text is
 	// in, so the script a side is drawn in can be known rather than guessed from its words (han-script.ts sideScript,
 	// still the guess for a layer made before scripts were recorded).
-	const translations = t.translations.map(({ kind, language, script }, i) =>
-		({ kind, language, ...(script && { script }), units: i === selection ? units : rebuildTranslation(t, i) }));
+	// A gloss's region, where it has one, tells two glosses in one language apart (v3.ts Translation).
+	const translations = t.translations.map(({ kind, language, region, script }, i) =>
+		({ kind, language, ...(region !== undefined && { region }), ...(script && { script }), units: i === selection ? units : rebuildTranslation(t, i) }));
 	return { learnsub: { version: 3, units, translations,
 		...(t.source.script && { sourceScript: t.source.script }),
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),

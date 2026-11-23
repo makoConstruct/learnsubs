@@ -4,10 +4,15 @@
  * otherwise trusts what it's given. splitTimings is test tooling: it makes the layers of a v3 learnsub, with shifts of 0,
  * validating its input first, and either gives layers that assemble back to the same JSON value (key order aside) or
  * throws. Assembling carries a Chinese layer's `script` and a source's `scripts` (its lines in the other Han script)
- * onto the learnsub, as it does a translation's `scripts`. The shared fixtures in ../render/fixtures/layers-*.json are
- * what it writes, and tests/test_layers.py holds the pipeline to them, except layers-han.json: that one is the
- * pipeline's own output (made with learnsubs/layers.py, a Chinese film whose layers record their script and the lines
- * in the other), which no Python test holds. */
+ * onto the learnsub, as it does a translation's `scripts`, and a gloss's `region`. The shared fixtures in
+ * ../render/fixtures/layers-*.json are what it writes, and tests/test_layers.py holds the pipeline to them, except
+ * layers-han.json and layers-taiwan.json. layers-han.json is the pipeline's own output (made with learnsubs/layers.py,
+ * a Chinese film whose layers record their script and the lines in the other), which no Python test holds.
+ * layers-taiwan.json is a fixture of structure, made from it by a script (not by the pipeline): its layers plus,
+ * second, a gloss in Taiwan's words (`region` TW) with the first Chinese gloss's wording, stored in traditional (the
+ * first's `scripts.Hant` lines and glosses, its cue ids the crc of those lines) and with its simplified rendering in
+ * `scripts.Hans` as learnsubs/layers.py _han_script writes one (the first's own lines, each unit's `tr` as it is, its
+ * glosses). */
 import { validateV3, type Cue, type CueTrack, type HanScript, type SecondScript, type SourceTrack, type Timings, type TimingUnit, type TranslationKind } from './v3';
 
 /** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */
@@ -21,7 +26,10 @@ export type SourceLayer = {
 };
 export type TranslationUnit = Omit<TimingUnit, 'src' | 'read'> & { src: number[] };
 export type TranslationLayer = {
-	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string; cues: Cue[]; texts: string[]; units: TranslationUnit[];
+	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string;
+	/** A gloss in the words of one of its language's regions (Translation `region`); left out where it has none. */
+	region?: string;
+	cues: Cue[]; texts: string[]; units: TranslationUnit[];
 	/** For Chinese, the Han script its text is in; `scripts` then holds the other (learnsubs/layers.py). */
 	script?: HanScript;
 	/** In its language's second script, where it has one and the text isn't in it already (learnsubs/layers.py). */
@@ -66,9 +74,10 @@ export function splitTimings(t: Timings): Layers {
 		return words.push({ cue, runs, start, end, ...(!blank(reading) && { read: reading }) }) - 1;
 	};
 	const translations = t.translations.map((tr, n): TranslationLayer => {
-		known(tr, ['kind', 'language', 'cues', 'texts', 'units', 'script', 'scripts'], 'translation');
+		known(tr, ['kind', 'language', 'region', 'cues', 'texts', 'units', 'script', 'scripts'], 'translation');
 		return {
-			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, cues: tr.cues, texts: texts(tr, 'translation'),
+			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, ...(tr.region !== undefined && { region: tr.region }),
+			cues: tr.cues, texts: texts(tr, 'translation'),
 			units: tr.units.map(({ src, read, ...rest }) => {
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
@@ -98,8 +107,8 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 		...(audioTrack !== undefined && { audioTrack }),
 		...(subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds }),
 		source: { cues: source.cues, texts: source.texts, ...(source.script && { script: source.script }), ...(source.scripts && { scripts: source.scripts }) },
-		translations: translations.map(({ kind, language, cues, texts, units, script, scripts }) => ({
-			kind, language, cues, texts, ...(script && { script }), ...(scripts && { scripts }),
+		translations: translations.map(({ kind, language, region, cues, texts, units, script, scripts }) => ({
+			kind, language, ...(region !== undefined && { region }), cues, texts, ...(script && { script }), ...(scripts && { scripts }),
 			units: units.map(({ src, ...rest }) => ({
 				...rest,
 				src: src.map((i): TimingUnit['src'][number] => [words[i].cue, words[i].runs, words[i].start, words[i].end]),
