@@ -177,6 +177,57 @@ describe('an untagged track', () => {
 	});
 });
 
+describe('a Cantonese recording made from a track tagged only Chinese', () => {
+	// The Last Dance's tracks as a site tab reports them (reportedAudioLanguage): 粤语 "Cantonese" as `yue`, 国语
+	// "Mandarin" as `cmn`; an older tab sends the bare tag `zh` for either.
+	const said = (language: string) => ({ ...profile, audio: { ...profile.audio, language } });
+	const job = async (t: ReturnType<typeof convexTest>, lang: 'yue' | 'zh' = 'yue') =>
+		t.mutation(api.jobs.create, { fp: 'original', size: 100, lang, title: 'Film', minutes: 10, audioTrack: 2, key: originalKey, ...layered });
+	/** An entry in `lang` whose reference came from a track reported as `language`. */
+	async function made(lang: 'yue' | 'zh', language: string) {
+		const t = convexTest(schema, modules), jobId = await job(t, lang);
+		await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: said(language), reference });
+		await asDispatched(t, jobId);
+		await deliver(t, jobId, entryEvents(jobId));
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+		return { t, entryId: (await t.query(api.jobs.get, { jobId }))!.entryId! };
+	}
+	it('keeps the reference of a job from the track titled Cantonese, or from a bare Chinese tag, and refuses one titled Mandarin', async () => {
+		for (const language of ['yue', 'zh']) {
+			const t = convexTest(schema, modules), jobId = await job(t);
+			await t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: said(language), reference });
+			expect(await t.run(ctx => ctx.db.query('jobMedia').collect()), language).toHaveLength(1);
+		}
+		const t = convexTest(schema, modules), jobId = await job(t);
+		await expect(t.action(api.compatibility.registerJob, { jobId, key: originalKey, profile: said('cmn'), reference })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('jobMedia').collect())).toEqual([]);
+	});
+	it('matches a copy\'s track titled Cantonese, or one an older tab reports as Chinese, and refuses its track titled Mandarin', async () => {
+		const { t, entryId } = await made('yue', 'yue');
+		const input = { entryId, size: 90, key: candidateKey, reference };
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'copy', profile: said('yue') })).status).toBe('compatible');
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'older-tab', profile: said('zh') })).status).toBe('compatible');
+		await expect(t.action(api.compatibility.assess, { ...input, fp: 'mandarin', profile: said('cmn') })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.query(api.compatibility.fileAccess, { entryId, fp: 'mandarin' })).toBeNull();
+	});
+	it('registers an entry\'s reference from its track titled Cantonese, not from the one titled Mandarin', async () => {
+		const { t, entryId } = await made('yue', 'yue');
+		await t.run(async ctx => { for (const row of await ctx.db.query('entryMedia').collect()) await ctx.db.delete(row._id); });
+		await sealedSource();
+		await expect(t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: said('cmn'), reference })).rejects.toThrow(/cowatch\.compatBadAudio/);
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toEqual([]);
+		await t.action(api.compatibility.registerEntry, { entryId, fp: 'original', key: originalKey, profile: said('yue'), reference });
+		expect(await t.run(ctx => ctx.db.query('entryMedia').collect())).toHaveLength(1);
+	});
+	it('leaves a Chinese recording matched as before: a Mandarin or plain Chinese track, never a Cantonese one', async () => {
+		const { t, entryId } = await made('zh', 'zh');
+		const input = { entryId, size: 90, key: candidateKey, reference };
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'mandarin', profile: said('cmn') })).status).toBe('compatible');
+		expect((await t.action(api.compatibility.assess, { ...input, fp: 'plain', profile: said('zh') })).status).toBe('compatible');
+		await expect(t.action(api.compatibility.assess, { ...input, fp: 'cantonese', profile: said('yue') })).rejects.toThrow(/cowatch\.compatBadAudio/);
+	});
+});
+
 /** Every object fetched is a source layer sealed with the original key. */
 const sealedSource = async () => {
 	const sealed = await seal(sourceLayer, originalKey);

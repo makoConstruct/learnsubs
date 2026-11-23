@@ -75,6 +75,12 @@ audio track, the player's (`defaultAudio`), the track a copy is compared with a 
 `findArchiveMatch`), and the audio languages the dub test counts (`likelyDub`: a file with a 粤语 "Cantonese" and a 国语
 "Mandarin" track has two).
 
+What the site reports of a track to the archive, in the evidence a copy is matched by (`reportedAudioLanguage`, in
+`probeMedia`), keeps what the title said: `yue` for the 粤语 track, `cmn` for the 国语 one, plain `zh` for a Chinese track
+whose title says neither. A track reported as plain Chinese agrees with a Cantonese recording as well as a Chinese one
+(`languagesAgree`), since the viewer may choose Cantonese for it; one reported `cmn` agrees only with Chinese, one
+reported `yue` only with Cantonese.
+
 ### 3. Spoken text: subtitles or transcribing
 
 This is the decision that matters most. The form's selector defaults as follows (`chooseSubtitles` in `track-choice.ts`,

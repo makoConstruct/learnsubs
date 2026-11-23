@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audioTrackLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { audioTrackLanguage, reportedAudioLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -539,6 +539,12 @@ describe('an audio track tagged only Chinese, by its title', () => {
 			.toMatchObject({ value: 2, rule: 'in-language' });
 		expect(c.lang.considered.map((x) => x.note)).toEqual(['in zh', 'in yue, by its title']);
 		expect(defaultAudio([track(1, 'zh', '国语', { isDefault: true }), track(2, 'zh', '粤语')], 'yue')).toBe(2);
+	});
+	it('is reported to the archive as Cantonese, Mandarin or plain Chinese, while track choice reads Mandarin as Chinese', () => {
+		const report = (language: string, name: string) => reportedAudioLanguage({ language, name });
+		expect([report('chi', '粤语'), report('chi', '国语'), report('chi', ''), report('cmn', ''), report('zh-yue', '')]).toEqual(['yue', 'cmn', 'zh', 'cmn', 'yue']);
+		expect([lang('chi', '国语'), lang('cmn', '')]).toEqual(['zh', 'zh']); // "Mandarin": audioTrackLanguage as it was
+		expect([report('chi', '粤语/国语'), report('jpn', ''), report('und', 'Japanese')]).toEqual(['zh', 'ja', 'und']); // both varieties; others as before
 	});
 	it('counts two Chinese tracks of different titles as two languages for the dub test', () => {
 		const audio = [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];

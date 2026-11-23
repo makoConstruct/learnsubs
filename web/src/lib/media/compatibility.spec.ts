@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { reportedAudioLanguage } from '../render/track-choice';
 import { assessCompatibility, compatMessage, distinctive, otherStarts, decodeEnd, languagesAgree, mismatch, paddedFrames, referenceWindows, validReference, type AudioReference, type MediaProfile } from './compatibility';
 
 const profile: MediaProfile = { version: 1, video: { start: 0, end: 600 }, audio: { start: 0, end: 600, track: 2, language: 'ja' } };
@@ -135,5 +136,42 @@ describe('what the viewer is told of a check', () => {
 		expect((['matches', 'languages', 'noReference', 'unavailable'] as const).map(compatMessage)).toEqual(['matches', 'languages', 'noReference', 'unavailable']);
 		expect((['timelines', 'audio', 'shift'] as const).map(compatMessage)).toEqual(['differs', 'differs', 'differs']);
 		expect((['evidence', 'fewWindows', 'coverage', 'windows', 'quiet', 'overlap', 'ambiguous'] as const).map(compatMessage)).toEqual(Array(7).fill('unchecked'));
+	});
+});
+
+describe('a track tagged only Chinese, against a Cantonese or a Chinese recording', () => {
+	const reported = (language: string, name = '') => reportedAudioLanguage({ language, name });
+	const at = (language: string): MediaProfile => ({ ...profile, audio: { ...profile.audio, language } });
+	it('agrees by The Last Dance\'s titles: its Cantonese track with Cantonese, its Mandarin one with Chinese', () => {
+		const cantonese = reported('zh', '粤语'), mandarin = reported('zh', '国语'); // "Cantonese", "Mandarin"
+		expect([cantonese, mandarin]).toEqual(['yue', 'cmn']);
+		expect([languagesAgree(cantonese, 'yue'), languagesAgree(mandarin, 'yue')]).toEqual([true, false]);
+		expect([languagesAgree(mandarin, 'zh'), languagesAgree(cantonese, 'zh')]).toEqual([true, false]);
+	});
+	it('agrees an untitled Chinese track with either, and a Cantonese-tagged one with Cantonese only', () => {
+		for (const tag of ['zh', 'chi', 'zho', 'zh-Hant']) {
+			expect(reported(tag), tag).toBe('zh');
+			expect([languagesAgree(reported(tag), 'yue'), languagesAgree(reported(tag), 'zh')], tag).toEqual([true, true]);
+		}
+		for (const tag of ['chi', 'zho']) expect(languagesAgree(tag, 'yue'), tag).toBe(true); // a bare tag, as an older tab could send
+		for (const tag of ['yue', 'zh-yue']) {
+			expect(reported(tag, '国语'), tag).toBe('yue'); // a title never overrides a tag that names the variety
+			expect([languagesAgree(reported(tag), 'yue'), languagesAgree(reported(tag), 'zh')], tag).toEqual([true, false]);
+		}
+		expect(reported('cmn', '粤语')).toBe('cmn'); // the tag says Mandarin
+		expect(languagesAgree('cmn', 'yue')).toBe(false);
+	});
+	it('reports and agrees Japanese, English and an untagged track as before', () => {
+		expect([reported('jpn', 'Cantonese'), reported('eng', '国语'), reported('und', '粤语'), reported('', 'Japanese')]).toEqual(['ja', 'en', 'und', '']);
+		for (const [track, language, agrees] of [['ja', 'ja', true], ['en', 'ja', false], ['ja', 'yue', false], ['en', 'zh', false], ['und', 'yue', true], ['und', 'zh', true]] as const)
+			expect(languagesAgree(track, language), `${track} ${language}`).toBe(agrees);
+	});
+	it('holds two tracks to one language when either says less: plain Chinese beside Cantonese, not Mandarin beside it', () => {
+		expect(mismatch(at('yue'), at('zh'))).toBeNull(); // a reference from the 粤语 "Cantonese" track; a copy from an older tab, or untitled
+		expect(mismatch(at('zh'), at('yue'))).toBeNull();
+		expect(mismatch(at('cmn'), at('zh'))).toBeNull();
+		expect(mismatch(at('yue'), at('cmn'))).toBe('languages');
+		expect(mismatch(at('cmn'), at('yue'))).toBe('languages');
+		expect(mismatch(at('ja'), at('en'))).toBe('languages');
 	});
 });

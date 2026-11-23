@@ -35,6 +35,19 @@ export function audioTrackLanguage(t: { language: string; name?: string }): stri
 	if (language !== 'zh' || t.language.trim().toLowerCase().split(/[-_]/)[0] === 'cmn') return language;
 	return namedVariety(t.name ?? '') ?? 'zh';
 }
+/** The language the site reports for an audio track wherever it is sent to Convex or compared with a recording's
+ * (media/probe.ts probeMedia: the evidence of registerJob, registerEntry and assess, and checkAudio): its tag, read with
+ * its title where the tag says only Chinese. 'yue' where the tag or the title says Cantonese, as audioTrackLanguage reads
+ * them; 'cmn' where the tag is `cmn` or says only Chinese and the title says Mandarin (MANDARIN_WORDS), which
+ * audioTrackLanguage reads as plain 'zh'; else the tag, normalised as always ('zh' for a Chinese track that says nothing
+ * of its variety, 'und' for an untagged one whatever its title). media/compatibility.ts languagesAgree reads it. */
+export function reportedAudioLanguage(t: { language: string; name?: string }): string {
+	const tag = normalizeLanguage(t.language);
+	if (tag !== 'zh') return tag;
+	if (t.language.trim().toLowerCase().split(/[-_]/)[0] === 'cmn') return 'cmn';
+	const variety = namedVariety(t.name ?? '');
+	return variety === 'yue' ? 'yue' : variety === 'zh' ? 'cmn' : 'zh';
+}
 
 function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number): number | null {
 	const candidates = tracks.filter((t) => t.supported);

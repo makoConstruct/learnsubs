@@ -1,5 +1,6 @@
 import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
-import { audioLanguage, validProfile, type MediaProfile } from './compatibility';
+import { validProfile, type MediaProfile } from './compatibility';
+import { reportedAudioLanguage } from '../render/track-choice';
 import { t } from '../i18n/index.svelte';
 
 /** Container/video measurement, independent of the chosen audio or a provider runtime. */
@@ -23,6 +24,8 @@ export async function mediaTitles(file: Blob): Promise<string[]> {
 	} finally { input.dispose(); }
 }
 
+/** The evidence of a copy of a film for one of its audio tracks: video's and the track's timelines, and the track's language
+ * as reportedAudioLanguage reads its tag and title (Cantonese or Mandarin where a track tagged only Chinese says so). */
 export async function probeMedia(file: Blob, track: number): Promise<MediaProfile> {
 	const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 	try {
@@ -31,7 +34,7 @@ export async function probeMedia(file: Blob, track: number): Promise<MediaProfil
 		if (!video || !audio) throw new Error(t('watch.error.probeTracks'));
 		const [vs, ve, as, ae] = await Promise.all([video.getFirstTimestamp(), video.computeDuration(), audio.getFirstTimestamp(), audio.computeDuration()]);
 		const profile: MediaProfile = { version: 1, video: { start: vs, end: ve },
-			audio: { start: as, end: ae, track, language: audioLanguage(await audio.getLanguageCode()) } };
+			audio: { start: as, end: ae, track, language: reportedAudioLanguage({ language: await audio.getLanguageCode(), name: await audio.getName() ?? '' }) } };
 		if (!validProfile(profile)) throw new Error(t('watch.error.probeTimeline'));
 		return profile;
 	} finally { input.dispose(); }

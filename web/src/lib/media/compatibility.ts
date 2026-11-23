@@ -29,11 +29,17 @@ const MAX_LAG = Math.floor(5 / HASH_SECONDS);
 
 export const audioLanguage = normalizeLanguage;
 const UNTAGGED = ['und', 'mul', ''];
-/** Whether two languages can be the same audio's. A track that says none (`und`, `mul`, empty) agrees with any: the
- * fingerprint decides, and the language is the one the viewer selected, which the entry compared with is in. */
-export function languagesAgree(a: string, b: string): boolean {
-	const [x, y] = [audioLanguage(a), audioLanguage(b)];
-	return x === y || UNTAGGED.includes(x) || UNTAGGED.includes(y);
+/** Whether a track reported as `track` (render/track-choice.ts reportedAudioLanguage) can be audio in `language` (an entry's
+ * or a job's). A track that says none (`und`, `mul`, empty) agrees with any: the fingerprint decides, and the language is
+ * the one the viewer selected, which the entry compared with is in. A track reported as plain Chinese (`zh`, `zho` or
+ * `chi`: ISO's macrolanguage, which on audio covers Mandarin and Cantonese alike) also agrees with Cantonese: the design
+ * lets a viewer choose Cantonese for such a track, and the entry's language is then the viewer's statement, which the tag
+ * does not contradict. A track reported `cmn` (its title says Mandarin) does not, and one reported `yue` agrees only with
+ * Cantonese. */
+export function languagesAgree(track: string, language: string): boolean {
+	const [x, y] = [audioLanguage(track), audioLanguage(language)];
+	const plainChinese = x === 'zh' && ['zh', 'zho', 'chi'].includes(track.trim().toLowerCase().split(/[-_]/)[0]);
+	return x === y || UNTAGGED.includes(x) || UNTAGGED.includes(y) || (plainChinese && y === 'yue');
 }
 
 export function validProfile(p: MediaProfile): boolean {
@@ -112,9 +118,10 @@ export function bestLag(r: number[], c: number[]): { score: number; offset: numb
 	return { score, offset: best, tied };
 }
 
-/** Why two tracks can't be one audio whatever they sound like: their tags disagree, or their timelines do. */
+/** Why two tracks can't be one audio whatever they sound like: their tags disagree, or their timelines do. Each is a track,
+ * so either may be the one that says less (`zh` beside `yue`: languagesAgree). */
 export function mismatch(a: MediaProfile, b: MediaProfile): 'languages' | 'timelines' | null {
-	if (!languagesAgree(a.audio.language, b.audio.language)) return 'languages';
+	if (!languagesAgree(a.audio.language, b.audio.language) && !languagesAgree(b.audio.language, a.audio.language)) return 'languages';
 	return ['video', 'audio'].some(kind => {
 		const k = kind as 'video' | 'audio';
 		return Math.abs(a[k].start - b[k].start) > STREAM_EPSILON || Math.abs(a[k].end - b[k].end) > STREAM_EPSILON;
