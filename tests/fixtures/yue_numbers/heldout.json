@@ -1,0 +1,508 @@
+[
+ {
+  "id": 1,
+  "category": "cardinal",
+  "written": "有300人",
+  "spoken": "有三百人",
+  "jyutping": "jau5 saam1 baak3 jan4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "there are 300 people",
+  "note": ""
+ },
+ {
+  "id": 2,
+  "category": "cardinal",
+  "written": "2,000,000",
+  "spoken": "兩百萬",
+  "jyutping": "loeng5 baak3 maan6",
+  "alternatives": [
+   "二百萬"
+  ],
+  "alt_jyutping": [
+   "ji6 baak3 maan6"
+  ],
+  "open": false,
+  "gloss": "two million",
+  "note": ""
+ },
+ {
+  "id": 3,
+  "category": "cardinal",
+  "written": "1,050",
+  "spoken": "一千零五十",
+  "jyutping": "jat1 cin1 ling4 ng5 sap6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1,050",
+  "note": ""
+ },
+ {
+  "id": 4,
+  "category": "cardinal",
+  "written": "8萬",
+  "spoken": "八萬",
+  "jyutping": "baat3 maan6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "80,000",
+  "note": ""
+ },
+ {
+  "id": 5,
+  "category": "twenties",
+  "written": "24小時",
+  "spoken": "廿四小時",
+  "jyutping": "jaa6 sei3 siu2 si4",
+  "alternatives": [
+   "二十四小時"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 sei3 siu2 si4"
+  ],
+  "open": false,
+  "gloss": "24 hours",
+  "note": ""
+ },
+ {
+  "id": 6,
+  "category": "twenties",
+  "written": "第27集",
+  "spoken": "第廿七集",
+  "jyutping": "dai6 jaa6 cat1 zaap6",
+  "alternatives": [
+   "第二十七集"
+  ],
+  "alt_jyutping": [
+   "dai6 ji6 sap6 cat1 zaap6"
+  ],
+  "open": false,
+  "gloss": "episode 27",
+  "note": ""
+ },
+ {
+  "id": 7,
+  "category": "ordinal_floor",
+  "written": "第3",
+  "spoken": "第三",
+  "jyutping": "dai6 saam1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "third",
+  "note": ""
+ },
+ {
+  "id": 8,
+  "category": "ordinal_floor",
+  "written": "8/F",
+  "spoken": "八樓",
+  "jyutping": "baat3 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "8th floor",
+  "note": ""
+ },
+ {
+  "id": 9,
+  "category": "ordinal_floor",
+  "written": "2/F",
+  "spoken": "二樓",
+  "jyutping": "ji6 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "2nd floor",
+  "note": ""
+ },
+ {
+  "id": 10,
+  "category": "year_date",
+  "written": "2019年",
+  "spoken": "二零一九年",
+  "jyutping": "ji6 ling4 jat1 gau2 nin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "2019",
+  "note": ""
+ },
+ {
+  "id": 11,
+  "category": "year_date",
+  "written": "6月4日",
+  "spoken": "六月四號",
+  "jyutping": "luk6 jyut6 sei3 hou6",
+  "alternatives": [
+   "六月四日"
+  ],
+  "alt_jyutping": [
+   "luk6 jyut6 sei3 jat6"
+  ],
+  "open": true,
+  "gloss": "4 June",
+  "note": ""
+ },
+ {
+  "id": 12,
+  "category": "year_date",
+  "written": "10年前",
+  "spoken": "十年前",
+  "jyutping": "sap6 nin4 cin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "ten years ago",
+  "note": ""
+ },
+ {
+  "id": 13,
+  "category": "clock",
+  "written": "9:30",
+  "spoken": "九點半",
+  "jyutping": "gau2 dim2 bun3",
+  "alternatives": [
+   "九點三十分"
+  ],
+  "alt_jyutping": [
+   "gau2 dim2 saam1 sap6 fan1"
+  ],
+  "open": false,
+  "gloss": "9:30",
+  "note": ""
+ },
+ {
+  "id": 14,
+  "category": "clock",
+  "written": "11:45",
+  "spoken": "十一點九",
+  "jyutping": "sap6 jat1 dim2 gau2",
+  "alternatives": [
+   "十一點四十五分",
+   "十一點三個骨",
+   "十一點四十五"
+  ],
+  "alt_jyutping": [
+   "sap6 jat1 dim2 sei3 sap6 ng5 fan1",
+   "sap6 jat1 dim2 saam1 go3 gwat1",
+   "sap6 jat1 dim2 sei3 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "11:45",
+  "note": ""
+ },
+ {
+  "id": 15,
+  "category": "clock",
+  "written": "8:25",
+  "spoken": "八點五",
+  "jyutping": "baat3 dim2 ng5",
+  "alternatives": [
+   "八點二十五分",
+   "八點五個字",
+   "八點二十五"
+  ],
+  "alt_jyutping": [
+   "baat3 dim2 ji6 sap6 ng5 fan1",
+   "baat3 dim2 ng5 go3 zi6",
+   "baat3 dim2 ji6 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "8:25",
+  "note": ""
+ },
+ {
+  "id": 16,
+  "category": "clock",
+  "written": "2:40",
+  "spoken": "兩點八",
+  "jyutping": "loeng5 dim2 baat3",
+  "alternatives": [
+   "兩點四十分",
+   "兩點八個字",
+   "兩點四十"
+  ],
+  "alt_jyutping": [
+   "loeng5 dim2 sei3 sap6 fan1",
+   "loeng5 dim2 baat3 go3 zi6",
+   "loeng5 dim2 sei3 sap6"
+  ],
+  "open": true,
+  "gloss": "2:40",
+  "note": ""
+ },
+ {
+  "id": 17,
+  "category": "clock",
+  "written": "7:02",
+  "spoken": "七點零二分",
+  "jyutping": "cat1 dim2 ling4 ji6 fan1",
+  "alternatives": [
+   "七點零二"
+  ],
+  "alt_jyutping": [
+   "cat1 dim2 ling4 ji6"
+  ],
+  "open": false,
+  "gloss": "7:02",
+  "note": ""
+ },
+ {
+  "id": 18,
+  "category": "duration",
+  "written": "2個半鐘",
+  "spoken": "兩個半鐘",
+  "jyutping": "loeng5 go3 bun3 zung1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two and a half hours",
+  "note": ""
+ },
+ {
+  "id": 19,
+  "category": "duration",
+  "written": "2晚",
+  "spoken": "兩晚",
+  "jyutping": "loeng5 maan5",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two nights",
+  "note": ""
+ },
+ {
+  "id": 20,
+  "category": "money",
+  "written": "$12",
+  "spoken": "十二蚊",
+  "jyutping": "sap6 ji6 man1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "$12",
+  "note": ""
+ },
+ {
+  "id": 21,
+  "category": "money",
+  "written": "$2.50",
+  "spoken": "兩蚊半",
+  "jyutping": "loeng5 man1 bun3",
+  "alternatives": [
+   "兩個半",
+   "兩蚊五毫"
+  ],
+  "alt_jyutping": [
+   "loeng5 go3 bun3",
+   "loeng5 man1 ng5 hou4"
+  ],
+  "open": true,
+  "gloss": "$2.50",
+  "note": ""
+ },
+ {
+  "id": 22,
+  "category": "money",
+  "written": "$0.20",
+  "spoken": "兩毫",
+  "jyutping": "loeng5 hou4",
+  "alternatives": [
+   "兩毫子"
+  ],
+  "alt_jyutping": [
+   "loeng5 hou4 zi2"
+  ],
+  "open": false,
+  "gloss": "20 cents",
+  "note": "2 before 毫 is 兩"
+ },
+ {
+  "id": 23,
+  "category": "money",
+  "written": "$22",
+  "spoken": "廿二蚊",
+  "jyutping": "jaa6 ji6 man1",
+  "alternatives": [
+   "二十二蚊"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 ji6 man1"
+  ],
+  "open": false,
+  "gloss": "$22",
+  "note": ""
+ },
+ {
+  "id": 24,
+  "category": "money",
+  "written": "$3,000",
+  "spoken": "三千蚊",
+  "jyutping": "saam1 cin1 man1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "$3,000",
+  "note": ""
+ },
+ {
+  "id": 25,
+  "category": "digit_string",
+  "written": "6123 4567",
+  "spoken": "六一二三四五六七",
+  "jyutping": "luk6 jat1 ji6 saam1 sei3 ng5 luk6 cat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a phone number",
+  "note": ""
+ },
+ {
+  "id": 26,
+  "category": "digit_string",
+  "written": "搭112",
+  "spoken": "搭一一二",
+  "jyutping": "daap3 jat1 jat1 ji6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "take (bus) 112",
+  "note": ""
+ },
+ {
+  "id": 27,
+  "category": "percent_decimal_fraction",
+  "written": "25%",
+  "spoken": "百分之二十五",
+  "jyutping": "baak3 fan6 zi1 ji6 sap6 ng5",
+  "alternatives": [
+   "百分之廿五"
+  ],
+  "alt_jyutping": [
+   "baak3 fan6 zi1 jaa6 ng5"
+  ],
+  "open": false,
+  "gloss": "25%",
+  "note": ""
+ },
+ {
+  "id": 28,
+  "category": "percent_decimal_fraction",
+  "written": "1.8",
+  "spoken": "一點八",
+  "jyutping": "jat1 dim2 baat3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1.8",
+  "note": ""
+ },
+ {
+  "id": 29,
+  "category": "measure_after_2",
+  "written": "2張",
+  "spoken": "兩張",
+  "jyutping": "loeng5 zoeng1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two (sheets/tickets)",
+  "note": ""
+ },
+ {
+  "id": 30,
+  "category": "measure_after_2",
+  "written": "2架車",
+  "spoken": "兩架車",
+  "jyutping": "loeng5 gaa3 ce1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two cars",
+  "note": ""
+ },
+ {
+  "id": 31,
+  "category": "approximation",
+  "written": "40幾歲",
+  "spoken": "四十幾歲",
+  "jyutping": "sei3 sap6 gei2 seoi3",
+  "alternatives": [
+   "卌幾歲"
+  ],
+  "alt_jyutping": [
+   "sei3 aa6 gei2 seoi3"
+  ],
+  "open": false,
+  "gloss": "in one's forties",
+  "note": ""
+ },
+ {
+  "id": 32,
+  "category": "age",
+  "written": "2個月大",
+  "spoken": "兩個月大",
+  "jyutping": "loeng5 go3 jyut6 daai6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two months old",
+  "note": ""
+ },
+ {
+  "id": 33,
+  "category": "score_ratio",
+  "written": "4:1",
+  "spoken": "四比一",
+  "jyutping": "sei3 bei2 jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": true,
+  "gloss": "4-1",
+  "note": ""
+ },
+ {
+  "id": 34,
+  "category": "temperature",
+  "written": "12度",
+  "spoken": "十二度",
+  "jyutping": "sap6 ji6 dou6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "12 degrees",
+  "note": ""
+ },
+ {
+  "id": 35,
+  "category": "mixed_english",
+  "written": "Room 2",
+  "spoken": "Room two",
+  "jyutping": "Room two",
+  "alternatives": [
+   "Room 二"
+  ],
+  "alt_jyutping": [
+   "Room ji6"
+  ],
+  "open": true,
+  "gloss": "room 2",
+  "note": ""
+ },
+ {
+  "id": 36,
+  "category": "mixed_english",
+  "written": "B1",
+  "spoken": "B一",
+  "jyutping": "B jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "basement 1",
+  "note": ""
+ }
+]

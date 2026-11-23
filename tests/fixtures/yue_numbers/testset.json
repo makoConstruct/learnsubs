@@ -1,0 +1,2698 @@
+[
+ {
+  "id": 1,
+  "category": "cardinal",
+  "written": "1、2、3",
+  "spoken": "一二三",
+  "jyutping": "jat1 ji6 saam1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "one, two, three (counting)",
+  "note": "counting uses 二"
+ },
+ {
+  "id": 2,
+  "category": "cardinal",
+  "written": "佢考咗10分",
+  "spoken": "佢考咗十分",
+  "jyutping": "keoi5 haau2 zo2 sap6 fan1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "he scored 10 marks",
+  "note": ""
+ },
+ {
+  "id": 3,
+  "category": "cardinal",
+  "written": "15個",
+  "spoken": "十五個",
+  "jyutping": "sap6 ng5 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "fifteen (things)",
+  "note": "no 一 before 十"
+ },
+ {
+  "id": 4,
+  "category": "cardinal",
+  "written": "100個人",
+  "spoken": "一百個人",
+  "jyutping": "jat1 baak3 go3 jan4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a hundred people",
+  "note": ""
+ },
+ {
+  "id": 5,
+  "category": "cardinal",
+  "written": "101個",
+  "spoken": "一百零一個",
+  "jyutping": "jat1 baak3 ling4 jat1 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "101 (things)",
+  "note": "零 for an empty place"
+ },
+ {
+  "id": 6,
+  "category": "cardinal",
+  "written": "110人",
+  "spoken": "一百一十人",
+  "jyutping": "jat1 baak3 jat1 sap6 jan4",
+  "alternatives": [
+   "百一人",
+   "一百一人"
+  ],
+  "alt_jyutping": [
+   "baak3 jat1 jan4",
+   "jat1 baak3 jat1 jan4"
+  ],
+  "open": false,
+  "gloss": "110 people",
+  "note": "一百一 alone means 110"
+ },
+ {
+  "id": 7,
+  "category": "cardinal",
+  "written": "1005個",
+  "spoken": "一千零五個",
+  "jyutping": "jat1 cin1 ling4 ng5 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1,005 (things)",
+  "note": ""
+ },
+ {
+  "id": 8,
+  "category": "cardinal",
+  "written": "1200人",
+  "spoken": "一千二百人",
+  "jyutping": "jat1 cin1 ji6 baak3 jan4",
+  "alternatives": [
+   "千二人",
+   "一千兩百人"
+  ],
+  "alt_jyutping": [
+   "cin1 ji6 jan4",
+   "jat1 cin1 loeng5 baak3 jan4"
+  ],
+  "open": false,
+  "gloss": "1,200 people",
+  "note": ""
+ },
+ {
+  "id": 9,
+  "category": "cardinal",
+  "written": "2000人",
+  "spoken": "兩千人",
+  "jyutping": "loeng5 cin1 jan4",
+  "alternatives": [
+   "二千人"
+  ],
+  "alt_jyutping": [
+   "ji6 cin1 jan4"
+  ],
+  "open": false,
+  "gloss": "2,000 people",
+  "note": "兩 before 千 (words.hk 兩)"
+ },
+ {
+  "id": 10,
+  "category": "cardinal",
+  "written": "10,000人",
+  "spoken": "一萬人",
+  "jyutping": "jat1 maan6 jan4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "10,000 people",
+  "note": "thousands separator"
+ },
+ {
+  "id": 11,
+  "category": "cardinal",
+  "written": "20000人",
+  "spoken": "兩萬人",
+  "jyutping": "loeng5 maan6 jan4",
+  "alternatives": [
+   "二萬人"
+  ],
+  "alt_jyutping": [
+   "ji6 maan6 jan4"
+  ],
+  "open": false,
+  "gloss": "20,000 people",
+  "note": ""
+ },
+ {
+  "id": 12,
+  "category": "cardinal",
+  "written": "35萬",
+  "spoken": "三十五萬",
+  "jyutping": "saam1 sap6 ng5 maan6",
+  "alternatives": [
+   "卅五萬"
+  ],
+  "alt_jyutping": [
+   "saa1 aa6 ng5 maan6"
+  ],
+  "open": false,
+  "gloss": "350,000",
+  "note": ""
+ },
+ {
+  "id": 13,
+  "category": "cardinal",
+  "written": "100萬",
+  "spoken": "一百萬",
+  "jyutping": "jat1 baak3 maan6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "one million",
+  "note": ""
+ },
+ {
+  "id": 14,
+  "category": "cardinal",
+  "written": "1,234,567",
+  "spoken": "一百二十三萬四千五百六十七",
+  "jyutping": "jat1 baak3 ji6 sap6 saam1 maan6 sei3 cin1 ng5 baak3 luk6 sap6 cat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1,234,567",
+  "note": "inner 二 before 十 stays 二"
+ },
+ {
+  "id": 15,
+  "category": "cardinal",
+  "written": "3億",
+  "spoken": "三億",
+  "jyutping": "saam1 jik1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "300 million",
+  "note": ""
+ },
+ {
+  "id": 16,
+  "category": "cardinal",
+  "written": "2億",
+  "spoken": "兩億",
+  "jyutping": "loeng5 jik1",
+  "alternatives": [
+   "二億"
+  ],
+  "alt_jyutping": [
+   "ji6 jik1"
+  ],
+  "open": false,
+  "gloss": "200 million",
+  "note": ""
+ },
+ {
+  "id": 17,
+  "category": "cardinal",
+  "written": "120,000,000",
+  "spoken": "一億二千萬",
+  "jyutping": "jat1 jik1 ji6 cin1 maan6",
+  "alternatives": [
+   "億二",
+   "一億兩千萬"
+  ],
+  "alt_jyutping": [
+   "jik1 ji6",
+   "jat1 jik1 loeng5 cin1 maan6"
+  ],
+  "open": false,
+  "gloss": "120 million",
+  "note": ""
+ },
+ {
+  "id": 18,
+  "category": "cardinal",
+  "written": "10500",
+  "spoken": "一萬零五百",
+  "jyutping": "jat1 maan6 ling4 ng5 baak3",
+  "alternatives": [
+   "萬零五百"
+  ],
+  "alt_jyutping": [
+   "maan6 ling4 ng5 baak3"
+  ],
+  "open": false,
+  "gloss": "10,500",
+  "note": ""
+ },
+ {
+  "id": 19,
+  "category": "cardinal",
+  "written": "0分",
+  "spoken": "零分",
+  "jyutping": "ling4 fan1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "zero marks",
+  "note": "words.hk 零"
+ },
+ {
+  "id": 20,
+  "category": "cardinal",
+  "written": "1萬2千人",
+  "spoken": "一萬二千人",
+  "jyutping": "jat1 maan6 ji6 cin1 jan4",
+  "alternatives": [
+   "萬二人",
+   "一萬兩千人"
+  ],
+  "alt_jyutping": [
+   "maan6 ji6 jan4",
+   "jat1 maan6 loeng5 cin1 jan4"
+  ],
+  "open": false,
+  "gloss": "12,000 people (mixed digits and characters)",
+  "note": ""
+ },
+ {
+  "id": 21,
+  "category": "cardinal",
+  "written": "2萬5",
+  "spoken": "兩萬五",
+  "jyutping": "loeng5 maan6 ng5",
+  "alternatives": [
+   "二萬五"
+  ],
+  "alt_jyutping": [
+   "ji6 maan6 ng5"
+  ],
+  "open": false,
+  "gloss": "25,000 (mixed)",
+  "note": "short form: last unit dropped"
+ },
+ {
+  "id": 22,
+  "category": "cardinal",
+  "written": "3000萬",
+  "spoken": "三千萬",
+  "jyutping": "saam1 cin1 maan6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "30 million",
+  "note": ""
+ },
+ {
+  "id": 23,
+  "category": "cardinal",
+  "written": "2,300,000",
+  "spoken": "兩百三十萬",
+  "jyutping": "loeng5 baak3 saam1 sap6 maan6",
+  "alternatives": [
+   "二百三十萬"
+  ],
+  "alt_jyutping": [
+   "ji6 baak3 saam1 sap6 maan6"
+  ],
+  "open": false,
+  "gloss": "2.3 million",
+  "note": "words.hk 兩 gives 兩百三十萬; leading 2 before 百"
+ },
+ {
+  "id": 24,
+  "category": "twenties",
+  "written": "21個",
+  "spoken": "廿一個",
+  "jyutping": "jaa6 jat1 go3",
+  "alternatives": [
+   "二十一個"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 jat1 go3"
+  ],
+  "open": false,
+  "gloss": "21 (things)",
+  "note": "words.hk 廿"
+ },
+ {
+  "id": 25,
+  "category": "twenties",
+  "written": "20個",
+  "spoken": "二十個",
+  "jyutping": "ji6 sap6 go3",
+  "alternatives": [
+   "廿個"
+  ],
+  "alt_jyutping": [
+   "jaa6 go3"
+  ],
+  "open": false,
+  "gloss": "20 (things)",
+  "note": "廿 alone also 20"
+ },
+ {
+  "id": 26,
+  "category": "twenties",
+  "written": "基本法23條",
+  "spoken": "基本法廿三條",
+  "jyutping": "gei1 bun2 faat3 jaa6 saam1 tiu4",
+  "alternatives": [
+   "基本法二十三條"
+  ],
+  "alt_jyutping": [
+   "gei1 bun2 faat3 ji6 sap6 saam1 tiu4"
+  ],
+  "open": false,
+  "gloss": "Article 23 of the Basic Law",
+  "note": "words.hk 廿 example"
+ },
+ {
+  "id": 27,
+  "category": "twenties",
+  "written": "26萬",
+  "spoken": "廿六萬",
+  "jyutping": "jaa6 luk6 maan6",
+  "alternatives": [
+   "二十六萬"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 luk6 maan6"
+  ],
+  "open": false,
+  "gloss": "260,000",
+  "note": ""
+ },
+ {
+  "id": 28,
+  "category": "twenties",
+  "written": "37個",
+  "spoken": "三十七個",
+  "jyutping": "saam1 sap6 cat1 go3",
+  "alternatives": [
+   "卅七個"
+  ],
+  "alt_jyutping": [
+   "saa1 aa6 cat1 go3"
+  ],
+  "open": false,
+  "gloss": "37 (things)",
+  "note": "words.hk 卅七 saa1 aa6 cat1"
+ },
+ {
+  "id": 29,
+  "category": "twenties",
+  "written": "45個",
+  "spoken": "四十五個",
+  "jyutping": "sei3 sap6 ng5 go3",
+  "alternatives": [
+   "卌五個"
+  ],
+  "alt_jyutping": [
+   "sei3 aa6 ng5 go3"
+  ],
+  "open": false,
+  "gloss": "45 (things)",
+  "note": "said sei3 aa6 ng5 in fast speech"
+ },
+ {
+  "id": 30,
+  "category": "twenties",
+  "written": "72個",
+  "spoken": "七十二個",
+  "jyutping": "cat1 sap6 ji6 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "72 (things)",
+  "note": "said cat1 aa6 ji6 (words.hk 廿 sense 2); no character for aa6"
+ },
+ {
+  "id": 31,
+  "category": "twenties",
+  "written": "220個",
+  "spoken": "兩百二十個",
+  "jyutping": "loeng5 baak3 ji6 sap6 go3",
+  "alternatives": [
+   "二百二十個",
+   "兩百廿個",
+   "二百廿個"
+  ],
+  "alt_jyutping": [
+   "ji6 baak3 ji6 sap6 go3",
+   "loeng5 baak3 jaa6 go3",
+   "ji6 baak3 jaa6 go3"
+  ],
+  "open": false,
+  "gloss": "220 (things)",
+  "note": ""
+ },
+ {
+  "id": 32,
+  "category": "twenties",
+  "written": "29號",
+  "spoken": "廿九號",
+  "jyutping": "jaa6 gau2 hou6",
+  "alternatives": [
+   "二十九號"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 gau2 hou6"
+  ],
+  "open": false,
+  "gloss": "the 29th / number 29",
+  "note": ""
+ },
+ {
+  "id": 33,
+  "category": "ordinal_floor",
+  "written": "第1名",
+  "spoken": "第一名",
+  "jyutping": "dai6 jat1 ming4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "first place",
+  "note": ""
+ },
+ {
+  "id": 34,
+  "category": "ordinal_floor",
+  "written": "第2次",
+  "spoken": "第二次",
+  "jyutping": "dai6 ji6 ci3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "the second time",
+  "note": "ordinals take 二 (words.hk 兩)"
+ },
+ {
+  "id": 35,
+  "category": "ordinal_floor",
+  "written": "第22屆",
+  "spoken": "第廿二屆",
+  "jyutping": "dai6 jaa6 ji6 gaai3",
+  "alternatives": [
+   "第二十二屆"
+  ],
+  "alt_jyutping": [
+   "dai6 ji6 sap6 ji6 gaai3"
+  ],
+  "open": false,
+  "gloss": "the 22nd (edition)",
+  "note": ""
+ },
+ {
+  "id": 36,
+  "category": "ordinal_floor",
+  "written": "第100日",
+  "spoken": "第一百日",
+  "jyutping": "dai6 jat1 baak3 jat6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "the 100th day",
+  "note": ""
+ },
+ {
+  "id": 37,
+  "category": "ordinal_floor",
+  "written": "3樓",
+  "spoken": "三樓",
+  "jyutping": "saam1 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "3rd floor",
+  "note": ""
+ },
+ {
+  "id": 38,
+  "category": "ordinal_floor",
+  "written": "2樓",
+  "spoken": "二樓",
+  "jyutping": "ji6 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "2nd floor",
+  "note": "兩樓 would be 'two storeys'"
+ },
+ {
+  "id": 39,
+  "category": "ordinal_floor",
+  "written": "G/F",
+  "spoken": "地下",
+  "jyutping": "dei6 haa2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "ground floor",
+  "note": "words.hk 地下 sense 2"
+ },
+ {
+  "id": 40,
+  "category": "ordinal_floor",
+  "written": "1/F",
+  "spoken": "一樓",
+  "jyutping": "jat1 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1st floor",
+  "note": ""
+ },
+ {
+  "id": 41,
+  "category": "ordinal_floor",
+  "written": "12/F",
+  "spoken": "十二樓",
+  "jyutping": "sap6 ji6 lau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "12th floor",
+  "note": ""
+ },
+ {
+  "id": 42,
+  "category": "ordinal_floor",
+  "written": "23樓",
+  "spoken": "廿三樓",
+  "jyutping": "jaa6 saam1 lau2",
+  "alternatives": [
+   "二十三樓"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 saam1 lau2"
+  ],
+  "open": false,
+  "gloss": "23rd floor",
+  "note": ""
+ },
+ {
+  "id": 43,
+  "category": "ordinal_floor",
+  "written": "2號房",
+  "spoken": "二號房",
+  "jyutping": "ji6 hou6 fong4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "room No. 2",
+  "note": "號 numbers take 二 (words.hk 號: 二號A巴士)"
+ },
+ {
+  "id": 44,
+  "category": "ordinal_floor",
+  "written": "5樓B座",
+  "spoken": "五樓B座",
+  "jyutping": "ng5 lau2 B zo6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "5th floor, block B",
+  "note": ""
+ },
+ {
+  "id": 45,
+  "category": "year_date",
+  "written": "2023年",
+  "spoken": "二零二三年",
+  "jyutping": "ji6 ling4 ji6 saam1 nin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "(the year) 2023",
+  "note": ""
+ },
+ {
+  "id": 46,
+  "category": "year_date",
+  "written": "1997年",
+  "spoken": "一九九七年",
+  "jyutping": "jat1 gau2 gau2 cat1 nin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1997",
+  "note": ""
+ },
+ {
+  "id": 47,
+  "category": "year_date",
+  "written": "97年",
+  "spoken": "九七年",
+  "jyutping": "gau2 cat1 nin4",
+  "alternatives": [
+   "九十七年"
+  ],
+  "alt_jyutping": [
+   "gau2 sap6 cat1 nin4"
+  ],
+  "open": true,
+  "gloss": "'97 (1997) or 97 years",
+  "note": "two-digit year read digit by digit in HK; 97年 can count years"
+ },
+ {
+  "id": 48,
+  "category": "year_date",
+  "written": "2000年",
+  "spoken": "二零零零年",
+  "jyutping": "ji6 ling4 ling4 ling4 nin4",
+  "alternatives": [
+   "二千年",
+   "兩千年"
+  ],
+  "alt_jyutping": [
+   "ji6 cin1 nin4",
+   "loeng5 cin1 nin4"
+  ],
+  "open": true,
+  "gloss": "the year 2000",
+  "note": ""
+ },
+ {
+  "id": 49,
+  "category": "year_date",
+  "written": "3月15日",
+  "spoken": "三月十五號",
+  "jyutping": "saam1 jyut6 sap6 ng5 hou6",
+  "alternatives": [
+   "三月十五日"
+  ],
+  "alt_jyutping": [
+   "saam1 jyut6 sap6 ng5 jat6"
+  ],
+  "open": true,
+  "gloss": "15 March",
+  "note": "speech uses 號 for 日 (words.hk 號)"
+ },
+ {
+  "id": 50,
+  "category": "year_date",
+  "written": "12月25日",
+  "spoken": "十二月廿五號",
+  "jyutping": "sap6 ji6 jyut6 jaa6 ng5 hou6",
+  "alternatives": [
+   "十二月二十五號",
+   "十二月廿五日",
+   "十二月二十五日"
+  ],
+  "alt_jyutping": [
+   "sap6 ji6 jyut6 ji6 sap6 ng5 hou6",
+   "sap6 ji6 jyut6 jaa6 ng5 jat6",
+   "sap6 ji6 jyut6 ji6 sap6 ng5 jat6"
+  ],
+  "open": true,
+  "gloss": "25 December",
+  "note": ""
+ },
+ {
+  "id": 51,
+  "category": "year_date",
+  "written": "2月",
+  "spoken": "二月",
+  "jyutping": "ji6 jyut6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "February",
+  "note": "兩個月 is 'two months'"
+ },
+ {
+  "id": 52,
+  "category": "year_date",
+  "written": "7月1號",
+  "spoken": "七月一號",
+  "jyutping": "cat1 jyut6 jat1 hou6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "1 July",
+  "note": ""
+ },
+ {
+  "id": 53,
+  "category": "year_date",
+  "written": "2024年3月2日",
+  "spoken": "二零二四年三月二號",
+  "jyutping": "ji6 ling4 ji6 sei3 nin4 saam1 jyut6 ji6 hou6",
+  "alternatives": [
+   "二零二四年三月二日"
+  ],
+  "alt_jyutping": [
+   "ji6 ling4 ji6 sei3 nin4 saam1 jyut6 ji6 jat6"
+  ],
+  "open": true,
+  "gloss": "2 March 2024",
+  "note": ""
+ },
+ {
+  "id": 54,
+  "category": "year_date",
+  "written": "80年代",
+  "spoken": "八十年代",
+  "jyutping": "baat3 sap6 nin4 doi6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "the 1980s",
+  "note": ""
+ },
+ {
+  "id": 55,
+  "category": "year_date",
+  "written": "80後",
+  "spoken": "八十後",
+  "jyutping": "baat3 sap6 hau6",
+  "alternatives": [
+   "八零後"
+  ],
+  "alt_jyutping": [
+   "baat3 ling4 hau6"
+  ],
+  "open": false,
+  "gloss": "the post-1980 generation",
+  "note": ""
+ },
+ {
+  "id": 56,
+  "category": "year_date",
+  "written": "做咗20年",
+  "spoken": "做咗二十年",
+  "jyutping": "zou6 zo2 ji6 sap6 nin4",
+  "alternatives": [
+   "做咗廿年"
+  ],
+  "alt_jyutping": [
+   "zou6 zo2 jaa6 nin4"
+  ],
+  "open": false,
+  "gloss": "worked for 20 years",
+  "note": "two digits before 年 counting years"
+ },
+ {
+  "id": 57,
+  "category": "year_date",
+  "written": "1000年前",
+  "spoken": "一千年前",
+  "jyutping": "jat1 cin1 nin4 cin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a thousand years ago",
+  "note": "zh.py known limit"
+ },
+ {
+  "id": 58,
+  "category": "year_date",
+  "written": "下個月2號",
+  "spoken": "下個月二號",
+  "jyutping": "haa6 go3 jyut6 ji6 hou6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "the 2nd of next month",
+  "note": ""
+ },
+ {
+  "id": 59,
+  "category": "year_date",
+  "written": "31號",
+  "spoken": "三十一號",
+  "jyutping": "saam1 sap6 jat1 hou6",
+  "alternatives": [
+   "卅一號"
+  ],
+  "alt_jyutping": [
+   "saa1 aa6 jat1 hou6"
+  ],
+  "open": false,
+  "gloss": "the 31st",
+  "note": ""
+ },
+ {
+  "id": 60,
+  "category": "clock",
+  "written": "3:15",
+  "spoken": "三點三",
+  "jyutping": "saam1 dim2 saam1",
+  "alternatives": [
+   "三點十五分",
+   "三點三個字",
+   "三點踏三",
+   "三點一個骨",
+   "三點十五"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 sap6 ng5 fan1",
+   "saam1 dim2 saam1 go3 zi6",
+   "saam1 dim2 daap6 saam1",
+   "saam1 dim2 jat1 go3 gwat1",
+   "saam1 dim2 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "3:15",
+  "note": "five-minute units (words.hk 字)"
+ },
+ {
+  "id": 61,
+  "category": "clock",
+  "written": "3:30",
+  "spoken": "三點半",
+  "jyutping": "saam1 dim2 bun3",
+  "alternatives": [
+   "三點三十分",
+   "三點六"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 saam1 sap6 fan1",
+   "saam1 dim2 luk6"
+  ],
+  "open": false,
+  "gloss": "3:30",
+  "note": ""
+ },
+ {
+  "id": 62,
+  "category": "clock",
+  "written": "3:45",
+  "spoken": "三點九",
+  "jyutping": "saam1 dim2 gau2",
+  "alternatives": [
+   "三點四十五分",
+   "三點三個骨",
+   "三點九個字",
+   "三點四十五"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 sei3 sap6 ng5 fan1",
+   "saam1 dim2 saam1 go3 gwat1",
+   "saam1 dim2 gau2 go3 zi6",
+   "saam1 dim2 sei3 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "3:45",
+  "note": "words.hk 骨"
+ },
+ {
+  "id": 63,
+  "category": "clock",
+  "written": "3:00",
+  "spoken": "三點",
+  "jyutping": "saam1 dim2",
+  "alternatives": [
+   "三點正",
+   "三點鐘"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 zing3",
+   "saam1 dim2 zung1"
+  ],
+  "open": false,
+  "gloss": "3 o'clock",
+  "note": ""
+ },
+ {
+  "id": 64,
+  "category": "clock",
+  "written": "2:00",
+  "spoken": "兩點",
+  "jyutping": "loeng5 dim2",
+  "alternatives": [
+   "兩點正",
+   "兩點鐘"
+  ],
+  "alt_jyutping": [
+   "loeng5 dim2 zing3",
+   "loeng5 dim2 zung1"
+  ],
+  "open": false,
+  "gloss": "2 o'clock",
+  "note": "hour 2 is 兩點"
+ },
+ {
+  "id": 65,
+  "category": "clock",
+  "written": "2:15",
+  "spoken": "兩點三",
+  "jyutping": "loeng5 dim2 saam1",
+  "alternatives": [
+   "兩點十五分",
+   "兩點三個字",
+   "兩點踏三",
+   "兩點十五"
+  ],
+  "alt_jyutping": [
+   "loeng5 dim2 sap6 ng5 fan1",
+   "loeng5 dim2 saam1 go3 zi6",
+   "loeng5 dim2 daap6 saam1",
+   "loeng5 dim2 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "2:15",
+  "note": ""
+ },
+ {
+  "id": 66,
+  "category": "clock",
+  "written": "12:30",
+  "spoken": "十二點半",
+  "jyutping": "sap6 ji6 dim2 bun3",
+  "alternatives": [
+   "十二點三十分"
+  ],
+  "alt_jyutping": [
+   "sap6 ji6 dim2 saam1 sap6 fan1"
+  ],
+  "open": false,
+  "gloss": "12:30",
+  "note": ""
+ },
+ {
+  "id": 67,
+  "category": "clock",
+  "written": "3:05",
+  "spoken": "三點零五分",
+  "jyutping": "saam1 dim2 ling4 ng5 fan1",
+  "alternatives": [
+   "三點一",
+   "三點一個字",
+   "三點零五"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 jat1",
+   "saam1 dim2 jat1 go3 zi6",
+   "saam1 dim2 ling4 ng5"
+  ],
+  "open": true,
+  "gloss": "3:05",
+  "note": ""
+ },
+ {
+  "id": 68,
+  "category": "clock",
+  "written": "6:10",
+  "spoken": "六點二",
+  "jyutping": "luk6 dim2 ji6",
+  "alternatives": [
+   "六點兩個字",
+   "六點十分",
+   "六點十"
+  ],
+  "alt_jyutping": [
+   "luk6 dim2 loeng5 go3 zi6",
+   "luk6 dim2 sap6 fan1",
+   "luk6 dim2 sap6"
+  ],
+  "open": true,
+  "gloss": "6:10",
+  "note": "words.hk 字: 六點兩個字"
+ },
+ {
+  "id": 69,
+  "category": "clock",
+  "written": "3:20",
+  "spoken": "三點四",
+  "jyutping": "saam1 dim2 sei3",
+  "alternatives": [
+   "三點二十分",
+   "三點四個字",
+   "三點踏四",
+   "三點廿"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 ji6 sap6 fan1",
+   "saam1 dim2 sei3 go3 zi6",
+   "saam1 dim2 daap6 sei3",
+   "saam1 dim2 jaa6"
+  ],
+  "open": true,
+  "gloss": "3:20",
+  "note": "ourchinastory 沓正兩點四 = 2:20"
+ },
+ {
+  "id": 70,
+  "category": "clock",
+  "written": "3:50",
+  "spoken": "三點十",
+  "jyutping": "saam1 dim2 sap6",
+  "alternatives": [
+   "三點五十分",
+   "三點十個字"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 ng5 sap6 fan1",
+   "saam1 dim2 sap6 go3 zi6"
+  ],
+  "open": true,
+  "gloss": "3:50",
+  "note": ""
+ },
+ {
+  "id": 71,
+  "category": "clock",
+  "written": "3:55",
+  "spoken": "三點五十五分",
+  "jyutping": "saam1 dim2 ng5 sap6 ng5 fan1",
+  "alternatives": [
+   "三點十一",
+   "三點五十五"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 sap6 jat1",
+   "saam1 dim2 ng5 sap6 ng5"
+  ],
+  "open": true,
+  "gloss": "3:55",
+  "note": ""
+ },
+ {
+  "id": 72,
+  "category": "clock",
+  "written": "3:17",
+  "spoken": "三點十七分",
+  "jyutping": "saam1 dim2 sap6 cat1 fan1",
+  "alternatives": [
+   "三點十七"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 sap6 cat1"
+  ],
+  "open": false,
+  "gloss": "3:17",
+  "note": "not a multiple of five: minutes"
+ },
+ {
+  "id": 73,
+  "category": "clock",
+  "written": "7:47",
+  "spoken": "七點四十七分",
+  "jyutping": "cat1 dim2 sei3 sap6 cat1 fan1",
+  "alternatives": [
+   "七點四十七",
+   "七點九個半字"
+  ],
+  "alt_jyutping": [
+   "cat1 dim2 sei3 sap6 cat1",
+   "cat1 dim2 gau2 go3 bun3 zi6"
+  ],
+  "open": false,
+  "gloss": "7:47",
+  "note": "words.hk 字: 七點九個半字"
+ },
+ {
+  "id": 74,
+  "category": "clock",
+  "written": "14:30",
+  "spoken": "兩點半",
+  "jyutping": "loeng5 dim2 bun3",
+  "alternatives": [
+   "十四點半",
+   "十四點三十分",
+   "下晝兩點半"
+  ],
+  "alt_jyutping": [
+   "sap6 sei3 dim2 bun3",
+   "sap6 sei3 dim2 saam1 sap6 fan1",
+   "haa6 zau3 loeng5 dim2 bun3"
+  ],
+  "open": true,
+  "gloss": "14:30",
+  "note": "24-hour clock rarely spoken"
+ },
+ {
+  "id": 75,
+  "category": "clock",
+  "written": "3點15分",
+  "spoken": "三點十五分",
+  "jyutping": "saam1 dim2 sap6 ng5 fan1",
+  "alternatives": [
+   "三點三"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 saam1"
+  ],
+  "open": true,
+  "gloss": "3:15 (written with 點 and 分)",
+  "note": ""
+ },
+ {
+  "id": 76,
+  "category": "clock",
+  "written": "3點半",
+  "spoken": "三點半",
+  "jyutping": "saam1 dim2 bun3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "half past three",
+  "note": ""
+ },
+ {
+  "id": 77,
+  "category": "clock",
+  "written": "2點",
+  "spoken": "兩點",
+  "jyutping": "loeng5 dim2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "2 o'clock",
+  "note": ""
+ },
+ {
+  "id": 78,
+  "category": "clock",
+  "written": "下午2點",
+  "spoken": "下午兩點",
+  "jyutping": "haa6 ng5 loeng5 dim2",
+  "alternatives": [
+   "下晝兩點"
+  ],
+  "alt_jyutping": [
+   "haa6 zau3 loeng5 dim2"
+  ],
+  "open": false,
+  "gloss": "2 p.m.",
+  "note": ""
+ },
+ {
+  "id": 79,
+  "category": "clock",
+  "written": "12點正",
+  "spoken": "十二點正",
+  "jyutping": "sap6 ji6 dim2 zing3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "12 o'clock sharp",
+  "note": ""
+ },
+ {
+  "id": 80,
+  "category": "clock",
+  "written": "10點",
+  "spoken": "十點",
+  "jyutping": "sap6 dim2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "10 o'clock",
+  "note": ""
+ },
+ {
+  "id": 81,
+  "category": "duration",
+  "written": "3小時",
+  "spoken": "三小時",
+  "jyutping": "saam1 siu2 si4",
+  "alternatives": [
+   "三個小時",
+   "三個鐘"
+  ],
+  "alt_jyutping": [
+   "saam1 go3 siu2 si4",
+   "saam1 go3 zung1"
+  ],
+  "open": false,
+  "gloss": "three hours",
+  "note": "word kept as written (spoken often 三個鐘)"
+ },
+ {
+  "id": 82,
+  "category": "duration",
+  "written": "2個鐘",
+  "spoken": "兩個鐘",
+  "jyutping": "loeng5 go3 zung1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two hours",
+  "note": ""
+ },
+ {
+  "id": 83,
+  "category": "duration",
+  "written": "1個半鐘",
+  "spoken": "一個半鐘",
+  "jyutping": "jat1 go3 bun3 zung1",
+  "alternatives": [
+   "個半鐘"
+  ],
+  "alt_jyutping": [
+   "go3 bun3 zung1"
+  ],
+  "open": false,
+  "gloss": "an hour and a half",
+  "note": ""
+ },
+ {
+  "id": 84,
+  "category": "duration",
+  "written": "15分鐘",
+  "spoken": "十五分鐘",
+  "jyutping": "sap6 ng5 fan1 zung1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "fifteen minutes",
+  "note": "spoken also 三個字"
+ },
+ {
+  "id": 85,
+  "category": "duration",
+  "written": "2日",
+  "spoken": "兩日",
+  "jyutping": "loeng5 jat6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two days",
+  "note": ""
+ },
+ {
+  "id": 86,
+  "category": "duration",
+  "written": "3個月",
+  "spoken": "三個月",
+  "jyutping": "saam1 go3 jyut6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "three months",
+  "note": ""
+ },
+ {
+  "id": 87,
+  "category": "duration",
+  "written": "2個月",
+  "spoken": "兩個月",
+  "jyutping": "loeng5 go3 jyut6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two months",
+  "note": ""
+ },
+ {
+  "id": 88,
+  "category": "duration",
+  "written": "2年",
+  "spoken": "兩年",
+  "jyutping": "loeng5 nin4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two years",
+  "note": ""
+ },
+ {
+  "id": 89,
+  "category": "duration",
+  "written": "2個星期",
+  "spoken": "兩個星期",
+  "jyutping": "loeng5 go3 sing1 kei4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two weeks",
+  "note": ""
+ },
+ {
+  "id": 90,
+  "category": "duration",
+  "written": "30秒",
+  "spoken": "三十秒",
+  "jyutping": "saam1 sap6 miu5",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "thirty seconds",
+  "note": ""
+ },
+ {
+  "id": 91,
+  "category": "duration",
+  "written": "1.5小時",
+  "spoken": "一個半小時",
+  "jyutping": "jat1 go3 bun3 siu2 si4",
+  "alternatives": [
+   "一點五小時",
+   "個半小時",
+   "個半鐘",
+   "一個半鐘"
+  ],
+  "alt_jyutping": [
+   "jat1 dim2 ng5 siu2 si4",
+   "go3 bun3 siu2 si4",
+   "go3 bun3 zung1",
+   "jat1 go3 bun3 zung1"
+  ],
+  "open": true,
+  "gloss": "1.5 hours",
+  "note": ""
+ },
+ {
+  "id": 92,
+  "category": "duration",
+  "written": "2分鐘",
+  "spoken": "兩分鐘",
+  "jyutping": "loeng5 fan1 zung1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two minutes",
+  "note": ""
+ },
+ {
+  "id": 93,
+  "category": "money",
+  "written": "$20",
+  "spoken": "二十蚊",
+  "jyutping": "ji6 sap6 man1",
+  "alternatives": [
+   "廿蚊"
+  ],
+  "alt_jyutping": [
+   "jaa6 man1"
+  ],
+  "open": false,
+  "gloss": "$20",
+  "note": ""
+ },
+ {
+  "id": 94,
+  "category": "money",
+  "written": "$2",
+  "spoken": "兩蚊",
+  "jyutping": "loeng5 man1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "$2",
+  "note": ""
+ },
+ {
+  "id": 95,
+  "category": "money",
+  "written": "$28",
+  "spoken": "廿八蚊",
+  "jyutping": "jaa6 baat3 man1",
+  "alternatives": [
+   "二十八蚊"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 baat3 man1"
+  ],
+  "open": false,
+  "gloss": "$28",
+  "note": ""
+ },
+ {
+  "id": 96,
+  "category": "money",
+  "written": "$100",
+  "spoken": "一百蚊",
+  "jyutping": "jat1 baak3 man1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "$100",
+  "note": ""
+ },
+ {
+  "id": 97,
+  "category": "money",
+  "written": "$1.5",
+  "spoken": "一蚊半",
+  "jyutping": "jat1 man1 bun3",
+  "alternatives": [
+   "個半",
+   "蚊半",
+   "一個半",
+   "一蚊五毫",
+   "一蚊五"
+  ],
+  "alt_jyutping": [
+   "go3 bun3",
+   "man1 bun3",
+   "jat1 go3 bun3",
+   "jat1 man1 ng5 hou4",
+   "jat1 man1 ng5"
+  ],
+  "open": true,
+  "gloss": "$1.50",
+  "note": "words.hk 個 sense 5: 個半"
+ },
+ {
+  "id": 98,
+  "category": "money",
+  "written": "$3.50",
+  "spoken": "三蚊半",
+  "jyutping": "saam1 man1 bun3",
+  "alternatives": [
+   "三個半",
+   "三蚊五毫"
+  ],
+  "alt_jyutping": [
+   "saam1 go3 bun3",
+   "saam1 man1 ng5 hou4"
+  ],
+  "open": true,
+  "gloss": "$3.50",
+  "note": ""
+ },
+ {
+  "id": 99,
+  "category": "money",
+  "written": "$4.70",
+  "spoken": "四蚊七",
+  "jyutping": "sei3 man1 cat1",
+  "alternatives": [
+   "四蚊七毫",
+   "四個七"
+  ],
+  "alt_jyutping": [
+   "sei3 man1 cat1 hou4",
+   "sei3 go3 cat1"
+  ],
+  "open": true,
+  "gloss": "$4.70",
+  "note": "words.hk 個: 四個七"
+ },
+ {
+  "id": 100,
+  "category": "money",
+  "written": "$0.50",
+  "spoken": "五毫",
+  "jyutping": "ng5 hou4",
+  "alternatives": [
+   "五毫子"
+  ],
+  "alt_jyutping": [
+   "ng5 hou4 zi2"
+  ],
+  "open": false,
+  "gloss": "50 cents",
+  "note": "words.hk 毫"
+ },
+ {
+  "id": 101,
+  "category": "money",
+  "written": "$1.20",
+  "spoken": "一蚊二",
+  "jyutping": "jat1 man1 ji6",
+  "alternatives": [
+   "一蚊二毫",
+   "一個二",
+   "個二"
+  ],
+  "alt_jyutping": [
+   "jat1 man1 ji6 hou4",
+   "jat1 go3 ji6",
+   "go3 ji6"
+  ],
+  "open": true,
+  "gloss": "$1.20",
+  "note": ""
+ },
+ {
+  "id": 102,
+  "category": "money",
+  "written": "$200",
+  "spoken": "兩百蚊",
+  "jyutping": "loeng5 baak3 man1",
+  "alternatives": [
+   "二百蚊"
+  ],
+  "alt_jyutping": [
+   "ji6 baak3 man1"
+  ],
+  "open": false,
+  "gloss": "$200",
+  "note": ""
+ },
+ {
+  "id": 103,
+  "category": "money",
+  "written": "$2000",
+  "spoken": "兩千蚊",
+  "jyutping": "loeng5 cin1 man1",
+  "alternatives": [
+   "二千蚊"
+  ],
+  "alt_jyutping": [
+   "ji6 cin1 man1"
+  ],
+  "open": false,
+  "gloss": "$2,000",
+  "note": ""
+ },
+ {
+  "id": 104,
+  "category": "money",
+  "written": "$250",
+  "spoken": "兩百五十蚊",
+  "jyutping": "loeng5 baak3 ng5 sap6 man1",
+  "alternatives": [
+   "兩百五蚊",
+   "二百五十蚊"
+  ],
+  "alt_jyutping": [
+   "loeng5 baak3 ng5 man1",
+   "ji6 baak3 ng5 sap6 man1"
+  ],
+  "open": false,
+  "gloss": "$250",
+  "note": "二百五 alone is an insult ('idiot')"
+ },
+ {
+  "id": 105,
+  "category": "money",
+  "written": "HK$500",
+  "spoken": "五百蚊",
+  "jyutping": "ng5 baak3 man1",
+  "alternatives": [
+   "五百港元",
+   "港幣五百蚊"
+  ],
+  "alt_jyutping": [
+   "ng5 baak3 gong2 jyun4",
+   "gong2 bai6 ng5 baak3 man1"
+  ],
+  "open": true,
+  "gloss": "HK$500",
+  "note": ""
+ },
+ {
+  "id": 106,
+  "category": "money",
+  "written": "US$100",
+  "spoken": "一百美金",
+  "jyutping": "jat1 baak3 mei5 gam1",
+  "alternatives": [
+   "一百蚊美金",
+   "美金一百蚊"
+  ],
+  "alt_jyutping": [
+   "jat1 baak3 man1 mei5 gam1",
+   "mei5 gam1 jat1 baak3 man1"
+  ],
+  "open": true,
+  "gloss": "US$100",
+  "note": ""
+ },
+ {
+  "id": 107,
+  "category": "money",
+  "written": "$1,000,000",
+  "spoken": "一百萬",
+  "jyutping": "jat1 baak3 maan6",
+  "alternatives": [
+   "一百萬蚊"
+  ],
+  "alt_jyutping": [
+   "jat1 baak3 maan6 man1"
+  ],
+  "open": false,
+  "gloss": "a million dollars",
+  "note": ""
+ },
+ {
+  "id": 108,
+  "category": "money",
+  "written": "50蚊",
+  "spoken": "五十蚊",
+  "jyutping": "ng5 sap6 man1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "50 dollars",
+  "note": ""
+ },
+ {
+  "id": 109,
+  "category": "money",
+  "written": "5毫",
+  "spoken": "五毫",
+  "jyutping": "ng5 hou4",
+  "alternatives": [
+   "五毫子"
+  ],
+  "alt_jyutping": [
+   "ng5 hou4 zi2"
+  ],
+  "open": false,
+  "gloss": "50 cents",
+  "note": ""
+ },
+ {
+  "id": 110,
+  "category": "money",
+  "written": "3皮",
+  "spoken": "三皮",
+  "jyutping": "saam1 pei4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "slang: $30,000 (or $3)",
+  "note": "words.hk 皮 sense 4"
+ },
+ {
+  "id": 111,
+  "category": "money",
+  "written": "10雞",
+  "spoken": "十雞",
+  "jyutping": "sap6 gai1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "slang: ten dollars",
+  "note": "words.hk 雞"
+ },
+ {
+  "id": 112,
+  "category": "money",
+  "written": "$28.80",
+  "spoken": "廿八蚊八",
+  "jyutping": "jaa6 baat3 man1 baat3",
+  "alternatives": [
+   "廿八蚊八毫",
+   "二十八蚊零八毫",
+   "二十八蚊八",
+   "廿八個八"
+  ],
+  "alt_jyutping": [
+   "jaa6 baat3 man1 baat3 hou4",
+   "ji6 sap6 baat3 man1 ling4 baat3 hou4",
+   "ji6 sap6 baat3 man1 baat3",
+   "jaa6 baat3 go3 baat3"
+  ],
+  "open": true,
+  "gloss": "$28.80",
+  "note": "words.hk 毫 example"
+ },
+ {
+  "id": 113,
+  "category": "money",
+  "written": "3.5萬",
+  "spoken": "三萬五",
+  "jyutping": "saam1 maan6 ng5",
+  "alternatives": [
+   "三點五萬"
+  ],
+  "alt_jyutping": [
+   "saam1 dim2 ng5 maan6"
+  ],
+  "open": false,
+  "gloss": "35,000",
+  "note": ""
+ },
+ {
+  "id": 114,
+  "category": "money",
+  "written": "$1.2億",
+  "spoken": "一億二",
+  "jyutping": "jat1 jik1 ji6",
+  "alternatives": [
+   "一點二億",
+   "一億二千萬",
+   "一億兩千萬",
+   "一億二千萬蚊"
+  ],
+  "alt_jyutping": [
+   "jat1 dim2 ji6 jik1",
+   "jat1 jik1 ji6 cin1 maan6",
+   "jat1 jik1 loeng5 cin1 maan6",
+   "jat1 jik1 ji6 cin1 maan6 man1"
+  ],
+  "open": true,
+  "gloss": "$120 million",
+  "note": ""
+ },
+ {
+  "id": 115,
+  "category": "digit_string",
+  "written": "9123 4567",
+  "spoken": "九一二三四五六七",
+  "jyutping": "gau2 jat1 ji6 saam1 sei3 ng5 luk6 cat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a phone number",
+  "note": "phones read digit by digit, 2 as 二"
+ },
+ {
+  "id": 116,
+  "category": "digit_string",
+  "written": "打999",
+  "spoken": "打九九九",
+  "jyutping": "daa2 gau2 gau2 gau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "call 999 (emergency)",
+  "note": ""
+ },
+ {
+  "id": 117,
+  "category": "digit_string",
+  "written": "2345 6789",
+  "spoken": "二三四五六七八九",
+  "jyutping": "ji6 saam1 sei3 ng5 luk6 cat1 baat3 gau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a phone number",
+  "note": ""
+ },
+ {
+  "id": 118,
+  "category": "digit_string",
+  "written": "970號巴士",
+  "spoken": "九七零號巴士",
+  "jyutping": "gau2 cat1 ling4 hou6 baa1 si2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "bus route 970",
+  "note": "3-digit routes digit by digit"
+ },
+ {
+  "id": 119,
+  "category": "digit_string",
+  "written": "42號巴士",
+  "spoken": "四十二號巴士",
+  "jyutping": "sei3 sap6 ji6 hou6 baa1 si2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "bus route 42",
+  "note": "words.hk 廿: 42號巴士 sei3 aa6 ji6"
+ },
+ {
+  "id": 120,
+  "category": "digit_string",
+  "written": "搭101",
+  "spoken": "搭一零一",
+  "jyutping": "daap3 jat1 ling4 jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "take (bus) 101",
+  "note": "words.hk 零: 搭一〇一"
+ },
+ {
+  "id": 121,
+  "category": "digit_string",
+  "written": "1A",
+  "spoken": "一A",
+  "jyutping": "jat1 A",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "(bus) 1A",
+  "note": ""
+ },
+ {
+  "id": 122,
+  "category": "digit_string",
+  "written": "1203號房",
+  "spoken": "一二零三號房",
+  "jyutping": "jat1 ji6 ling4 saam1 hou6 fong4",
+  "alternatives": [
+   "十二零三號房"
+  ],
+  "alt_jyutping": [
+   "sap6 ji6 ling4 saam1 hou6 fong4"
+  ],
+  "open": true,
+  "gloss": "room 1203",
+  "note": ""
+ },
+ {
+  "id": 123,
+  "category": "digit_string",
+  "written": "CX888",
+  "spoken": "CX八八八",
+  "jyutping": "CX baat3 baat3 baat3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "flight CX888",
+  "note": ""
+ },
+ {
+  "id": 124,
+  "category": "digit_string",
+  "written": "007",
+  "spoken": "零零七",
+  "jyutping": "ling4 ling4 cat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "007",
+  "note": "words.hk 零: 零零柒"
+ },
+ {
+  "id": 125,
+  "category": "percent_decimal_fraction",
+  "written": "10%",
+  "spoken": "百分之十",
+  "jyutping": "baak3 fan6 zi1 sap6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "10%",
+  "note": ""
+ },
+ {
+  "id": 126,
+  "category": "percent_decimal_fraction",
+  "written": "50%",
+  "spoken": "百分之五十",
+  "jyutping": "baak3 fan6 zi1 ng5 sap6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "50%",
+  "note": ""
+ },
+ {
+  "id": 127,
+  "category": "percent_decimal_fraction",
+  "written": "2%",
+  "spoken": "百分之二",
+  "jyutping": "baak3 fan6 zi1 ji6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "2%",
+  "note": ""
+ },
+ {
+  "id": 128,
+  "category": "percent_decimal_fraction",
+  "written": "0.5%",
+  "spoken": "百分之零點五",
+  "jyutping": "baak3 fan6 zi1 ling4 dim2 ng5",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "0.5%",
+  "note": ""
+ },
+ {
+  "id": 129,
+  "category": "percent_decimal_fraction",
+  "written": "99.9%",
+  "spoken": "百分之九十九點九",
+  "jyutping": "baak3 fan6 zi1 gau2 sap6 gau2 dim2 gau2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "99.9%",
+  "note": ""
+ },
+ {
+  "id": 130,
+  "category": "percent_decimal_fraction",
+  "written": "3.14",
+  "spoken": "三點一四",
+  "jyutping": "saam1 dim2 jat1 sei3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "3.14",
+  "note": ""
+ },
+ {
+  "id": 131,
+  "category": "percent_decimal_fraction",
+  "written": "0.5",
+  "spoken": "零點五",
+  "jyutping": "ling4 dim2 ng5",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "0.5",
+  "note": ""
+ },
+ {
+  "id": 132,
+  "category": "percent_decimal_fraction",
+  "written": "2.5公斤",
+  "spoken": "二點五公斤",
+  "jyutping": "ji6 dim2 ng5 gung1 gan1",
+  "alternatives": [
+   "兩點五公斤",
+   "兩公斤半"
+  ],
+  "alt_jyutping": [
+   "loeng5 dim2 ng5 gung1 gan1",
+   "loeng5 gung1 gan1 bun3"
+  ],
+  "open": true,
+  "gloss": "2.5 kg",
+  "note": ""
+ },
+ {
+  "id": 133,
+  "category": "percent_decimal_fraction",
+  "written": "1/2",
+  "spoken": "二分之一",
+  "jyutping": "ji6 fan1 zi1 jat1",
+  "alternatives": [
+   "一半"
+  ],
+  "alt_jyutping": [
+   "jat1 bun3"
+  ],
+  "open": false,
+  "gloss": "one half",
+  "note": ""
+ },
+ {
+  "id": 134,
+  "category": "percent_decimal_fraction",
+  "written": "3/4",
+  "spoken": "四分之三",
+  "jyutping": "sei3 fan1 zi1 saam1",
+  "alternatives": [
+   "四分三"
+  ],
+  "alt_jyutping": [
+   "sei3 fan1 saam1"
+  ],
+  "open": false,
+  "gloss": "three quarters",
+  "note": ""
+ },
+ {
+  "id": 135,
+  "category": "measure_after_2",
+  "written": "2個",
+  "spoken": "兩個",
+  "jyutping": "loeng5 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two (things)",
+  "note": "words.hk 兩"
+ },
+ {
+  "id": 136,
+  "category": "measure_after_2",
+  "written": "2隻貓",
+  "spoken": "兩隻貓",
+  "jyutping": "loeng5 zek3 maau1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two cats",
+  "note": ""
+ },
+ {
+  "id": 137,
+  "category": "measure_after_2",
+  "written": "2本書",
+  "spoken": "兩本書",
+  "jyutping": "loeng5 bun2 syu1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two books",
+  "note": ""
+ },
+ {
+  "id": 138,
+  "category": "measure_after_2",
+  "written": "2杯",
+  "spoken": "兩杯",
+  "jyutping": "loeng5 bui1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two cups",
+  "note": ""
+ },
+ {
+  "id": 139,
+  "category": "measure_after_2",
+  "written": "2次",
+  "spoken": "兩次",
+  "jyutping": "loeng5 ci3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "twice",
+  "note": ""
+ },
+ {
+  "id": 140,
+  "category": "measure_after_2",
+  "written": "2位",
+  "spoken": "兩位",
+  "jyutping": "loeng5 wai6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two (people, polite)",
+  "note": ""
+ },
+ {
+  "id": 141,
+  "category": "measure_after_2",
+  "written": "2斤",
+  "spoken": "兩斤",
+  "jyutping": "loeng5 gan1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two catties",
+  "note": ""
+ },
+ {
+  "id": 142,
+  "category": "measure_after_2",
+  "written": "2公斤",
+  "spoken": "兩公斤",
+  "jyutping": "loeng5 gung1 gan1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two kilograms",
+  "note": ""
+ },
+ {
+  "id": 143,
+  "category": "measure_after_2",
+  "written": "22個",
+  "spoken": "廿二個",
+  "jyutping": "jaa6 ji6 go3",
+  "alternatives": [
+   "二十二個"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 ji6 go3"
+  ],
+  "open": false,
+  "gloss": "22 (things)",
+  "note": ""
+ },
+ {
+  "id": 144,
+  "category": "measure_after_2",
+  "written": "12個",
+  "spoken": "十二個",
+  "jyutping": "sap6 ji6 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "12 (things)",
+  "note": "words.hk 兩: 十二個"
+ },
+ {
+  "id": 145,
+  "category": "measure_after_2",
+  "written": "你要幾多？2",
+  "spoken": "你要幾多兩",
+  "jyutping": "nei5 jiu3 gei2 do1 loeng5",
+  "alternatives": [
+   "你要幾多兩個"
+  ],
+  "alt_jyutping": [
+   "nei5 jiu3 gei2 do1 loeng5 go3"
+  ],
+  "open": true,
+  "gloss": "how many do you want? two",
+  "note": "bare 2, no measure word"
+ },
+ {
+  "id": 146,
+  "category": "measure_after_2",
+  "written": "2-3個",
+  "spoken": "兩三個",
+  "jyutping": "loeng5 saam1 go3",
+  "alternatives": [
+   "兩至三個",
+   "兩到三個"
+  ],
+  "alt_jyutping": [
+   "loeng5 zi3 saam1 go3",
+   "loeng5 dou3 saam1 go3"
+  ],
+  "open": false,
+  "gloss": "two or three",
+  "note": ""
+ },
+ {
+  "id": 147,
+  "category": "measure_after_2",
+  "written": "2、3日",
+  "spoken": "兩三日",
+  "jyutping": "loeng5 saam1 jat6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two or three days",
+  "note": ""
+ },
+ {
+  "id": 148,
+  "category": "approximation",
+  "written": "10幾個",
+  "spoken": "十幾個",
+  "jyutping": "sap6 gei2 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "a dozen or so",
+  "note": ""
+ },
+ {
+  "id": 149,
+  "category": "approximation",
+  "written": "20幾歲",
+  "spoken": "廿幾歲",
+  "jyutping": "jaa6 gei2 seoi3",
+  "alternatives": [
+   "二十幾歲"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 gei2 seoi3"
+  ],
+  "open": false,
+  "gloss": "in one's twenties",
+  "note": ""
+ },
+ {
+  "id": 150,
+  "category": "approximation",
+  "written": "30幾個人",
+  "spoken": "三十幾個人",
+  "jyutping": "saam1 sap6 gei2 go3 jan4",
+  "alternatives": [
+   "卅幾個人"
+  ],
+  "alt_jyutping": [
+   "saa1 aa6 gei2 go3 jan4"
+  ],
+  "open": false,
+  "gloss": "thirty-odd people",
+  "note": "words.hk 卅幾"
+ },
+ {
+  "id": 151,
+  "category": "approximation",
+  "written": "100幾蚊",
+  "spoken": "一百幾蚊",
+  "jyutping": "jat1 baak3 gei2 man1",
+  "alternatives": [
+   "百幾蚊"
+  ],
+  "alt_jyutping": [
+   "baak3 gei2 man1"
+  ],
+  "open": false,
+  "gloss": "a hundred-odd dollars",
+  "note": ""
+ },
+ {
+  "id": 152,
+  "category": "approximation",
+  "written": "50左右",
+  "spoken": "五十左右",
+  "jyutping": "ng5 sap6 zo2 jau6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "about fifty",
+  "note": "左右 zo2 jau6"
+ },
+ {
+  "id": 153,
+  "category": "approximation",
+  "written": "大約3點",
+  "spoken": "大約三點",
+  "jyutping": "daai6 joek3 saam1 dim2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "about 3 o'clock",
+  "note": ""
+ },
+ {
+  "id": 154,
+  "category": "approximation",
+  "written": "10零個",
+  "spoken": "十零個",
+  "jyutping": "sap6 leng4 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "ten-odd",
+  "note": "零 leng4 (words.hk 零 suffix)"
+ },
+ {
+  "id": 155,
+  "category": "approximation",
+  "written": "1千幾",
+  "spoken": "一千幾",
+  "jyutping": "jat1 cin1 gei2",
+  "alternatives": [
+   "千幾"
+  ],
+  "alt_jyutping": [
+   "cin1 gei2"
+  ],
+  "open": false,
+  "gloss": "a thousand-odd",
+  "note": ""
+ },
+ {
+  "id": 156,
+  "category": "approximation",
+  "written": "3、4十個",
+  "spoken": "三四十個",
+  "jyutping": "saam1 sei3 sap6 go3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "thirty or forty",
+  "note": ""
+ },
+ {
+  "id": 157,
+  "category": "age",
+  "written": "3歲",
+  "spoken": "三歲",
+  "jyutping": "saam1 seoi3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "three years old",
+  "note": ""
+ },
+ {
+  "id": 158,
+  "category": "age",
+  "written": "2歲",
+  "spoken": "兩歲",
+  "jyutping": "loeng5 seoi3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two years old",
+  "note": ""
+ },
+ {
+  "id": 159,
+  "category": "age",
+  "written": "22歲",
+  "spoken": "廿二歲",
+  "jyutping": "jaa6 ji6 seoi3",
+  "alternatives": [
+   "二十二歲"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 ji6 seoi3"
+  ],
+  "open": false,
+  "gloss": "22 years old",
+  "note": ""
+ },
+ {
+  "id": 160,
+  "category": "age",
+  "written": "30歲",
+  "spoken": "三十歲",
+  "jyutping": "saam1 sap6 seoi3",
+  "alternatives": [
+   "卅歲"
+  ],
+  "alt_jyutping": [
+   "saa1 aa6 seoi3"
+  ],
+  "open": false,
+  "gloss": "30 years old",
+  "note": "words.hk 卅歲"
+ },
+ {
+  "id": 161,
+  "category": "age",
+  "written": "1歲半",
+  "spoken": "一歲半",
+  "jyutping": "jat1 seoi3 bun3",
+  "alternatives": [
+   "歲半"
+  ],
+  "alt_jyutping": [
+   "seoi3 bun3"
+  ],
+  "open": false,
+  "gloss": "a year and a half old",
+  "note": ""
+ },
+ {
+  "id": 162,
+  "category": "age",
+  "written": "18歲",
+  "spoken": "十八歲",
+  "jyutping": "sap6 baat3 seoi3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "18 years old",
+  "note": ""
+ },
+ {
+  "id": 163,
+  "category": "age",
+  "written": "65歲",
+  "spoken": "六十五歲",
+  "jyutping": "luk6 sap6 ng5 seoi3",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "65 years old",
+  "note": ""
+ },
+ {
+  "id": 164,
+  "category": "score_ratio",
+  "written": "贏咗3:2",
+  "spoken": "贏咗三比二",
+  "jyutping": "jeng4 zo2 saam1 bei2 ji6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "won 3-2",
+  "note": ""
+ },
+ {
+  "id": 165,
+  "category": "score_ratio",
+  "written": "2-1",
+  "spoken": "二比一",
+  "jyutping": "ji6 bei2 jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": true,
+  "gloss": "2-1 (a score)",
+  "note": "a dash can also be a range"
+ },
+ {
+  "id": 166,
+  "category": "score_ratio",
+  "written": "1:0",
+  "spoken": "一比零",
+  "jyutping": "jat1 bei2 ling4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": true,
+  "gloss": "1-0",
+  "note": "could be read as a time"
+ },
+ {
+  "id": 167,
+  "category": "score_ratio",
+  "written": "1:1",
+  "spoken": "一比一",
+  "jyutping": "jat1 bei2 jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "one to one",
+  "note": ""
+ },
+ {
+  "id": 168,
+  "category": "score_ratio",
+  "written": "0比0",
+  "spoken": "零比零",
+  "jyutping": "ling4 bei2 ling4",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "nil-nil",
+  "note": ""
+ },
+ {
+  "id": 169,
+  "category": "score_ratio",
+  "written": "2比1",
+  "spoken": "二比一",
+  "jyutping": "ji6 bei2 jat1",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "two to one",
+  "note": ""
+ },
+ {
+  "id": 170,
+  "category": "temperature",
+  "written": "25度",
+  "spoken": "廿五度",
+  "jyutping": "jaa6 ng5 dou6",
+  "alternatives": [
+   "二十五度"
+  ],
+  "alt_jyutping": [
+   "ji6 sap6 ng5 dou6"
+  ],
+  "open": false,
+  "gloss": "25 degrees",
+  "note": ""
+ },
+ {
+  "id": 171,
+  "category": "temperature",
+  "written": "-5度",
+  "spoken": "零下五度",
+  "jyutping": "ling4 haa6 ng5 dou6",
+  "alternatives": [
+   "負五度"
+  ],
+  "alt_jyutping": [
+   "fu6 ng5 dou6"
+  ],
+  "open": false,
+  "gloss": "minus 5 degrees",
+  "note": ""
+ },
+ {
+  "id": 172,
+  "category": "temperature",
+  "written": "36.5度",
+  "spoken": "三十六點五度",
+  "jyutping": "saam1 sap6 luk6 dim2 ng5 dou6",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "36.5 degrees",
+  "note": ""
+ },
+ {
+  "id": 173,
+  "category": "temperature",
+  "written": "30°C",
+  "spoken": "三十度",
+  "jyutping": "saam1 sap6 dou6",
+  "alternatives": [
+   "攝氏三十度",
+   "三十度C"
+  ],
+  "alt_jyutping": [
+   "sip3 si6 saam1 sap6 dou6",
+   "saam1 sap6 dou6 C"
+  ],
+  "open": false,
+  "gloss": "30 °C",
+  "note": ""
+ },
+ {
+  "id": 174,
+  "category": "temperature",
+  "written": "2度",
+  "spoken": "兩度",
+  "jyutping": "loeng5 dou6",
+  "alternatives": [
+   "二度"
+  ],
+  "alt_jyutping": [
+   "ji6 dou6"
+  ],
+  "open": false,
+  "gloss": "two degrees",
+  "note": ""
+ },
+ {
+  "id": 175,
+  "category": "mixed_english",
+  "written": "Level 3",
+  "spoken": "Level three",
+  "jyutping": "Level three",
+  "alternatives": [
+   "Level 三"
+  ],
+  "alt_jyutping": [
+   "Level saam1"
+  ],
+  "open": true,
+  "gloss": "level 3",
+  "note": ""
+ },
+ {
+  "id": 176,
+  "category": "mixed_english",
+  "written": "Plan B",
+  "spoken": "Plan B",
+  "jyutping": "Plan B",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "plan B",
+  "note": ""
+ },
+ {
+  "id": 177,
+  "category": "mixed_english",
+  "written": "5G",
+  "spoken": "五G",
+  "jyutping": "ng5 G",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "5G",
+  "note": ""
+ },
+ {
+  "id": 178,
+  "category": "mixed_english",
+  "written": "3D",
+  "spoken": "三D",
+  "jyutping": "saam1 D",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "3D",
+  "note": ""
+ },
+ {
+  "id": 179,
+  "category": "mixed_english",
+  "written": "A4紙",
+  "spoken": "A四紙",
+  "jyutping": "A sei3 zi2",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "A4 paper",
+  "note": ""
+ },
+ {
+  "id": 180,
+  "category": "mixed_english",
+  "written": "iPhone 15",
+  "spoken": "iPhone 十五",
+  "jyutping": "iPhone sap6 ng5",
+  "alternatives": [
+   "iPhone fifteen"
+  ],
+  "alt_jyutping": [
+   "iPhone fifteen"
+  ],
+  "open": true,
+  "gloss": "iPhone 15",
+  "note": ""
+ },
+ {
+  "id": 181,
+  "category": "mixed_english",
+  "written": "7-11",
+  "spoken": "seven eleven",
+  "jyutping": "seven eleven",
+  "alternatives": [
+   "七仔"
+  ],
+  "alt_jyutping": [
+   "cat1 zai2"
+  ],
+  "open": true,
+  "gloss": "7-Eleven (shop)",
+  "note": ""
+ },
+ {
+  "id": 182,
+  "category": "mixed_english",
+  "written": "No.1",
+  "spoken": "number one",
+  "jyutping": "number one",
+  "alternatives": [
+   "第一"
+  ],
+  "alt_jyutping": [
+   "dai6 jat1"
+  ],
+  "open": true,
+  "gloss": "number one",
+  "note": ""
+ },
+ {
+  "id": 183,
+  "category": "mixed_english",
+  "written": "Top 10",
+  "spoken": "Top ten",
+  "jyutping": "Top ten",
+  "alternatives": [
+   "Top 十"
+  ],
+  "alt_jyutping": [
+   "Top sap6"
+  ],
+  "open": true,
+  "gloss": "top 10",
+  "note": ""
+ },
+ {
+  "id": 184,
+  "category": "mixed_english",
+  "written": "4K",
+  "spoken": "四K",
+  "jyutping": "sei3 K",
+  "alternatives": [],
+  "alt_jyutping": [],
+  "open": false,
+  "gloss": "4K",
+  "note": ""
+ },
+ {
+  "id": 185,
+  "category": "mixed_english",
+  "written": "月入50K",
+  "spoken": "月入五十K",
+  "jyutping": "jyut6 jap6 ng5 sap6 K",
+  "alternatives": [
+   "月入五萬"
+  ],
+  "alt_jyutping": [
+   "jyut6 jap6 ng5 maan6"
+  ],
+  "open": true,
+  "gloss": "earns 50K a month",
+  "note": ""
+ }
+]
