@@ -15,7 +15,7 @@
   "max_overlap_cut": 1.0,
   "idle_color": "#d0d0d0",
   "active_color": "#FFFFFF",
-  "pause_colors": ["#FFC857", "#6FD3FF", "#8EE38E", "#FF9EC4", "#B9A2FF", "#FF8A5B", "#F2E86D", "#7BE0C3"],
+  "pause_colors": ["#FDBB07", "#70D3FF", "#09F43B", "#FF9EC4", "#AB8CFF", "#FF8A5C", "#F8E809", "#09EAC0"],
   "idle_opacity": 1.0,
   "active_opacity": 1.0,
   "tr_only_opacity": 0.9,
