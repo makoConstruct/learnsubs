@@ -220,9 +220,10 @@ wording in traditional characters. So:
   this one 1.1 in 8 (0 in 5; 3 in three, each time the same 30-line batch; the mainland gloss 0 in 3), with Taiwan's
   wording and the script check unchanged (`work/chinese-varieties-5/tw-names/report.md` and `adopted.md`). A Taiwan
   gloss's lines and word glosses then have each character only simplified writes made traditional
-  (`han.mend_simplified`), which the batch's script check lets through in 12 of 18 runs (难 for 難 "hard"): on the
-  3,553 lines of 19 Taiwan glosses it mended the 15 that had one and nothing else, where converting whole lines would
-  also have changed 76 good ones.
+  (`han.mend_simplified`), which the batch's script check lets through in 12 of 18 runs (难 for 難 "hard"): on the 3,553
+  lines of 19 Taiwan glosses it mended the 15 that had one and nothing else, where converting whole lines would also
+  have changed 76 good ones. The line is made simplified first and the character taken from it made traditional, so
+  that OpenCC's phrases, which are simplified, choose between two traditional forms (頭发 as 頭髮 "hair", not 頭發).
 - A Chinese translation therefore carries an optional `"region": "TW"` beside its language. Wherever a translation is
   keyed by kind and language (the uniqueness rule in `timings.py` and `v3.ts`, Convex's one current translation per
   source, kind and language, the default translation, the list of glosses that can be asked for, the `gloss` URL

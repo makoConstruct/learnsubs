@@ -137,16 +137,28 @@ def to_hant(text: str, cantonese: bool = False) -> str:
 
 def mend_simplified(text: str) -> str:
     """Traditional `text` with each character only simplified writes (HAN_ONLY["Hans"], the script check's list) as
-    to_hant writes it at that position, and every other character as written; `text` itself where it has none, or
-    where to_hant would change its length. A Taiwan gloss is checked a batch at a time, so a stray simplified
-    character in a traditional line passes (难 for 難 "hard" in 真的很难過 "really upset"): on 3,553 lines of 19 Taiwan
-    glosses of one English episode (work/chinese-varieties-5/tw-names), this mended the 15 lines that had one and
-    changed no other character, where to_hant over the whole line would also have changed 76 good ones (發明了
-    "invented" as 發明瞭, 傢伙 "guy" as 傢夥, 台 "stage" as 臺). to_hant's context still chooses between two traditional
-    forms of one simplified character (发: 發 "emit" or 髮 "hair")."""
+    to_hant writes it at that position of the whole line made simplified first (to_hans), and every other character
+    as written; `text` itself where it has none, or where either conversion would change its length.
+
+    A Taiwan gloss is checked a batch at a time, so a stray simplified character in a traditional line passes (难 for
+    難 "hard" in 真的很难過 "really upset"): on 3,553 lines of 19 Taiwan glosses of one English episode
+    (work/chinese-varieties-5/tw-names), this mended the 15 lines that had one and changed no other character, where
+    to_hant over the whole line would also have changed 76 good ones (發明了 "invented" as 發明瞭, 傢伙 "guy" as 傢夥,
+    台 "stage" as 臺). The line is made simplified first because OpenCC's phrases are simplified ones: beside a
+    traditional neighbour a character with two traditional forms takes its default one (頭发 as 頭發, with 發 "emit",
+    where 头发 "hair" gives 頭髮), and converted from 头发 it takes the phrase's.
+
+    Its limits: a character on the list in a person's own name is changed too (李慧琼, the Hong Kong legislator Starry
+    Lee, as 李慧瓊: 1 line in about 21,000 lines of real traditional text), and so are Japanese forms of kanji in a
+    quoted Japanese name or title (東京国際映画祭 "Tokyo International Film Festival" as 東京國際映畫祭), which is mostly
+    what Taiwan writes. A character both scripts write (后 "after" or "queen", 里 "inside" or "mile", 干, 只, 面, 台) is
+    never changed, so a stray 然后 "then" or 房間里 "in the room" stays as written."""
     if not any(c in HAN_ONLY["Hans"] for c in text):
         return text
-    converted = to_hant(text)
+    simplified = to_hans(text)
+    if len(simplified) != len(text):
+        return text
+    converted = to_hant(simplified)
     if len(converted) != len(text):
         return text
     return "".join(new if c in HAN_ONLY["Hans"] else c for c, new in zip(text, converted))

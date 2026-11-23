@@ -273,8 +273,36 @@ class MendSimplified(unittest.TestCase):
                 self.assertNotEqual(han.to_hant(line), mended)
                 self.assertEqual(han.mend_simplified(line), mended)
 
-    def test_to_hant_s_context_chooses_between_two_traditional_forms(self):
-        self.assertEqual(han.mend_simplified("她的头发"), "她的頭髮")  # "her hair": 发 as 髮, not 發
+    def test_a_stray_beside_traditional_neighbours_takes_the_form_its_phrase_has(self):
+        # One stray in a traditional line, as a Taiwan batch lets through. to_hant of the line as written gives the
+        # first three their default form (頭發, 頭發, 鬍須: 發 "emit", 須 "must"); made simplified first, the phrase
+        # decides.
+        for line, mended in (("她的頭发", "她的頭髮"),  # "her hair"
+                             ("麥克的頭发", "麥克的頭髮"),  # "Mike's hair"
+                             ("他的鬍须", "他的鬍鬚"),  # "his beard"
+                             ("時钟停了", "時鐘停了"),  # "the clock stopped"
+                             ("我去理发了", "我去理髮了"),  # "I went for a haircut"
+                             ("发生了什麼事", "發生了什麼事"),  # "what happened"
+                             ("他會恢复的", "他會恢復的"),  # "he will recover"
+                             ("牆上的日历", "牆上的日曆"),  # "the calendar on the wall"
+                             ("我的經历", "我的經歷"),  # "my experience"
+                             ("他們一見钟情", "他們一見鍾情"),  # "they fell in love at first sight"
+                             ("這是一場冲突", "這是一場衝突"),  # "this is a conflict"
+                             ("這裡好脏", "這裡好髒"),  # "it's so dirty here"
+                             ("他的心脏", "他的心臟"),  # "his heart"
+                             ("尽管如此", "儘管如此")):  # "even so"
+            with self.subTest(line=line):
+                self.assertEqual(han.mend_simplified(line), mended)
+
+    def test_a_character_outside_the_basic_multilingual_plane_keeps_the_positions(self):
+        # 𠹺 (U+20E7A) is one code point, as each character is; 𠮶 "that", simplified-only, is mended to 嗰
+        self.assertEqual(han.mend_simplified("𠹺真的很难過"), "𠹺真的很難過")  # "... really upset"
+        self.assertEqual(han.mend_simplified("𠮶個人難過"), "嗰個人難過")  # "that person is upset"
+
+    def test_a_character_both_scripts_write_is_never_changed(self):
+        for line in ("然后我們走了，难", "在房間里，难"):  # "then we left", "in the room": 后 and 里 stay
+            with self.subTest(line=line):
+                self.assertEqual(han.mend_simplified(line), line[:-1] + "難")
 
     def test_a_line_without_one_is_returned_as_it_is(self):
         line = "「永遠是房間裡最酷的傢伙，」"  # "always the coolest guy in the room", with corner brackets

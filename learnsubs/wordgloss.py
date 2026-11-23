@@ -358,7 +358,7 @@ async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, fl
     answers = [a for p in parts for a in p]
     if tr.region is not None and tr.script == "Hant":  # Taiwan's, mended as its line gloss is (gloss.gloss_srt)
         answers = [None if a is None else [han.mend_simplified(g) for g in a] for a in answers]
-    out ={str(u["id"]): a for u, a in zip(todo, answers, strict=True) if a is not None}
+    out = {str(u["id"]): a for u, a in zip(todo, answers, strict=True) if a is not None}
     if failed:
         print(f"  word glosses: {len(failed)} request{'s' if len(failed) != 1 else ''} failed, the first: {failed[0]}",
               flush=True)
