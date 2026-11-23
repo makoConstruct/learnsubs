@@ -62,7 +62,7 @@ describe('the drawn words', () => {
 
 describe('inScript', () => {
 	it('gives the units as they are read in that script', () => {
-		const stored = units(), shown = inScript(stored, 'Latn');
+		const stored = units(), shown = inScript(stored, ['Latn']);
 		expect(shown.map(u => u.tr_words.map(w => w.surface))).toEqual([['Ljubav', 'je', 'ovde.'], ['Batou', 'i', 'Džon', 'idu', 'kući.']]);
 		expect(shown.map(u => u.tr_words.map(w => w.core))).toEqual([['Ljubav', 'je', 'ovde'], ['Batou', 'i', 'Džon', 'idu', 'kući']]);
 		expect(shown.map(u => u.tr_words.map(w => !!w.br))).toEqual(stored.map(u => u.tr_words.map(w => !!w.br)));
@@ -72,9 +72,9 @@ describe('inScript', () => {
 	});
 	it('returns what it was given for no script, a script nothing has, and units without forms', () => {
 		const stored = units(), plain = units(without());
-		expect(inScript(stored, null)).toBe(stored);
-		expect(inScript(stored, 'Grek')).toBe(stored);
-		expect(inScript(plain, 'Latn')).toBe(plain);
+		expect(inScript(stored, [])).toBe(stored);
+		expect(inScript(stored, ['Grek'])).toBe(stored);
+		expect(inScript(plain, ['Latn'])).toBe(plain);
 	});
 	it('hasScript says whether any word has that form', () => {
 		expect(hasScript(units(), 'Latn')).toBe(true);
@@ -89,7 +89,7 @@ describe('a drawn learnsub from a file or a cowatch peer', () => {
 	it('keeps each word\'s forms', () => {
 		const parsed = parseLearnsub(sent());
 		expect(parsed.translations[0].units[0].tr_words[0].scripts).toEqual({ Latn: { surface: 'Ljubav', core: 'Ljubav' } });
-		expect(inScript(parsed.translations[0].units, 'Latn')[1].tr_words[2].surface).toBe('Džon');
+		expect(inScript(parsed.translations[0].units, ['Latn'])[1].tr_words[2].surface).toBe('Džon');
 	});
 	it('plays one from before the forms were kept, in its stored script', () => {
 		const parsed = parseLearnsub(structuredClone(rebuild(without(), 0).learnsub));
@@ -109,13 +109,13 @@ describe('a drawn learnsub from a file or a cowatch peer', () => {
 describe('the .ass file made outside the player (the job page)', () => {
 	const cyrillic = /\p{Script=Cyrillic}/u;
 	it('is written in the script asked for', () => {
-		const latin = learnsubAss(timings(), DEFAULT_THEME, 0, 'Latn').ass;
+		const latin = learnsubAss(timings(), DEFAULT_THEME, 0, ['Latn']).ass;
 		expect(latin).toContain('Ljubav');
 		expect(latin).not.toMatch(cyrillic);
 	});
 	it('is in the stored script when none is asked for, or the translation has no such form', () => {
 		expect(learnsubAss(timings(), DEFAULT_THEME, 0).ass).toContain('Љубав');
-		expect(learnsubAss(timings(), DEFAULT_THEME, 0, null).ass).toContain('Љубав');
-		expect(learnsubAss(without(), DEFAULT_THEME, 0, 'Latn').ass).toContain('Љубав');
+		expect(learnsubAss(timings(), DEFAULT_THEME, 0, []).ass).toContain('Љубав');
+		expect(learnsubAss(without(), DEFAULT_THEME, 0, ['Latn']).ass).toContain('Љубав');
 	});
 });

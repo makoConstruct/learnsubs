@@ -187,17 +187,17 @@ describe('glosses (what each spoken word means in its line)', () => {
 	it('are read in the script selected for the translation, the stored script\'s kept for the others', () => {
 		const t = learnsub(['мачка', '', 'пас', 'кућа'], { dropped: { src: 2 }, script: [['mačka', '', 'pas', 'kuća']] });
 		const stored = [kept(t)];
-		expect(glossesOf(inScript(stored, 'Latn')[0])).toEqual(['mačka', undefined, 'kuća']);
+		expect(glossesOf(inScript(stored, ['Latn'])[0])).toEqual(['mačka', undefined, 'kuća']);
 		expect(glossesOf(stored[0])).toEqual(['мачка', undefined, 'кућа']);
-		expect(glossesOf(inScript(stored, null)[0])).toEqual(['мачка', undefined, 'кућа']);
-		expect(inScript(stored, 'Latn')[0].src_words[1]).not.toHaveProperty('gloss');
+		expect(glossesOf(inScript(stored, [])[0])).toEqual(['мачка', undefined, 'кућа']);
+		expect(inScript(stored, ['Latn'])[0].src_words[1]).not.toHaveProperty('gloss');
 	});
 	it('come through cowatch whole, in each script', () => {
 		const { learnsub: built } = rebuild(learnsub(['мачка', '', 'пас', 'кућа'], { script: [['mačka', '', 'pas', 'kuća']] }));
 		const shared = parseLearnsub(JSON.parse(JSON.stringify(built)));
 		expect(shared.translations).toEqual(built.translations);
 		expect(glossesOf(shared.units[0])).toEqual(['мачка', undefined, 'пас', 'кућа']);
-		expect(glossesOf(inScript(shared.units, 'Latn')[0])).toEqual(['mačka', undefined, 'pas', 'kuća']);
+		expect(glossesOf(inScript(shared.units, ['Latn'])[0])).toEqual(['mačka', undefined, 'pas', 'kuća']);
 	});
 	it.each([
 		['a gloss that is not text', { gloss: 1 }], ['a gloss that is nothing', { gloss: null }],

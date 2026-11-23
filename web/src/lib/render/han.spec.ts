@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/layers-han.json' with { type: 'json' };
 import { assembleTimings, splitTimings, type Layers } from '../learnsub/layers';
 import { validateV3, type Timings } from '../learnsub/v3';
+import { rebuild } from './rebuild';
+import { hasScript, inScript, parseLearnsub, type Unit } from './learnsub';
+import { Fault } from '../fault';
 
 const layers = () => structuredClone({ lang: 'zh', source: fixture.layers.source, translations: fixture.layers.translations }) as unknown as Layers;
 const timings = () => assembleTimings(layers());
@@ -62,4 +65,85 @@ describe('layers that record a Han script', () => {
 		expect(() => validateV3(source)).toThrow('Invalid learnsub: script');
 		expect(() => validateV3(translation)).toThrow('Invalid learnsub: script');
 	});
+});
+
+const units = (t: Timings = timings(), selection = 0) => rebuild(t, selection).learnsub.units;
+const surfaces = (us: Unit[], side: 'src_words' | 'tr_words') => us.map((u) => u[side].map((w) => w.surface));
+const glosses = (us: Unit[]) => us.map((u) => u.src_words.map((w) => w.gloss));
+
+describe('the drawn words', () => {
+	it('give each spoken word its form in the spoken line\'s rendering, placed by code points', () => {
+		const [first, second] = units();
+		expect(first.src_words.map((w) => w.scripts)).toEqual(['你', '快', '跟着', '我', '两年', '了'].map((s) => ({ Hans: { surface: s, core: s } })));
+		// 𡃁 is one code point and two UTF-16 units: the word after it is still 说 "said"
+		expect(second.src_words.map((w) => [w.surface, w.scripts!.Hans.surface])).toEqual([['那個', '那个'], ['𡃁仔', '𡃁仔'], ['說', '说']]);
+	});
+	it('carry the scripts the layers record', () => {
+		const { learnsub } = rebuild(timings(), 0);
+		expect(learnsub.sourceScript).toBe('Hant');
+		expect(learnsub.translations.map((x) => x.script)).toEqual(['Hans', undefined]);
+	});
+	it('of a learnsub made before stage 1 have no forms and no scripts', () => {
+		const { learnsub } = rebuild(before(), 0);
+		expect(learnsub).not.toHaveProperty('sourceScript');
+		expect(learnsub.translations[0]).not.toHaveProperty('script');
+		expect(learnsub.units.some((u) => [...u.src_words, ...u.tr_words].some((w) => 'scripts' in w || 'glosses' in w))).toBe(false);
+	});
+});
+
+describe('inScript', () => {
+	it('reads the spoken line, the translation and the glosses under the spoken words in the script asked for', () => {
+		const hans = inScript(units(), ['Hans']), hant = inScript(units(), ['Hant']);
+		expect(surfaces(hans, 'src_words')).toEqual([['你', '快', '跟着', '我', '两年', '了'], ['那个', '𡃁仔', '说']]);
+		expect(surfaces(hans, 'tr_words')).toEqual([['你', '跟着', '我', '快', '两年', '了'], ['那个', '小伙子', '说']]);
+		expect(surfaces(hant, 'src_words')).toEqual([['你', '快', '跟著', '我', '兩年', '了'], ['那個', '𡃁仔', '說']]);
+		expect(surfaces(hant, 'tr_words')).toEqual([['你', '跟著', '我', '快', '兩年', '了'], ['那個', '小夥子', '說']]);
+		expect(glosses(hant)).toEqual([['你', '快要', '跟著', '我', '兩年', '了'], ['那個', '小夥子', '說']]);
+	});
+	it('reads a Serbian translation of a Chinese film by each side\'s own script', () => {
+		const shown = inScript(units(timings(), 1), ['Latn', 'Hans']);
+		expect(surfaces(shown, 'src_words')).toEqual([['你', '快', '跟着', '我', '两年', '了'], ['那个', '𡃁仔', '说']]);
+		expect(surfaces(shown, 'tr_words')).toEqual([['Prati', 'me', 'skoro', 'dve', 'godine.'], ['Taj', 'momak', 'kaže.']]);
+		expect(glosses(shown)).toEqual([['ti', 'skoro', 'prati', 'mene', 'dve godine', undefined], ['taj', 'momak', 'kaže']]);
+		expect(surfaces(inScript(units(timings(), 1), ['Hant']), 'tr_words')[0][0]).toBe('Прати');
+	});
+	it('returns what it was given for no script, a script nothing has, and units without forms', () => {
+		const stored = units(), old = units(before());
+		expect(inScript(stored, [])).toBe(stored);
+		expect(inScript(stored, ['Grek'])).toBe(stored);
+		expect(inScript(old, ['Hans'])).toBe(old);
+	});
+	it('is told by hasScript of a rendering only the spoken words have', () => {
+		expect(hasScript(units(timings(), 1), 'Hans')).toBe(true);
+		expect(hasScript(units(timings(), 1), 'Hant')).toBe(false);
+		expect(hasScript(units(before(), 1), 'Hans')).toBe(false);
+	});
+});
+
+describe('a drawn learnsub from a cowatch peer', () => {
+	const sent = (t: Timings = timings()) => JSON.parse(JSON.stringify(rebuild(t, 0).learnsub));
+	const code = (x: unknown) => { try { parseLearnsub(x); return null; } catch (e) { return (e as Fault).code; } };
+	it('keeps the stored scripts and the spoken words\' forms', () => {
+		const parsed = parseLearnsub(sent());
+		expect(parsed.sourceScript).toBe('Hant');
+		expect(parsed.translations.map((x) => x.script)).toEqual(['Hans', undefined]);
+		expect(surfaces(inScript(parsed.translations[0].units, ['Hans']), 'src_words')[0]).toEqual(['你', '快', '跟着', '我', '两年', '了']);
+	});
+	it('from a host on an older build is drawn as written', () => {
+		const parsed = parseLearnsub(sent(before()));
+		expect(parsed).not.toHaveProperty('sourceScript');
+		expect(inScript(parsed.translations[0].units, ['Hans'])).toBe(parsed.translations[0].units);
+	});
+	it.each([['Latn'], ['hant'], [7]])('refuses a stored script %s', (bad) => {
+		expect(code({ ...sent(), sourceScript: bad })).toBe('learnsub.script');
+		const learnsub = sent();
+		learnsub.translations[0].script = bad;
+		expect(code(learnsub)).toBe('learnsub.script');
+	});
+	it.each([['a list', []], ['text', '跟着'], ['a form without its core', { Hans: { surface: '跟着' } }], ['a form that is nothing', { Hans: null }]])(
+		'refuses spoken-word forms that are %s', (_, forms) => {
+			const learnsub = sent();
+			learnsub.translations[0].units[0].src_words[2].scripts = forms;
+			expect(code(learnsub)).toBe('learnsub.words');
+		});
 });

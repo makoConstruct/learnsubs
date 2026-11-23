@@ -25,13 +25,19 @@ export function keptUnits(learnsub: Timings, selection: number): { unit: Unit; k
 	if (!translation) throw new NoSuchTranslation();
 	const texts = { src: learnsub.source.texts, tr: translation.texts };
 	const also = Object.entries(translation.scripts ?? {});
+	// The spoken lines in each other script they are rendered in (Chinese: simplified beside traditional), each line as
+	// long in code points as the stored one (v3.ts validateSourceScripts), so a word's runs place it in either.
+	const spokenAlso = Object.entries(learnsub.source.scripts ?? {});
 	return translation.units.map((u, id) => {
 		const src = u.src.map(([cue, runs, start, end], j): Word => {
 			const r = u.read?.[j], gloss = u.glosses?.[j];
 			// Its gloss, and the gloss in each other script that has one for it.
 			const glossed = gloss ? also.flatMap(([script, s]) => { const g = s.glosses?.[id]?.[j]; return g ? [[script, g] as const] : []; }) : [];
+			// The word in each rendering of the spoken line: the same runs, in that rendering's line.
+			const forms = spokenAlso.map(([script, rendering]) => [script, word(rendering.texts[cue], runs)] as const);
 			return { ...word(texts.src?.[cue], runs), cue, start, end, ...(r && { above: r[0], below: r[1] }),
-				...(gloss && { gloss }), ...(glossed.length && { glosses: Object.fromEntries(glossed) }) };
+				...(gloss && { gloss }), ...(glossed.length && { glosses: Object.fromEntries(glossed) }),
+				...(forms.length && { scripts: Object.fromEntries(forms) }) };
 		});
 		const tr = u.tr.map(([cue, runs], i) => {
 			// A word starts a line when it starts its cue, or the cue's text breaks the line since the previous word.
@@ -61,9 +67,13 @@ const rebuildTranslation = (learnsub: Timings, selection: number) => keptUnits(l
 /** All callers normalize at the load boundary; rendering sees only the current format. */
 export function rebuild(t: Timings, selection = defaultTranslation(t, 'en')): { learnsub: Learnsub } {
 	const units = rebuildTranslation(t, selection);
-	const translations = t.translations.map(({ kind, language }, i) =>
-		({ kind, language, units: i === selection ? units : rebuildTranslation(t, i) }));
+	// Each layer's Han script, where the pipeline recorded it (v3.ts SourceTrack, Translation): what its stored text is
+	// in, so the script a side is drawn in can be known rather than guessed from its words (han-script.ts sideScript,
+	// still the guess for a layer made before scripts were recorded).
+	const translations = t.translations.map(({ kind, language, script }, i) =>
+		({ kind, language, ...(script && { script }), units: i === selection ? units : rebuildTranslation(t, i) }));
 	return { learnsub: { version: 3, units, translations,
+		...(t.source.script && { sourceScript: t.source.script }),
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
 		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }),
 		...(t.signs && { signs: t.signs }) } };

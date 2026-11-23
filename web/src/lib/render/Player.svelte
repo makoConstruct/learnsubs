@@ -154,14 +154,14 @@
 			?? alternatives.find((t) => t.kind !== tracks[bottom]?.kind) ?? alternatives[0])?.index ?? 0;
 	});
 	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
-	// A translation stored in two scripts is read in the viewer's (learnsub.ts inScript): the lines are planned, drawn
+	// A line stored in more than one script is read in the viewer's (learnsub.ts inScript): the lines are planned, drawn
 	// and saved from these units, so the three agree.
-	const readIn = $derived(latinScript() ? 'Latn' : null);
+	const read = $derived(latinScript() ? ['Latn'] : []);
 	const storedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
-	const selectedUnits = $derived(inScript(storedUnits, readIn));
+	const selectedUnits = $derived(inScript(storedUnits, read));
 	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
 	const storedTop = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
-	const topUnits = $derived(inScript(storedTop, readIn));
+	const topUnits = $derived(inScript(storedTop, read));
 	const hasLatin = $derived(hasScript(storedUnits, 'Latn') || hasScript(storedTop, 'Latn'));
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
 	// Text in the picture, in the language watched: the lower translation's. With both shown, the card goes under the top

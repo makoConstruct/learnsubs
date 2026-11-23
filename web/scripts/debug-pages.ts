@@ -20,7 +20,7 @@ const { source, translation, limits }: Input = JSON.parse(Buffer.concat(chunks).
 
 const lang = source.lang, trLang = translation.language;
 const timings = assembleTimings({ lang, source, translations: [translation] });
-const units = inScript(rebuild(timings, 0).learnsub.units, 'Latn'); // latinScript() is on until the viewer turns it off
+const units = inScript(rebuild(timings, 0).learnsub.units, ['Latn']); // latinScript() is on until the viewer turns it off
 const kept = keptUnits(timings, 0);
 
 // The player's theme: the spoken words shown (the theme's default), and the reading aids its language has, on for a

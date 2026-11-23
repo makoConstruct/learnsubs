@@ -1,7 +1,7 @@
 /** The learnsub format written by learnsubs/render.py (out/<name>.json), and the theme. */
 import defaultTheme from '../../../../themes/default.json';
 import type { TranslationKind } from '../learnsub/versions';
-import { groupsFit, signsFit, type Cue } from '../learnsub/v3';
+import { groupsFit, HAN_SCRIPTS, signsFit, type Cue, type HanScript } from '../learnsub/v3';
 import { normalizeLanguage } from '../languages';
 import { Fault } from '../fault';
 
@@ -24,24 +24,30 @@ export interface Word {
 	/** a spoken word's gloss in each other script its translation is stored in, as translation words have `scripts`;
 	 * inScript shows it as `gloss` */
 	glosses?: Record<string, string>;
-	/** a translation word in each other script its translation is stored in (languages.json `second`): Serbian, stored
-	 * in Cyrillic, in Latin. A cowatch host sends these on, so each viewer reads in their own (inScript). */
+	/** the word in each other script its line is stored in, the same word placed in that script's line: a translation
+	 * word in its language's second script (languages.json `second`: Serbian, stored in Cyrillic, in Latin), a spoken
+	 * word in each rendering of the spoken line (v3.ts SourceTrack `scripts`: Chinese, simplified beside traditional).
+	 * A cowatch host sends these on, so each viewer reads in their own (inScript). */
 	scripts?: Record<string, { surface: string; core: string }>;
 }
 
-/** Whether any translation word of `units` has its form in `script`. */
+/** Whether any spoken or translation word of `units` has its form in `script`. */
 export const hasScript = (units: Unit[], script: string) =>
-	units.some((u) => u.tr_words.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script)));
-/** `units` as they are read in `script`: each translation word that has that form shows it, and each spoken word that
- * has its gloss in it shows that gloss. The same units where there is no script to read in or no word has it. */
-export function inScript(units: Unit[], script: string | null): Unit[] {
-	if (!script || !hasScript(units, script)) return units;
+	units.some((u) => [u.src_words, u.tr_words].some((ws) => ws.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
+/** `units` as they are read in `scripts`, the reader's in order of preference (a Chinese one and Latin can both be
+ * read, each where a line has it: a Serbian translation of a Chinese film): each spoken or translation word that has
+ * a form in one of them shows the first such, and each spoken word's gloss likewise from its `glosses`. The same units
+ * where there is no script to read in or no word has a form in any. */
+export function inScript(units: Unit[], scripts: readonly string[]): Unit[] {
+	if (!scripts.some((script) => hasScript(units, script))) return units;
+	const first = <T>(forms: Record<string, T> | undefined) => {
+		const script = forms && scripts.find((s) => Object.hasOwn(forms, s));
+		return script ? forms![script] : undefined;
+	};
+	const shown = (w: Word): Word => { const form = first(w.scripts); return form ? { ...w, surface: form.surface, core: form.core } : w; };
 	return units.map((u) => ({ ...u,
-		src_words: u.src_words.map((w) => (w.glosses && Object.hasOwn(w.glosses, script) ? { ...w, gloss: w.glosses[script] } : w)),
-		tr_words: u.tr_words.map((w) => {
-			const form = w.scripts && Object.hasOwn(w.scripts, script) ? w.scripts[script] : undefined;
-			return form ? { ...w, surface: form.surface, core: form.core } : w;
-		}) }));
+		src_words: u.src_words.map((w) => { const gloss = first(w.glosses); return shown(gloss !== undefined ? { ...w, gloss } : w); }),
+		tr_words: u.tr_words.map(shown) }));
 }
 
 export interface Unit {
@@ -57,10 +63,13 @@ export interface Unit {
 	groups?: [number[], number[]][];
 }
 
-export interface RenderTranslation { kind: TranslationKind; language: string; units: Unit[] }
+/** `script`: for Chinese, the Han script its stored text is in (v3.ts Translation), where the pipeline recorded it. */
+export interface RenderTranslation { kind: TranslationKind; language: string; script?: HanScript; units: Unit[] }
 export interface Learnsub {
 	version: 3;
 	translations: RenderTranslation[];
+	/** for Chinese, the Han script the spoken lines are stored in (v3.ts SourceTrack), where the pipeline recorded it */
+	sourceScript?: HanScript;
 	/** the selected translation's units */
 	units: Unit[];
 	/** Selected audio track number in the original video, not the extracted upload. */
@@ -80,9 +89,15 @@ export const DEFAULT_THEME: Theme = defaultTheme;
  * code (fault.ts): only a cowatch peer's reaches a viewer, as a failed transfer. Version 2 and older came from
  * players whose translations were all English. */
 export function parseLearnsub(raw: unknown): Learnsub {
-	const d = raw as { version?: number; translations?: unknown; units?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number; signs?: unknown };
+	const d = raw as { version?: number; translations?: unknown; units?: unknown; sourceScript?: unknown; audioTrack?: number; subtitleOffsetSeconds?: number; signs?: unknown };
 	if (!d || typeof d !== 'object') throw new Fault('learnsub.notObject');
+	// A layer's Han script, absent from a host on a build from before they were recorded (2026-11-23).
+	const hanScript = (x: unknown): HanScript | undefined => {
+		if (x !== undefined && !HAN_SCRIPTS.includes(x as HanScript)) throw new Fault('learnsub.script');
+		return x as HanScript | undefined;
+	};
 	if (d.version !== undefined && d.version !== 1 && d.version !== 2 && d.version !== 3) throw new Fault('learnsub.newer');
+	const sourceScript = hanScript(d.sourceScript);
 	// A spoken word's aids were `kana` and `romaji` until 2026-11: a cowatch film put on before then has them so, in its
 	// source's browser and with its peers.
 	const named = (w: Word & { kana?: string; romaji?: string }): Word => {
@@ -102,7 +117,7 @@ export function parseLearnsub(raw: unknown): Learnsub {
 			const form = (w: unknown): w is { surface: string; core: string } => typeof (w as Word)?.surface === 'string' && typeof (w as Word)?.core === 'string';
 			const record = (x: unknown, fits: (v: unknown) => boolean) => x === undefined || (!!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(fits));
 			const glossed = (w: Word) => (w.gloss === undefined || typeof w.gloss === 'string') && record(w.glosses, (g) => typeof g === 'string');
-			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form) && ws.every(glossed)) || !tr_words.every((w: Word) => record(w.scripts, form)))
+			if (![src_words, tr_words].every(ws => Array.isArray(ws) && ws.every(form) && ws.every(glossed) && ws.every((w: Word) => record(w.scripts, form))))
 				throw new Fault('learnsub.words');
 			if (u.influence != null && (!Array.isArray(u.influence) || u.influence.length !== tr_words.length ||
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
@@ -117,7 +132,8 @@ export function parseLearnsub(raw: unknown): Learnsub {
 		if (!Array.isArray(d.translations)) throw new Fault('learnsub.noTranslation');
 		translations = d.translations.map((tr) => {
 			if (!tr || (tr.kind !== 'subtitles' && tr.kind !== 'gloss') || typeof tr.language !== 'string') throw new Fault('learnsub.translation');
-			return { kind: tr.kind, language: normalizeLanguage(tr.language), units: units(tr.units) };
+			const script = hanScript(tr.script);
+			return { kind: tr.kind, language: normalizeLanguage(tr.language), ...(script && { script }), units: units(tr.units) };
 		});
 	} else if (d.version === 2) {
 		const old = (d.translations ?? {}) as Record<string, unknown>;
@@ -127,6 +143,7 @@ export function parseLearnsub(raw: unknown): Learnsub {
 	if (!translations.length) throw new Fault('learnsub.noTranslation');
 	return {
 		version: 3, translations, units: translations[0].units,
+		...(sourceScript && { sourceScript }),
 		...(d.audioTrack !== undefined && { audioTrack: d.audioTrack }),
 		...(Number.isFinite(d.subtitleOffsetSeconds) && { subtitleOffsetSeconds: d.subtitleOffsetSeconds }),
 		// Signs that aren't sound are left out: the film plays without them.
