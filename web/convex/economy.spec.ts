@@ -968,6 +968,8 @@ describe('jobQ', () => {
 		const est = (a: { lang: string; srcChars?: number; hasSrcSubs: boolean; addition: boolean }) =>
 			predict(jobQ({ minutes: 10, hasTrSubs: false, ...a }, 600), DEFAULT_ESTIMATOR);
 		expect(est({ lang: 'zh', hasSrcSubs: false, addition: false })).toEqual({ transcribe: 20000, align: 0, gloss: 3000, readings: 0, influence: 240000 });
+		expect(est({ lang: 'zh', srcChars: 5000, hasSrcSubs: true, addition: false })).toEqual({ transcribe: 0, align: 8100, gloss: 2500, readings: 0, influence: 200000 });
+		expect(est({ lang: 'zh', srcChars: 5000, hasSrcSubs: false, addition: true })).toEqual({ transcribe: 0, align: 0, gloss: 2500, readings: 0, influence: 200000 });
 		expect(est({ lang: 'ja', srcChars: 5000, hasSrcSubs: true, addition: false })).toEqual({ transcribe: 0, align: 8100, gloss: 2500, readings: 0, influence: 200000 });
 		expect(est({ lang: 'ja', srcChars: 5000, hasSrcSubs: false, addition: true })).toEqual({ transcribe: 0, align: 0, gloss: 2500, readings: 0, influence: 200000 });
 		expect(est({ lang: 'yue', srcChars: 5000, hasSrcSubs: false, addition: true })).toEqual({ transcribe: 0, align: 0, gloss: 2500, readings: 0, influence: 200000 });

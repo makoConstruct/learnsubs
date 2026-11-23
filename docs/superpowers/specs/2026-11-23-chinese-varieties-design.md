@@ -285,21 +285,35 @@ A file may carry the same subtitles in simplified and in traditional. A job uses
 - Three guards on each chunk's text, as measured: a unit of 1 to 6 characters repeated 4 or more times is cut to two
   copies; runs in Thai, Cyrillic, kana, Hangul, Arabic and Devanagari are removed; a chunk with more than 9 tokens a
   second is dropped.
-- The text is then made traditional: `s2tw`, then a short list of Cantonese rules. The main
-  ones are 系 to 係 ("to be") except in words that keep 系 such as 系統 ("system"), and the particle spellings 噶 to 㗎
-  and 咧 to 呢; the list is the experiment's (`e1b-merge`, section 3), with the two rules it proposed and did not apply
-  (箇 to 個, and 只 to 隻 after 呢, 嗰 or 一, "this", "that", "one"). Measured without those two: 1.5 wrong characters
-  per 1,000. The source layer's `script` is `Hant`.
-- `relay.TRANSCRIBERS` and the site's cost estimate gain the model ($0.027 an audio hour).
+- The text is then made traditional: `s2tw`, then a short list of Cantonese rules (`han.CANTONESE`). The main
+  ones are 系 to 係 ("to be") except in words that keep 系 such as 系統 and 體系 ("system"), and the particle spellings
+  噶 to 㗎 and 咧 to 呢. The list started as the experiment's (`e1b-merge`, section 3), with the two rules it proposed
+  and did not apply (箇 to 個, and 只 to 隻 after 呢, 嗰 or 一, "this", "that", "one"), and changed during building: the
+  experiment's 系 rule looked for the words that keep 系 in the wrong place and never found them (體系 became 體係), and
+  is fixed; the rules for 嚇 "scare" and 吓 "huh?, a bit", for 鬱 (made 郁 "move", but kept in 陰鬱 "gloomy"), for the
+  particle 咧 and for 只 ("only", or a measure word) were revised from counts in the experiment's own transcripts and
+  from words they changed wrongly. Measured as the experiment had them, without the two it did not apply: 1.5 wrong
+  characters per 1,000. The source layer's `script` is `Hant`.
+- `relay.TRANSCRIBERS` and the site's cost estimate gain the model ($0.027 an audio hour). The price had been measured
+  on whole recordings; during building it was confirmed at exactly $0.027 an audio hour sent in the pipeline's chunks.
 
 ### Timing
 
-A language whose `times` is `aligner` has its transcript timed by `align_section`, as supplied subtitles are, not by
-`asr_section`. Each line is aligned inside its chunk's span, one chunk at a time. The aligner is MMS and its input is
-the existing Mandarin toneless pinyin of the characters (through `zh`'s romaniser on a simplified copy): on 2,732
-Cantonese words that put 94.2% within 100 ms of an independent recogniser's times, against 88.5% for Jyutping input
-and 67.8% for Qwen's aligner. The alignment gate does not apply to a transcript. The estimate for a transcribed
-Cantonese job includes the aligner's time, which a transcribed job in other languages does not have.
+A language whose `times` is `aligner` has a transcript with no word times of its own, so its words are timed as it is
+transcribed, before any of its lines is cut: each chunk's words are aligned by MMS inside the chunk's span
+(`align.chunk_words`). A word MMS has no letters for (a Latin word, the particle 㗎, 嗰 "that") is put beside the timed
+words either side of it. No word lasts longer than 1.0 s, and 0.3 s more for each character it says beyond its first,
+whether MMS timed it or not: MMS can stretch a word it barely hears over a silence. From there the transcript's lines
+are cut and timed by the same rules as any transcript's. The aligner's input is the existing Mandarin toneless pinyin
+of the characters (through `zh`'s romaniser on a simplified copy): on 2,732 Cantonese words of gpt-transcribe's text
+that put 94.2% of word starts within 100 ms of an independent recogniser's times (97.5% within 300 ms, 3.1% of words
+without a time of their own), against 88.5% for Jyutping input and 67.8% for Qwen's aligner. On Qwen's text of two
+300 s film excerpts (The Last Dance and Another World), against MAI's character times, 89.1% and 98.3% of word starts
+were within 100 ms (94.0% and 99.8% within 300 ms), 3.5% and 0.9% of words had no time of their own, and no line was
+over 7 s (the longest 4.28 and 3.76 s). This changed during building: the first design cut each chunk's lines before
+aligning them, on times shared out by characters, so the pause rules ran on invented times, and one line spanned a
+7.6 s silence. The alignment gate does not apply to a transcript. The estimate for a transcribed Cantonese job includes
+the aligner's time, which a transcribed job in other languages does not have.
 
 ### Words, readings, numbers
 
@@ -313,11 +327,18 @@ Cantonese job includes the aligner's time, which a transcribed job in other lang
   (Jyutping and Hong Kong spellings such as Chan, Wong, Mok), not pinyin.
 - **Jyutping.** ToJyutping run on the whole line, each word taking its characters' syllables, written with tone
   digits and a space between syllables ("keoi5 dei6" over 佢哋, "they"), with the experiment's override list (返
-  "back" faan1, 咪 "then" mai6, 唧 zek1, 坐 "sit" co5, a verb's 下 haa5) and 呀 read aa3. No model step: one made
-  readings worse. Expected: about 1.3 wrong readings per 100 characters of film dialogue.
+  "back" faan1, 咪 "then" mai6, 唧 zek1, 坐 "sit" co5, a verb's 下 haa5) and 呀 read aa3. Changed during building: a
+  verb's 下 is read after the verb's own override (坐下 "sit down" co5 haa5, where the experiment read zo6 haa5); 下
+  stays haa6 at the start of 下午 and 下晝 ("afternoon"), 下面 ("below") and 下次 ("next time") after a verb; and 吓 is
+  read by where it stands, haa2 "huh?" as an utterance of its own (first in the line, or after a mark or a space),
+  haa5 "a bit" after a word. No model step: one made readings worse. Expected: about 1.3 wrong readings per 100
+  characters of film dialogue.
 - **Numbers.** Digits are read by Cantonese rules (兩 before a measure word, clock time in five-minute units, 蚊 for
   dollars) for the reading and the aligner; the text keeps its digits. The rules are the experiment's `yue_numbers.py`
-  (34 of 36 held-out forms right, where today's Mandarin handling gets 10).
+  (34 of 36 held-out forms right, where today's Mandarin handling gets 10), fixed during building where a defect put a
+  wrong reading on a common line, each of its 221 measured forms reading as before: 7-11 and a floor (12/F, G/F)
+  beside a character (去7-11買嘢 "go to 7-Eleven to buy things"), 2.5個鐘 ("two and a half hours", read 兩個半鐘),
+  $3.50蚊 ("three dollars fifty", 蚊 said once) and a time with a full-width colon (3：15).
 - `compare_key` is toneless Jyutping, so spelling variants of one word compare equal.
 - The label of the reading switch is one new message, **"Jyutping"** (`site.reading.jyutping`), approved with D11.
 

@@ -84,4 +84,4 @@ export function review(code: string, english: Catalogue, messages: Catalogue, fr
 
 /** Latin words a message in another script may contain on their own: product, format and technical names. */
 const NAMES = new Set(['learnsub', 'learnsubs', 'archive', 'wikidata', 'webrtc', 'turn', 'mediasource', 'brave', 'chromium',
-	'vobsub', 'json', 'timings', 'space', 'furigana', 'romaji', 'pinyin']);
+	'vobsub', 'json', 'timings', 'space', 'furigana', 'romaji', 'pinyin', 'jyutping']);

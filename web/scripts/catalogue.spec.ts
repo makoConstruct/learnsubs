@@ -35,6 +35,7 @@ describe('the script a translation is written in', () => {
 		expect(wrongScript('sr', 'Pretraži Vikipediju')).toBe('PretražiVikipediju');
 		expect(wrongScript('sr', 'Претражи Wikidata')).toBeNull();
 		expect(wrongScript('ru', 'Wikidata')).toBeNull();
+		expect(wrongScript('ka', 'Pinyin, Jyutping')).toBeNull(); // the names of two reading aids
 		expect(wrongScript('ja', 'WebRTC TURN UDP')).toBeNull();
 	});
 });

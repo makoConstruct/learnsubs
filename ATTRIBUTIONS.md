@@ -54,8 +54,8 @@ its licence asks for.
   pipeline's image and run there.
 - Source: ToJyutping 3.2.0 by the Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID),
   <https://github.com/CanCLID/ToJyutping>. Its dictionary is built from rime-cantonese,
-  <https://github.com/rime/rime-cantonese>; the wheel does not say so, and this comes from the notes of the
-  project's Jyutping experiment.
+  <https://github.com/rime/rime-cantonese>, and is under that project's licence (below); the wheel itself does not
+  name rime-cantonese.
 - Licence: the code, BSD 2-Clause License, Copyright (c) 2024 Cantonese Computational Linguistics Infrastructure
   Development Workgroup (the wheel's `LICENSE`; its metadata names no licence). Its dictionary, as rime-cantonese's,
   Creative Commons Attribution 4.0 International, <https://creativecommons.org/licenses/by/4.0/>.
