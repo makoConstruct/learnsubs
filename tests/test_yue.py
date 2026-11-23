@@ -8,6 +8,8 @@ from pathlib import Path
 
 from opencc import OpenCC
 
+from learnsubs.langs import yue
+
 FIX = Path(__file__).parent / "fixtures" / "yue_numbers"
 _t2s = OpenCC("t2s")
 norm = lambda s: _t2s.convert(re.sub(r"[^\w]|_", "", s).lower())  # EXP/e10-numbers/scripts/score.py's comparison
@@ -504,11 +506,6 @@ class FilmWordsTest(unittest.TestCase):
     PyCantonese's below was printed by PyCantonese 5.0.0 on 2026-11-24."""
     cut = staticmethod(lambda tokenize, text: "|".join(w.core for w in tokenize(text)))
 
-    @classmethod
-    def setUpClass(cls):
-        global yue
-        from learnsubs.langs import yue
-
     def test_lexicon_is_e8_s(self):
         lines = Path("/Users/jmz/git/learnsubs/work/chinese-support/experiments/e8-segmentation/out/pyc_lexicon.txt")
         if not lines.exists():  # outside the tree: checked on the machine that has it
@@ -611,13 +608,31 @@ class FilmWordsTest(unittest.TestCase):
         verdicts[("禮同", "做喪禮", "")] = ["做喪禮"]
         self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做喪禮|喂")
 
-    def test_a_cut_of_the_three_that_keeps_its_neighbours_is_a_cut_of_the_word(self):
-        """咪就行外人同行內人嘅分別咯 "that's the difference between an outsider and an insider to the trade":
-        PyCantonese 咪|就|行外人|同行內人|嘅|分別|咯."""
-        line = "咪就行外人同行內人嘅分別咯。"
-        verdicts = {("就", "行外人", "同行內人"): ["就", "行外人", "同行內人"],  # the tokenizer's own cut, given back
-                    ("行外人", "同行內人", "嘅"): ["行外人", "同", "行內人", "嘅"]}
-        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "咪|就|行外人|同|行內人|嘅|分別|咯")
+    def test_a_recut_keeps_the_cut_of_a_neighbour_it_gives_back_as_it_was(self):
+        """做婚 is cut 做|婚 by its own verdict; 禮同's re-cut gives 做婚 back as it was shown, and cuts 做喪禮: 做婚 keeps
+        its own cut, which the re-cut, whose model saw 做婚 as one, says nothing about."""
+        line = "做婚禮同做喪禮，喂。"
+        verdicts = {("", "做婚", "禮同"): ["做", "婚"], ("做婚", "禮同", "做喪禮"): ["做婚", "禮", "同", "做", "喪禮"]}
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做|喪禮|喂")
+
+    def test_names_as_long_are_placed_leftmost_first(self):
+        """志斌哥同陳大文哥 "Brother Chi-bun and Brother Tai-man Chan", with 志斌, 斌哥 "Brother Bun", 文哥 "Brother Man" and
+        大文 all names: 志斌 starts before 斌哥, and 大文 before 文哥, so those are placed (and 陳 joins 大文), whatever
+        order the names are given in."""
+        names = ["志斌", "斌哥", "文哥", "大文"]
+        for order in (names, names[::-1], names[1::2] + names[::2]):
+            self.assertEqual(self.cut(yue.knowing(dict.fromkeys(order, "")), "志斌哥同陳大文哥"), "志斌|哥|同|陳大文|哥")
+            self.assertEqual(yue.guessed("志斌哥同陳大文哥", order), [])
+
+    def test_the_placement_is_the_same_in_every_process(self):
+        """A set of strings is ordered differently in each process (PYTHONHASHSEED): the cut must not follow it, or a
+        paid run and its offline replay would ask the model different things."""
+        import subprocess, sys
+        script = ("from learnsubs.langs import yue; n = {'志斌': '', '斌哥': '', '文哥': '', '大文': '', '陳大': ''}; "
+                  "print([w.core for w in yue.knowing(n)('志斌哥同陳大文哥')], yue.guessed('斌哥同志斌哥', n))")
+        out = {subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True,
+                              env={**__import__("os").environ, "PYTHONHASHSEED": seed}).stdout for seed in "1234"}
+        self.assertEqual(len(out), 1, out)
 
     def test_a_recut_as_long_as_the_three_is_cut_at_its_lengths(self):
         # the model mends a character as it answers: 机 simplified for 機
@@ -698,7 +713,10 @@ class ReadingsTest(unittest.TestCase):
         from learnsubs.langs import yue
         line = "咪就行外人同行內人嘅分別咯。"  # "that's the difference between an outsider and an insider to the trade"
         self.assertEqual([yue.jyutping(line)[i] for i in (2, 5, 6)], ["hong4", "tung4", "hong4"])
-        self.assertEqual(yue.jyutping("我哋同行")[3], "hong4")  # "we're in the same trade"
+        # 同 "with" before another 行 word is left as ToJyutping reads it
+        for line in ("同行政長官", "同行李", "同行動"):  # "with the Chief Executive", "with the luggage", "with the operation"
+            self.assertEqual(yue.jyutping(line)[1], "hang4", line)
+        self.assertEqual(yue.jyutping("同行外人")[:2], ["tung4", "hong4"])  # "and outsiders"
         for word, reading in (("行業", "hong4"), ("行情", "hong4"), ("銀行", "hong4"), ("行家", "hong4"),
                               ("行街", "haang4"), ("進行", "hang4")):  # left as ToJyutping reads them
             self.assertEqual(yue.jyutping(word)[word.index("行")], reading, word)

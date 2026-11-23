@@ -6,7 +6,7 @@ Each part rests on an experiment in work/chinese-support/experiments:
 - Jyutping over each word (E7): ToJyutping 3.2.0 on the whole line, with a reviewed override list (返 faan1 "back", 咪
   mai6 "isn't it", 唧 zek1, 坐 co5 "sit", and 下 haa5 "a bit" after 23 verbs: 睇下 "have a look") and 呀 read aa3.
   About 1.3 wrong readings per 100 characters on film (medium confidence; about 2 without the overrides). And words
-  real runs read wrong (_WORDS): the particle 咯 lo3, 行 hong4 "trade" in 行外人 "outsider", 行內人, 同行.
+  real runs read wrong (_WORDS): the particle 咯 lo3, 行 hong4 "trade" in 行外人 "outsider" and 行內人 "insider".
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
@@ -43,10 +43,12 @@ _OVERRIDES = {"返": "faan1", "咪": "mai6", "唧": "zek1", "坐": "co5"}
 # Words read wrong in real runs (The Last Dance, two paid excerpts, 2026-11-24): the particle 咯 lo3, read gok1 each
 # time (6 of 6), but in 咯血 "cough blood" and 咯痰 "cough phlegm", left as ToJyutping reads them; 行 hong4 "trade" in
 # 行外人 "outsider to the trade" (read haang4 "walk") and 行內人 "insider", read hang4 after 同 "and" (同行內人: ToJyutping
-# took 同行 tung4 hang4 "travel together"). 同行 is read as Hong Kong mostly means it, "of the same trade" (as
-# rime-cantonese reads it); 行業 "industry", 行情 "market", 銀行 "bank", 一行 and 行家 "people in the trade" were right.
+# took 同行 tung4 hang4 "travel together" as a word before it reached 行內人: so 同 before those four is an entry of its
+# own). 同行 alone is left as ToJyutping reads it: a bare entry made 同行李 "with the luggage", 同行政長官 "with the Chief
+# Executive" hong4. 行業 "industry", 行情 "market", 銀行 "bank", 一行 and 行家 "people in the trade" were right.
 _WORDS = {"咯": "lo3", "咯血": "gok1 hyut3", "咯痰": "gok1 taam4", "行內": "hong4 noi6", "行外": "hong4 ngoi6",
-          "行內人": "hong4 noi6 jan4", "行外人": "hong4 ngoi6 jan4", "同行": "tung4 hong4"}
+          "行內人": "hong4 noi6 jan4", "行外人": "hong4 ngoi6 jan4", "同行內": "tung4 hong4 noi6",
+          "同行外": "tung4 hong4 ngoi6", "同行內人": "tung4 hong4 noi6 jan4", "同行外人": "tung4 hong4 ngoi6 jan4"}
 _VERBS_A_BIT = "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學望揾"
 # Words that start with 下 haa6, which stay so after those verbs: "afternoon", "below", "next time", "afternoon"
 # (飲下午茶 "have afternoon tea"). Not 下一 or 下個: 睇下一個 is as often "take a look at one" as "see the next". Not 下邊
@@ -299,18 +301,20 @@ def nameable(word: str) -> bool:
     return _nameable(word, None)
 
 
-def _forms(names, script: str | None) -> list[tuple[str, ...]]:
-    """Each name as the lines write it and as their analysis copy has it, longest first."""
-    return sorted({(n, _analysis(n, script)) for n in names if n}, key=lambda f: -len(f[0]))
+def _forms(names, script: str | None) -> list[tuple[str, str]]:
+    """Each name as the lines write it and as their analysis copy has it, longest first, then by the string: an order
+    fixed by the names alone (a set's order changes from one process to the next)."""
+    return sorted({(n, _analysis(n, script)) for n in names if n}, key=lambda f: (-len(f[0]), f))
 
 
 def _named(text: str, a: str, start: int, end: int, forms) -> list[list]:
     """The words of the stretch a[start:end] of `a` (`text`'s analysis copy): PyCantonese's, with each of the film's
     names (forms: _forms) a word wherever a line writes it, [start, end, whether it is a name] each.
 
-    The longest name first, then left to right; never over a name already placed, and never where it would cut inside
-    a word of PyCantonese's that is a lexicon word of 2 characters or more (大家|明白 "everyone understands" keeps the
-    name 家明 out). A word PyCantonese guessed is cut at the name's edges (郭文|玥嗎 with 郭文玥: 郭文玥|嗎).
+    The longest name first, then, among names as long, the leftmost (志斌|哥 "Chi-bun, brother" with 志斌 and 斌哥
+    "Brother Bun" both names: a reader meets 志斌 first); never over a name already placed, and never where it would
+    cut inside a word of PyCantonese's that is a lexicon word of 2 characters or more (大家|明白 "everyone understands"
+    keeps the name 家明 out). Fixed by the line and the names, whatever order they come in. A word PyCantonese guessed is cut at the name's edges (郭文|玥嗎 with 郭文玥: 郭文玥|嗎).
     Positions, not a search for each word in the line: E8's `with_names` searched, and gave the words back unchanged
     where one wasn't found."""
     bounds, k = [start], start
@@ -319,10 +323,11 @@ def _named(text: str, a: str, start: int, end: int, forms) -> list[list]:
         bounds.append(k)
     lexical = [(s, e) for s, e in zip(bounds, bounds[1:]) if e - s > 1 and a[s:e] in _lexicon()]
     taken, places = set(), []
-    for form in forms:
-        n = len(form[0])
-        for s in range(start, end - n + 1):
-            if ((text[s:s + n] in form or a[s:s + n] in form) and not taken.intersection(range(s, s + n))
+    for n in sorted({len(form[0]) for form in forms}, reverse=True):
+        found = sorted((s, form) for form in forms if len(form[0]) == n for s in range(start, end - n + 1)
+                       if text[s:s + n] in form or a[s:s + n] in form)
+        for s, _ in found:
+            if (not taken.intersection(range(s, s + n))
                     and not any(ws < s < we or ws < s + n < we for ws, we in lexical)):
                 taken.update(range(s, s + n))
                 places.append((s, s + n))
@@ -370,8 +375,8 @@ def guessed(text: str, names=()) -> list[tuple[str, str, str]]:
 # not transcripts; work/chinese-varieties-4b/glued): of the 179 places guessed there, 102 glue words together (a firm
 # boundary of the reference inside) and 64 are words. At 28, 89 glues are cut and 25 words kept (114 of 166 right, the
 # best, as at 16: 92 and 22, which cuts 2 more words where the reference keeps them whole). It is a weak sign: 13 to 30
-# all give 112 to 114. On UD's 80 lines, which did not choose it, 32 of 42 glues are cut and 3 of 7 words kept (16 to 28
-# the same). HKCanCor writes some particles otherwise than films do (來 for 嚟, 喇 for 啦, 𡃉 for 㗎), so those are
+# all give 112 to 114. On UD's 80 lines, which did not choose it, 32 of 42 glues are cut and 3 of 7 words kept (35 of
+# 49; 16 to 28 the same), and cutting every guess would do better there: 41 of 49 (UD's guesses are nearly all glues). HKCanCor writes some particles otherwise than films do (來 for 嚟, 喇 for 啦, 𡃉 for 㗎), so those are
 # rare there: 機嚟 is cut by 機 (65), 走啦 by 走 (70), 無辜㗎 by 㗎 (56).
 GLUED = 28
 
@@ -431,16 +436,19 @@ def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dic
         lengths = [len(p) for p in parts] if isinstance(parts, list) and parts and all(
             isinstance(p, str) and p for p in parts) else None
         s0, e0 = words[b][0] if b is not None else s, words[f][1] if f is not None else e
-        if lengths and (s0, e0) != (s, e) and sum(lengths) == e0 - s0:  # a cut of the three
-            first, last = lengths[0] if b is not None else 0, lengths[-1] if f is not None else 0
-            if (b is None or first == s - s0) and (f is None or last == e0 - e):  # both neighbours kept: of the word
-                lengths = lengths[b is not None:len(lengths) - (f is not None)]
-            elif not took.intersection({b, f}):
-                cuts = (cuts - set(range(s0 + 1, e0))) | {s0 + sum(lengths[:k]) for k in range(len(lengths))}
+        # A cut of the three (a re-cut). One that keeps both neighbours as they were reaches here only from a direct
+        # caller: vocab.judged gives such a cut as a verdict on the word, which is what `words` holds in a job.
+        if lengths and (s0, e0) != (s, e) and sum(lengths) == e0 - s0:
+            if took.intersection({b, f}):  # its neighbour is no longer as it was asked about: no verdict on the word
+                lengths = None
+            else:
+                parts = {(s0 + sum(lengths[:k]), s0 + sum(lengths[:k + 1])) for k in range(len(lengths))}
+                # a neighbour the re-cut gives back as it was shown keeps its own cut (an earlier guess's verdict)
+                kept = set().union(*(range(words[j][0] + 1, words[j][1]) for j in (b, f)
+                                     if j is not None and tuple(words[j][:2]) in parts))
+                cuts = (cuts - (set(range(s0 + 1, e0)) - kept)) | {p for p, _ in parts}
                 took.update(j for j in (b, i, f) if j is not None)
                 continue
-            else:  # its neighbour is no longer as it was asked about: its re-cut is no verdict on the word
-                lengths = None
         if not lengths or sum(lengths) != e - s:
             lengths = _unglue(a[s:e], own)[0]
         elif lengths == [2]:

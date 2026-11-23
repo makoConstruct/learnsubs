@@ -539,6 +539,13 @@ class FilmTest(unittest.TestCase):
         self.film([(5000, 7000, line)], lang=lang)
         self.assertIn("\n0: 機嚟   between: - and 㗎   in: 機嚟㗎\n", self.prompts()[1])
 
+    def test_a_language_s_guesses_never_mix_words_alone_and_with_neighbours(self):
+        lang = replace(ZH, guessed=lambda text, names=(): [("司", "機嚟", "㗎"), "這新"],
+                       knowing=lambda names, words: ZH.tokenize)
+        self.listed, self.verdicts = [], {}
+        with self.assertRaisesRegex(ValueError, "some guesses come with their neighbours and some without"):
+            self.film([(5000, 7000, "佢係咪的士司機嚟㗎")], lang=lang)
+
     def test_a_cantonese_film_s_words(self):
         """Cantonese's own rules (learnsubs/langs/yue.py): PyCantonese cuts 李嘉誠同梁振英都係香港人 "Li Ka-shing and Leung
         Chun-ying are both Hong Kongers" as 李|嘉誠|同梁振英都|係|香港人, and 佢係咪的士司機嚟㗎 "is he a taxi driver?"

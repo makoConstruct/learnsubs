@@ -522,7 +522,8 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
             guess["places"] += 1
     # A language's guesses are all words alone (Mandarin's) or all with their neighbours (Cantonese's): a batch's prompt
     # is chosen by its guesses, and a mix in one batch would show the words alone the paragraph about neighbours
-    assert len({isinstance(g, tuple) for g in guesses}) < 2, "a language's guesses come with neighbours or never"
+    if len({isinstance(g, tuple) for g in guesses}) > 1:
+        raise ValueError(f"{lang.code}: some guesses come with their neighbours and some without")
     known = KNOWN.format(names=", ".join(names)) if names else ""
     items = list(guesses.items())
     batches = [items[k:k + BATCH] for k in range(0, len(items), BATCH)]
