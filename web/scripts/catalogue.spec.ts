@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { convert } from '../src/lib/scripts';
-import { checkTranslation, review, wrongScript } from './catalogue';
+import { catalogueLanguage, checkTranslation, review, wrongScript } from './catalogue';
 
 describe('a translated message', () => {
 	it('passes when it parses and takes the same arguments', () => {
@@ -39,6 +39,42 @@ describe('the script a translation is written in', () => {
 	});
 });
 
+describe('the language and script of a catalogue', () => {
+	it('is a registry language and its script, or the language and script the registry names a catalogue for', () => {
+		expect(catalogueLanguage('zh')).toEqual({ language: 'zh', script: 'Hans' });
+		expect(catalogueLanguage('zh-Hant')).toEqual({ language: 'zh', script: 'Hant' });
+		expect(catalogueLanguage('sr')).toEqual({ language: 'sr', script: 'Cyrl' });
+		expect(catalogueLanguage('xx')).toBeUndefined();
+	});
+});
+
+describe('simplified and traditional Chinese characters', () => {
+	// Both are the Unicode script Han: told apart by the characters only one of them writes (han_scripts.json).
+	it('catches the characters only the other script writes', () => {
+		expect(wrongScript('zh-Hant', '这是简体')).toBe('这');
+		expect(wrongScript('zh-Hant', '這是简体字')).toBe('简体');
+		expect(wrongScript('yue', '呢个系粤语')).toBe('个');
+		expect(wrongScript('zh', '这是繁體')).toBe('體');
+		expect(wrongScript('zh', '{n, plural, other {# 個這}}')).toBe('個這');
+	});
+	it('passes each catalogue in its own script', () => {
+		expect(wrongScript('zh-Hant', '這是繁體 {n, number}')).toBeNull();
+		expect(wrongScript('zh', '这是简体')).toBeNull();
+		expect(wrongScript('yue', '呢個係粵語')).toBeNull();
+	});
+	it('passes the characters Cantonese writes that the tables call simplified', () => {
+		for (const word of ['食晒', '嚇吓', '响度', '糯米糍', '恒生', '叱咤']) expect(wrongScript('yue', word), word).toBeNull();
+	});
+	it('passes the characters both scripts write, in every Chinese catalogue', () => {
+		for (const code of ['zh', 'zh-Hant', 'yue']) expect(wrongScript(code, '字幕'), code).toBeNull();
+	});
+	it('still flags a message all in Latin words that are not names', () => {
+		expect(wrongScript('zh', 'Search Wikipedia')).toBe('SearchWikipedia');
+		expect(wrongScript('zh-Hant', 'Search Wikipedia')).toBe('SearchWikipedia');
+		expect(wrongScript('zh-Hant', 'WebRTC TURN')).toBeNull();
+	});
+});
+
 describe('a catalogue against English', () => {
 	const english = { 'a.kept': 'Player', 'a.reworded': 'Added to entry {no}.', 'a.new': 'Sync' };
 	const from = { 'a.kept': 'Player', 'a.reworded': 'Added to {no}.' };
@@ -50,6 +86,10 @@ describe('a catalogue against English', () => {
 	it('still refuses an older translation that no longer takes its English\'s arguments, or is in another script', () => {
 		expect(review('is', { 'a.reworded': 'Added to entry {no} of {total}.' }, german, from).problems).toEqual(['a.reworded: arguments: missing total, unknown -']);
 		expect(review('is', english, { ...german, 'a.reworded': 'Добавлено в {no}.' }, from).problems).toEqual(['a.reworded: letters from another script: Добавленов']);
+	});
+	it('says once that it cannot tell the script of a catalogue the registry does not know', () => {
+		expect(review('xx', english, { ...german, 'a.new': '同步' }, from).problems).toEqual([
+			'xx: the registry (languages.json) names no such language or catalogue, so its script is not checked']);
 	});
 });
 
