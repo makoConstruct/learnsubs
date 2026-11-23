@@ -59,3 +59,12 @@ its licence asks for.
 - Licence: the code, BSD 2-Clause License, Copyright (c) 2024 Cantonese Computational Linguistics Infrastructure
   Development Workgroup (the wheel's `LICENSE`; its metadata names no licence). Its dictionary, as rime-cantonese's,
   Creative Commons Attribution 4.0 International, <https://creativecommons.org/licenses/by/4.0/>.
+
+## cantonesedetect
+
+- What: the check that a gloss asked for in Cantonese is Cantonese, not standard written Chinese
+  (`langs.wrong_variety`), by cantonesedetect's detector, installed in the pipeline's image and run there.
+- Source: cantonesedetect 1.1.2 by Chaak Ming Lau, Mingfei Lau and Ann Wai Huen To,
+  <https://pypi.org/project/cantonesedetect/1.1.2/>.
+- Licence: MIT License, Copyright (c) 2024 粵語計算語言學基礎建設組 (CanCLID), the Cantonese Computational Linguistics
+  Infrastructure Development Workgroup (the wheel's `LICENSE`; its metadata names no licence).

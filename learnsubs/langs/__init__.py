@@ -131,6 +131,28 @@ def wrong_script(code: str, lines: list[str], script: str | None = None) -> str 
     return None
 
 
+@functools.cache
+def _cantonese_detector():
+    from cantonesedetect import CantoneseDetector  # only a Cantonese gloss needs it
+    return CantoneseDetector()
+
+
+def cantonese_label(lines: list[str]) -> str:
+    """cantonesedetect's label for `lines` read as one text, joined with "，" (cantonese, swc for standard written
+    Chinese, mixed or neutral), with its defaults, as gloss experiment E6 measured it."""
+    return str(_cantonese_detector().judge("，".join(lines)))
+
+
+def wrong_variety(code: str, lines: list[str]) -> str | None:
+    """Why `lines`, a batch written in language `code`, are not in its variety, or None. Labels only, never the text.
+    Only Cantonese is checked: written in traditional characters as written Chinese is, the gloss model often answers
+    in written Chinese, whose script passes (wrong_script)."""
+    if code != "yue":
+        return None
+    label = cantonese_label(lines)
+    return None if label == "cantonese" else f"cantonesedetect labels the lines {label}, not cantonese"
+
+
 def info(code: str) -> dict:
     """languages.json's entry for `code`: name, aliases, script, and rtl and segmenter where they apply."""
     return REGISTRY[code]

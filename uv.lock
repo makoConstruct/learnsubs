@@ -163,6 +163,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cantonesedetect"
+version = "1.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/56/eb/f44e424c0c0d3ed512580c733d60b66380cbc062b3bf5a91279ad40c6143/cantonesedetect-1.1.2.tar.gz", hash = "sha256:3f13a795f8cb71d201e1e00e316402c58d3901fe6f7131f52589d70179e89e7b", size = 16736, upload-time = "2024-12-05T20:00:32.744Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0d/e2/adbac8b2fc3a24b8ffc4c603d6fa1692d19df0743d0669a95514b5d635b0/cantonesedetect-1.1.2-py3-none-any.whl", hash = "sha256:732efddb604d54a232840ced7d705c103d971a9a3f11ec778e70e33933f85e04", size = 14097, upload-time = "2024-12-05T20:00:31.109Z" },
+]
+
+[[package]]
 name = "cbor2"
 version = "6.1.5"
 source = { registry = "https://pypi.org/simple" }
@@ -742,6 +751,7 @@ source = { editable = "." }
 dependencies = [
     { name = "audio-separator", extra = ["cpu"] },
     { name = "audioread" },
+    { name = "cantonesedetect" },
     { name = "cn2an" },
     { name = "cryptography" },
     { name = "fugashi", extra = ["unidic-lite"] },
@@ -775,6 +785,7 @@ dependencies = [
 requires-dist = [
     { name = "audio-separator", extras = ["cpu"], specifier = ">=0.30" },
     { name = "audioread", specifier = ">=3.1.0" },
+    { name = "cantonesedetect", specifier = "==1.1.2" },
     { name = "cn2an", specifier = ">=0.5.24" },
     { name = "cryptography", specifier = ">=46" },
     { name = "fugashi", extras = ["unidic-lite"], specifier = ">=1.3" },

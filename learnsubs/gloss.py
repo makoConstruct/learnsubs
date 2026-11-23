@@ -6,6 +6,12 @@ batches, each with the lines just before and after it for context. The prompt na
 answer in another script is asked for again (langs.wrong_script): on 2026-11-10 the model wrote Serbian in Latin
 letters every time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script);
 told to write simplified Chinese characters, it wrote 3 batches of 141 in traditional (alicesteve-s01e01-en, s01e02-en).
+A gloss asked for in Cantonese is also checked to be Cantonese (langs.wrong_variety: cantonesedetect on the batch), as
+the model often writes standard written Chinese, in the same traditional characters, instead: on 30-line batches the
+check gave 1 false alarm in 48 good batches and caught every batch with 6 or more written-Chinese lines in 30
+(work/chinese-support/experiments/e6-gloss, out/gate.md). A batch it doesn't find Cantonese is asked again as one in the
+wrong script is, but when the tries run out the last answer in the right script is kept: the check errs on short lines,
+and a gloss shouldn't fail on it.
 
 The prompt asks for grammatical English in English word order: asked for a translation "as literal as readable
 English allows", keeping "the order of ideas", the model sometimes wrote a whole batch word for word ("I young was",
@@ -23,7 +29,7 @@ from pathlib import Path
 import httpx
 import pysubs2
 
-from . import langs
+from . import langs, trace
 from .text import load_cues
 from .credentials import is_offline, provider, sending
 
@@ -42,7 +48,8 @@ CACHE = Path("work/cache/gloss")
 BATCH = 30    # cues per request
 CONTEXT = 8   # cues before the batch, shown but not glossed
 AFTER = 3     # and after it
-ANSWERS = 4   # asked for, per batch, before a miscounted one is split up or one in the wrong script fails the gloss
+ANSWERS = 4   # asked for, per batch, before a miscounted one is split up, one in the wrong script fails the gloss, or
+              # one in the wrong variety is kept
 ATTEMPTS = 5  # per request, 2, 4, 8 and 16 s apart, on transport errors, 408, 429 and 5xx
 
 PROMPT = """You write a gloss of {L} film subtitles for people learning {L}: a close {T} translation of each line, read
@@ -125,6 +132,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
+    kept = None  # (lines, answer, attempt, why) of the last answer in the right script but not the language's variety
     unkept = False  # in an offline run (the debugger's): a request of this batch's wasn't in the cache
     for attempt in range(ANSWERS):
         path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
@@ -149,11 +157,25 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
             lines, off = None, None
         if lines is not None:
             off = langs.wrong_script(tr.code, lines, tr.script)
-            if not off:
+            why = None if off else langs.wrong_variety(tr.code, lines)
+            if not off and not why:
                 path.write_text(json.dumps(res))
                 return lines
-            print(f"  gloss: asked again, {off}", flush=True)
+            if why:
+                kept = (lines, res, attempt, why)
+            print(f"  gloss: asked again, {off or why}", flush=True)
         body["seed"] = attempt + 1  # vary the request so the retry isn't identical
+    if kept:  # the variety check errs on short lines: the last answer in the right script is better than none
+        lines, res, attempt, why = kept
+        if attempt < ANSWERS - 1 and is_offline():
+            # Found under an earlier request, as code without the check cached it: the run that paid asked again,
+            # and kept what it kept under the batch's last request, which isn't in the cache (counted, Offline raised)
+            sending("gloss")
+        path.write_text(json.dumps(res))  # under the batch's last request (the loop's last path), where a replay finds it
+        trace.note("gloss.variety", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), label=langs.cantonese_label(lines),
+                   tries=ANSWERS)
+        print(f"  gloss: kept, {why}, {ANSWERS} times", flush=True)
+        return lines
     if off:  # smaller batches wouldn't change the script, and a wrong one is no gloss
         if unkept:
             sending("gloss")  # offline: the run that paid asked again, with a request not in the cache (counted)

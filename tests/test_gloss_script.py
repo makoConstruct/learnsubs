@@ -1,5 +1,6 @@
 """A gloss is written in its language's script: the prompt names it, and an answer in another script is asked for
-again, never cached, and fails the gloss if it keeps coming."""
+again, never cached, and fails the gloss if it keeps coming. A gloss asked for in Cantonese is also checked to be
+Cantonese, not written Chinese: asked again the same way, but the last answer is kept when the tries run out."""
 import asyncio
 import copy
 import json
@@ -11,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from learnsubs import credentials, gloss, langs
+from learnsubs import credentials, gloss, langs, trace
 from learnsubs.text import Cue
 
 LANG = langs.get("en")
@@ -40,6 +41,17 @@ TRADITIONAL_E01 = ["根據她說的，她的原話，不是我的。", "他說�
 # you think Daniel will punch me?", "Oh, it's Steve.")
 SIMPLIFIED = ["还没，还没到，妈。", "谢谢，奶奶。很高兴见到你。", "——我去接他。——他知道怎么来这儿。", "不，你说得对。这绝对是个陷阱。",
               "你觉得丹尼尔会揍我吗？", "哦，是史蒂夫。"]
+# The Last Dance, 550-850 s: the film's written-Chinese subtitles, and what the speakers said, as Qwen wrote it
+# ("to earn others' respect", "you must first respect yourself!", "why the outburst?", "the brat won't shape up, don't
+# ask", "how was that kid yesterday?", "I don't think he'll last long", "don't ever use the word 'partner'", "you're my
+# only partner in this life")
+WRITTEN = ["想要得到別人尊重", "就必須先尊重自己！", "為什麼大發雷霆了？", "臭小子不長進，別提了", "昨天那小子怎樣？",
+           "我覺得他幹不了多久", "千萬別用「搭檔」這個詞", "我這輩子只有你一個搭檔"]
+# ("we want people's respect,", "first you have to respect yourself,", "the brat's no good,", "how's that young guy
+# today?", "don't ever use the word 'partner'!", "you're my only partner in this life", "so could you help bring him
+# along?", "I'd say he won't last long": two lines of Qwen's, run together)
+SPOKEN = ["我哋要人尊重啊，", "首先都要尊重自己先得㗎，", "衰仔唔生事，", "今日嗰靚仔點啊？", "千祈唔好嚟拍檔呢個字啊！",
+          "我今生今世淨係得你係拍檔嘅啫～", "咁你幫手逗下人得唔得啊？", "我話覺得佢唔住得耐嘅。"]
 
 
 class WrongScriptTest(unittest.TestCase):
@@ -155,15 +167,29 @@ class WrongScriptTest(unittest.TestCase):
         self.assertEqual(langs.wrong_script("zh", SIMPLIFIED, "Hant"), langs.wrong_script("yue", SIMPLIFIED))
 
 
+class VarietyTest(unittest.TestCase):
+    def test_written_chinese_is_not_cantonese(self):
+        self.assertEqual(langs.wrong_variety("yue", WRITTEN), "cantonesedetect labels the lines swc, not cantonese")
+        self.assertIsNone(langs.wrong_variety("yue", SPOKEN))
+        self.assertIsNone(langs.wrong_variety("zh", WRITTEN))   # no other language is checked
+        self.assertIsNone(langs.wrong_variety("en", ["Hello."]))
+
+
+def key(request):
+    """The name gloss_batch caches an answer under, for the request it was the answer to."""
+    return gloss.hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+
+
 def answer(lines, cost=0.001):
     body = {"choices": [{"message": {"content": json.dumps({"lines": lines}, ensure_ascii=False)}}], "usage": {"cost": cost}}
     return SimpleNamespace(status_code=200, json=lambda: body, text="")
 
 
 class GlossScriptTest(unittest.TestCase):
-    def batch(self, target, *answers, cues=3, region=None):
+    def batch(self, target, *answers, cues=3, region=None, cache=None):
         """gloss_batch into `target` (of `region`) with the provider giving `answers` in turn: what it returned or
-        raised, each cost reported, the requests sent, what was cached, and what it printed."""
+        raised, each cost reported, the requests sent, what was cached, and what it printed. The cache is a new one,
+        or the directory `cache`; self.keys is what the cached answers are named."""
         spent, calls, printed = [], [], []
 
         class Client:
@@ -171,7 +197,7 @@ class GlossScriptTest(unittest.TestCase):
                 calls.append(copy.deepcopy(json))  # the request as sent: gloss_batch changes it for the next
                 return answers[len(calls) - 1]
 
-        with tempfile.TemporaryDirectory() as temp, patch.object(gloss, "CACHE", Path(temp)), \
+        with tempfile.TemporaryDirectory() as temp, patch.object(gloss, "CACHE", Path(cache or temp)), \
                 patch("asyncio.sleep", AsyncMock()), patch("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a)))):
             try:
                 tr = langs.translation(target, region=region)
@@ -179,7 +205,9 @@ class GlossScriptTest(unittest.TestCase):
                                                     [Cue(i, i + 1, f"line {i}") for i in range(cues)], gloss.Tally(spent.append)))
             except RuntimeError as e:
                 out = e
-            cached = [json.loads(p.read_text())["choices"][0]["message"]["content"] for p in Path(temp).iterdir()]
+            files = sorted(Path(cache or temp).iterdir())
+            cached = [json.loads(p.read_text())["choices"][0]["message"]["content"] for p in files]
+            self.keys = [p.stem for p in files]
         return out, spent, calls, cached, printed
 
     def test_the_prompt_names_the_script(self):
@@ -256,6 +284,84 @@ class GlossScriptTest(unittest.TestCase):
         out, _, calls, _, _ = self.batch("sr", *[answer(SERBIAN[:2])] * 4, answer(SERBIAN[:1]), answer(SERBIAN[1:]))
         self.assertEqual(out, SERBIAN)
         self.assertEqual(len(calls), 6)
+
+    def test_a_cantonese_gloss_in_written_chinese_is_asked_for_again(self):
+        out, spent, calls, cached, printed = self.batch("yue", answer(WRITTEN), answer(SPOKEN), cues=len(SPOKEN))
+        self.assertEqual(out, SPOKEN)
+        self.assertEqual((len(calls), len(spent)), (2, 2))
+        self.assertEqual(self.keys, [key(calls[1])])  # the second answer, under its own request
+        self.assertEqual(printed, ["  gloss: asked again, cantonesedetect labels the lines swc, not cantonese"])
+
+    def test_the_last_answer_that_passed_the_script_check_is_kept(self):
+        with tempfile.TemporaryDirectory() as where, trace.recording(Path(where)):
+            out, spent, calls, cached, printed = self.batch("yue", *[answer(WRITTEN)] * 4, cues=len(SPOKEN))
+            notes = [json.loads(line) for line in (Path(where) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(out, WRITTEN)  # not a RuntimeError: the detector errs on short lines, and a gloss shouldn't fail on it
+        self.assertEqual((len(calls), len(spent)), (4, 4))
+        self.assertEqual(calls[3]["seed"], 3)
+        self.assertEqual(self.keys, [key(calls[3])])  # under the batch's last request, so an offline replay finds it
+        self.assertEqual([n["kind"] for n in notes], ["gloss.variety"])
+        self.assertEqual({k: v for k, v in notes[0].items() if k != "at"},
+                         {"kind": "gloss.variety", "t0": 0, "t1": len(SPOKEN), "lines": len(SPOKEN), "label": "swc", "tries": 4})
+        self.assertEqual(printed, ["  gloss: asked again, cantonesedetect labels the lines swc, not cantonese"] * 4
+                         + ["  gloss: kept, cantonesedetect labels the lines swc, not cantonese, 4 times"])
+        self.assertFalse(set("".join(printed) + json.dumps(notes, ensure_ascii=False)) & set("".join(WRITTEN)))  # no text of theirs
+
+    def test_an_answer_in_the_wrong_script_after_one_kept_does_not_fail_the_gloss(self):
+        second = WRITTEN[1:] + WRITTEN[:1]  # another answer in written Chinese, to tell the two apart
+        out, _, calls, _, printed = self.batch("yue", answer(WRITTEN), answer(second), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5]),
+                                               answer(SIMPLIFIED[:3] + SIMPLIFIED[:5]), cues=len(SPOKEN))
+        self.assertEqual(out, second)  # the last that passed the script check
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(self.keys, [key(calls[3])])
+        self.assertEqual(printed[-1], "  gloss: kept, cantonesedetect labels the lines swc, not cantonese, 4 times")
+
+    def test_offline_the_kept_answer_is_found_and_nothing_is_counted(self):
+        with tempfile.TemporaryDirectory() as cache:
+            paid = self.batch("yue", *[answer(WRITTEN)] * 4, cues=len(SPOKEN), cache=cache)[0]
+            with credentials.offline() as unsent:
+                out, spent, calls, _, _ = self.batch("yue", cues=len(SPOKEN), cache=cache)
+        self.assertEqual((paid, out), (WRITTEN, WRITTEN))
+        self.assertEqual((unsent, spent, calls), ({}, [], []))
+
+    def test_offline_an_older_cached_answer_that_isnt_cantonese_is_a_request_not_sent(self):
+        # As 4a's code cached it: under the batch's first request, the first answer in traditional characters.
+        first = self.batch("yue", answer(SPOKEN), cues=len(SPOKEN))[2][0]
+        with tempfile.TemporaryDirectory() as cache:
+            (Path(cache) / f"{key(first)}.json").write_text(json.dumps(answer(WRITTEN).json()))
+            with credentials.offline() as unsent:
+                out, spent, calls, _, _ = self.batch("yue", cues=len(SPOKEN), cache=cache)
+        self.assertIsInstance(out, credentials.Offline)
+        self.assertEqual((unsent, out.count, spent, calls), ({"gloss": 1}, 1, [], []))
+
+    def test_a_paying_run_asks_again_for_an_older_cached_answer_that_isnt_cantonese(self):
+        first = self.batch("yue", answer(SPOKEN), cues=len(SPOKEN))[2][0]
+        with tempfile.TemporaryDirectory() as cache:
+            (Path(cache) / f"{key(first)}.json").write_text(json.dumps(answer(WRITTEN).json()))
+            out, spent, calls, _, _ = self.batch("yue", answer(SPOKEN), cues=len(SPOKEN), cache=cache)
+        self.assertEqual(out, SPOKEN)
+        self.assertEqual((len(calls), calls[0]["seed"], len(spent)), (1, 1, 1))
+
+    def test_other_languages_are_not_checked(self):
+        # A Taiwan gloss is traditional characters, as WRITTEN is, and written Chinese is what it should be.
+        out, _, calls, _, printed = self.batch("zh", answer(WRITTEN), cues=len(WRITTEN), region="TW")
+        self.assertEqual((out, len(calls), printed), (WRITTEN, 1, []))
+
+    def test_other_languages_send_and_cache_what_they_did_before_the_check(self):
+        # The requests each batch sends and where its answer is cached, as at 54b48417, before the variety check: the
+        # same, so the caches still answer and no batch costs more.
+        for name, target, region, answers, cues, sent, under in (
+                ("en", "en", None, [answer(["I told you.", "Batou!", "Hello."])], 3, ["a23bfc2b54cf3c0c"], 0),
+                ("zh, wrong script then right", "zh", None, [answer(TRADITIONAL_SUBTITLES), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5])],
+                 8, ["b5d286a2fa91f6ba", "f0117c80c1e562a2"], 1),
+                ("zh, Taiwan", "zh", "TW", [answer(WRITTEN)], 8, ["15b3612d9c9d5ebd"], 0),
+                ("zh, wrong script 4 times", "zh", None, [answer(WRITTEN)] * 4, 8,
+                 ["b5d286a2fa91f6ba", "f0117c80c1e562a2", "5492f4187e0ce294", "eb7a23366b9e7be0"], None)):
+            with self.subTest(name):
+                out, _, calls, _, _ = self.batch(target, *answers, cues=cues, region=region)
+                self.assertEqual([key(c)[:16] for c in calls], sent)
+                self.assertEqual(self.keys, [] if under is None else [key(calls[under])])
+                self.assertIsInstance(out, RuntimeError if under is None else list)
 
 
 if __name__ == "__main__":

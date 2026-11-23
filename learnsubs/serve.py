@@ -100,8 +100,9 @@ ENGINES = {
     # 8 lines before a batch and 3 after it. script-1: a Chinese batch with more characters only its other script writes
     # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
-    # source does (han-1), with its word glosses converted one at a time
-    "gloss": "prompt-2 turns-1 script-2",
+    # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
+    # doesn't label Cantonese is asked again, and the last such answer is kept (langs.wrong_variety)
+    "gloss": "prompt-2 turns-1 script-2 variety-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
@@ -126,7 +127,7 @@ PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2",
             "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "certifi==2026.10.19",
             "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "icu4py==1.1.0", "pypinyin==0.55.0", "cn2an==0.5.24",
             "OpenCC==1.4.2", "kiwipiepy==0.24.1", "kiwipiepy-model==0.24.0", "ko-pron==1.3",
-            "pycantonese==5.0.0", "rustling==0.9.0", "ToJyutping==3.2.0",
+            "pycantonese==5.0.0", "rustling==0.9.0", "ToJyutping==3.2.0", "cantonesedetect==1.1.2",
             "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)
