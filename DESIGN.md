@@ -415,8 +415,24 @@ film (Link Click S01E01) it fixed 2 characters and broke 7, and `s2tw` matched t
 positions to its 193. A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
 conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
 23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
-Layers made before this record no script and are read as they always were. The site accepts both fields and reads
-neither yet: when it assembles a learnsub it drops `script`, and a source's `scripts`.
+Layers made before this record no script and are read as they always were.
+
+**The reader's script** (2026-11-23, on the site; the same design). The assembled and drawn learnsub carry each Chinese
+layer's `script`, and every word its form in each rendering of its line (`scripts`; a spoken word's gloss in each, in
+`glosses`). One preference, kept in this browser (`chineseScript`), or else the browser's tag for the viewer's language
+(traditional for Taiwan, Hong Kong, Macau or `Hant`; Cantonese unless the tag says `Hans`; nothing for a viewer who
+reads neither), joins the Latin one in the scripts the player and the job page's `.ass` read in (`scriptsRead`,
+`inScript`): each line in the first of them it has a rendering in, else as written. Each side's `lang` tag and font are
+the script drawn, not the language's default (`render/han-script.ts sideScript`: `zh-Hans`, `zh-Hant`, `yue-Hant`,
+`yue-Hans`); signs have no rendering and are drawn as written, tagged by their own text. The switch, in the player's row
+of reading switches after Latin's, is labelled with `Intl`'s name for `Hant` in the site's language ("Traditional",
+"繁體"), so it adds no message, and shows what is drawn, never the preference alone: on where every Chinese line on
+screen is traditional, off where every one is simplified, and mixed where they differ, as for a viewer who reads no
+Chinese under a traditional spoken line and a simplified gloss. Pressing it sets the preference; a mixed one turns on,
+which chooses traditional. A film with no rendering (every one made before the pipeline change) has no switch and is
+drawn as before. A cowatch guest reads in its own script, from the words the host sends on, and an older peer in the
+stored one. Open: a Serbian line drawn in Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between
+two Chinese subtitle tracks of a film without a learnsub stays simplified.
 
 ## Debugger
 

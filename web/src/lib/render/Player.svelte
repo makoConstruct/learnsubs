@@ -29,7 +29,7 @@
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { languageName, readingAids as aidsOf, readingTheme } from '../languages';
-	import { nativeLanguage } from '../native-language.svelte.ts';
+	import { nativeLanguage, scriptsRead } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
@@ -38,6 +38,7 @@
 	import { toAss } from './ass';
 	import { sideScript, signsScript } from './han-script';
 	import LatinScript from '../LatinScript.svelte';
+	import HanScript from '../HanScript.svelte';
 	import { downloadName } from '../job-labels';
 	import { saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
@@ -46,7 +47,7 @@
 	import LineChip from './LineChip.svelte';
 	import LineIcon from './LineIcon.svelte';
 	import DownloadMenu from '../DownloadMenu.svelte';
-	import { keepReadings, keepSigns, latinScript, readings, readingsFor, signsOn } from '../picked.svelte.ts';
+	import { keepReadings, keepSigns, readings, readingsFor, signsOn } from '../picked.svelte.ts';
 	import type { EmbeddedSubtitle } from '../subs/embedded';
 	import { defaultSubtitles } from './track-choice';
 	import SubtitleDialog from './SubtitleDialog.svelte';
@@ -154,15 +155,18 @@
 			?? alternatives.find((t) => t.kind !== tracks[bottom]?.kind) ?? alternatives[0])?.index ?? 0;
 	});
 	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
-	// A line stored in more than one script is read in the viewer's (learnsub.ts inScript): the lines are planned, drawn
-	// and saved from these units, so the three agree.
-	const read = $derived(latinScript() ? ['Latn'] : []);
+	// A line stored in more than one script is read in the viewer's (learnsub.ts inScript): Latin where they read it, and
+	// Chinese in their script (native-language.svelte.ts scriptsRead). The lines are planned, drawn and saved from these
+	// units, so the three agree.
+	const read = $derived(scriptsRead());
 	const storedUnits = $derived(learnsub?.translations[selectedTranslation]?.units ?? []);
 	const selectedUnits = $derived(inScript(storedUnits, read));
 	const trLang = $derived(learnsub?.translations[selectedTranslation]?.language ?? '');
 	const storedTop = $derived(dual ? learnsub?.translations[topTranslation]?.units ?? [] : []);
 	const topUnits = $derived(inScript(storedTop, read));
 	const hasLatin = $derived(hasScript(storedUnits, 'Latn') || hasScript(storedTop, 'Latn'));
+	// A Chinese line with a rendering in the other script (stage 1's pipeline writes one; nothing made before it has one).
+	const hasHan = $derived((['Hans', 'Hant'] as const).some((s) => hasScript(storedUnits, s) || hasScript(storedTop, s)));
 	const topLang = $derived(learnsub?.translations[topTranslation]?.language ?? '');
 	// Text in the picture, in the language watched: the lower translation's. With both shown, the card goes under the top
 	// translation's lines, `topReach` px down the picture; it stays above the dialogue's, `bottomReach` px up from its bottom.
@@ -170,8 +174,9 @@
 	let topReach = $state(0), bottomReach = $state(0);
 	// Chinese text is tagged and drawn with the glyphs of the script on screen (han-script.ts sideScript): the rendering
 	// read where a side has one, else the script its layer records, else read from its words.
+	const trStored = $derived(learnsub?.translations[selectedTranslation]?.script);
 	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang, learnsub.sourceScript, read) : null);
-	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang, learnsub?.translations[selectedTranslation]?.script, read));
+	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang, trStored, read));
 	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang, learnsub?.translations[topTranslation]?.script, read) : null);
 	let hasReadings = $derived({
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.above)),
@@ -549,7 +554,7 @@
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
-			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, learnsub?.translations[selectedTranslation]?.script)} font={shownTh.font} />{/if}
+			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored)} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>
@@ -675,6 +680,8 @@
 			<LineChip><label title={hasReadings.below ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.below && hasReadings.below} disabled={!hasReadings.below} onchange={(e) => chooseReading('below', e.currentTarget.checked)} /><LineIcon name="below" />{name}</label></LineChip>
 		{/if}
 		{#if hasLatin}<LineChip><LatinScript /></LineChip>{/if}
+		<!-- The script the Chinese lines on screen are drawn in: the spoken line where it is shown, and each translation. -->
+		{#if hasHan}<LineChip><HanScript drawn={[showSrc ? srcScript : null, trScript, topScript].filter((s) => s !== null)} /></LineChip>{/if}
 		<!-- "Signs": text in the picture translated (signs, captions, screens, titles), as subtitlers call it; not road signs,
 			signatures or sign language. -->
 		{#if signs.length}<LineChip><label><input type="checkbox" bind:checked={signsOn.on} onchange={keepSigns} /><LineIcon name="signs" />{t('watch.player.signs')}</label></LineChip>{/if}

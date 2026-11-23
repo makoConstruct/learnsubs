@@ -131,6 +131,16 @@ export function languageName(code: string): string {
 	if (code === 'und') return unknown;
 	try { return displayNames(displayLocale)?.of(code) ?? displayNames('en')?.of(code) ?? code; } catch { return code; }
 }
+/** A script's name in `locale` (the site's language), as a label: Intl's name for it ('Hant': 'Traditional', '繁體',
+ * 'tradicionalno kinesko pismo'), its first letter upper-cased the locale's way ('Traditionnel'), so the switch it
+ * labels needs no message of its own in 77 catalogues; English's where the locale has none, the code where neither does. */
+export function scriptLabel(script: string, locale = displayLocaleNow()): string {
+	const named = (l: string) => { try { return new Intl.DisplayNames([l], { type: 'script', fallback: 'none' }).of(script); } catch { return undefined; } };
+	const name = named(locale) ?? named('en');
+	if (!name) return script;
+	const [first, ...rest] = name;
+	try { return first.toLocaleUpperCase(locale) + rest.join(''); } catch { return first.toUpperCase() + rest.join(''); }
+}
 
 /** Languages' names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
 export function languageList(codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') {

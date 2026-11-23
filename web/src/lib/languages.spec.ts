@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, scriptFont, scriptOfTag, transcriberOf } from './languages';
+import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRtl, hasLlmAids, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, scriptFont, scriptLabel, scriptOfTag, transcriberOf } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -124,6 +124,11 @@ describe('the Chinese script of a tag', () => {
 		expect(readerScriptOf('yue', 'yue-Hans')).toBe('Hans');
 		expect(readerScriptOf('en', 'en-US')).toBeNull();
 		expect(readerScriptOf('ja', 'zh-TW')).toBeNull();
+	});
+	it('names a script in the site\'s language, first letter up', () => {
+		expect(['en', 'zh', 'zh-Hant', 'fr', 'de', 'ja'].map((l) => scriptLabel('Hant', l))).toEqual(['Traditional', '繁体', '繁體', 'Traditionnel', 'Traditionell', '繁体字']);
+		expect(scriptLabel('Hant', 'sr-Latn')).toBe('Tradicionalno kinesko pismo');
+		expect(scriptLabel('Hans', 'en')).toBe('Simplified');
 	});
 	it('isChinese is the languages written in either Han script', () => {
 		expect(['zh', 'yue'].map(isChinese)).toEqual([true, true]);
