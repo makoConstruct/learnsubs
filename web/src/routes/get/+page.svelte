@@ -351,11 +351,13 @@
 		if ('file' in spoken && !isSubtitleFile(spoken.file)) return;
 		makeInFamily(row);
 		beforeRow ??= { src: srcSubs, chosen: spokenChosen };
-		srcSubs = 'file' in spoken ? { kind: 'file', file: spoken.file } : { kind: 'track', number: spoken.track };
-		spokenChosen = true;
+		chooseSpoken('file' in spoken ? { kind: 'file', file: spoken.file } : { kind: 'track', number: spoken.track });
 	}
 	function cancelMaking() {
-		if (beforeRow) ({ src: srcSubs, chosen: spokenChosen } = beforeRow);
+		if (beforeRow) {
+			({ src: srcSubs, chosen: spokenChosen } = beforeRow);
+			if (!trChosen) pickTranslation();
+		}
 		beforeRow = null; makingFor = null; separateFor = null;
 	}
 	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then the
@@ -369,20 +371,22 @@
 		pickSubtitles();
 	}
 	function pickSubtitles() {
+		trChosen = false; trLanguagePick = null;
 		pickSpokenSubtitles();
 		pickTranslation();
-		trLanguagePick = null;
 	}
 	/** A dub's subtitles in its language are most likely a translation of the original, so it's transcribed unless the viewer chooses otherwise. */
 	const dub = $derived(chooseSubtitles({ ...choiceInput(), lang }).dub);
 	let spokenChosen = $state(false);
-	function pickSpokenSubtitles() {
-		spokenChosen = false;
-		const src = chooseSubtitles({ ...choiceInput(), lang }).srcSubs.value;
-		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
-	}
 	// Whether the viewer chose the translation (a track, a file or none, or its language): then it isn't picked again.
 	let trChosen = $state(false);
+	/** The spoken subtitles the defaults choose, of the tracks other than a translation track the viewer chose. */
+	function pickSpokenSubtitles() {
+		spokenChosen = false;
+		const translation = trChosen && trSubs.kind === 'track' ? trSubs.number : null;
+		const src = chooseSubtitles({ ...choiceInput(), text: textChoices.filter((t) => t.number !== translation), lang }).srcSubs.value;
+		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
+	}
 	/** The translation the defaults choose (translation subtitles are never in the spoken language: when that's the
 	 * viewer's own, none is chosen for them), of the tracks other than the spoken line's: one track as both would be a
 	 * learnsub translated by its own words. */
@@ -395,9 +399,16 @@
 	// Choosing the work can settle whether this is a dub, or where it was made, which chooses between a simplified and a
 	// traditional Chinese track, and the file's subtitles, once read, say what language and script each is in: all after
 	// the file's defaults were picked. Unless the viewer has chosen them, the spoken subtitles and the translation are
-	// picked again. The texts are read once a file, so this runs once for them.
+	// picked again. The texts are read once a file, so this runs once for them. Not while making: Make took the choices
+	// as they were when pressed, and the form shows what it took; if it stops there, the texts are applied then.
 	const madeInScript = $derived(spokenScript(madeIn));
-	$effect(() => { dub; madeInScript; readTraits; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); if (!trChosen) pickTranslation(); }); });
+	$effect(() => { dub; madeInScript; readTraits; if (making) return; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); if (!trChosen) pickTranslation(); }); });
+	/** The spoken subtitles the viewer chose (a row on Found counts): a default translation is chosen again beside them,
+	 * since it was chosen leaving out the spoken track before. One chosen by hand stays, even on the same track. */
+	function chooseSpoken(s: SubSource) {
+		srcSubs = s; spokenChosen = true;
+		if (!trChosen) pickTranslation();
+	}
 	/** The track chosen: its language (audioIn: its tag, read with its title where the tag says only Chinese), if a spoken
 	 * one, is what's spoken. An untagged track leaves the language. */
 	function followTrack() {
@@ -429,11 +440,11 @@
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
 		if (s.kind === 'track' && textTracks.some(t => t.number === s.number && unusable(side, t))) return;
-		if (side === 'src') { srcSubs = s; spokenChosen = true; if (!trChosen && s.kind === 'track' && trSubs.kind === 'track' && trSubs.number === s.number) pickTranslation(); }
+		if (side === 'src') chooseSpoken(s);
 		else { trSubs = s; trLanguagePick = null; trChosen = true; }
 	};
 	const setSubFile = (side: 'src' | 'tr', file: File) => {
-		if (side === 'src') { srcSubs = { kind: 'file', file }; spokenChosen = true; }
+		if (side === 'src') chooseSpoken({ kind: 'file', file });
 		else { trSubs = { kind: 'file', file }; trLanguagePick = null; trChosen = true; }
 	};
 
@@ -516,7 +527,7 @@
 		operation?.abort(); const active = operation = new AbortController();
 		error = ''; declined = false;
 		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
-		if (open.data && !open.data.transcribe && srcSubs.kind === 'none')
+		if (open.data && !open.data.transcribe && sources.src.kind === 'none')
 			return void (error = t('error.make.transcribeOff'));
 		// Translation subtitles in the spoken language (a track read as the spoken language and chosen as the translation)
 		// aren't a translation, and jobs.create refuses them: said here, before Make tops up, creates or uploads anything.
@@ -579,7 +590,7 @@
 				fp, size: file.size, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, formatVersion: LAYERS_VERSION,
 				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
-				target, ...(trSubs.kind !== 'none' && { trLanguage: translationLanguage }),
+				target, ...(sources.tr.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
 			madeJob = jobId;

@@ -25,6 +25,11 @@ describe('the language registry (learnsubs/langs/languages.json)', () => {
 		expect(fitsAsTranslation('yue', 'zh')).toBe(true);   // written Cantonese beside Mandarin speech
 		expect(fitsAsTranslation('xx', 'ja')).toBe(false);   // no language a translation can be in
 		expect(fitsAsTranslation('de', 'ja')).toBe(true);
+		// A regional tag: the spoken language as a region's is the same language, and a translation is named by its bare
+		// code (the Get page sends one: subtitleLanguage normalises, and its list holds LANGUAGES), so a regional one isn't.
+		expect([fitsAsTranslation('pt-BR', 'pt'), fitsAsTranslation('pt', 'pt-BR')]).toEqual([false, false]);
+		expect([fitsAsTranslation('zh', 'zh-TW'), fitsAsTranslation('zh-TW', 'zh'), fitsAsTranslation('zh-TW', 'yue')]).toEqual([false, false, false]);
+		expect(fitsAsTranslation('yue', 'zh-TW')).toBe(true);
 	});
 
 	it('marks right-to-left languages', () => {

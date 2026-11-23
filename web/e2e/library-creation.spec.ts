@@ -16,7 +16,7 @@ test.beforeAll(async () => {
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='entries:layers'?(args()==='skip'?null:window.layers??{sources:[]}):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:name==='economy:me'?window.me??null:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
  if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
-}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
+}, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); if(name==='economy:offer')await window.offerGate; return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
  action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); if(name==='stripe:charge')return null; const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
 	const probe = fixture('probe.js', `export const videoDuration=async()=>{if(window.delayProbe)await new Promise(r=>window.releaseProbe=r);return window.noVideo?undefined:window.duration??600;}; export const mediaTitles=async()=>window.mediaTitles??[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:'ja'}});`);
@@ -25,7 +25,7 @@ if(windows){const check={track:profile.audio.track,entry:windows[0].start,aborte
  if(!window.holdChecks)return Promise.resolve({version:1,windows:[]});return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}
 window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
-	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>{if(window.unreadableTracks)throw new Error('unreadable');return window.subtitleTracks??[];};export const mkvSubtitles=async(file,numbers)=>new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));`);
+	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>{if(window.unreadableTracks)throw new Error('unreadable');return window.subtitleTracks??[];};export const mkvSubtitles=async(file,numbers)=>{await window.subsGate;return new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));};`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};export const replaceState=url=>{window.replaced=String(url);history.replaceState(history.state,'',url);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
@@ -1228,6 +1228,15 @@ test.describe('a German-speaking viewer', () => {
   await expect(page.getByLabel('Spoken language', { exact: true })).toHaveValue('en');
   await refusesOwnLanguage(page, 't3');
  });
+ test('short of credit with a saved card, the refusal comes before the top-up', async ({ page }) => {
+  const short = { kind: 'credit', low: 1000, high: 4_500_000, balance: 10_000, need: 4_490_000 };
+  await page.addInitScript((shown) => { Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', offer: shown,
+   me: { cards: true, card: '4242', available: 10_000 }, audioTracks: [{ number: 1, language: 'eng', channels: 2, seconds: 600 }],
+   subtitleTracks: [{ number: 3, codec: 'S_TEXT/UTF8', language: 'eng', name: '', isDefault: true, isForced: false }] }); }, short);
+  await page.reload();
+  await expect(page.locator('[role=group]')).toContainText('Credit is too low. Top up by'); // a top-up is chosen beside Make
+  await refusesOwnLanguage(page, 't3'); // no stripe:charge among the calls
+ });
  test('a Cantonese film\'s track read as written Cantonese chosen as its translation is refused before anything is made', async ({ page }) => {
   // 30 lines of "I don't know what you want, but now isn't the time; they're all here" in written Cantonese, tagged Chinese.
   const srt = Array.from({ length: 30 }, (_, i) => `${i + 1}\n00:00:${String(i).padStart(2, '0')},000 --> 00:00:${String(i).padStart(2, '0')},900\n我唔知你想點，但係而家唔係時候，佢哋都喺度。\n`).join('\n');
@@ -1421,3 +1430,62 @@ test.describe('a copy of a film the archive has', () => {
 });
 
 test.beforeEach(({ page }) => englishUi(page));
+
+test.describe('subtitles whose text arrives late', () => {
+ // 30 lines of "I don't know what you want, but now isn't the time; they're all here" in written Cantonese.
+ const srt = Array.from({ length: 30 }, (_, i) => `${i + 1}\n00:00:${String(i).padStart(2, '0')},000 --> 00:00:${String(i).padStart(2, '0')},900\n我唔知你想點，但係而家唔係時候，佢哋都喺度。\n`).join('\n');
+ const chineseTrack = { number: 3, codec: 'S_TEXT/UTF8', language: 'chi', name: '', isDefault: true, isForced: false };
+ // window.subsGate holds the mocked read of the file's subtitles, window.offerGate Make's offer, until released.
+ const read = (page: Page) => expect(page.getByLabel('Translation subtitles', { exact: true }).locator('option[value=t3]')).toContainText('lines');
+
+ test('texts that arrive while Make runs change neither what it sends nor the form', async ({ page }) => {
+  // A Mandarin film with a Cantonese dub, for a viewer who reads Cantonese: no subtitles are chosen while the track reads
+  // as Chinese (two audio languages: likely a dub, so no spoken line; nothing in Cantonese to translate with), and the
+  // track becomes the Cantonese translation once its text is read.
+  await page.addInitScript(([srt, track]) => {
+   localStorage.setItem('native-language', 'yue'); localStorage.removeItem('learning-language');
+   Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [track], subtitleTexts: { 3: srt },
+    audioTracks: [{ number: 1, language: 'chi', name: '国语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: '粤语', channels: 2, seconds: 600 }], // "Mandarin", "Cantonese"
+    subsGate: new Promise((r) => { (window as any).releaseSubs = r; }), offerGate: new Promise((r) => { (window as any).releaseOffer = r; }) });
+  }, [srt, chineseTrack] as const);
+  await page.reload();
+  await expect(page.getByLabel('Spoken language', { exact: true })).toHaveValue('zh');
+  const translation = page.getByLabel('Translation subtitles', { exact: true });
+  await expect(translation).toHaveValue('none');
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'economy:offer'))).toBe(true); // Make is under way
+  await page.evaluate(() => (window as any).releaseSubs());
+  await read(page);
+  await expect(translation).toHaveValue('none'); // not picked again while making
+  await page.evaluate(() => (window as any).releaseOffer());
+  await expect.poll(() => page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(true);
+  const args = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args);
+  expect(args).toMatchObject({ lang: 'zh', target: 'yue' });
+  expect(args).not.toHaveProperty('trLanguage');
+  expect(args).not.toHaveProperty('trChars');
+  expect(args).not.toHaveProperty('srcChars');
+ });
+
+ test('a translation chosen by hand before the texts arrive doesn\'t become the spoken line too', async ({ page }) => {
+  // Film B's shape: Cantonese audio, and one Chinese-tagged track of written Cantonese, the written-Chinese translation by
+  // default until its text is read.
+  await page.addInitScript(([srt, track]) => {
+   localStorage.setItem('native-language', 'en'); localStorage.removeItem('learning-language');
+   Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [track], subtitleTexts: { 3: srt },
+    audioTracks: [{ number: 1, language: 'chi', name: 'Cantonese', channels: 2, seconds: 600 }],
+    subsGate: new Promise((r) => { (window as any).releaseSubs = r; }) });
+  }, [srt, chineseTrack] as const);
+  await page.reload();
+  await expect(page.getByLabel('Spoken language', { exact: true })).toHaveValue('yue');
+  const spoken = page.getByLabel('Cantonese subtitles', { exact: true }), translation = page.getByLabel('Translation subtitles', { exact: true });
+  await expect(translation).toHaveValue('t3');
+  await translation.selectOption('none');
+  await translation.selectOption('t3'); // now the viewer's own choice
+  await page.evaluate(() => (window as any).releaseSubs());
+  await read(page);
+  await expect(spoken).toHaveValue('none');
+  await expect(translation).toHaveValue('t3');
+ });
+});

@@ -60,8 +60,8 @@ title says so (`audioTrackLanguage`): it holds one of Cantonese's names, the reg
 "national language", 普通话 and 普通話 "common speech", 华语 and 華語 "Chinese speech", "Mandarin"). A title with both,
 or neither, leaves it Chinese. A `yue` or `zh-yue` tag is never overridden. The Last Dance's two audio tracks, both tagged
 `chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The Get page shows a track's title after its
-label wherever another track has the same tag (`audioTitle`), so these two read `#1 · zh · 6 ch · 粤语` and
-`#2 · zh · 6 ch · 国语`. The debugger notes such a track as
+label wherever another track has the same language by its tag, normalised (`audioTitle`: `chi` and `zh` count as
+one), so these two read `#1 · zh · 6 ch · 粤语` and `#2 · zh · 6 ch · 国语`. The debugger notes such a track as
 `in yue, by its title`.
 
 A gloss into the language being spoken gets a confirmation first (`SameLanguage.svelte`), which is rarely what anyone wants.
@@ -169,7 +169,8 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   1.2 GB copy of The Last Dance), so its first defaults are by the labels. When the texts arrive, the spoken line and
   the translation are each chosen again, unless the viewer has chosen that one by hand (`spokenChosen`, `trChosen`;
   choosing the translation's language counts as choosing it). The same holds when choosing the work settles whether
-  this is a dub or where it was made.
+  this is a dub or where it was made. Not while Make runs: it took the choices as they were when pressed, and what it
+  sends goes by those. The spoken line chosen by default never takes the track the viewer chose as the translation.
 - **Partial tracks can't be chosen as a source at all** (`isPartialSubtitle`): forced, signs, songs, karaoke, lyrics,
   typesetting, commentary and description, whatever their language tag. Nor can a track with no dialogue left after analysis.
 - **Choosing subtitles on a likely dub shows a warning** (`make.get.dubSubtitles`), and the choice stands. The prompt to
@@ -239,9 +240,10 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
   Chinese track whose text wasn't read, or was read as written Chinese whatever its label says (粵語 "Cantonese"), is.
   Otherwise the choice is None.
 - **One track is never both lines by default.** The default translation is chosen from the tracks other than the
-  spoken line's. When the viewer picks as the spoken line the track that is the translation by default, the
-  translation is chosen again without it (on The Last Dance, picking 繁体 "traditional" as the spoken line makes
-  简体 "simplified" the translation). A translation the viewer chose by hand stays, even then.
+  spoken line's. Whenever the viewer picks the spoken line (a track, a file or none), a default translation is chosen
+  again without it: on The Last Dance, picking 繁体 "traditional" as the spoken line makes 简体 "simplified" the
+  translation, and picking None again brings back 繁体. A translation the viewer chose by hand stays, even on the
+  spoken line's track.
 - **A translation in the spoken language isn't one.** Such a track can still be picked by hand (an English track of an
   English film, or a Chinese-tagged track read as Cantonese on a Cantonese film). The translation-language list then
   has no entry selected, as it lists every language but the spoken one. Make then says `make.badSubtitleLanguage`

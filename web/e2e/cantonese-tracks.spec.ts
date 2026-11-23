@@ -82,7 +82,7 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await expect(page.locator('#audio')).toHaveValue((await page.locator('#audio option').first().getAttribute('value'))!);
 	});
 
-	test('A: the default translation chosen as the spoken line gives way to the next; one chosen by hand stays', async ({ page }, info) => {
+	test('A: the default translation chosen as the spoken line gives way to the next, and comes back; one chosen by hand stays', async ({ page }, info) => {
 		const path = film(info, 'last-dance-shape', [{ language: 'chi', title: '粤语' }, { language: 'chi', title: '国语' }],
 			[{ language: 'chi', title: '简体', line: SIMPLIFIED }, { language: 'chi', title: '繁体', line: TRADITIONAL }]);
 		await drop(page, path);
@@ -91,6 +91,9 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		expect(await selected(page, 'subs-src')).toContain('繁体');
 		expect(await selected(page, 'subs-tr')).toContain('简体'); // the other written-Chinese track, "simplified"
 		await expect(page.locator('#tr-language')).toHaveValue('zh');
+		// The spoken line moved again: the default translation is chosen again, the traditional track once more.
+		await page.locator('#subs-src').selectOption('none');
+		expect(await selected(page, 'subs-tr')).toContain('繁体');
 
 		await drop(page, path);
 		await textsRead(page);
