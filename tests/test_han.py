@@ -94,6 +94,56 @@ class Converting(unittest.TestCase):
             self.assertEqual(len(han.to_hans(text)), len(text)); self.assertEqual(len(han.to_hant(text)), len(text))
 
 
+class CantoneseRulesTest(unittest.TestCase):
+    def test_each_rule(self):
+        cases = [("我系学生", "我係學生"),      # "I am a student": 系 "to be"
+                 ("系统", "系統"), ("体系", "體系"), ("派系", "派系"),  # "system", "system", "faction": 系 kept
+                 ("联系", "聯繫"), ("关系", "關係"),  # "contact" keeps 繫; "relation" is 係 already
+                 ("系咪", "係咪"),              # "isn't it"
+                 ("𠮶个", "嗰個"), ("揾工", "搵工"),  # "that one", "look for work"
+                 ("做晒", "做晒"), ("晒太阳", "曬太陽"),  # "all done"; "sunbathe" keeps 曬
+                 ("等吓", "等吓"), ("吓一跳", "吓一跳"),  # "wait a bit", "a start"
+                 ("郁手", "郁手"), ("忧郁", "憂鬱"),  # "make a move"; "melancholy" keeps 鬱
+                 ("哗", "嘩"),                  # "wow"
+                 ("噶喇", "㗎喇"), ("你咧？", "你呢？"),  # particles: 噶 to 㗎, 咧 to 呢 ("and you?")
+                 ("箇", "個"), ("呢只狗", "呢隻狗"), ("一只狗", "一隻狗"),  # "this dog", "a dog": 隻 the measure word
+                 ("只系", "只係")]              # "it's only": 只 "only" kept
+        for simplified, traditional in cases:
+            with self.subTest(simplified):
+                self.assertEqual(han.to_hant(simplified, cantonese=True), traditional)
+                self.assertEqual(len(han.to_hant(simplified, cantonese=True)), len(simplified))
+
+    def test_mandarin_is_converted_as_before(self):
+        for line in ("我系学生", "你咧？", "一只狗"):
+            self.assertEqual(han.to_hant(line), OpenCC("s2tw").convert(line))
+
+    def test_s2tw_s_tie_as_to_be(self):
+        # Where s2tw gives 繫 "tie" for 系, rule 2 makes it 係 (25 times in the experiment's transcripts)
+        self.assertEqual(han.to_hant("即系好犀利", cantonese=True), "即係好犀利")  # "that is, really amazing"
+
+    def test_every_rule_replaces_one_code_point_by_one(self):
+        # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant
+        # rules 3 and 4 find nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is still one code point.
+        cases = [("真系", "真係"),      # "really"
+                 ("即繫", "即係"),      # "that is"
+                 ("𠮶個", "嗰個"),      # "that one"
+                 ("揾工", "搵工"),      # "look for work"
+                 ("做曬", "做晒"),      # "all done"
+                 ("等嚇", "等吓"),      # "wait a bit"
+                 ("鬱手", "郁手"),      # "make a move"
+                 ("譁", "嘩"),          # "wow"
+                 ("噶喇", "㗎喇"),      # a particle
+                 ("你咧", "你呢"),      # "and you?"
+                 ("箇", "個"),          # the measure word
+                 ("嗰只狗", "嗰隻狗")]  # "that dog"
+        self.assertEqual(len(han.CANTONESE), len(cases))
+        for (pattern, replacement), (before, after) in zip(han.CANTONESE, cases):
+            with self.subTest(pattern.pattern):
+                self.assertEqual(pattern.sub(replacement, before), after)
+                self.assertEqual(len(after), len(before))
+        self.assertEqual(len("𠮶"), 1)
+
+
 class KnownLimits(unittest.TestCase):
     def test_the_sixteen_places_s2tw_picks_the_wrong_form(self):
         # s2tw alone is wrong at 0.88 characters per 1,000 against the official traditional tracks; these are the 16

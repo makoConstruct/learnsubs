@@ -9,7 +9,15 @@ Basic Multilingual Plane). `t2s` is right on Mandarin but for 著, which it leav
 Click's official simplified track in 7,041 characters. `s2tw` writes a wrong character 0.88 times per 1,000 characters
 of Mandarin subtitles, all at a simplified character with more than one traditional form: 面 "face" for 麵 "noodles",
 惡心 for 噁心 "nauseous". The traditional rendering is `s2tw`'s all the same: letting the gloss model choose among the
-forms at each such character was tried, and on a whole film (Link Click S01E01) it fixed 2 and broke 7."""
+forms at each such character was tried, and on a whole film (Link Click S01E01) it fixed 2 and broke 7.
+
+Written Cantonese made traditional (`to_hant(..., cantonese=True)`) then takes CANTONESE's rules after `s2tw`: 係 "to
+be" where `s2tw` keeps 系 or writes 繫 "tie", and Hong Kong's spelling of its particles and words. Rules 1 to 10 are
+the experiment's on Qwen's Cantonese transcripts (work/chinese-support, e1b-merge, qwen_usable.py), with one moved:
+its rule 1 put the lookbehind after 系, where it looks at 系 itself and never matches, so 體系 "system" became 體係.
+Rules 11 and 12 the experiment proposed and did not apply. With rules 1 to 10 as it had them, 1.5 characters per
+1,000 were wrong on the 12,805 positions checked. Every rule replaces one code point by one (𠮶, outside the Basic
+Multilingual Plane, by 嗰), so a line keeps its length."""
 import re
 import unicodedata
 from typing import Iterable
@@ -36,6 +44,21 @@ _ZHU = ("著作权 著作權 著名 著称 著稱 著述 著者 显著 顯著 �
 # subtitles (Link Click's songs, ♪stop thinkin’ bout it♪), and a line all in English keeps its own quotation marks.
 _CURLY = str.maketrans("「」『』", "“”‘’")
 _CORNER = str.maketrans("“”", "「」")
+# In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 and 搵 (rules 3 and 4).
+CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in (
+    (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept
+    (r"(?<![聯維牽])繫(?![鞋帶])", "係"),  # "to be"; 聯繫 "contact", 繫鞋帶 "tie shoelaces" kept
+    ("\U00020BB6", "嗰"),  # 𠮶 "that"
+    ("揾", "搵"),  # "find"
+    (r"曬(?![太乾衫黑傷])", "晒"),  # "all, completely"; 曬太陽 "sunbathe" kept
+    (r"(?<![驚恐威])嚇(?![親到死倒人壞])", "吓"),  # "a bit"; wrong once in the experiment: 嚇自己 "scare yourself"
+    (r"(?<![憂抑沉])鬱(?![悶金])", "郁"),  # "move"; 憂鬱 "melancholy" kept
+    (r"(?<!喧)譁", "嘩"),  # "wow"
+    ("噶", "㗎"),  # a particle
+    ("咧", "呢"),  # a particle
+    ("箇", "個"),  # the measure word
+    (r"(?<=[呢嗰一])只", "隻"),  # the measure word after "this", "that", "one"
+))
 
 
 def particle_zhe(text: str) -> str:
@@ -68,12 +91,16 @@ def to_hans(text: str) -> str:
     return "".join(c if ord(o) > 0xFFFF else o for c, o in zip(text, out))
 
 
-def to_hant(text: str) -> str:
+def to_hant(text: str, cantonese: bool = False) -> str:
     """Simplified `text` in traditional characters as Taiwan writes them (`s2tw`), and in a line with a Han character
-    double curly quotation marks as corner brackets (“” to 「」; ‘’ stay, see _CORNER)."""
+    double curly quotation marks as corner brackets (“” to 「」; ‘’ stay, see _CORNER). With `cantonese`, then
+    CANTONESE's rules. The same length in code points."""
     out = _S2TW.convert(text)
     if any(unicodedata.name(c, "").startswith("CJK UNIFIED") for c in out):
         out = out.translate(_CORNER)
+    if cantonese:
+        for pattern, replacement in CANTONESE:
+            out = pattern.sub(replacement, out)
     return out
 
 
