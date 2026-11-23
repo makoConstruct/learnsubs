@@ -10,9 +10,9 @@ Lang from that. A language written with spaces between words needs nothing else:
 romanises it. One that isn't (Japanese, Chinese, Cantonese) brings a module named by its code with `clean`,
 `tokenize` and `compare_key`, and may bring rules for subtitles written for the deaf and hard of hearing (`shown`,
 `noise`: see Lang), for the debugger's comparison of two sources (`compare_words`, `same_word`) and for a film's own
-words, the names and slang no dictionary has (`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and
-vocab.py) and for the word a word serves (`host`: see Lang, and influence.hosts) and for the words of grammar that
-play several roles (`noted`: see Lang, and wordgloss.py), and, for a language whose text may be in either of two
+words, the names and slang no dictionary has (`spelt`, `nameable`, `guessed`, `unglued`, `knowing`, `HYPHENS`: see
+Lang, and vocab.py) and for the word a word serves (`host`: see Lang, and influence.hosts) and for the words of grammar
+that play several roles (`noted`: see Lang, and wordgloss.py), and, for a language whose text may be in either of two
 scripts (its entry's `scripts`), its functions reading text in one of them (`in_script`: see in_script, and
 Lang.script). To add a spoken language: its record, its code in `spoken` (the order the site lists them), and a
 fixture (tests/langs/<code>.json).
@@ -230,15 +230,20 @@ class Lang:
     # lines are split): None until it does, and every film is split by `tokenize` alone. spelt: a film's lines and
     # the names its translation may spell in Latin letters (lower case) -> each place a line writes one, (line, start,
     # end, the spelling). nameable: a string of a line can be a name the tokenizer must be told (no dictionary word).
-    # guessed: a line, and the names known -> the words in it the tokenizer guessed, in no dictionary. unglued: such a
-    # word, and the names -> its parts when nobody judged it (itself when it stays one word) and the number that was
-    # decided on. knowing: {name: the spelling its translation gives it, or ""} and {guessed word: its parts} ->
-    # `tokenize` for that film, a name's reading following its spelling.
+    # guessed: a line, and the names known -> the words in it the tokenizer guessed, in no dictionary, each the word
+    # or (before, word, after), with the words the tokenizer put either side of it in its stretch ("" at an edge), for
+    # the model to see it between them and re-cut the three. unglued: such a word, and the names -> its parts when
+    # nobody judged it (itself when it stays one word) and the number that was decided on. knowing: {name: the
+    # spelling its translation gives it, or ""} and {guess, as guessed gave it: its parts, which for a guess with
+    # neighbours may be a cut of the three} -> `tokenize` for that film, a name's reading following its spelling.
+    # hyphens: a name its Latin translation spells may join its syllables with hyphens, as Hong Kong writes Tai-man
+    # (the module's HYPHENS; vocab.spellings).
     spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
     nameable: Callable[[str], bool] | None = None
-    guessed: Callable[..., list[str]] | None = None
+    guessed: Callable[..., list[str] | list[tuple[str, str, str]]] | None = None
     unglued: Callable[..., tuple[list[str], int]] | None = None
     knowing: Callable[[dict, dict], Callable[[str], list[Word]]] | None = None
+    hyphens: bool = False
     # The word a word of a line serves, the head of its phrase, where its module has a rule (influence.hosts, for the
     # spoken words that show no cell of the claims mode's matrix): None until it does, and each such word is asked
     # about. host: the line's words' cores and a word's index -> the index of the word it serves, None for none, or
@@ -301,6 +306,7 @@ def get(code: str) -> Lang:
                 shown=getattr(module, "shown", None), noise=getattr(module, "noise", None),
                 given=getattr(module, "given", None), said=getattr(module, "said", None),
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
+                hyphens=getattr(module, "HYPHENS", False),
                 **{rule: getattr(module, rule, None)
                    for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted", "heard")})
 

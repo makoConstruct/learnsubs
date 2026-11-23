@@ -423,6 +423,24 @@ class VocabularyTest(Temp):
             ("one word, by frequency", "剧透", None, "in: 剧透可耻", {"places": 2, "said": [None, None], "edge": 4703},
              ["line 2"])])
 
+    def test_a_word_re_cut_with_its_neighbours_shows_them(self):
+        """佢係咪的士司機嚟㗎 "is he a taxi driver?": 機嚟 guessed between 司 and 㗎, and both askings cut the three
+        as 司機|嚟|㗎 ("driver" and two particles)."""
+        job = rich(self.run, 2)
+        job.note("transcript", "vocab.words", words=[
+            {"word": "機嚟", "before": "司", "after": "㗎", "places": 1, "line": "佢係咪的士司機嚟㗎", "t0": 1100,
+             "t1": 3000, "parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]},
+            {"word": "嚟㗎", "before": "", "after": "", "places": 1, "line": "嚟㗎", "t0": 3600, "t1": 5000,
+             "parts": ["嚟", "㗎"], "by": "model", "said": ["split", "split"]}])
+        job.write()
+        recut, split = [d for d in query.decisions(self.read()) if d["rule"] == "word"]
+        self.assertEqual((recut["reason"], recut["text"], recut["next"], recut["values"]),
+                         ("re-cut", "機嚟", "司機|嚟|㗎", {"places": 1, "said": ["around", "around"], "edge": None,
+                                                         "before": "司", "after": "㗎"}))
+        self.assertEqual((split["reason"], split["next"], split["values"]),
+                         ("split", "嚟|㗎", {"places": 1, "said": ["split", "split"], "edge": None, "before": "",
+                                            "after": ""}))
+
     def test_they_are_listed_and_counted_under_their_rules(self):
         code, out, _ = self.main("decisions", "--rule=word")
         self.assertEqual(code, 0)

@@ -2,11 +2,14 @@
 had them (Bilibili's simplified track and the transcript of the same audio, on the audio's timeline; the English of
 the film's own "Dialogue" track), with their times in ms."""
 import contextlib
+import hashlib
+import importlib
 import io
 import json
 import re
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,6 +69,27 @@ class SpellingsTest(unittest.TestCase):
         self.assertEqual(self.keys("Hey Cheng Xiaoshi", "oh, hey"),  # "Hey" isn't the first of the row
                          [{"cheng": "Cheng", "xiaoshi": "Xiaoshi", "chengxiaoshi": "Cheng Xiaoshi"}, {}])
 
+    def test_a_hyphenated_name_is_one_word_where_the_language_says_so(self):
+        """Hong Kong writes a given name's syllables joined by a hyphen (Chi-bun), and some surnames (Au-Yeung)."""
+        line = [Cue(0, 1000, "Just call me Chi-bun, Mr Kwok.")]
+        self.assertEqual(vocab.spellings(line, hyphens=True),
+                         [{"just": "Just", "chibun": "Chi-bun", "mr": "Mr", "kwok": "Kwok", "mrkwok": "Mr Kwok"}])
+        self.assertEqual(vocab.spellings([Cue(0, 1000, "go ask Au-Yeung.")], hyphens=True), [{"auyeung": "Au-Yeung"}])
+        self.assertEqual(vocab.spellings([Cue(0, 1000, "This is Kwok Chi-bun.")], hyphens=True),
+                         [{"this": "This", "kwok": "Kwok", "chibun": "Chi-bun", "kwokchibun": "Kwok Chi-bun"}])
+        # what it gives without (every language but one whose module says HYPHENS)
+        self.assertEqual(vocab.spellings(line), [{"just": "Just", "chi": "Chi", "mr": "Mr", "kwok": "Kwok", "mrkwok": "Mr Kwok"}])
+        self.assertEqual(vocab.spellings(line, hyphens=False), vocab.spellings(line))
+        # the lower-case test reads the joined word: "well-known" makes "Well-known" no name, as "hey" does "Hey"
+        self.assertEqual(vocab.spellings([Cue(0, 1, "Well-known, Chi-bun."), Cue(2, 3, "it's well-known")], hyphens=True),
+                         [{"chibun": "Chi-bun"}, {}])
+
+    def test_only_a_language_that_says_so_reads_hyphens(self):
+        self.assertFalse(ZH.hyphens)
+        self.assertFalse(langs.get("fr").hyphens)
+        with patch.object(importlib.import_module("learnsubs.langs.zh"), "HYPHENS", True, create=True):
+            self.assertTrue(langs.get.__wrapped__("zh").hyphens)
+
 
 class TranslationNamesTest(unittest.TestCase):
     def test_the_names_the_english_spells_are_found_with_how_it_spells_them(self):
@@ -99,6 +123,12 @@ class TranslationNamesTest(unittest.TestCase):
         self.assertEqual(vocab.offset([35_000, 35_200, 35_400, 35_900]), (0, 0, 0))  # under PILE
         self.assertEqual(vocab.offset([35_000, 35_200, 35_400, 35_900, 36_000, 9_100, 9_300, -80_000])[0], 0)  # 5 to 2
         self.assertEqual(vocab.offset([]), (0, 0, 0))
+
+    def test_a_language_that_reads_hyphens_finds_a_hyphenated_name(self):
+        """(Link Click's English writes no hyphen: made up from its names)"""
+        en = [(a, b, text.replace("Cheng Xiaoshi", "Cheng Xiao-shi")) for a, b, text in E01_EN]
+        found = vocab.translation_names(replace(ZH, hyphens=True), cues(E01), cues(en))
+        self.assertEqual(found["names"]["程小时"], {"key": "chengxiaoshi", "spelt": "Cheng Xiao-shi", "places": 3})
 
     def test_a_translation_not_in_latin_letters_spells_nothing(self):
         self.assertTrue(vocab.latin("en"))
@@ -269,7 +299,7 @@ class FilmTest(unittest.TestCase):
                 words, verdicts = [], test.verdicts
                 if body.get("seed", 0) >= vocab.SECOND and test.second is not None:
                     verdicts = test.second
-                for i, word in re.findall(r"^(\d+): (\S+)   in: ", prompt, re.M):
+                for i, word in re.findall(r"^(\d+): (\S+)   (?:between: \S+ and \S+   )?in: ", prompt, re.M):
                     verdict = verdicts.get(word)
                     if verdict is not None:
                         words.append({"i": int(i), "one": True} if verdict is True else
@@ -460,6 +490,55 @@ class FilmTest(unittest.TestCase):
                          [(vocab.MODEL, 3000, 0, None), (vocab.MODEL, 8000, 0, None), (vocab.MODEL, 8000, 0, 10)])
         self.assertEqual(words, again)  # the same question, asked twice: its answers differ
 
+    def test_mandarin_s_prompts_are_unchanged(self):
+        """Mandarin's guesses are plain strings: asked about as before, so that the answers kept still answer."""
+        self.listed, self.verdicts = LISTED, VERDICTS
+        self.film(E01 + GUESSED, E01_EN)
+        for prompt in self.prompts():
+            self.assertNotIn("between:", prompt)
+            self.assertNotIn(vocab.AROUND, prompt)
+        # The SHA-256 of each request's body, as _ask keys the cache: printed by this test's requests before the
+        # neighbours were added (base 48509b48), and pasted here
+        self.assertEqual([hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest() for b in self.asked], [
+            "0336bd58cf472ff0f7c9aed8ca371356e74249c7512ebd8ae1af3821c09c1a7c",
+            "0b671bb35fd95ffbdc75ebae3f7fa15ea8e5a7d769e4e1d1072f5f36926b24f2",
+            "b0fc8287dd27c138716741df3581f89af8dc212361d84e62be913e1498344d6c"])
+
+    def test_a_guess_with_its_neighbours_is_asked_about_with_them(self):
+        """A language whose guesses come with the words either side (Cantonese's, from a later task): PyCantonese cuts
+        佢係咪的士司機嚟㗎 "is he a taxi driver?" as 佢|係|咪|的士|司|機嚟|㗎, 司機 "driver" broken beside the
+        guessed 機嚟. A stand-in for that language here, on Mandarin's rules but for these two."""
+        line = "佢係咪的士司機嚟㗎"
+        given = []
+
+        def guessed(text, names=()):
+            return [("司", "機嚟", "㗎")] if text == line else []
+
+        def knowing(names, words):
+            given.append(words)
+            return ZH.tokenize
+
+        lang = replace(ZH, guessed=guessed, knowing=knowing)
+        self.listed, self.verdicts = [], {"機嚟": ["司機", "嚟", "㗎"]}
+        self.film([(1000, 3000, "你好"), (5000, 7000, line)], lang=lang)
+        words = self.prompts()[1]
+        self.assertIn(vocab.AROUND, words)
+        self.assertIn("\n0: 機嚟   between: 司 and 㗎   in: 佢係咪的士司機嚟㗎\n", words)
+        self.assertTrue(words.startswith(vocab.WORDS.split("\n")[0].format(L="Chinese") + "\n" + vocab.AROUND + "\n"))
+        self.assertEqual(given[0], {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]})
+        (entry,) = self.record()["words"]
+        self.assertEqual(entry, {"word": "機嚟", "before": "司", "after": "㗎", "places": 1, "line": line, "t0": 5000,
+                                 "t1": 7000, "parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
+        self.assertIn("1 word guessed, 1 split", self.printed.getvalue())  # a re-cut is counted with the splits
+
+    def test_a_guess_at_the_edge_of_its_stretch_has_no_neighbour_there(self):
+        line = "機嚟㗎"
+        lang = replace(ZH, guessed=lambda text, names=(): [("", "機嚟", "㗎")] if text == line else [],
+                       knowing=lambda names, words: ZH.tokenize)
+        self.listed, self.verdicts = [], {}
+        self.film([(5000, 7000, line)], lang=lang)
+        self.assertIn("\n0: 機嚟   between: - and 㗎   in: 機嚟㗎\n", self.prompts()[1])
+
     def test_without_a_translation_the_model_is_asked_without_a_hint(self):
         self.listed, self.verdicts = ["乔苓", "朱总"], {}
         lang = self.film(GUESSED)
@@ -556,6 +635,12 @@ class FilmTest(unittest.TestCase):
                          "希望|我们|能|在|雀德|游戏|后天|公布|第三季度|财报|之前")
 
 
+# 佢係咪的士司機嚟㗎 "is he a taxi driver?", which PyCantonese cuts 佢|係|咪|的士|司|機嚟|㗎: 機嚟 is guessed, between 司
+# and 㗎; 司機 is "driver", 嚟 and 㗎 particles
+AROUND = "司機嚟㗎"
+RECUT = (False, ["司機", "嚟", "㗎"])
+
+
 class JudgedTest(unittest.TestCase):
     """What becomes of a guessed word by the model's verdicts on it, one from each of its two askings, and the free
     rule: split when two of the three say so. With verdicts it gave for S01E01's and S01E02's lines."""
@@ -614,6 +699,70 @@ class JudgedTest(unittest.TestCase):
         none = (False, None)
         self.assertEqual(self.judged("财报", none, none), {"parts": ["财", "报"], "by": "model", "said": ["split", "split"]})
         self.assertEqual(self.judged("想傍个", none, (False, ["想", "傍个"]))["parts"], ["想", "傍个"])
+
+    # A guess asked about with its neighbours: an asking may cut the three together (around) instead of the word
+
+    def around(self, *verdicts, around=AROUND):
+        return vocab.judged(ZH, "機嚟", list(verdicts), {}, around=around)
+
+    def test_parts_are_a_cut_of_the_word_or_of_the_three_by_their_length(self):
+        said = vocab._said
+        self.assertEqual(said("機嚟", (False, ["機", "嚟"]), AROUND), ["機", "嚟"])  # the word's cut, as without
+        self.assertEqual(said("機嚟", RECUT, AROUND), ["司機", "嚟", "㗎"])
+        self.assertEqual(said("機嚟", (False, ["司機", "嚟㗎"]), AROUND), ["司機", "嚟㗎"])
+        # as long as the three: cut at their lengths (the model mends a character: 机 simplified for 機)
+        self.assertEqual(said("機嚟", (False, ["司机", "嚟", "㗎"]), AROUND), ["司機", "嚟", "㗎"])
+        self.assertEqual(said("機嚟", (False, ["機嚟"]), AROUND), None)  # one part is no cut, as without
+        self.assertEqual(said("機嚟", (False, [AROUND]), AROUND), None)
+        self.assertEqual(said("機嚟", (False, ["司機", "嚟"]), AROUND), None)  # neither as long as the word nor the three
+        self.assertEqual(said("機嚟", (True, None), AROUND), ["機嚟"])
+        self.assertEqual(said("機嚟", (False, None), AROUND), [])
+        # without the three, or with nothing either side, a cut as long as the three is of something else
+        self.assertEqual(said("機嚟", RECUT), None)
+        self.assertEqual(said("機嚟", (False, ["機", "嚟"]), "機嚟"), ["機", "嚟"])
+
+    def test_a_recut_is_taken_when_both_askings_give_it(self):
+        self.assertEqual(self.around(RECUT, RECUT), {"parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
+        # one asking re-cutting and the other splitting the word: the re-cut is no verdict, and the word goes as a word
+        # one asking judged does (the free rule decides)
+        split = (False, ["機", "嚟"])
+        self.assertEqual(self.around(RECUT, split), vocab.judged(ZH, "機嚟", [None, split], {}))
+        self.assertEqual(self.around(RECUT, split)["said"], [None, "split"])
+        self.assertEqual(self.around(split, RECUT)["by"], "frequency")
+        # two different re-cuts: both no verdict
+        self.assertEqual(self.around(RECUT, (False, ["司機", "嚟㗎"])), vocab.judged(ZH, "機嚟", [None, None], {}))
+        self.assertEqual(self.around(RECUT, (False, ["司機", "嚟㗎"]))["said"], [None, None])
+        # one asking alone is not both
+        self.assertEqual(self.around(RECUT, None)["said"], [None, None])
+        self.assertEqual(self.around(RECUT)["said"], [None])
+
+    def test_every_pair_of_answers_but_one_re_cut_twice_goes_as_without_the_neighbours(self):
+        """The 5 x 5 table: each asking cuts the word, cuts the three, says one word, says not one word with no parts,
+        or gives nothing that can be read. Only two same cuts of the three differ from asking without them: a cut of
+        the three is otherwise no verdict on the word."""
+        answers = {"word-cut": (False, ["機", "嚟"]), "around-cut": RECUT, "word": (True, None),
+                   "not-a-word": (False, None), "unparseable": (False, ["機"])}
+        for a, first in answers.items():
+            for b, second in answers.items():
+                with self.subTest(first=a, second=b):
+                    got = self.around(first, second)
+                    if a == b == "around-cut":
+                        self.assertEqual(got, {"parts": ["司機", "嚟", "㗎"], "by": "model", "said": ["around", "around"]})
+                    else:
+                        # as without the neighbours (where neither cut the three, the same answers exactly)
+                        alone = [None if v is RECUT else v for v in (first, second)]
+                        self.assertEqual(got, vocab.judged(ZH, "機嚟", alone, {}))
+
+    def test_the_diagonal(self):
+        free = vocab.judged(ZH, "機嚟", [None, None], {})
+        self.assertEqual(self.around((False, ["機", "嚟"]), (False, ["機", "嚟"])),
+                         {"parts": ["機", "嚟"], "by": "model", "said": ["split", "split"]})
+        self.assertEqual(self.around(RECUT, RECUT)["parts"], ["司機", "嚟", "㗎"])
+        self.assertEqual(self.around((True, None), (True, None)), {"parts": ["機嚟"], "by": "model", "said": ["one", "one"]})
+        none = (False, None)
+        self.assertEqual(self.around(none, none), vocab.judged(ZH, "機嚟", [none, none], {}))
+        self.assertEqual((self.around(none, none)["by"], self.around(none, none)["said"]), ("model", ["split", "split"]))
+        self.assertEqual(self.around((False, ["機"]), (False, ["機"])), {**free, "said": [None, None]})
 
 
 if __name__ == "__main__":

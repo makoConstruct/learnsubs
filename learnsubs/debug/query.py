@@ -70,7 +70,8 @@ RULES = {
     "respelt": "a transcript line whose name is written as the transcript writes it most often, or left (vocab.rewrite)",
     "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict where its "
             "two askings agree (said), else by how common the characters at its edges are (vocab.judged, langs/zh.py "
-            "GLUED)",
+            "GLUED); or re-cut with the words either side of it (before, after), where both askings cut the three "
+            "alike",
     "said": "a word aligned as the file's reading says it is said (ingest.source_words)",
     "written": "a word with a reading matched as written after all (align.align_said)",
     "guard": "a supplied line whose words were looked for again, held to its cue or off a neighbour (ctc/engine.py)",
@@ -368,9 +369,12 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
         for w in note.get("words") or []:
             parts, by = w.get("parts") or [], w.get("by")
             split = len(parts) > 1
-            d = decision("word", v, reason=("split" if split else "one word") + (", by frequency" if by == "frequency" else ""),
-                         t0=w.get("t0"), t1=w.get("t1"), text=w.get("word", ""), next="|".join(parts) if split else None,
-                         why=f"in: {flat(w.get('line'))}", values={k: w.get(k) for k in ("places", "said", "edge")})
+            recut = "around" in (w.get("said") or [])  # both askings cut it with its neighbours
+            reason = "re-cut" if recut else \
+                ("split" if split else "one word") + (", by frequency" if by == "frequency" else "")
+            values = {k: w.get(k) for k in ("places", "said", "edge") + (("before", "after") if "before" in w else ())}
+            d = decision("word", v, reason=reason, t0=w.get("t0"), t1=w.get("t1"), text=w.get("word", ""),
+                         next="|".join(parts) if split else None, why=f"in: {flat(w.get('line'))}", values=values)
             d["english"] = english_at(r, v, d["t0"], d["t1"])
             out.append(d)
     return out
