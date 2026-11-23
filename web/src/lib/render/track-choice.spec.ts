@@ -706,12 +706,11 @@ describe('written Chinese on a Cantonese film', () => {
 		const both = subs('en', [track(4, 'chi', '简体', { textLanguage: 'zh' }), track(5, 'chi', '繁体', { textLanguage: 'yue', textScript: 'Hant' })]);
 		expect([both.trSubs.value, both.trSubs.rule, both.srcSubs.value]).toEqual([4, 'written-chinese', 5]);
 	});
-	it('is chosen of a pair with no script in its labels by their labels alone, not by the script their text was read in', () => {
-		// defaultSubtitles reads a script from tags and labels (trackScript), never from textScript: with no script in
-		// either, the two tie and the first is taken, here the simplified one.
+	it('is the traditional one of a pair whose scripts only their text says', () => {
 		const read = [track(4, 'chi', '', { textLanguage: 'zh', textScript: 'Hans' }), track(5, 'chi', '', { textLanguage: 'zh', textScript: 'Hant' })];
-		expect(subs('en', read).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' });
-		expect(hasScriptPair(read, 'zh')).toBe(false);
+		expect(subs('en', read).trSubs).toMatchObject({ value: 5, rule: 'written-chinese' });
+		// A reader of Chinese: the translation's tie-break is traditional wherever the film was made, as for a labelled pair.
+		expect(subs('zh', read).trSubs).toMatchObject({ value: 5, rule: 'fullest' });
 	});
 	it('is no track when the file has no Chinese one, or it isn\'t supported', () => {
 		expect(subs('en', []).trSubs).toMatchObject({ value: null, rule: 'none', considered: [] });
@@ -722,5 +721,44 @@ describe('written Chinese on a Cantonese film', () => {
 		// A Japanese film with Chinese subtitles and none in English: no translation, as before.
 		expect(chooseSubtitles({ text: pair, audio: [{ number: 1, language: 'jpn' }], spoken: ['ja', 'zh', 'yue'], native: 'en', learning: null, lang: 'ja' }).trSubs)
 			.toMatchObject({ value: null, rule: 'none', considered: [{ note: 'in zh' }, { note: 'in zh' }] });
+	});
+});
+
+describe('a subtitle track\'s script, for every choice made by it', () => {
+	// Two Chinese tracks with no script in their tags or labels, their text read as simplified and as traditional.
+	const read = [track(4, 'chi', '', { textLanguage: 'zh', textScript: 'Hans' }), track(5, 'chi', '', { textLanguage: 'zh', textScript: 'Hant' })];
+	const unread = [track(4, 'chi', ''), track(5, 'chi', '')];
+	// Labelled 简体 "simplified" and 繁体 "traditional", their text read the other way round.
+	const crossed = [track(4, 'chi', '简体', { textLanguage: 'zh', textScript: 'Hant' }), track(5, 'chi', '繁体', { textLanguage: 'zh', textScript: 'Hans' })];
+	// Labelled as crossed, their text read as Japanese: the labels' scripts count.
+	const otherLanguage = [track(4, 'chi', '简体', { textLanguage: 'ja', textScript: 'Hant' }), track(5, 'chi', '繁体', { textLanguage: 'ja', textScript: 'Hans' })];
+	const labelled = [track(4, 'chi', '简体'), track(5, 'chi', '繁体')];
+	it('makes a pair of tracks whose scripts only their text says, once read', () => {
+		expect(hasScriptPair(read, 'zh')).toBe(true);
+		expect(hasScriptPair(unread, 'zh')).toBe(false);
+		expect(hasScriptPair(labelled, 'zh')).toBe(true); // labels, no text read: as before
+	});
+	it('breaks a tie by the text\'s script (defaultSubtitles), else the label\'s', () => {
+		expect([defaultSubtitles(read, 'zh', 'Hans'), defaultSubtitles(read, 'zh', 'Hant')]).toEqual([4, 5]);
+		expect([defaultSubtitles(crossed, 'zh', 'Hans'), defaultSubtitles(crossed, 'zh', 'Hant')]).toEqual([5, 4]);
+		expect([defaultSubtitles(otherLanguage, 'zh', 'Hans'), defaultSubtitles(otherLanguage, 'zh', 'Hant')]).toEqual([4, 5]);
+		expect([defaultSubtitles(labelled, 'zh', 'Hans'), defaultSubtitles(labelled, 'zh', 'Hant')]).toEqual([4, 5]); // as before
+		expect([defaultSubtitles(unread, 'zh', 'Hans'), defaultSubtitles(unread, 'zh', 'Hant')]).toEqual([4, 4]);    // a tie: the first
+	});
+	it('chooses a Chinese film\'s spoken line of a pair by the text\'s script (onlyOne), else the label\'s', () => {
+		const spoken = (text: TrackChoice[], madeIn: string[]) => defaultSpokenSubtitles(text, 'zh', madeIn);
+		expect([spoken(read, []), spoken(read, ['Q8646'])]).toEqual([4, 5]);           // simplified; Hong Kong: traditional
+		expect([spoken(crossed, []), spoken(crossed, ['Q8646'])]).toEqual([5, 4]);
+		expect([spoken(otherLanguage, []), spoken(otherLanguage, ['Q8646'])]).toEqual([4, 5]);
+		expect([spoken(labelled, []), spoken(labelled, ['Q8646'])]).toEqual([4, 5]);   // as before
+		expect(spoken(unread, [])).toBeNull();                                            // two plain tracks, no pair
+	});
+	it('rules out simplified written Cantonese by the text\'s script, else the label\'s (D8)', () => {
+		const cantonese = (name: string, textScript?: 'Hans' | 'Hant', textLanguage = 'yue') => chooseSubtitles({ text: [track(4, 'chi', name, { textLanguage, textScript })],
+			audio: [{ number: 1, language: 'zh', name: '粤语' }], spoken: ['zh', 'yue'], native: 'en', learning: null, lang: 'yue' }).srcSubs.value;
+		expect([cantonese('简体', 'Hant'), cantonese('繁体', 'Hans')]).toEqual([4, null]);
+		expect(cantonese('', 'Hans', 'ja')).toBeNull(); // read as Japanese: in zh by its tag, not a Cantonese candidate
+		expect([chooseSubtitles({ text: [track(4, 'yue', '简体', { textLanguage: 'ja', textScript: 'Hant' })], audio: [], spoken: ['yue'], native: 'en', learning: null, lang: 'yue' }).srcSubs.value,
+			chooseSubtitles({ text: [track(4, 'yue', '简体')], audio: [], spoken: ['yue'], native: 'en', learning: null, lang: 'yue' }).srcSubs.value]).toEqual([null, null]);
 	});
 });

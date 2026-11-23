@@ -146,8 +146,10 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   film is transcribed). A track's script for this is the one measured from its text (`textScript`, `hanScript`)
   where its text was read as Chinese or Cantonese and showed one script, else the one its tag or label says
   (`trackScript`): 繁體 "traditional" on simplified text doesn't make it a candidate, and 简体 "simplified" on
-  traditional text doesn't rule it out. The other readers of a track's script (`hasScriptPair`, choosing between a
-  simplified and a traditional Chinese track, the translation's tie-break) go by the label, as before.
+  traditional text doesn't rule it out. Every other choice made by a track's script reads it in the same order
+  (`scriptOf`): whether a file has a simplified and a traditional track (`hasScriptPair`), which of such a pair is the
+  spoken line, and the translation's tie-break. A track whose text wasn't read (the player reads none) goes by its
+  label, as before.
 
   A supplied translation's language (`subtitleLanguage`) is decided by its text the same way, where its tag, its
   track's name or its file's name (`film.zh.srt`) says Chinese or Cantonese.

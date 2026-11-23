@@ -6,8 +6,8 @@ export type TrackChoice = Readonly<{
 	isForced?: boolean; commentary?: boolean; description?: boolean; original?: boolean;
 	/** What a subtitle track's dialogue was read as (text-language.ts textTraits), set by whoever has read it (the Get
 	 * page): its language and its Chinese script. They count only where the tag or name says Chinese or Cantonese and the
-	 * text was read as one of them (textDecides), and then decide between those two (trackLanguage) and, for D8, the
-	 * track's script (simplifiedCantonese); otherwise the tag and name decide. */
+	 * text was read as one of them (textDecides), and then decide between those two (trackLanguage) and the track's
+	 * script for every choice made by it (scriptOf); otherwise the tag and name decide. */
 	textLanguage?: string; textScript?: HanScript;
 }>;
 
@@ -126,7 +126,7 @@ function subtitleScore(t: TrackChoice, language: string, script: HanScript): num
 	const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
 	const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
 	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (without(tokens(name), SDH_WORDS).found ? 1 : 0)
-		+ (language === 'zh' && trackScript(t) === script ? 0.5 : 0); // of equals, the one in `script`
+		+ (language === 'zh' && scriptOf(t) === script ? 0.5 : 0); // of equals, the one in `script`
 }
 
 /** What a label says a track goes without ('English Subs without Karaoke (ASS)'): that doesn't make it partial. */
@@ -154,6 +154,13 @@ export function trackScript(t: { language: string; name?: string }): 'Hans' | 'H
 	if (tagged) return tagged;
 	const name = (t.name ?? '').normalize('NFKC'), hans = SIMPLIFIED.test(name), hant = TRADITIONAL.test(name);
 	return hans === hant ? undefined : hans ? 'Hans' : 'Hant';
+}
+/** The Chinese script a subtitle track is in, for every choice made by it (a translation's tie-break, a simplified and
+ * traditional pair, D8): the one measured from its text (textScript) where its text decided its language (textDecides),
+ * else the one its tag or label says (trackScript). A label's script is a claim, the text's is measured. Where nobody
+ * read the track's text (the player; anywhere but the Get page), it is trackScript. */
+export function scriptOf(t: Pick<TrackChoice, 'language' | 'name' | 'textLanguage' | 'textScript'>): HanScript | undefined {
+	return (textDecides(t) ? t.textScript : undefined) ?? trackScript(t);
 }
 
 /** Words that only say which Chinese script a track is in: 'Chinese (Simplified)' and '中文（繁體）' are plain labels. */
@@ -186,7 +193,7 @@ export function spokenScript(madeIn: readonly string[]): HanScript {
  * film was made (spokenScript) change a choice, so only then does the Get page read the countries of a family's work. */
 export function hasScriptPair(tracks: readonly TrackChoice[], language: string): boolean {
 	if (language !== 'zh') return false;
-	const scripts = tracks.filter((t) => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language).map(trackScript);
+	const scripts = tracks.filter((t) => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language).map(scriptOf);
 	return scripts.includes('Hans') && scripts.includes('Hant');
 }
 
@@ -201,7 +208,7 @@ export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language:
 /** The one of `candidates`, or the one in `script` of a simplified and a traditional Chinese pair; else null. */
 function onlyOne(candidates: readonly TrackChoice[], language: string, script: HanScript): number | null {
 	if (candidates.length === 2 && language === 'zh') {
-		const scripts = candidates.map(trackScript);
+		const scripts = candidates.map(scriptOf);
 		if (scripts.includes('Hans') && scripts.includes('Hant')) return candidates[scripts.indexOf(script)].number;
 	}
 	return candidates.length === 1 ? candidates[0].number : null;
@@ -327,12 +334,10 @@ function labelKind(t: TrackChoice, language: string): LabelKind | null {
 const TIER_NOTES = ['plain', 'qualified', 'SDH', 'other label', 'secondary'];
 const TIER_RULES = ['only-plain', 'qualified', 'sdh', 'other-label', 'secondary'];
 const TIER_TRACKS = ['a plain track', 'a qualified track', 'an SDH track', 'a track with another label', 'a secondary track'];
-/** Whether `t` is Cantonese in simplified characters: never a Cantonese film's spoken line, until such tracks are measured
- * against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese is a candidate.
- * Its script is what its text was read as (textScript) where the text decided its language (textDecides), else what its
- * tag or name says (trackScript): a label's script is a claim, the text's is measured. */
-const simplifiedCantonese = (t: TrackChoice, language: string) =>
-	language === 'yue' && ((textDecides(t) ? t.textScript : undefined) ?? trackScript(t)) === 'Hans';
+/** Whether `t` is Cantonese in simplified characters (scriptOf): never a Cantonese film's spoken line, until such tracks
+ * are measured against what is said (the design's decision D8). The film is transcribed; traditional written Cantonese
+ * is a candidate. */
+const simplifiedCantonese = (t: TrackChoice, language: string) => language === 'yue' && scriptOf(t) === 'Hans';
 /** The full tracks in `language` whose label is of `kind`. */
 function spokenCandidates(tracks: readonly TrackChoice[], language: string, kind: LabelKind): TrackChoice[] {
 	return tracks.filter(t => t.supported && !isPartialSubtitle(t) && trackLanguage(t) === language && !simplifiedCantonese(t, language)
