@@ -18,8 +18,9 @@ when the source has no subtitles in it.
 import difflib
 import hashlib
 import importlib
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 import io
+from itertools import accumulate
 import json
 import re
 import subprocess
@@ -385,18 +386,28 @@ def _heard_segment(lang, answer: dict, a: float, b: float) -> tuple[dict | None,
 
 
 def _without_stock_lines(lang, text: str, a: float, b: float) -> str:
-    """A chunk's text (a to b s) less each of its sentences that is a stock line (Lang.hallucinations: a video's
-    "subscribe", "thanks for watching"), each noted as transcript_lines notes a segment it drops, over the chunk's
-    span: where the aligner times the words, a segment is a whole chunk, up to MAX_CHUNK_S of dialogue, and the line
-    left out is never aligned. The rest is kept as written."""
+    """A chunk's text (a to b s) less each of its sentences that a stock line (Lang.hallucinations: a video's
+    "subscribe", "thanks for watching") overlaps, each noted as transcript_lines notes a segment it drops, over the
+    chunk's span: where the aligner times the words, a segment is a whole chunk, up to MAX_CHUNK_S of dialogue, and the
+    line left out is never aligned. The stock lines are found in the whole text, so one with a sentence mark of its own
+    (amara.org) drops the sentences from the one holding its start to the one holding its end, noted as one; sentences
+    that share none are noted apart. The rest is kept as written."""
     pieces = re.split(f"({SENTENCE_END})", text)  # each sentence, then the space after it
-    kept = []
-    for sentence, space in zip(pieces[::2], [*pieces[1::2], ""]):
-        if lang.hallucinations.search(sentence):
-            _note_dropped(a, b, sentence.strip(), "hallucination")
+    sentences = [sentence + space for sentence, space in zip(pieces[::2], [*pieces[1::2], ""])]
+    starts = list(accumulate(map(len, sentences), initial=0))
+    holding = lambda at: bisect_right(starts, at) - 1  # the sentence (with its space) holding text[at]
+    runs = []  # the (first, last) sentence each stock line spans, merged where two share a sentence
+    for m in lang.hallucinations.finditer(text):
+        first, last = holding(m.start()), holding(max(m.start(), m.end() - 1))
+        if runs and first <= runs[-1][1]:
+            runs[-1] = (runs[-1][0], max(last, runs[-1][1]))
         else:
-            kept.append(sentence + space)
-    return "".join(kept).strip()
+            runs.append((first, last))
+    dropped = set()
+    for first, last in runs:
+        _note_dropped(a, b, "".join(sentences[first:last + 1]).strip(), "hallucination")
+        dropped.update(range(first, last + 1))
+    return "".join(s for i, s in enumerate(sentences) if i not in dropped).strip()
 
 
 def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda usd: None, songs=(), aligner=None):

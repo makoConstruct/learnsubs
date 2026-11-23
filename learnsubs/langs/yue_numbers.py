@@ -4,19 +4,23 @@ spoken(text) rewrites only number expressions; everything else is left as writte
 (each consumes its match, so later rules never see it):
 
   1. full-width digits/letters to ASCII
-  2. fixed tokens: G/F 地下, N/F N樓, 7-11 seven eleven (also beside a Han character), No.N number N
+  2. fixed tokens: G/F 地下, N/F N樓, 7-11 seven eleven (also beside a Han character, but not before 點 號 日 月 時
+     歲: 7-11點 "7 to 11 o'clock"), No.N number N (also after a Han character)
   3. digit strings read digit by digit (2 as 二, 0 as 零): 8-digit phone numbers (with or without a space), 999 /
-     any run with a leading 0, 3+ digits glued to Latin letters (CX888), 3+ digits before 號巴士/號車/號線 or after 搭
-  4. clock h:mm or h：mm (two-digit minutes): hour 2 is 兩點, 13-23 as the 12-hour hour; :00 點, :30 點半, a multiple of five
-     from :10 to :50 點 + minutes/5 (3:15 三點三), else 點 + minutes + 分 (3:05 三點零五分, 3:17 三點十七分)
-  5. scores: n:m with one-digit m, a whole-line n-m, 比 already written -> 比
+     any run with a leading 0 (not beside an ASCII colon, nor beside a full-width one between digits: 10：00), 3+
+     digits glued to Latin letters (CX888), 3+ digits before 號巴士/號車/號線 or after 搭
+  4. clock h:mm or h：mm (two-digit minutes; 10：00 as 10:00): hour 2 is 兩點, 13-23 as the 12-hour hour; :00 點,
+     :30 點半, a multiple of five from :10 to :50 點 + minutes/5 (3:15 三點三), else 點 + minutes + 分 (3:05
+     三點零五分, 3:17 三點十七分)
+  5. scores: n:m or n：m with one-digit m, a whole-line n-m, 比 already written -> 比
   6. ranges: n-m / n、m with m = n+1 before a non-digit (2-3個 兩三個)
   7. money: [HK]$ / US$ amounts (蚊 or 美金, a 蚊 written after it said once; N.50 N蚊半, N.D0 N蚊D, 0.D0 D毫),
      amounts before 萬/億
   8. N.D萬 / N.D億 short forms (3.5萬 三萬五)
   9. N% 百分之N; a/b b分之a; -N度 零下N度; °C 度
  10. years: 1000-2999 before 年 digit by digit unless 前/來/左右/間 follows; N月N日 -> 號 (speech says 號)
- 11. N.5 before a time noun -> N個半, a 個 written after it said before 半 (1.5小時 一個半小時, 2.5個鐘 兩個半鐘);
+ 11. N.5 before 日 or 年 -> N日半 / N年半 (2.5日 兩日半); before another time noun -> N個半, a 個 written after it
+     said before 半 (1.5小時 一個半小時, 2.5個鐘 兩個半鐘);
      other decimals N點DDD
  12. a number after a space and an English word -> English words (Level 3 Level three); glued -> Cantonese (5G 五G)
  13. cardinals: 10-19 without 一; 21-29 as 廿X (also 21-29萬); a leading 2 before 百/千/萬/億 as 兩; a bare 2
@@ -31,7 +35,10 @@ Copied from work/chinese-support/experiments/e10-numbers/yue_numbers.py, where i
 of the 36 held-out forms on its first run (results.md there); spans(text) is added below it. Changed since, where a
 defect put a wrong reading on a common line, each of the 221 measured forms reading as before: 7-11, N/F and G/F
 beside a Han character (去7-11買嘢 "go to 7-Eleven to buy things"), 2.5個鐘 ("two and a half hours", was 兩半個鐘),
-$3.50蚊 ("three dollars fifty", was 三蚊半蚊), a time with a full-width colon (３：１５).
+$3.50蚊 ("three dollars fifty", was 三蚊半蚊), a time with a full-width colon (３：１５); then 10：00 and 3：05 (were
+read digit by digit), 7-11點 "7 to 11 o'clock" and 7-11號 "the 7th to the 11th" (were read as the shop), 佢係No.1
+"he's number one" (No. after a Han character), 贏咗2：1 "won 2-1" (a score with a full-width colon), 2.5日 "two and
+a half days" and 1.5年 "a year and a half" (were 兩個半日 and 一個半年).
 """
 import re
 
@@ -156,17 +163,19 @@ def spoken(text: str) -> str:
     # (?<![A-Za-z\d]), not \b: a Han character is a word character, so \b fails between it and a digit or letter
     rule(r"(?<![A-Za-z\d])G/F(?![A-Za-z\d])", lambda m: "地下")
     rule(r"(\d+)/F(?![A-Za-z\d])", lambda m: cardinal(int(m[1]), nian=True) + "樓")
-    rule(r"(?<![A-Za-z\d])7-11(?![A-Za-z\d])", lambda m: "seven eleven")
-    rule(r"\bNo\.\s?(\d+)", lambda m: "number " + _en(int(m[1])))
+    rule(r"(?<![A-Za-z\d])7-11(?![A-Za-z\d點號日月時歲])", lambda m: "seven eleven")  # 7-11點 "7 to 11 o'clock"
+    rule(r"(?<![A-Za-z\d])No\.\s?(\d+)", lambda m: "number " + _en(int(m[1])))
     # 3. digit strings
     rule(r"(?<!\d)\d{4} ?\d{4}(?!\d)", lambda m: digits(m[0]))
-    rule(r"(?<![\d.,:])(?:999|0\d+)(?![\d.,:%])", lambda m: digits(m[0]))
+    # not the hour or minutes of a time with a full-width colon (10：00); a ： not between digits is a label's (請打：999
+    # "please call: 999")
+    rule(r"(?<![\d.,:])(?<!\d：)(?:999|0\d+)(?![\d.,:%])(?!：\d)", lambda m: digits(m[0]))
     rule(r"(?<=[A-Za-z])\d{3,}", lambda m: digits(m[0]))
     rule(r"\d{3,}(?=號(?:巴士|車|線))|(?<=搭)\d{3,}", lambda m: digits(m[0]))
     # 4. clock
     rule(r"(?<![\d:：])([01]?\d|2[0-3])[:：]([0-5]\d)(?![\d:：])", lambda m: _clock(int(m[1]), int(m[2])))
     # 5. scores
-    rule(r"(?<![\d:])(\d+):(\d)(?![\d:])", lambda m: cardinal(int(m[1])) + "比" + cardinal(int(m[2])))
+    rule(r"(?<![\d:：])(\d+)[:：](\d)(?![\d:：])", lambda m: cardinal(int(m[1])) + "比" + cardinal(int(m[2])))
     rule(r"^(\d+)-(\d+)$", lambda m: cardinal(int(m[1])) + "比" + cardinal(int(m[2])))
     # 6. ranges
     rule(r"(?<![\d.])(\d)[-、,，](\d)(?=[^\d\s])",
@@ -186,6 +195,7 @@ def spoken(text: str) -> str:
     rule(r"(?<!\d)([12]\d{3})(?=年(?!前|來|来|左右|間|间))", lambda m: digits(m[1]))
     rule(r"(?<=月)(\d{1,2})日", lambda m: _bare(int(m[1]), "月", "號") + "號")
     # 11. decimals
+    rule(r"(\d+)\.5([日年])", lambda m: cardinal(int(m[1]), "兩") + m[2] + "半")  # 2.5日 兩日半, 1.5年 一年半
     rule(r"(\d+)\.5(?=" + "|".join(_TIME_NOUN) + ")個?",  # 2.5個鐘 兩個半鐘: the 個 written after it said before 半
          lambda m: cardinal(int(m[1]), "兩") + "個半")
     rule(r"(\d+)\.(\d+)", lambda m: _dec(m[0]))

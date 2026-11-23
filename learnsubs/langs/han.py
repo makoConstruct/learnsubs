@@ -20,11 +20,16 @@ proposed and did not apply. Where they differ from its code:
 - Rules 6, 10 and 12 were revised on 2026-11-24 from counts in the experiment's own 379 Qwen texts and from words they
   wrongly changed; rule 7's guards were added for the second reason alone (no 鬱 occurs in those texts). 嚇 becomes
   吓 "huh?, a bit" but where it means "scare": after 驚, 恐, 威, and before 我 "me", 一 (嚇一跳 "gave a start"), 走
-  (嚇走 "scare away") and the like, unless a verb that takes "a bit" stands before it (幫吓我 "help me out"); the
-  experiment's rule made 嚇我 "scare me" and 嚇一跳 吓. 鬱 keeps 陰鬱 "gloomy", 鬱鬱 "depressed", 鬱結 "pent-up". 咧
+  (嚇走 "scare away"), 大 (嚇大 "scared into growing up", but not 大家 "everyone": 提醒吓大家 "just reminding everyone")
+  and the like, unless a verb that takes "a bit" stands before it (幫吓我 "help me out"); the experiment's rule made 嚇我
+  "scare me" and 嚇一跳 吓. 鬱 keeps 陰鬱 "gloomy", 鬱鬱 "depressed", 鬱結 "pent-up". 咧
   keeps 大大咧咧 "happy-go-lucky", 咧嘴 and 咧開嘴 "grin". 只 "only" stays after 萬一 "what if", 唯一 "the only", 之一
   "one of" — but `s2tw` itself writes 隻 there in 唯一只能 "can only" and 之一只系, and no rule turns 隻 back, so
-  through `to_hant` those keep 隻; rule 12's guard only stops it adding more.
+  through `to_hant` those keep 隻; rule 12's guard only stops it adding more. Rule 6's 大 and rule 12's 哩, 咗, 邊, 成
+  and 住 were revised on 2026-11-24 from a round trip (to_hans, then to_hant) of two corpora of transcribed Cantonese
+  speech, UD Cantonese-HK and HKCanCor (176,566 Han characters): with the rules as they were, they made 10,261
+  characters right and 14 wrong; narrowing 大 changed neither count (no 嚇大 or 吓大 occurs in them), and rule 12's
+  five characters made 36 more right and none wrong.
 With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
 Every rule replaces one code point by one (𠮶, outside the Basic Multilingual Plane, by 嗰), so a line keeps its
 length."""
@@ -62,17 +67,22 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     ("揾", "搵"),  # "find"
     (r"曬(?![太乾衫黑傷])", "晒"),  # "all, completely"; 曬太陽 "sunbathe" kept
     # "huh?" and "a bit"; "scare" kept after 驚 恐 威 and before what follows "scare" (我 "me", 一 in 嚇一跳 "gave a
-    # start", 死 in 嚇死 "scared to death", 走 in 嚇走 "scare away"), unless a verb that takes "a bit" stands before it
-    # (幫吓我 "help me out")
-    (r"(?<![驚恐威])嚇(?![親到死倒人壞我你佢自一唬窒怕咗走醒大])"
+    # start", 死 in 嚇死 "scared to death", 走 in 嚇走 "scare away", 大 in 嚇大 "scared into growing up" but not in 大家
+    # "everyone", as 提醒吓大家 "just reminding everyone", or 大自, as 大自然 "nature"), unless a verb that takes "a bit"
+    # stands before it (幫吓我 "help me out")
+    (r"(?<![驚恐威])嚇(?![親到死倒人壞我你佢自一唬窒怕咗走醒]|大(?![家自]))"
      r"|(?<=[睇試諗搵唱等傾行坐問食玩聽講飲息瞓洗執學望幫借用做攞整計叫帶拎搞估打推拉開關查教陪抱摸揀數寫讀畫影拍換改煮買賣答勸氹理])嚇", "吓"),
     (r"(?<![憂抑沉陰蔥鬱])鬱(?![悶金結積鬱])", "郁"),  # "move"; 憂鬱 "melancholy", 陰鬱 "gloomy", 鬱結 "pent-up" kept
     (r"(?<!喧)譁", "嘩"),  # "wow"
     ("噶", "㗎"),  # a particle
     (r"(?<!咧)咧(?![咧嘴開])", "呢"),  # a particle; 大大咧咧 "happy-go-lucky", 咧嘴 咧開嘴 "grin" kept
     ("箇", "個"),  # the measure word
-    # the measure word after "this", "that", "one"; not "only" after 萬一 "what if", 唯一 "the only", 之一 "one of"
-    (r"(?<=[呢嗰])只|(?<![萬唯之]一)(?<=一)只", "隻"),
+    # the measure word after "this", "that", "one"; not "only" after 萬一 "what if", 唯一 "the only", 之一 "one of".
+    # Also after 哩 (HKCanCor's 1990s spelling of 呢 "this", 13), 咗 (a verb's "done", 8), 邊 "which" (7), 成 "whole"
+    # (4), 住 (a verb's "-ing", 4): the five commonest characters before a 隻 the rule left as 只 on a round trip of UD
+    # Cantonese-HK and HKCanCor, and no 只 "only" after any of them there (36 made right, none wrong; 56 still left).
+    # Not 我 "my" (6, against 3 "only": 我只係 "I only") or 你 "your" (5, against 1)
+    (r"(?<=[呢嗰哩咗邊成住])只|(?<![萬唯之]一)(?<=一)只", "隻"),
 ))
 
 

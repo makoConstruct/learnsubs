@@ -127,6 +127,53 @@ class NumbersTest(unittest.TestCase):
         self.assertLess(min(took), 0.05)  # about 2 ms on the M-series Macs
 
 
+# Each form as the module read it before 4a's final wave (work/chinese-varieties-4a/final/yue_numbers_before.py), when
+# its numbers were right: the hyphen is kept as written, as for any range of two numbers that are not consecutive
+BEFORE_THE_WAVE = {
+    "7-11點": "七-十一點",  # "7 to 11 o'clock"
+    "7-11號": "七-十一號",  # "the 7th to the 11th"
+    "7-11日": "七-十一日",  # "the 7th to the 11th" (or "7 to 11 days")
+    "7-11月": "七-十一月",  # "July to November"
+    "7-11時": "七-十一時",  # "7 to 11 o'clock" (formal)
+    "7-11歲": "七-十一歲",  # "7 to 11 years old"
+}
+
+
+class CarriedOverTest(unittest.TestCase):
+    def test_a_full_width_colon_time_whose_minutes_start_with_0(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("10：00"), spoken("10:00"))           # "ten o'clock": 十點
+        self.assertEqual(spoken("10：00"), "十點")
+        self.assertEqual(spoken("3：05"), spoken("3:05"))             # "five past three": as testset id 67 reads 3:05
+        # a full-width colon not between digits is a label's, and the number after it is still read digit by digit
+        self.assertEqual(spoken("請打：999"), "請打：九九九")                          # "please call: 999"
+        self.assertEqual(spoken("電話：0912345678"), "電話：零九一二三四五六七八")    # "phone: 0912 345 678"
+        self.assertEqual(spoken("熱線：0800"), "熱線：零八零零")                      # "hotline: 0800"
+
+    def test_7_11_before_a_time_or_a_date_is_two_numbers(self):
+        from learnsubs.langs.yue_numbers import spoken
+        for form in ("7-11點", "7-11號", "7-11日", "7-11月", "7-11時", "7-11歲"):  # "7 to 11 o'clock", "the 7th to the 11th"...
+            with self.subTest(form):
+                self.assertNotIn("seven eleven", spoken(form))
+                self.assertEqual(spoken(form), BEFORE_THE_WAVE[form])
+        self.assertEqual(spoken("去7-11買嘢"), "去seven eleven買嘢")  # "go to 7-Eleven to buy things": still the shop
+
+    def test_no_1_after_a_han_character(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("佢係No.1"), "佢係number one")       # "he's number one"
+
+    def test_a_score_with_a_full_width_colon(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("贏咗2：1"), "贏咗二比一")             # "won 2-1", as 贏咗3:2 (testset id 164) reads
+
+    def test_a_half_day_or_year_is_said_after_its_noun(self):
+        from learnsubs.langs.yue_numbers import spoken
+        self.assertEqual(spoken("2.5日"), "兩日半")                   # "two and a half days", not 兩個半日
+        self.assertEqual(spoken("1.5年"), "一年半")                   # "a year and a half"
+        self.assertEqual(spoken("2.5個鐘"), "兩個半鐘")               # "two and a half hours": as before
+        self.assertEqual(spoken("1.5小時"), "一個半小時")             # "an hour and a half": testset id 91, as before
+
+
 class WordsTest(unittest.TestCase):
     """Cantonese's words (learnsubs/langs/yue.py): PyCantonese's cut, Jyutping over each word, and the aligner's
     letters, toneless pinyin of what the word says."""

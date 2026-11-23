@@ -168,6 +168,12 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("我唔系吓大嘅", "我唔係嚇大嘅"),      # "I don't scare easily" (not scared into growing up)
                                ("吓？走啦", "吓？走啦")])             # "huh? let's go": a mark between
 
+    def test_a_bit_before_everyone(self):
+        # 大 keeps 嚇 "scare" (嚇大 "scared into growing up") but not in 大家 "everyone" or 大自 (大自然 "nature")
+        self.assert_cantonese([("提醒吓大家", "提醒吓大家"),          # "just reminding everyone"
+                               ("我唔系吓大嘅", "我唔係嚇大嘅"),      # "I don't scare easily": unchanged
+                               ("吓走", "嚇走")])                     # "scare away": unchanged
+
     def test_move_but_not_gloom(self):
         # s2tw makes every 郁 鬱 "gloomy"; rule 7 makes it 郁 "move" outside these words
         self.assert_cantonese([("唔好郁", "唔好郁"),          # "don't move"
@@ -194,6 +200,15 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("万一只系", "萬一只係"),       # "what if it's only"
                                # s2tw itself writes 隻 here, and no rule turns it back: "can only" keeps 隻
                                ("唯一只能", "唯一隻能")])
+
+    def test_the_measure_word_after_the_characters_measured_to_take_it(self):
+        # HKCanCor's own lines, sent round through to_hans: 隻 after 哩 (its 1990s spelling of 呢 "this"), 咗 (a verb's
+        # "done"), 邊 "which", 成 "whole", 住 (a verb's "-ing")
+        self.assert_cantonese([("哩只唔系.", "哩隻唔係."),                         # "this one isn't"
+                               ('我"宁愿"屋企人煲咗只龟.', '我"寧願"屋企人煲咗隻龜.'),  # "I'd 'rather' my family stewed the turtle"
+                               ("唔记得边只嘞.", "唔記得邊隻嘞."),                 # "I forget which one"
+                               ("唔慌唔fit嚹,成只熊猫噉囖.", "唔慌唔fit嚹,成隻熊貓噉囖."),  # "of course it fits, like a whole panda"
+                               ("跟住只龟死咗.", "跟住隻龜死咗.")])               # "then the turtle died"
 
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰 and 搵, so through to_hant

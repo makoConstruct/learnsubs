@@ -340,6 +340,18 @@ class HeardTranscriptTest(unittest.TestCase):
         self.assertEqual([(n["t0"], n["t1"], n["text"], n["why"]) for n in notes],
                          [(0, 10000, "多謝大家收看！", "hallucination"), (10000, 14000, "訂閱", "hallucination")])
 
+    def test_a_stock_phrase_across_a_full_stop_drops_only_the_sentences_it_spans(self):
+        # "Hello. Subtitles by the Amara.org community. Let's go.": amara.org's full stop ends a sentence, so the stock
+        # line spans two of them; those two are left out, as one note, and "hello" and "let's go" stay
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            with trace.recording(d):
+                kept = transcribe._without_stock_lines(langs.get("yue"), "你好。字幕由Amara.org社區提供。走啦。", 0, 10)
+            notes = [json.loads(l) for l in (d / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(kept, "你好。走啦。")
+        self.assertEqual([(n["kind"], n["t0"], n["t1"], n["text"], n["why"]) for n in notes],
+                         [("transcribe.dropped", 0, 10000, "字幕由Amara.org社區提供。", "hallucination")])
+
     def test_an_answer_whose_text_is_not_a_string_is_a_chunk_with_no_speech(self):
         for answer in ({"text": None}, {"text": 5}, {"text": ["你好"]}, {}):
             with self.subTest(answer=answer):
