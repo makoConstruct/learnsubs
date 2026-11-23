@@ -96,8 +96,12 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
 - **Original language** is Wikidata's stated original language of the work (P364) where there is one; else the native
   titles' languages, Chinese and Cantonese counted together (a Hong Kong film's Chinese title is tagged `zh-hant`). A work
   with several counts each as original. A statement decides between the two varieties: Mandarin (`cmn`) makes Chinese
-  original and Cantonese a dub, Cantonese the reverse, and plain Chinese (the macrolanguage) makes both original. A work
-  whose stored metadata predates the statement's keeping (2026-11), and a new version in a family, go by titles.
+  original and Cantonese a dub, Cantonese the reverse, and plain Chinese (the macrolanguage) makes both original. A
+  stated language is read by its ISO codes (P218, P220). A few that films often state have their code only at
+  deprecated rank, and are read from a table in `wikidata.ts` (`CODELESS_LANGUAGES`): "Cantonese" (Q9186) as `yue`,
+  "Standard Taiwanese Mandarin" as `cmn`, "Taiwanese Hokkien" as `nan`. Where any stated language still has no code,
+  the statement is set aside and the titles decide. A work whose stored metadata predates the statement's keeping
+  (2026-11), and a new version in a family, go by titles.
   Choosing the work re-applies the default, unless the viewer has already chosen.
 - **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
   `Japanese 2` don't qualify, and two candidates means neither. Chinese is the exception: a script may stand beside the

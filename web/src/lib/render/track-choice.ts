@@ -1,4 +1,4 @@
-import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, primarySubtag, scriptOfTag } from '../languages';
+import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, NO_LANGUAGE_CODES, normalizeLanguage, primarySubtag, scriptOfTag, statedLanguage } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -26,7 +26,7 @@ function textDecides(track: Pick<TrackChoice, 'language' | 'name' | 'textLanguag
 /** A track's language by its tag, else its name, with nothing of its text. */
 function labelLanguage(track: Pick<TrackChoice, 'language' | 'name'>): string {
 	const tag = normalizeLanguage(track.language);
-	if (tag && !['und', 'mul', 'zxx', 'mis'].includes(tag)) return tag;
+	if (tag && !NO_LANGUAGE_CODES.includes(tag)) return tag;
 	return languageFromName(track.name) ?? 'und';
 }
 /** The debugger's note on a track in `language` (trackLanguage): where its text, not its tag or name, gave it, it says so. */
@@ -148,10 +148,13 @@ export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' |
  * languages could be either. */
 export function likelyDub(language: string, originals: readonly string[], audio: readonly string[], stated: readonly string[] = []): boolean {
 	const code = normalizeLanguage(language);
-	if (stated.length) return isChinese(code) ? !stated.some((s) => s === 'zh' || s === (code === 'zh' ? 'cmn' : code)) : !isOriginalLanguage(code, stated);
+	if (stated.length) return isChinese(code) ? !statesVariety(stated.map(statedLanguage), code) : !isOriginalLanguage(code, stated);
 	if (originals.length) return !isOriginalLanguage(code, originals) && !(isChinese(code) && originals.some((o) => isChinese(normalizeLanguage(o))));
-	return new Set(audio.map(normalizeLanguage).filter(code => code && !['und', 'mul', 'zxx', 'mis'].includes(code))).size > 1;
+	return new Set(audio.map(normalizeLanguage).filter(code => code && !NO_LANGUAGE_CODES.includes(code))).size > 1;
 }
+/** Whether a work stated to be in `stated` (as statedLanguage reads them) was made in the Chinese variety `code`: its own
+ * code says so (`cmn` for Mandarin, `zh`; `yue` for Cantonese), or the macrolanguage Chinese (`zh`), which covers both. */
+const statesVariety = (stated: readonly string[], code: string) => stated.some((s) => s === 'zh' || s === (code === 'zh' ? 'cmn' : code));
 
 const SIMPLIFIED = /简|簡[体體中]|(?<![a-z])(?:chs|sc|simplified|gbk?)(?![a-z])/i;
 const TRADITIONAL = /繁|正體|(?<![a-z])(?:cht|tc|traditional|big5)(?![a-z])/i;
@@ -375,7 +378,7 @@ type ChoiceInput<L extends string> = {
 	/** The viewer's choice: given (even as null), it stands, as rule "given". */
 	lang?: L | null;
 };
-const UNTAGGED = ['', 'und', 'mul', 'zxx', 'mis'];
+const UNTAGGED = ['', ...NO_LANGUAGE_CODES];
 /** An audio track's language as chooseTracks reads it: an untagged track's tag as it is ('und', ''), so that it is in no
  * language and only the one being learned claims it; a tagged one's audioTrackLanguage, its title read when the tag says
  * only Chinese. */

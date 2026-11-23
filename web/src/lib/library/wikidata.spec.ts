@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { normalizeEntity, parseQid, retryDelay, compactEntities, entityProps, type Entity } from './wikidata';
+import { likelyDub } from '../render/track-choice';
 
 const claim = (value: unknown, rank = 'normal', qualifiers?: unknown) => ({ rank, mainsnak: { snaktype: 'value', datavalue: { value } }, ...(qualifiers ? { qualifiers } : {}) });
 it('normalizes native monolingual titles, subclasses, runtime units and statement ranks', () => {
@@ -35,6 +36,34 @@ it('keeps the languages Wikidata states a work was made in (P364), Mandarin as c
 	// codes neither (cases written for the test).
 	expect(stated({ Q1: work('Q2', 'Q7033959'), Q2: { claims: { P220: [claim('mul')] } }, Q7033959: yue })).toEqual(['yue']);
 	expect(normalizeEntity('Q1', { Q1: work('Q2', 'Q3'), Q2: { claims: { P220: [claim('zxx')] } }, Q3: { claims: {} } }, 1)).not.toHaveProperty('originalLanguages');
+	expect(normalizeEntity('Q1', { Q1: work('Q2'), Q2: { claims: { P220: [claim('zxx')] } } }, 1)).not.toHaveProperty('originalLanguages');
+	expect(stated({ Q1: work('Q2', 'Q5287'), Q2: { claims: { P220: [claim('mul')] } }, Q5287: japanese })).toEqual(['ja']);
+});
+it('reads Cantonese, whose only ISO code Wikidata deprecates, as yue, and keeps no statement where a language has no code', () => {
+	const work = (...languages: string[]) => ({ id: 'Q1', claims: { P31: [claim({ id: 'Q11424' })], P364: languages.map(id => claim({ id })) } });
+	const stated = (entities: Record<string, Entity>) => normalizeEntity('Q1', entities, 1)!.originalLanguages;
+	// As fetched 2026-11-24: Cantonese (Q9186), stated by 1,355 films, has P220 and P305 `yue` at deprecated rank only;
+	// Standard Chinese (Q727694) P219 chi and zho deprecated, P220 cmn; English (Q1860) P218 en, P220 eng.
+	const cantonese = { id: 'Q9186', claims: { P220: [claim('yue', 'deprecated')], P305: [claim('yue', 'deprecated')] } };
+	const standardChinese = { id: 'Q727694', claims: { P219: [claim('chi', 'deprecated'), claim('zho', 'deprecated')], P220: [claim('cmn')] } };
+	const english = { id: 'Q1860', claims: { P218: [claim('en')], P220: [claim('eng')] } };
+	const japanese = { id: 'Q5287', claims: { P218: [claim('ja')], P220: [claim('jpn')] } };
+	// A Hong Kong film: its Chinese title tagged zh-hant, a Cantonese and a Mandarin track.
+	const titles = ['zh-hant'], audio = ['yue', 'zh'];
+	const dubs = (languages: string[]) => ['yue', 'zh'].map(l => likelyDub(l, titles, audio, languages));
+	expect(stated({ Q1: work('Q9186'), Q9186: cantonese })).toEqual(['yue']);
+	const both = stated({ Q1: work('Q9186', 'Q727694'), Q9186: cantonese, Q727694: standardChinese })!;
+	expect(both).toEqual(['yue', 'cmn']);
+	expect(dubs(both)).toEqual([false, false]);
+	const withEnglish = stated({ Q1: work('Q9186', 'Q1860'), Q9186: cantonese, Q1860: english })!;
+	expect(withEnglish).toEqual(['yue', 'en']);
+	expect(dubs(withEnglish)).toEqual([false, true]); // the Mandarin track a dub, the Cantonese not
+	// A language with no code at normal rank and none in the table (written for the test), beside Japanese: no statement,
+	// so the titles decide, as before the statement was kept. Its deprecated code is not read.
+	const codeless = { id: 'Q2', claims: { P220: [claim('xyz', 'deprecated')] } };
+	expect(normalizeEntity('Q1', { Q1: work('Q2', 'Q5287'), Q2: codeless, Q5287: japanese }, 1)).not.toHaveProperty('originalLanguages');
+	// A language entity not loaded at all counts the same.
+	expect(normalizeEntity('Q1', { Q1: work('Q5287', 'Q404'), Q5287: japanese }, 1)).not.toHaveProperty('originalLanguages');
 });
 it('rejects non-screen entities and handles cycles or incomplete types conservatively', () => {
 	expect(normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: 'Q5' })] } } }, 1)).toBeNull();

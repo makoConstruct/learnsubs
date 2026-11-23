@@ -132,6 +132,11 @@ export function normalizeLanguage(tag: string): string {
 	const primary = lower.split('-')[0];
 	return ALIAS.get(primary) ?? primary;
 }
+/** Codes that name no language: undetermined, multiple languages, no linguistic content, uncoded. */
+export const NO_LANGUAGE_CODES: readonly string[] = ['und', 'mul', 'zxx', 'mis'];
+/** A language a work is stated to be in (WorkMetadata.originalLanguages), as normalizeLanguage reads it, except that
+ * Mandarin (`cmn`) stays `cmn`, apart from the macrolanguage Chinese (`zh`), which says nothing of the variety. */
+export const statedLanguage = (tag: string) => primarySubtag(tag) === 'cmn' ? 'cmn' : normalizeLanguage(tag);
 /** Whether `language` is one a work was made in: `originals`, the languages of its native titles, regional forms aside. */
 export const isOriginalLanguage = (language: string, originals: readonly string[]) =>
 	originals.some((original) => normalizeLanguage(original) === normalizeLanguage(language));

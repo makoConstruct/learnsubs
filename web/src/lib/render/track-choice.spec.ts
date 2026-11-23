@@ -340,6 +340,16 @@ describe('likelyDub', () => {
 		expect(likelyDub('en', ['ja'], ['jpn', 'eng'], [])).toBe(true);
 		expect(likelyDub('ja', [], ['jpn', 'eng'], [])).toBe(true);
 	});
+	it('reads a stated language in any form of its tag, Mandarin kept apart from Chinese', () => {
+		for (const chinese of ['zho', 'zh-Hant', 'chi', 'ZH']) {
+			expect(likelyDub('yue', [], ['yue', 'zh'], [chinese])).toBe(false);
+			expect(likelyDub('zh', [], ['yue', 'zh'], [chinese])).toBe(false);
+		}
+		expect(likelyDub('yue', [], ['yue', 'zh'], ['cmn-Hans'])).toBe(true);
+		expect(likelyDub('zh', [], ['yue', 'zh'], ['cmn-Hans'])).toBe(false);
+		expect(likelyDub('zh', [], ['yue', 'zh'], ['zh-yue'])).toBe(true);
+		expect(likelyDub('yue', [], ['yue', 'zh'], ['yue-HK'])).toBe(false);
+	});
 });
 
 describe('chooseTracks: the Get page\'s decisions, in order', () => {

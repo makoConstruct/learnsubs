@@ -1,5 +1,5 @@
 import { isLatinReading, isShown, shownTexts, type Romanization, type LocalizedText, type NamedEntity, type WorkMetadata } from './metadata';
-import { normalizeLanguage } from '../languages';
+import { NO_LANGUAGE_CODES, statedLanguage } from '../languages';
 
 // Raw data is confined to this adapter; the rest of the application uses WorkMetadata.
 export interface Entity {
@@ -65,16 +65,30 @@ export function retryDelay(value: string | null, attempt: number, now = Date.now
 	const seconds = value && /^\d+$/.test(value) ? Number(value) * 1000 : value ? Date.parse(value) - now : NaN;
 	return Number.isFinite(seconds) ? Math.max(1000, seconds) : Math.min(60_000, 2000 * 2 ** attempt);
 }
+/** Language entities often stated as a work's language (P364) whose ISO code Wikidata gives only at deprecated rank,
+ * which `statements` drops, read as that code. Counts are of films (P31 Q11424) stating each, by SPARQL on 2026-11-24.
+ * - Q9186 "Cantonese" (1,355 films; Q7033959 "Yue Chinese", which has P220 `yue`, 141): Cantonese proper has no ISO
+ *   639-3 code of its own, and Wikidata deprecates the macro code `yue` on it.
+ * - Q262828 "Standard Taiwanese Mandarin" (230 films): Mandarin, `cmn`.
+ * - Q36778 "Taiwanese Hokkien" (101 films): Southern Min, `nan`.
+ * Other Chinese varieties with no code are stated by fewer than 20 films each (Singaporean Mandarin 12, Hong Kong
+ * Cantonese 10, Sichuanese 8, Singaporean Hokkien 8); a work stating one, or any other language with no code, keeps no
+ * statement (statedLanguages). */
+const CODELESS_LANGUAGES: Record<string, string> = { Q9186: 'yue', Q262828: 'cmn', Q36778: 'nan' };
 /** The languages Wikidata states a work was made in (P364), as WorkMetadata.originalLanguages keeps them: each one's ISO
- * codes (P218, P220) normalised (normalizeLanguage) and deduplicated, except that Mandarin (P220 `cmn`) is kept as
- * `cmn`, apart from the macrolanguage Chinese (P218 `zh`, P220 `zho`), which says nothing of the variety. A language that
- * carries Chinese's code beside a variety's (`cmn`, `yue`) keeps the variety's alone. Codes that name no language
- * (`und`, `mul`, `zxx`, `mis`) say nothing of which was spoken and are left out. */
-function statedLanguages(entity: Entity, entities: Record<string, Entity>): string[] {
-	return [...new Set(ids(entity, 'P364').flatMap(id => {
-		const codes = [...values(entities[id], 'P218'), ...values(entities[id], 'P220')].filter((v): v is string => typeof v === 'string')
-			.map(code => code.trim().toLowerCase() === 'cmn' ? 'cmn' : normalizeLanguage(code)).filter(code => code && !['und', 'mul', 'zxx', 'mis'].includes(code));
-		return codes.some(code => code === 'cmn' || code === 'yue') ? codes.filter(code => code !== 'zh') : codes;
+ * codes (P218, P220) as statedLanguage reads them (normalised, with Mandarin kept as `cmn` apart from the macrolanguage
+ * Chinese, P218 `zh`, P220 `zho`, which says nothing of the variety), deduplicated; for one in CODELESS_LANGUAGES, its
+ * code there. A language that carries Chinese's code beside a variety's (`cmn`, `yue`) keeps the variety's alone. Codes
+ * that name no language (NO_LANGUAGE_CODES: `mul` "multiple languages", say) tell nothing of which was spoken and are
+ * left out. Undefined when any stated language has no code at all: the statement can't be read whole, and the titles
+ * decide. */
+function statedLanguages(entity: Entity, entities: Record<string, Entity>): string[] | undefined {
+	const perLanguage = ids(entity, 'P364').map(id => CODELESS_LANGUAGES[id] ? [CODELESS_LANGUAGES[id]]
+		: [...values(entities[id], 'P218'), ...values(entities[id], 'P220')].filter((v): v is string => typeof v === 'string').map(statedLanguage));
+	if (perLanguage.some(codes => !codes.length)) return undefined;
+	return [...new Set(perLanguage.flatMap(codes => {
+		const known = codes.filter(code => code && !NO_LANGUAGE_CODES.includes(code));
+		return known.some(code => code === 'cmn' || code === 'yue') ? known.filter(code => code !== 'zh') : known;
 	}))];
 }
 export function normalizeEntity(qid: string, entities: Record<string, Entity>, now: number): WorkMetadata | null {
@@ -97,7 +111,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	if (!(movie || series || video)) return null;
 	const kind = other ? 'other' : movie && !series ? 'movie' : series && !movie ? 'series' : 'other';
 	// The stated languages' codes as written, which mark labels in them native where the work has no P1476.
-	const originalLanguages = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
+	const nativeLabelCodes = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
 	const stated = statedLanguages(entity, entities);
 	const native: LocalizedText[] = statements(entity, 'P1476').flatMap(s => {
 		const v = s.mainsnak.datavalue!.value;
@@ -105,7 +119,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 		const romanizations = titleRomanizations(s, v.language);
 		return [{ language: v.language, text: v.text, native: true, ...(romanizations.length ? { romanizations } : {}) }];
 	});
-	const labels = texts(entity.labels).map(t => ({ ...t, ...(!native.length && originalLanguages.includes(t.language) ? { native: true } : {}) }));
+	const labels = texts(entity.labels).map(t => ({ ...t, ...(!native.length && nativeLabelCodes.includes(t.language) ? { native: true } : {}) }));
 	const titles = [...native, ...labels.filter(t => !native.some(n => n.text === t.text && n.language === t.language))];
 	const named = (properties: string[]): NamedEntity[] => [...new Set(properties.flatMap(p => ids(entity, p)))].map(id => ({ id, labels: shownTexts(texts(entities[id]?.labels)) }));
 	const years = [...new Set(['P577', 'P580'].flatMap(p => values(entity, p)).filter(v => v?.precision >= 9 && typeof v.time === 'string').map(v => Number(/^\+(\d+)-/.exec(v.time)?.[1])).filter(y => y > 0 && Number.isSafeInteger(y)))].sort((a, b) => a - b);
@@ -118,7 +132,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	return { qid, kind, titles: titles.length ? titles : [{ language: 'und', text: qid }],
 		aliases: Object.values(entity.aliases ?? {}).flat().map(t => ({ language: t.language, text: t.value })), descriptions: shownTexts(texts(entity.descriptions)),
 		years, genres: named(['P136']), countries: named(['P495']), creators: named(['P57', 'P170']), runtimes,
-		...(stated.length ? { originalLanguages: stated } : {}),
+		...(stated?.length ? { originalLanguages: stated } : {}),
 		...(['Q202866', 'Q63952888', 'Q1107'].some(id => ancestors.has(id)) ? { animated: true } : {}),
 		...(entity.lastrevid ? { revision: entity.lastrevid } : {}), fetchedAt: now };
 }
