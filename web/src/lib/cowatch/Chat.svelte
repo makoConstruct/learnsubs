@@ -10,6 +10,7 @@
 	import { filmRef } from './room/wire';
 	import { peerStatus } from './peer-status';
 	import { i18n, t, tAround } from '../i18n/index.svelte';
+	import { displayLocales } from '../languages';
 	import { errorText } from '../errors';
 
 	// The log is an ordinary one, newest at the bottom, but it fills the view from the top down, like a teletype, so
@@ -166,7 +167,7 @@
 		return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(s % 60).padStart(2, '0')}`;
 	};
 
-	const rateFormat = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 2 }));
+	const rateFormat = $derived((i18n.tag, new Intl.NumberFormat(displayLocales(), { maximumFractionDigits: 2 })));
 
 	const filmOn = $derived(session.film ? filmRef(session.film.id) : undefined);
 	const peers = $derived(session.room?.peers ?? []);

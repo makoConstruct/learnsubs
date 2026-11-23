@@ -11,10 +11,11 @@ interface Aid { id: string; draw?: string; by: string }
 /** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py). */
 interface Spoken { iso3: string; transcriber?: string; aids?: { above?: Aid; below?: Aid } }
 /** `script` is the language's default script, assumed where a text records none; `scripts`, where given, the scripts its
- * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese). `regions`, where given, the places whose
- * own words a gloss may be asked for in, beside the one without a region (`zh`: Taiwan, `TW`): the script that gloss is
- * written in, and what its prompt asks for (the pipeline reads `ask`). */
-export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; scripts?: string[]; regions?: Record<string, { script: string; ask: string }>;
+ * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese); `catalogues`, where given, the site's
+ * catalogue for a reader of the language in a script, where it is not the language's own (catalogueOf). `regions`,
+ * where given, the places whose own words a gloss may be asked for in, beside the one without a region (`zh`: Taiwan,
+ * `TW`): the script that gloss is written in, and what its prompt asks for (the pipeline reads `ask`). */
+export interface LanguageInfo { name: string; aliases: string[]; names?: string[]; script: string; scripts?: string[]; catalogues?: Record<string, string>; regions?: Record<string, { script: string; ask: string }>;
 	rtl?: boolean; segmenter?: string; font?: string; spoken?: Spoken }
 const INFO: Record<string, LanguageInfo> = registry.languages;
 export const info = (code: string): LanguageInfo | undefined => (Object.hasOwn(INFO, code) ? INFO[code] : undefined);
@@ -71,6 +72,14 @@ export function scriptFont(font: string, code: string | null | undefined, script
  * it is not its own ('sr-Latn'); the plain code where the script is not known. */
 export const langTag = (code: string, script?: string | null) =>
 	code && script && (isChinese(code) || script !== info(code)?.script) ? `${code}-${script}` : code;
+
+/** The code of the site's catalogue (i18n/messages/<code>.json) for a reader of `code` who reads `script`: the one its
+ * record's `catalogues` gives for that script ('zh-Hant'), else the language's own. Cantonese has one, whatever the
+ * script its reader chose. */
+export function catalogueOf(code: string, script?: string | null): string {
+	const catalogues = info(code)?.catalogues;
+	return (script && catalogues && Object.hasOwn(catalogues, script) && catalogues[script]) || code;
+}
 
 /** Whether `code`'s text may be in either Han script, simplified or traditional (its record has `scripts`: Chinese and
  * Cantonese). */
@@ -153,35 +162,38 @@ export const sameTranslation = (a: TranslationId, b: TranslationId) => a.kind ==
 /** A key for a translation's identity (sameTranslation): 'gloss zh-TW'. */
 export const translationKey = (t: TranslationId) => `${t.kind} ${translationTag(t.language, t.region)}`;
 
-const displayNames = (locale: string) => { try { return new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' }); } catch { return undefined; } };
-/** The language the site is shown in (i18n/index.svelte.ts sets it): language names and lists are written in it.
- * English where nothing sets it, as in Convex. */
+const displayNames = (locales: string | readonly string[]) => { try { return new Intl.DisplayNames(locales, { type: 'language', fallback: 'none' }); } catch { return undefined; } };
+/** The language the site is shown in, as the tag the browser is told (i18n/index.svelte.ts sets it: 'de', 'sr-Latn',
+ * 'zh-Hant'): language names and lists are written in it. English where nothing sets it, as in Convex. */
 let displayLocale = 'en', unknown = 'Unknown language';
 /** `unknownLanguage`: what 'und' (subtitles in a language nobody said) is called in it. */
 export const setDisplayLocale = (locale: string, unknownLanguage = 'Unknown language') => { displayLocale = locale; unknown = unknownLanguage; };
 export const displayLocaleNow = () => displayLocale;
+/** The locales Intl writes the site's language in, best first: its tag, then for Cantonese Hong Kong's traditional
+ * Chinese, which a runtime without Cantonese data falls back to rather than to its own default. */
+export const displayLocales = (): string[] => (displayLocale.split('-')[0] === 'yue' ? [displayLocale, 'zh-Hant-HK'] : [displayLocale]);
 /** A language's name in the site's language ('Japanese', 'Japanisch'), or its code when the runtime can't name it. With
  * a translation's `region`, Intl's name for its translationTag ('Chinese (Taiwan)'). */
 export function languageName(code: string, region?: string | null): string {
 	if (code === 'und') return unknown;
 	const tag = translationTag(code, region);
-	try { return displayNames(displayLocale)?.of(tag) ?? displayNames('en')?.of(tag) ?? tag; } catch { return tag; }
+	try { return displayNames(displayLocales())?.of(tag) ?? displayNames('en')?.of(tag) ?? tag; } catch { return tag; }
 }
-/** A script's name in `locale` (the site's language), as a label: Intl's name for it ('Hant': 'Traditional', '繁體',
+/** A script's name in `locales` (the site's language), as a label: Intl's name for it ('Hant': 'Traditional', '繁體',
  * 'tradicionalno kinesko pismo'), its first letter upper-cased the locale's way ('Traditionnel'), so the switch it
  * labels needs no message of its own in 77 catalogues; English's where the locale has none, the code where neither does. */
-export function scriptLabel(script: string, locale = displayLocaleNow()): string {
-	const named = (l: string) => { try { return new Intl.DisplayNames([l], { type: 'script', fallback: 'none' }).of(script); } catch { return undefined; } };
-	const name = named(locale) ?? named('en');
+export function scriptLabel(script: string, locales: string | readonly string[] = displayLocales()): string {
+	const named = (l: string | readonly string[]) => { try { return new Intl.DisplayNames(l, { type: 'script', fallback: 'none' }).of(script); } catch { return undefined; } };
+	const name = named(locales) ?? named('en');
 	if (!name) return script;
 	const [first, ...rest] = name;
-	try { return first.toLocaleUpperCase(locale) + rest.join(''); } catch { return first.toUpperCase() + rest.join(''); }
+	try { return first.toLocaleUpperCase(locales) + rest.join(''); } catch { return first.toUpperCase() + rest.join(''); }
 }
 
 /** Languages' names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
 export function languageList(codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') {
-	const names = codes.map((code) => languageName(code)).sort((a, b) => a.localeCompare(b, displayLocale));
-	try { return new Intl.ListFormat(displayLocale, { type }).format(names); } catch { return names.join(', '); }
+	const names = codes.map((code) => languageName(code)).sort((a, b) => a.localeCompare(b, displayLocales()));
+	try { return new Intl.ListFormat(displayLocales(), { type }).format(names); } catch { return names.join(', '); }
 }
 
 /** Without diacritics: 'Māori' and 'Français' are often typed 'Maori' and 'Francais'. */

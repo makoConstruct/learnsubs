@@ -4,14 +4,14 @@
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
 	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
-	import { displayLocaleNow, isSpoken } from '#lib/languages.ts';
+	import { displayLocales, isSpoken } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
 
 	// In the language being learned, if learnsubs can be in it, as the listing does.
 	const recent = useQuery(api.library.recent, () => ({ ...(isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {}), display: nativeLanguage.code }));
 	// The year only when it isn't this one.
-	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(),
+	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(),
 		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
 </script>
 

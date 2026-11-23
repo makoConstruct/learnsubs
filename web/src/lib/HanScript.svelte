@@ -22,8 +22,8 @@
 	} = $props();
 	const on = $derived(drawn.length > 0 && drawn.every((s) => s === 'Hant'));
 	const mixed = $derived(drawn.includes('Hant') && drawn.includes('Hans'));
-	// Read anew when the site's language or its script changes (setDisplayLocale follows both).
-	const label = $derived((i18n.locale, i18n.second, scriptLabel('Hant')));
+	// Read anew when the site's language or its script changes (i18n.tag, which setDisplayLocale is given, follows both).
+	const label = $derived((i18n.tag, scriptLabel('Hant')));
 	/** `mixed` is still as it was before the press. A choice that leaves the lines as they were leaves the box as drawn
 	 * too: a viewer who reads neither script presses a mixed switch whose only lines with a rendering are traditional
 	 * already (a traditional spoken line with a simplified rendering, over an older simplified gloss with none), so

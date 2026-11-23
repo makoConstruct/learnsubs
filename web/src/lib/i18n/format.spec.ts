@@ -19,6 +19,14 @@ describe('messages (an ICU MessageFormat subset)', () => {
 		expect(format('{n, plural, other {# ファイル}}', { n: 2 }, 'ja')).toBe('2 ファイル');
 	});
 
+	it('takes a list of locales, the first it has data for deciding, as a single one does', () => {
+		const files = '{n, plural, one {# file} other {# files}}';
+		expect([1, 1234].map((n) => format(files, { n }, ['yue-Hant', 'zh-Hant-HK']))).toEqual([1, 1234].map((n) => format(files, { n }, 'yue-Hant')));
+		expect(format(files, { n: 1 }, ['yue-Hant', 'zh-Hant-HK'])).toBe('1 files');
+		const ru = '{n, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}';
+		expect([1, 3, 5, 21].map((n) => format(ru, { n }, ['ru']))).toEqual([1, 3, 5, 21].map((n) => format(ru, { n }, 'ru')));
+	});
+
 	it('selects by value, with nesting', () => {
 		const m = '{kind, select, gloss {{lang} gloss} other {{lang}}}';
 		expect(format(m, { kind: 'gloss', lang: 'German' }, 'en')).toBe('German gloss');

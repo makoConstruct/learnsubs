@@ -25,7 +25,7 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage } from '#lib/render/track-choice.ts';
-	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { SPOKEN, displayLocales, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -52,8 +52,8 @@
 	import { streamSummary } from '#lib/report/streams.ts';
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
-	const spokenNames = $derived((i18n.locale, languageList(SPOKEN, 'disjunction')));
-	const spokenOptions = $derived((i18n.locale, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b))));
+	const spokenNames = $derived((i18n.tag, languageList(SPOKEN, 'disjunction')));
+	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b))));
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
@@ -766,7 +766,7 @@
 			{#if pipelineFormatVersion < LAYERS_VERSION}<p class="error needs" style="margin-top:12px">{t('make.get.processingUpdating')}</p>{/if}
 			{#if open.data?.jobs === false}<p class="error needs" style="margin-top:12px">{t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off')}</p>{/if}
 			{#if subsPending && lang}
-				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(tracksProgress)}</p>
+				<p class="dim" style="margin-top:12px" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat((i18n.tag, displayLocales()), { style: 'percent' }).format(tracksProgress)}</p>
 			{:else if offer.data}{@const o = offer.data}
 				<p class:error={o.kind === 'credit'} class:needs={refused} style="margin-top:12px">
 					{#if o.kind === 'anon'}{t('make.get.offerAnon', { n: o.left })}

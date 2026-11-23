@@ -82,7 +82,7 @@ function parse(message: string): Node[] {
 
 export type Params = Record<string, string | number>;
 
-function render(nodes: Node[], params: Params, locale: string, count?: number): string {
+function render(nodes: Node[], params: Params, locale: string | readonly string[], count?: number): string {
 	let out = '';
 	for (const n of nodes) {
 		if (typeof n === 'string') { out += n; continue; }
@@ -99,8 +99,9 @@ function render(nodes: Node[], params: Params, locale: string, count?: number): 
 	return out;
 }
 
-/** `message` with `params` filled in, plural forms and numbers in `locale`'s ways. Throws if it is malformed. */
-export function format(message: string, params: Params = {}, locale = 'en') {
+/** `message` with `params` filled in, plural forms and numbers in `locale`'s ways: a locale, or a list of them, best first
+ * (as Intl takes them). Throws if it is malformed. */
+export function format(message: string, params: Params = {}, locale: string | readonly string[] = 'en') {
 	return render(parse(message), params, locale);
 }
 

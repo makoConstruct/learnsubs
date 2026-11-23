@@ -14,7 +14,7 @@
 	let sentTo = $state(''), wait = $state<string | null>(null);
 	async function emailLink() {
 		sending = true; failed = ''; sentTo = '';
-		const to = email, sent = await account.emailLink(to, i18n.locale);
+		const to = email, sent = await account.emailLink(to, i18n.catalogue);
 		if (sent.status === 'sent') { sentTo = to; wait = sent.wait; }
 		else failed = sent.status === 'limited' ? 'site.you.linkLimited' : 'site.you.linkFailed';
 		sending = false;

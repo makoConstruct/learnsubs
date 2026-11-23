@@ -18,7 +18,7 @@
 	import { openVideo, recallVideo, referenceRefused, rememberJobVideo, rememberKey, rememberReferenceRefused, rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { defaultTranslation, hasTranslation, textChars } from '#lib/learnsub/versions.ts';
-	import { LANGUAGES, SPOKEN, languageName, parseTranslationTag, translationKey } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, displayLocales, languageName, parseTranslationTag, translationKey } from '#lib/languages.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
@@ -710,7 +710,7 @@
 				{#each subsLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></p>{/if}
 			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('watch.subs.signIn'))}{/if}
 		{:else if subsReading}
-			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat(i18n.locale, { style: 'percent' }).format(subsProgress)}</p>
+			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat((i18n.tag, displayLocales()), { style: 'percent' }).format(subsProgress)}</p>
 		{:else}
 			<p><button type="button" class="btn alt small" onclick={readSubtitles}>{t('watch.subs.add')}</button></p>
 		{/if}

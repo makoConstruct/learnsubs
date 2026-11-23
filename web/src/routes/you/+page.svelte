@@ -7,7 +7,7 @@
 	import { checkRelay } from '../../../convex/cowatchIce';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
-	import { LANGUAGES, SPOKEN, displayLocaleNow, languageList, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, displayLocales, languageList, languageName } from '#lib/languages.ts';
 	import { browserLanguages, languageNames, learningLanguage, nativeLanguage, resetNativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
@@ -112,7 +112,7 @@
 		} catch (e) { giftError = errorText(e); }
 		giftBusy = false;
 	}
-	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
+	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
 	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
 	const options = $derived(LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en')));

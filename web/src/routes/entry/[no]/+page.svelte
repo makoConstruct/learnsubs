@@ -13,7 +13,7 @@
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import { displayLocaleNow, languageName } from '#lib/languages.ts';
+	import { displayLocales, languageName } from '#lib/languages.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 
@@ -28,7 +28,7 @@
 	let sources = $derived(layers.data?.sources ?? []);
 	type Listed = (typeof sources)[number];
 	const cueCounts = (s: Listed) => [t('site.entry.cuesSpoken', { n: fmtN(s.cues) }), ...s.translations.map(x => t('site.entry.cuesTranslation', { n: fmtN(x.cues), label: t('translation.label', { language: languageName(x.language, x.region), kind: x.kind }) }))].join(' · ');
-	const day = (ms: number) => (i18n.locale, new Date(ms).toLocaleDateString(displayLocaleNow(), { day: 'numeric', month: 'short', year: 'numeric' }));
+	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(), { day: 'numeric', month: 'short', year: 'numeric' }));
 
 	let error = $state('');
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {

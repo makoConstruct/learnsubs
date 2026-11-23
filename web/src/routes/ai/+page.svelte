@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { LANGUAGES, SPOKEN } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, displayLocales } from '#lib/languages.ts';
 	import { i18n, t, tSlots } from '#lib/i18n/index.svelte.ts';
 
 	const INDEX = 'https://futureoflife.org/ai-safety-index-summer-2026/';
@@ -25,7 +25,7 @@
 		>{:else if part.slot === 'note'}{@render note('fn-boycott', 'site.ai.boycottNote')}{:else if part.slot === 'selectively'}<em
 		>{t('site.ai.selectively')}</em>{:else}<a href={INDEX}>{t('site.ai.safetyIndex')}</a>{/if}{/each}</p>
 	<p>{#each built as part}{#if 'text' in part}{part.text}{:else}<em>{t('site.ai.glossNote')}</em>{/if}{/each}</p>
-	<p>{#each help as part}{#if 'text' in part}{part.text}{:else}<strong>{new Intl.NumberFormat(i18n.locale).format(LANGUAGES.length)}</strong>{/if}{/each}</p>
+	<p>{#each help as part}{#if 'text' in part}{part.text}{:else}<strong>{new Intl.NumberFormat((i18n.tag, displayLocales())).format(LANGUAGES.length)}</strong>{/if}{/each}</p>
 </div>
 
 <style>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
-import { LANGUAGES, READING_AIDS, SPOKEN, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
+import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, isTranslationLanguage, langTag, languageName, normalizeLanguage, parseTranslationTag, readerScriptOf,
 	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
@@ -109,6 +109,13 @@ describe('fonts and tags for a Chinese script', () => {
 		expect(langTag('', 'Hant')).toBe('');
 		expect(scriptFont('Noto Sans CJK JP', 'yue')).toBe('Noto Sans CJK TC');
 		expect(scriptFont('Noto Sans CJK JP', 'yue', 'Hans')).toBe('Noto Sans CJK SC');
+	});
+});
+
+describe('the site\'s catalogue for a reader', () => {
+	it('is the one the registry gives the language for the reader\'s script, else the language\'s own', () => {
+		expect(catalogueOf('zh', 'Hant')).toBe('zh-Hant');
+		expect([catalogueOf('zh', 'Hans'), catalogueOf('zh'), catalogueOf('yue', 'Hant'), catalogueOf('de', 'Hant')]).toEqual(['zh', 'zh', 'yue', 'de']);
 	});
 });
 

@@ -4,6 +4,7 @@
 	import type { Session } from './session.svelte';
 	import { peerBuffer, rates, type Rate, type Telemetry } from './telemetry';
 	import { i18n, t } from '../i18n/index.svelte';
+	import { displayLocales } from '../languages';
 
 	// Each person here as this browser sees them: how many lanes link it to them, the path of that
 	// link (candidate types, protocol, family) and its round trip, what it receives from and sends them, their NAT class
@@ -31,8 +32,8 @@
 	const peers = $derived(session.room?.peers ?? []);
 	const names = $derived(new Map<string, string>(peers.map((p) => [p._id, p.name])));
 	const brought = $derived(peers.filter((p) => p.control && p.relay).length); // as cowatch.relays hands them out
-	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }));
-	const percent = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }));
+	const number = $derived((i18n.tag, new Intl.NumberFormat(displayLocales(), { maximumFractionDigits: 1 })));
+	const percent = $derived((i18n.tag, new Intl.NumberFormat(displayLocales(), { style: 'percent' })));
 	const rate = (bits: number | undefined) => bits === undefined ? '—' : bits < 1e6 ? `${number.format(Math.round(bits / 1e3))} kb/s` : `${number.format(bits / 1e6)} Mb/s`;
 </script>
 

@@ -7,6 +7,7 @@
 		rttColour, shifted, sidesOf, spotsOf, swarmGraph, type LaneShape, type MapBox, type MapEdge, type MapGraph, type MapNode, type Placed, type Side } from './swarm-map';
 	import { rates, type Telemetry } from './telemetry';
 	import { i18n } from '../i18n/index.svelte';
+	import { displayLocales } from '../languages';
 
 	// The session's swarm as one picture under the player (swarm-map.ts): each person a disc with a ring filled to their
 	// share of the film, and on its clearest side (sidesOf) their name, NAT class and IP families, share and buffer; each link between two of
@@ -37,8 +38,8 @@
 	const nodeEls: Record<string, SVGGElement | null> = {}, bandEls: Record<string, SVGLineElement | null> = {}, cardEls: Record<string, SVGGElement | null> = {};
 	const laneEls: Record<string, SVGLineElement | null> = {}, arrowEls: Record<string, SVGPathElement | null> = {};
 
-	const number = $derived(new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 1 }));
-	const percent = $derived(new Intl.NumberFormat(i18n.locale, { style: 'percent' }));
+	const number = $derived((i18n.tag, new Intl.NumberFormat(displayLocales(), { maximumFractionDigits: 1 })));
+	const percent = $derived((i18n.tag, new Intl.NumberFormat(displayLocales(), { style: 'percent' })));
 	const format = (n: number) => number.format(n);
 	const lanes = $derived(graph.edges.flatMap((e) => lanesOf(e, shown, DISC).map((l) => ({ ...l, e }))));
 

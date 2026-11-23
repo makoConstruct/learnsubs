@@ -87,7 +87,7 @@ export function collect(request: Request): Collected {
 		shown: request.detail ? bound(request.detail, origin) : undefined,
 		env: {
 			learnsubVersion: CURRENT_VERSION, at: new Date().toISOString(), agent: navigator.userAgent,
-			locale: i18n.locale, native: nativeLanguage.code, learning: learningLanguage.code, signedIn: account.signedIn,
+			locale: i18n.tag, native: nativeLanguage.code, learning: learningLanguage.code, signedIn: account.signedIn,
 			online: navigator.onLine, viewport: `${innerWidth}×${innerHeight}@${devicePixelRatio}`,
 			mediaSource: typeof MediaSource !== 'undefined', managedMediaSource: 'ManagedMediaSource' in globalThis, serviceWorker: !!navigator.serviceWorker?.controller
 		},
