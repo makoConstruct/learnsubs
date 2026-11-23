@@ -35,6 +35,7 @@ import httpx
 import pysubs2
 
 from . import langs, trace
+from .langs import han
 from .text import load_cues
 from .credentials import is_offline, provider, sending
 
@@ -226,8 +227,13 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
     base, token = provider()
     async with httpx.AsyncClient(timeout=180, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
         parts = await asyncio.gather(*(one(k) for k in range(0, len(cues), BATCH)))
+    lines = [s for p in parts for s in p]
+    if tr.region is not None and tr.script == "Hant":
+        # Taiwan's: a simplified character the batch's check let through, made traditional (the cache keeps the
+        # model's own text, so a replay mends it again)
+        lines = [han.mend_simplified(s) for s in lines]
     subs = pysubs2.SSAFile()
-    for c, text in zip(cues, (s for p in parts for s in p)):
+    for c, text in zip(cues, lines):
         if text:
             subs.append(pysubs2.SSAEvent(start=c.start, end=c.end, text=text.replace("\n", "\\N")))
     subs.save(str(d / "gloss.srt"))

@@ -217,8 +217,12 @@ wording in traditional characters. So:
   As built (2026-11-24), the phrase goes on: ", and every person's name written in Chinese characters as Taiwan
   transliterates it, never in Latin letters". On the 187 English lines of one 10-minute excerpt (Alice and Steve
   S01E01), the phrase above left a mean of 5.0 lines with a character's name in Latin letters in 6 runs (never 0) and
-  this one 0.9 in 7 (0 in 5; 3 in two, each time the same 30-line batch; the mainland gloss 0 in 3), with Taiwan's
-  wording and the script check unchanged (`work/chinese-varieties-5/tw-names/report.md` and `adopted.md`).
+  this one 1.1 in 8 (0 in 5; 3 in three, each time the same 30-line batch; the mainland gloss 0 in 3), with Taiwan's
+  wording and the script check unchanged (`work/chinese-varieties-5/tw-names/report.md` and `adopted.md`). A Taiwan
+  gloss's lines and word glosses then have each character only simplified writes made traditional
+  (`han.mend_simplified`), which the batch's script check lets through in 12 of 18 runs (难 for 難 "hard"): on the
+  3,553 lines of 19 Taiwan glosses it mended the 15 that had one and nothing else, where converting whole lines would
+  also have changed 76 good ones.
 - A Chinese translation therefore carries an optional `"region": "TW"` beside its language. Wherever a translation is
   keyed by kind and language (the uniqueness rule in `timings.py` and `v3.ts`, Convex's one current translation per
   source, kind and language, the default translation, the list of glosses that can be asked for, the `gloss` URL

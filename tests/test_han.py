@@ -256,6 +256,38 @@ class KnownLimits(unittest.TestCase):
                 self.assertNotEqual(got, want)
 
 
+class MendSimplified(unittest.TestCase):
+    """A traditional line's stray simplified characters, from real Taiwan glosses (work/chinese-varieties-5/tw-names)."""
+
+    def test_the_stray_simplified_characters_of_real_taiwan_glosses_are_made_traditional(self):
+        self.assertEqual(han.mend_simplified("史蒂夫… 他，好像，真的很难過。"), "史蒂夫… 他，好像，真的很難過。")  # "really upset"
+        self.assertEqual(han.mend_simplified("即使你看不见它們，你也知道它們仍在那裡。"),  # "even when you can't see them"
+                         "即使你看不見它們，你也知道它們仍在那裡。")
+
+    def test_no_traditional_character_changes_where_to_hant_would_change_it(self):
+        # Each line of these with to_hant: 發明瞭 for 發明了 "invented", 傢夥 for 傢伙 "guy", 臺 for 台 "stage"; here,
+        # with a simplified character beside them, only that one changes.
+        for line, mended in (("他發明了鮑伯頭，难", "他發明了鮑伯頭，難"), ("最酷的傢伙，见", "最酷的傢伙，見"),
+                             ("她當時在台上。难", "她當時在台上。難")):
+            with self.subTest(line=line):
+                self.assertNotEqual(han.to_hant(line), mended)
+                self.assertEqual(han.mend_simplified(line), mended)
+
+    def test_to_hant_s_context_chooses_between_two_traditional_forms(self):
+        self.assertEqual(han.mend_simplified("她的头发"), "她的頭髮")  # "her hair": 发 as 髮, not 發
+
+    def test_a_line_without_one_is_returned_as_it_is(self):
+        line = "「永遠是房間裡最酷的傢伙，」"  # "always the coolest guy in the room", with corner brackets
+        self.assertIs(han.mend_simplified(line), line)
+        quoted = "他說“好”"  # curly quotation marks, which to_hant makes 「」: kept
+        self.assertIs(han.mend_simplified(quoted), quoted)
+        self.assertEqual(han.mend_simplified("他說“难”"), "他說“難”")
+
+    def test_a_changed_length_keeps_the_line(self):
+        with patch.object(han, "to_hant", lambda line, cantonese=False: line + "。"):
+            self.assertEqual(han.mend_simplified("真的很难過"), "真的很难過")
+
+
 class Rendering(unittest.TestCase):
     def test_each_way(self):
         self.assertEqual(han.rendering(["跟著我", "OK"], "Hant"), ("Hans", ["跟着我", "OK"]))

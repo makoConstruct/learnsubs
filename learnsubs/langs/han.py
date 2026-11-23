@@ -135,6 +135,23 @@ def to_hant(text: str, cantonese: bool = False) -> str:
     return out
 
 
+def mend_simplified(text: str) -> str:
+    """Traditional `text` with each character only simplified writes (HAN_ONLY["Hans"], the script check's list) as
+    to_hant writes it at that position, and every other character as written; `text` itself where it has none, or
+    where to_hant would change its length. A Taiwan gloss is checked a batch at a time, so a stray simplified
+    character in a traditional line passes (难 for 難 "hard" in 真的很难過 "really upset"): on 3,553 lines of 19 Taiwan
+    glosses of one English episode (work/chinese-varieties-5/tw-names), this mended the 15 lines that had one and
+    changed no other character, where to_hant over the whole line would also have changed 76 good ones (發明了
+    "invented" as 發明瞭, 傢伙 "guy" as 傢夥, 台 "stage" as 臺). to_hant's context still chooses between two traditional
+    forms of one simplified character (发: 發 "emit" or 髮 "hair")."""
+    if not any(c in HAN_ONLY["Hans"] for c in text):
+        return text
+    converted = to_hant(text)
+    if len(converted) != len(text):
+        return text
+    return "".join(new if c in HAN_ONLY["Hans"] else c for c, new in zip(text, converted))
+
+
 def rendering(lines: list[str], script: str, cantonese: bool = False) -> tuple[str, list[str]] | None:
     """The other script's code and `lines` in it: from "Hant" by to_hans, from "Hans" by to_hant, a line at a time,
     with CANTONESE's rules where `cantonese` (lines in Cantonese): simplified Cantonese sent through `s2tw` alone loses

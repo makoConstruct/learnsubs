@@ -2,7 +2,9 @@
 again, never cached, and fails the gloss if it keeps coming. A gloss asked for in Cantonese is also checked to be
 Cantonese, not written Chinese: asked again the same way, but the last answer is kept when the tries run out."""
 import asyncio
+import contextlib
 import copy
+import io
 import json
 import subprocess
 import sys
@@ -11,6 +13,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+
+import pysubs2
 
 from learnsubs import credentials, gloss, langs, trace
 from learnsubs.text import Cue
@@ -414,6 +418,57 @@ class GlossScriptTest(unittest.TestCase):
                 self.assertEqual([key(c)[:16] for c in calls], sent)
                 self.assertEqual(self.keys, [] if under is None else [key(calls[under])])
                 self.assertIsInstance(out, RuntimeError if under is None else list)
+
+
+class MendedTest(unittest.TestCase):
+    """A Taiwan gloss's lines with a simplified character the batch's check let through made traditional
+    (han.mend_simplified), after the checks and outside the cache; no other gloss's lines pass through it."""
+
+    # Real Taiwan lines: "really upset" with 难 for 難, "can't see" with 见 for 見, then "he invented", "the coolest guy"
+    # and "on the stage", which a conversion of the whole line would change (發明瞭, 傢夥, 臺).
+    STRAY = ["真的很难過。", "看不见它們。", "他發明了鮑伯頭。", "最酷的傢伙，", "她當時在台上。"]
+    MENDED = ["真的很難過。", "看不見它們。", "他發明了鮑伯頭。", "最酷的傢伙，", "她當時在台上。"]
+
+    def glossed(self, target, lines, region=None, cache=None):
+        """gloss.srt's lines from gloss_srt into `target` (of `region`), the provider answering `lines` for the one
+        batch; with what was cached, and the lines han.mend_simplified was given."""
+        given = []
+        mend = langs.han.mend_simplified
+
+        async def post(client, sem, body, what):
+            return answer(lines).json()
+
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as temp, \
+                patch.object(gloss, "CACHE", Path(cache or temp)), \
+                patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
+                patch.object(gloss, "post", post), contextlib.redirect_stdout(io.StringIO()), \
+                patch.object(langs.han, "mend_simplified", lambda s: given.append(s) or mend(s)):
+            subs = pysubs2.SSAFile()
+            for i in range(len(lines)):
+                subs.append(pysubs2.SSAEvent(start=1000 * i, end=1000 * i + 900, text=f"line {i}"))
+            subs.save(str(Path(d) / "src.srt"))
+            asyncio.run(gloss.gloss_srt(Path(d), LANG, target=target, region=region))
+            out = [e.text for e in pysubs2.load(str(Path(d) / "gloss.srt"))]
+            cached = [json.loads(json.loads(p.read_text())["choices"][0]["message"]["content"])["lines"]
+                      for p in Path(cache or temp).iterdir()]
+        return out, cached, given
+
+    def test_a_taiwan_gloss_s_stray_simplified_characters_are_made_traditional_and_cached_as_answered(self):
+        with tempfile.TemporaryDirectory() as cache:
+            out, cached, given = self.glossed("zh", self.STRAY, region="TW", cache=cache)
+            self.assertEqual(out, self.MENDED)
+            self.assertEqual(cached, [self.STRAY])  # the model's own text: a replay mends it again
+            self.assertEqual(given, self.STRAY)
+            with credentials.offline() as unsent:
+                again, _, _ = self.glossed("zh", ["unused"] * 5, region="TW", cache=cache)
+            self.assertEqual((again, dict(unsent)), (self.MENDED, {}))
+
+    def test_no_other_gloss_passes_through_it(self):
+        for target, lines in (("zh", ["真的很难过。", "看不见它们。"]), ("en", ["Really upset.", "Can't see them."]),
+                              ("yue", ["真係好难過。", "睇唔见佢哋。"])):
+            with self.subTest(target=target):
+                out, _, given = self.glossed(target, lines)
+                self.assertEqual((out, given), (lines, []))
 
 
 if __name__ == "__main__":

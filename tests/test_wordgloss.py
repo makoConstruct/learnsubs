@@ -567,6 +567,22 @@ class GlossUnitsTest(unittest.TestCase):
                                               tr="zh", region=region)
                 self.assertEqual((out[0], len(sent)), ({str(i): g for i, g in right.items()}, 1))
 
+    def test_a_taiwan_word_gloss_s_stray_simplified_character_is_made_traditional_and_cached_as_answered(self):
+        # 难 "hard" and 见 "see" are simplified; 台 "stage" and 傢伙 "guy" are traditional as written (to_hant would
+        # make them 臺 and 傢夥). A mainland gloss's simplified ones stay.
+        stray = {3: ["今天", "[主題]", "好", "天氣", "难", "[對吧]"], 7: ["哪裡", "[方向]", "去", "台", "见"], 11: ["傢伙"]}
+        mended = {3: ["今天", "[主題]", "好", "天氣", "難", "[對吧]"], 7: ["哪裡", "[方向]", "去", "台", "見"], 11: ["傢伙"]}
+        mainland = {3: ["今天", "[主题]", "好", "天气", "难", "[对吧]"], 7: ["哪里", "[方向]", "去", "台", "见"], 11: ["谢谢"]}
+        for region, answered, out_ in (("TW", stray, mended), (None, mainland, mainland)):
+            with self.subTest(region=region):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                out, sent, _ = self.run_units(lambda body, _: answer([answered[i] for i in asked_ids(body)]), units=THREE,
+                                              tr="zh", region=region)
+                self.assertEqual((out[0], len(sent)), ({str(i): g for i, g in out_.items()}, 1))
+                [kept] = list(self.cache.iterdir())  # the model's own text: a replay mends it again
+                self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
+                                 [answered[i] for i in (3, 7, 11)])
+
     def test_three_answers_in_another_script_are_three_requests_and_never_halved(self):
         out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")
         self.assertEqual([(asked_ids(b), b.get("seed")) for b in sent], [([3, 7], None), ([3, 7], 1), ([3, 7], 2)])
