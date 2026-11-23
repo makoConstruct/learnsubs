@@ -10,7 +10,9 @@ job before it in the same run directory (against()): each number has, in MEASURE
 better and how far it may move the wrong way before the score says so (exit status 2). Two jobs made from different
 inputs (another film file, clip, track or language) are not compared.
 
-Standard library only (the line limit is transcribe.MAX_CUE_S, read when a score is made)."""
+Imports the standard library and the debugger's own modules only; when a score is made it reads the line limit
+(transcribe.MAX_CUE_S) and the job's language (langs.get, which loads the language's module and the packages it
+needs) from the pipeline."""
 import argparse
 import json
 import re
@@ -234,12 +236,14 @@ def aligner_untimed(r: Reading, v: str) -> int | None:
     beside its neighbours, with no score: align.chunk_words), counted in job.<n>/<variant>/transcript.json, the words
     source_timing.asr_section times the lines from, and the lines' words none of them matched (its align.offsets
     note), as asr_section now notes it. A job made before it did noted only the latter, which is every word's time
-    found and so 0. None for another language, or where the job directory or the note isn't there any more."""
+    found and so 0. None for another language (or a code that names none: langs.get's ValueError), or where the job
+    directory or the note isn't there any more."""
+    from .. import langs
     try:
-        from .. import langs
-        if getattr(langs.get(r.lang()), "times", None) != "aligner":
-            return None
-    except Exception:
+        lang = langs.get(r.lang())
+    except ValueError:
+        return None
+    if getattr(lang, "times", None) != "aligner":
         return None
     transcript = load_json(r.job_dir / v / "transcript.json")
     offsets = next(iter(reversed(r.notes(v, "align.offsets"))), None)
@@ -410,6 +414,11 @@ MEASURES = {
     "check.alignment.before_cue": ("lower", 0.02, 0),  # lines first found before their cue: mostly wrong when checked
     "check.coverage": ("higher", 0.02, 0),  # the translation's lines over the source's
     "check.unit.longest_s": ("lower", 1.0, 0),
+    # A transcript's longest line as published, framed by its words (source_timing.asr_section): the lines its
+    # source's longest_s measures, so it repeats that number (to rounding). Until 2026-11-24 a job noted
+    # line.longest_s instead, of its lines as cut before alignment, which are longer (The Last Dance 550-850 s: 6.941 s
+    # cut, 4.283 s published): a job against one of those compares neither, and two such jobs still compare theirs.
+    "check.line.published_longest_s": ("lower", 0.5, 0),
     "check.line.longest_s": ("lower", 0.5, 0),
     "check.untimed.words": ("lower", 0, 0),
     "check.chars": (None, 0, 0), "check.questions": (None, 0, 0), "check.minutes": (None, 0, 0),

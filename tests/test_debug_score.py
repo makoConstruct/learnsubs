@@ -197,6 +197,14 @@ class CardTest(Temp):
         self.assertEqual(self.untimed_job(1, "yue"), {"value": 1, "pass": False})  # 㗎 "(particle)"; 走啦 scored 0.0
         self.assertEqual(self.untimed_job(2, "zh"), {"value": 0, "pass": True})
         self.assertEqual(self.untimed_job(3, "yue", transcript=False), {"value": 0, "pass": True})
+        self.assertEqual(self.untimed_job(4, "xx"), {"value": 0, "pass": True})  # a code with no language: as noted
+
+    def test_a_failure_of_the_language_registry_is_not_hidden(self):
+        from unittest import mock
+        from learnsubs import langs
+        with mock.patch.object(langs, "get", side_effect=KeyError("spoken")):
+            with self.assertRaises(KeyError):
+                self.untimed_job(1, "yue")
 
     def test_a_run_of_one_source_has_no_comparison_and_its_song_invariant_says_it_is_not_told(self):
         job = FakeJob(self.run, 1, variants=["transcript"])
@@ -398,6 +406,23 @@ class AgainstTest(Temp):
         self.assertEqual({r["key"]: (r["before"], r["now"], r["better"]) for r in versus["changed"]}, {
             "source.subtitles.overlaps_file": (1, 0, None)})
         self.assertEqual(versus["worse"], [])
+
+    def test_the_longest_published_line_is_not_compared_with_the_longest_line_as_cut(self):
+        """A transcript's longest line was noted as cut (line.longest_s) until 2026-11-24, and then as published, framed
+        by its words, which is shorter (The Last Dance 550-850 s: 6.941 s cut, 4.283 s published): under another name,
+        so the change of measure is not said to be better. Two jobs that noted the same one compare it."""
+        def check(name, value):
+            return {"name": name, "value": value, "op": "<=", "threshold": 7.0, "pass": True}
+        for n, name, value in ((1, "line.longest_s", 6.941), (2, "line.published_longest_s", 4.283),
+                               (3, "line.published_longest_s", 6.0)):
+            job = film(self.run, n)
+            job.set("align", "transcript", checks=[check(name, value)])
+            job.write()
+        versus = self.scored(2)["against"]
+        self.assertEqual([r["key"] for r in versus["better"] + versus["worse"] + versus["changed"]
+                          if "longest_s" in r["key"]], [])
+        self.assertEqual([(r["key"], r["before"], r["now"]) for r in self.scored(3)["against"]["worse"]],
+                         [("check.transcript.line.published_longest_s", 4.283, 6.0)])
 
     def test_a_rule_that_decided_nothing_before_counts_as_0(self):
         film(self.run, rules=False).write()

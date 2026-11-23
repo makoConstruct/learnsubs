@@ -281,6 +281,39 @@ class ByCharacterTests(unittest.TestCase):
             made.append((d / "src_aligned.json").read_bytes())
         self.assertEqual(made[0], made[1])
 
+    def test_a_line_of_one_character_is_found_at_its_own_word_not_inside_a_neighbour_s(self):
+        """The Last Dance 2153-2453 s (work/chinese-varieties-4c/runs/ld2-4c, job 1), lines 97 and 98 and their words as
+        the aligner timed them: 我死梗啊！ "I'm dead for sure!", then 係。 "Yes." The next line is made 係咪呀？ "isn't
+        it?", its first word starting where line 98's cue ends, as a neighbour's word does in the windows of 24 to 50
+        lines a film (the three real transcripts of task 6). 係 of 係咪 is a character of a timed word, not a word:
+        the line is found at its own word, as with whole words, and 係咪's words still take their characters' share."""
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (d / "src.srt").write_text("1\n00:04:36,965 --> 00:04:39,850\n我死梗啊！\n\n"
+                                   "2\n00:04:39,850 --> 00:04:40,458\n係。\n\n"
+                                   "3\n00:04:40,458 --> 00:04:41,500\n係咪呀？\n\n", encoding="utf-8")
+        timed = [("我", 278.266, 278.486, 0.982), ("死梗", 278.486, 279.166, 0.715), ("啊！", 279.166, 279.186, 0.735),
+                 ("係。", 280.247, 280.287, 0.0), ("係咪", 280.458, 280.758, 0.5), ("呀？", 280.758, 280.958, 0.5)]
+        (d / "transcript.json").write_text(json.dumps({"words": [
+            {"word": w, "start": a, "end": b, "score": s} for w, a, b, s in timed]}, ensure_ascii=False),
+            encoding="utf-8")
+        with patch("builtins.print"):
+            source_timing.asr_section(d, langs.in_script(langs.get("yue"), "Hant"))
+        result = json.loads((d / "src_aligned.json").read_text(encoding="utf-8"))
+        self.assertEqual(result["timing"]["unmatched_cues"], 0)
+        self.assertEqual([[(w["surface"], w["start"], w["end"]) for w in line["words"]] for line in result["cues"]],
+                         [[("我", 278.266, 278.486), ("死梗", 278.486, 279.166), ("啊！", 279.166, 279.186)],
+                          [("係。", 280.247, 280.287)],
+                          [("係", 280.458, 280.608), ("咪", 280.608, 280.758), ("呀？", 280.758, 280.958)]])
+
+    def test_pieces_whose_letters_are_not_the_words_are_not_used(self):
+        # 我哋走啦。 "Let's go.": pieces of other words (here, of 我哋 alone) leave every word its own word's times
+        words = [{"word": "我哋", "start": 1.0, "end": 1.4}, {"word": "走啦。", "start": 1.4, "end": 1.8}]
+        units = [(Cue(1000, 2000, "我哋走啦。"), [word("我哋"), word("走"), word("啦。")])]
+        source_timing.inherit_timestamps(units, words, source_timing.by_character(words[:1]))
+        self.assertEqual([(w.start, w.end) for _, ws in units for w in ws], [(1.0, 1.4), (1.4, 1.8), (1.4, 1.8)])
+        source_timing.inherit_timestamps(units, words, source_timing.by_character(words))
+        self.assertEqual([(w.start, w.end) for _, ws in units for w in ws], [(1.0, 1.4), (1.4, 1.6), (1.6, 1.8)])
+
     def test_a_transcript_with_times_of_its_own_is_never_cut_into_characters(self):
         # 我們走吧。 "Let's go." in Mandarin, its transcriber's words with their own times
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))

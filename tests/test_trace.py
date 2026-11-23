@@ -281,8 +281,8 @@ class CheckTest(unittest.TestCase):
         untimed, longest = records(d, "check")
         self.assertEqual(untimed, {"kind": "check", "at": untimed["at"], "name": "untimed.words", "value": 2,
                                    "op": "<=", "threshold": 0, "pass": False})
-        self.assertEqual(longest, {"kind": "check", "at": longest["at"], "name": "line.longest_s", "value": 8.5,
-                                   "op": "<=", "threshold": transcribe.MAX_CUE_S, "pass": False})
+        self.assertEqual(longest, {"kind": "check", "at": longest["at"], "name": "line.published_longest_s",
+                                   "value": 8.5, "op": "<=", "threshold": transcribe.MAX_CUE_S, "pass": False})
 
     def test_a_transcript_the_aligner_timed_counts_the_words_it_could_not_time_and_its_lines_as_published(self):
         """Cantonese's words were timed by the aligner (align.chunk_words): one it couldn't time was put beside its
@@ -300,7 +300,7 @@ class CheckTest(unittest.TestCase):
             source_timing.asr_section(d, langs.in_script(langs.get("yue"), "Hant"))
         untimed, longest = records(d, "check")
         self.assertEqual((untimed["name"], untimed["value"], untimed["pass"]), ("untimed.words", 1, False))
-        self.assertEqual((longest["name"], longest["value"], longest["pass"]), ("line.longest_s", 1.1, True))
+        self.assertEqual((longest["name"], longest["value"], longest["pass"]), ("line.published_longest_s", 1.1, True))
 
     def test_alignment_checks_say_whether_they_applied(self):
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))

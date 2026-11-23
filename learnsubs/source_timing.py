@@ -18,14 +18,9 @@ def _key(text):
                    if unicodedata.category(c)[0] in "LNM")
 
 
-def inherit_timestamps(cues_words, provider_words):
-    """Match exact text occurrences inside each cue's time window.
-
-    Splitting a provider token shares its whole interval; merging tokens takes
-    their interval union. No interpolation, offset estimation or MMS fallback.
-    Ambiguous/missing matches stay untimed. Character ownership and a forward
-    cursor distinguish repeated words, including cue cuts inside a provider word.
-    """
+def _records(provider_words):
+    """The provider's words as records ({"start", "end", "valid", "lo", "hi": its letters' place in the text}), the
+    text of their letters (_key), each letter's record, and the number of words with invalid text or times."""
     records, pieces, owners, invalid = [], [], [], 0
     position = 0
     for raw in provider_words:
@@ -46,7 +41,26 @@ def inherit_timestamps(cues_words, provider_words):
         pieces.append(key)
         owners.extend([len(records) - 1] * len(key))
         position += len(key)
-    text = "".join(pieces)
+    return records, "".join(pieces), owners, invalid
+
+
+def inherit_timestamps(cues_words, provider_words, pieces=None):
+    """Match exact text occurrences inside each cue's time window.
+
+    Splitting a provider token shares its whole interval; merging tokens takes
+    their interval union. No interpolation, offset estimation or MMS fallback.
+    Ambiguous/missing matches stay untimed. Character ownership and a forward
+    cursor distinguish repeated words, including cue cuts inside a provider word.
+
+    pieces: the same words cut finer, their letters the same (by_character). A line is found by provider_words, as
+    without them, and its words take their times from the pieces under them. Found by the pieces, a line could start
+    or end inside a provider word: 係。 "yes." matched the 係 of 係咪 "isn't it" in the next line, whose cue starts
+    where its own ends, as well as its own word, and was left untimed.
+    """
+    records, text, owners, invalid = _records(provider_words)
+    times, timed_text, timed_owners, _ = _records(pieces) if pieces is not None else (records, text, owners, 0)
+    if timed_text != text:  # not the same letters (by_character keeps them): the words' own times
+        times, timed_owners = records, owners
     # Interval lookup avoids scanning a movie's whole transcript for every cue.
     ordered = sorted((r["start"], i) for i, r in enumerate(records) if r["valid"])
     starts, max_ends, last_end = [], [], 0
@@ -106,10 +120,10 @@ def inherit_timestamps(cues_words, provider_words):
             continue
         at = matches[0]
         for w, key in zip(words, keys):
-            indices = set(owners[at:at + len(key)])
+            indices = set(timed_owners[at:at + len(key)])
             if indices:
-                w.start = min(records[i]["start"] for i in indices)
-                w.end = max(records[i]["end"] for i in indices)
+                w.start = min(times[i]["start"] for i in indices)
+                w.end = max(times[i]["end"] for i in indices)
                 timed += 1
             else:
                 untimed += 1
@@ -127,8 +141,9 @@ def by_character(words: list[dict]) -> list[dict]:
     them) are 2 or more Han characters cut into one word a character, the marks after a character staying with it
     (靚仔。 "handsome guy." is 靚 and 仔。; marks before the first, with the first), the pieces sharing its interval in
     equal parts, the last ending at its end exactly, each keeping its other fields (its score). Other words (Latin, one
-    character, no valid times) as they are. So inherit_timestamps gives a word equal to a word of `words` exactly its
-    interval, a word joining several their union, and a word cut out of one its characters' share of its time."""
+    character, no valid times) as they are. So inherit_timestamps, given them as pieces, gives a word equal to a word of
+    `words` exactly its interval, a word joining several their union, and a word cut out of one its characters' share
+    of its time."""
     out = []
     for raw in words:
         text, start, end = raw.get("word"), raw.get("start"), raw.get("end")
@@ -180,15 +195,16 @@ def asr_section(d, lang, spend=lambda usd: None):
 
     A transcript whose words the aligner timed (Lang.times "aligner": Cantonese's, align.chunk_words) had them timed
     inside each chunk before the film's own words were known (vocab.py, which may cut a guess the aligner timed whole,
-    by its verdict or by the free rule: 嚟拍檔 "come + partner" into 嚟|拍檔): its words are cut into characters first
-    (by_character), so a word cut out of a timed word takes its characters' share of the time, not the whole word's."""
+    by its verdict or by the free rule: 嚟拍檔 "come + partner" into 嚟|拍檔): its lines are found by its words, and
+    their words timed by those words cut into characters (by_character), so a word cut out of a timed word takes its
+    characters' share of the time, not the whole word's."""
     raw = (d / "transcript.json").read_bytes()
     transcript = json.loads(raw)
     cues = load_cues(d / "src.srt", lang.clean)
     cues_words = [(c, lang.tokenize(c.text)) for c in cues]
     aligned = getattr(lang, "times", None) == "aligner"  # a Lang, or a test's stand-in without it
     words = transcript.get("words", [])
-    stats = inherit_timestamps(cues_words, by_character(words) if aligned else words)
+    stats = inherit_timestamps(cues_words, words, by_character(words) if aligned else None)
     if trace.active():  # the transcriber's times are kept: no line is moved
         trace.note("align.offsets", stats=stats, offsets_s=[0] * len(cues))
         # Informational: words no transcript words matched, and those the aligner gave no time of their own (each has
@@ -203,10 +219,12 @@ def asr_section(d, lang, spend=lambda usd: None):
     # Each line from its first timed word to its last, as aligned subtitles' are, not at its segment's times: a
     # segment can start seconds before its first word and end seconds after its last.
     frames.by_words(cues, out, lambda w: w["start"] is not None and w["end"] is not None)
-    if trace.active():  # informational: the longest line as published, framed by its words (its cut: sentence_cues)
+    if trace.active():  # informational: the longest line as published, framed by its words (its cut: sentence_cues).
+        # Named apart from line.longest_s, which jobs noted until 2026-11-24 of the lines as cut, before alignment:
+        # one name would compare the two measures as one (debug/score.py MEASURES).
         from .transcribe import MAX_CUE_S
         longest = max((round(line["end"] - line["start"], 3) for line in out), default=0)
-        trace.note("check", name="line.longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
+        trace.note("check", name="line.published_longest_s", value=longest, op="<=", threshold=MAX_CUE_S,
                    **{"pass": longest <= MAX_CUE_S})
     result = {"lang": lang.code, "audio": transcript.get("audio", "src_full.wav"), "readings": aids,
               "timing": {"method": "asr", "model": transcript.get("model"),
