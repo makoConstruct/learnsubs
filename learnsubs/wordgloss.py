@@ -46,7 +46,7 @@ from pathlib import Path
 import httpx
 
 from . import langs
-from .langs import noted
+from .langs import han, noted
 from .gloss import EXTRA, MODEL, Tally, post
 from .credentials import is_offline, provider, sending
 
@@ -110,15 +110,24 @@ def _taken(res, rows, tr) -> list[str] | None:
     return None if langs.wrong_script(tr.code, [" ".join(labels)], tr.script) else [f"[{g}]" for g in labels]
 
 
+def _rendered(note: str) -> str:
+    """A note written in simplified characters in traditional (han.to_hant), but for its examples in round brackets,
+    which are the spoken language's as written (東京の大学, 友達に会う: not 大學, 會う)."""
+    return "".join(part if part.startswith("(") else han.to_hant(part) for part in re.split(r"(\([^()]*\))", note))
+
+
 async def _told(client, sem, lang, tr, units, tally, failed) -> dict[str, str]:
     """The notes the requests for `units` are told, by the note as `lang` gives it: each as it is for a translation
     in the notes' language; otherwise as the translation's language has it written, and for a note it hasn't, as
-    _labels gives it. failed: what stopped a request, when one failed. A translation in a region's words (tr.region)
-    has none written: its language's are in the language's own script and words (zh's in simplified, the mainland's)."""
+    _labels gives it. failed: what stopped a request, when one failed. A translation in a region's script (tr.script:
+    Taiwan's traditional, where zh's notes are written in simplified) is told its language's notes in that script
+    (_rendered): they name grammar, whose words the mainland and Taiwan share."""
     needed = _needed(lang, units)
     if tr.code == NOTED_IN:
         return {note: noted.note(noted.roles(note)) for note in needed}
-    written = noted.told_in(lang.code, tr.code) if tr.region is None else {}
+    written = noted.told_in(lang.code, tr.code)
+    if tr.script != langs.REGISTRY[tr.code]["script"]:
+        written = {own: _rendered(note) for own, note in written.items()}
     told = {note: written[note] for note in needed if note in written}
     rest = {note: word for note, word in needed.items() if note not in told}
     return told | await _labels(client, sem, lang, tr, rest, tally, failed)

@@ -542,12 +542,14 @@ class GlossUnitsTest(unittest.TestCase):
         self.assertIn(f"Write each label in Chinese, in {phrase}, as short as it can be", sent[0]["messages"][0]["content"])
         self.assertTrue(told[notes["的"]].startswith("[修飾] — after an adjective"))
 
-    def test_a_taiwan_translation_is_not_told_the_notes_written_for_the_mainland(self):
-        # noted/zh.json is written in simplified characters, in mainland words
+    def test_a_taiwan_translation_is_told_the_notes_written_for_the_mainland_in_traditional_characters(self):
+        # noted/zh.json is written in simplified characters; a note's examples are Japanese, kept as written
         note = JA.noted(["か"])["か"]
-        self.written["ja", "zh"] = {note: "[疑问] — 用在问句末尾 (行くか)"}
-        self.assertIn("\n  か: [疑问] — 用在问句末尾 (行くか)\n", self.prompt(JA, "zh", UNITS))
-        self.assertNotIn("  か:", self.prompt(JA, "zh", UNITS, region="TW"))
+        self.written["ja", "zh"] = {note: "[疑问] — 结束一个疑问句 (行くか, 会うか)"}
+        self.assertIn("\n  か: [疑问] — 结束一个疑问句 (行くか, 会うか)\n", self.prompt(JA, "zh", UNITS))
+        taiwan = self.prompt(JA, "zh", UNITS, region="TW")
+        self.assertIn("\n  か: [疑問] — 結束一個疑問句 (行くか, 会うか)\n", taiwan)
+        self.assertNotIn("疑问", taiwan)
 
     def test_word_glosses_in_the_other_chinese_script_get_none_and_those_in_their_own_are_kept(self):
         traditional = {3: ["今天", "[主題]", "好", "天氣", "是", "[對吧]"], 7: ["哪裡", "[方向]", "去", "[禮貌]", "[疑問]"], 11: ["謝謝"]}
