@@ -55,7 +55,8 @@ def source_layer(d: Path, lang, aligned: dict) -> dict:
 
     Where `lang` reads one of its language's scripts (Lang.script, as job.make_source decides it for the film), the
     layer records it (`script`) and carries its lines in the other (`scripts`: {"Hans" or "Hant": {"texts"}}), where
-    converting changes a line and keeps every line's length (_han_rendering)."""
+    converting changes a line and keeps every line's length (_han_rendering; a Cantonese one with the Cantonese rules,
+    though only the debugger supplies a simplified Cantonese source)."""
     cues, lines = load_cues(d / "src.srt", lang.clean), aligned["cues"]
     if [c.text for c in cues] != [line["text"] for line in lines]:
         raise ValueError("the aligned source's lines aren't the source subtitles' lines")
@@ -78,7 +79,7 @@ def source_layer(d: Path, lang, aligned: dict) -> dict:
              "shifts": shifts, "texts": texts, "words": words}
     if (script := lang.script) is None:  # one script, or a Lang no script was decided for
         return layer
-    rendered = _han_rendering(layer, script, "source")
+    rendered = _han_rendering(layer, script, "source", cantonese=lang.code == "yue")
     return {**layer, "script": script,
             **({"scripts": {rendered[0]: {"texts": rendered[1]}}} if rendered else {})}
 
@@ -146,25 +147,25 @@ def check_scripts(layer: dict) -> None:
                 _invalid(f"{code} texts: line {i} isn't a line as long as its stored one")
 
 
-def _han_rendering(layer: dict, script: str, what: str) -> tuple[str, list[str]] | None:
-    """The other script's code and the layer's lines in it (han.rendering from `script`), checked (check_scripts);
-    None where converting changes no line. None too, noted in the trace (`script.rendering`, kept False, and why),
-    where converting changes a line's length, raises or gives lines that fail the check: a rendering is never a reason
-    for a layer, or a job, to fail. what: the layer, in the note ("source", or a translation's language and region:
-    "zh", "zh-TW")."""
+def _han_rendering(layer: dict, script: str, what: str, cantonese: bool = False) -> tuple[str, list[str]] | None:
+    """The other script's code and the layer's lines in it (han.rendering from `script`, with the Cantonese rules where
+    `cantonese`: a layer in Cantonese), checked (check_scripts); None where converting changes no line. None too, noted
+    in the trace (`script.rendering`, kept False, and why), where converting changes a line's length, raises or gives
+    lines that fail the check: a rendering is never a reason for a layer, or a job, to fail. what: the layer, in the
+    note ("source", or a translation's language and region: "zh", "zh-TW")."""
     texts = layer["texts"]
 
     def dropped(why: str) -> None:
         trace.note("script.rendering", layer=what, script=script, kept=False, why=why)
 
     try:
-        rendered = han.rendering(texts, script)
+        rendered = han.rendering(texts, script, cantonese=cantonese)
     except Exception as e:
         dropped(f"{type(e).__name__}: {e}")
         return None
     if rendered is None:
         if trace.active():  # no line changed, or a length did: only the second is said
-            convert = han.to_hans if script == "Hant" else han.to_hant
+            convert = han.to_hans if script == "Hant" else (lambda text: han.to_hant(text, cantonese=cantonese))
             if changed := sum(len(text) != len(convert(text)) for text in texts):
                 dropped(f"converting changes the length of {changed} of {len(texts)} lines")
         return None
@@ -183,16 +184,17 @@ def _han_script(layer: dict) -> dict:
     write). And where there is one (_han_rendering), its rendering in the other, as the `scripts` field has a second
     script: every line converted, each unit's `tr` as it is (its places are the same in both), and where some unit has
     glosses, each unit's glosses converted one string at a time by han.to_hant or han.to_hans (`glosses`, None for a
-    unit without)."""
+    unit without). A Cantonese layer's simplified lines and glosses are made traditional with the Cantonese rules."""
     script = han.script_of(layer["texts"], langs.translation(layer["language"], region=layer.get("region")).script)
     named = layer["language"] + (f"-{layer['region']}" if layer.get("region") else "")
-    rendered = _han_rendering(layer, script, named)
+    cantonese = layer["language"] == "yue"
+    rendered = _han_rendering(layer, script, named, cantonese=cantonese)
     if rendered is None:
         return {"script": script}
     other, texts = rendered
     entry = {"texts": texts, "tr": [u["tr"] for u in layer["units"]]}
     if any("glosses" in u for u in layer["units"]):
-        convert = han.to_hant if other == "Hant" else han.to_hans
+        convert = (lambda text: han.to_hant(text, cantonese=cantonese)) if other == "Hant" else han.to_hans
         entry["glosses"] = [[convert(g) for g in u["glosses"]] if "glosses" in u else None for u in layer["units"]]
     return {"script": script, "scripts": {other: entry}}
 

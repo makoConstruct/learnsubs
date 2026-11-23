@@ -364,18 +364,20 @@ class HanScripts(unittest.TestCase):
 
     def test_a_conversion_that_changes_a_length_leaves_no_rendering(self):
         # Neither conversion has changed a line's length on the lines measured, so one that does is stood in
-        with patch.object(han, "to_hant", lambda line: "麵"):  # 面条 "noodles" as one character
+        with patch.object(han, "to_hant", lambda line, cantonese=False: "麵"):  # 面条 "noodles" as one character
             layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["面条"]))
         self.assertEqual(layer["script"], "Hans"); self.assertNotIn("scripts", layer)
 
     def test_a_rendering_is_never_a_reason_for_a_layer_to_fail(self):
         # A conversion that raises, or gives something other than lines (characters lists as long as the lines): the
         # layer keeps its script and has no rendering, and the trace says why.
-        def fails(lines, script):
+        def fails(lines, script, cantonese=False):
             raise RuntimeError("no converter")
 
-        for rendering, why in ((fails, "RuntimeError: no converter"),
-                               (lambda lines, script: ("Hant", [list(line) for line in lines]), "texts")):
+        def characters(lines, script, cantonese=False):
+            return "Hant", [list(line) for line in lines]
+
+        for rendering, why in ((fails, "RuntimeError: no converter"), (characters, "texts")):
             with self.subTest(why=why), tempfile.TemporaryDirectory() as kept:
                 with trace.recording(Path(kept)), patch.object(han, "rendering", rendering):
                     layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["我吃面"]))
@@ -396,7 +398,7 @@ class HanScripts(unittest.TestCase):
     def test_a_length_the_conversion_changes_is_noted(self):
         with tempfile.TemporaryDirectory() as kept:
             with trace.recording(Path(kept)):
-                with patch.object(han, "to_hant", lambda line: "麵"):
+                with patch.object(han, "to_hant", lambda line, cantonese=False: "麵"):
                     source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["面条"]))
                 source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["OK", "你好"]))  # nothing to note
             notes = [json.loads(line) for line in (Path(kept) / "trace.jsonl").read_text().splitlines()]
@@ -451,6 +453,32 @@ class HanScripts(unittest.TestCase):
     def test_a_cantonese_translation_defaults_to_traditional(self):
         layer = translation_layer(self.source, exported("yue", ["好"]))
         self.assertEqual(layer["script"], "Hant"); self.assertNotIn("scripts", layer)
+
+    def test_a_simplified_cantonese_translation_is_rendered_with_the_cantonese_rules(self):
+        # "He's a student; where are they?": 学 and 边 only simplified writes, 24 in 12 lines (over JUDGED_ONLY), so
+        # the layer is simplified, not Cantonese's default. Rendered with the Cantonese rules, 系 is 係 "to be", in
+        # the lines and in a gloss; a Mandarin translation of the same lines keeps s2tw's 系.
+        line = "佢系学生，佢哋喺边度？"
+        learnsub = exported("yue", [line] * 12)
+        learnsub["translations"][0]["units"][0]["glosses"] = ["佢系学生"]
+        layer = translation_layer(self.source, learnsub)
+        self.assertEqual(layer["script"], "Hans")
+        self.assertEqual(layer["scripts"]["Hant"]["texts"], ["佢係學生，佢哋喺邊度？"] * 12)
+        self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["佢係學生"], None])
+        self.assertEqual([len(t) for t in layer["scripts"]["Hant"]["texts"]], [len(t) for t in layer["texts"]])
+        check_scripts(layer)
+        mandarin = translation_layer(self.source, exported_zh([line] * 12))
+        self.assertEqual((mandarin["script"], mandarin["scripts"]["Hant"]["texts"]),
+                         ("Hans", ["佢系學生，佢哋喺邊度？"] * 12))
+        check_scripts(mandarin)
+
+    def test_a_simplified_cantonese_source_is_rendered_with_the_cantonese_rules(self):
+        # Only the debugger supplies one (a simplified Cantonese track is never taken as the spoken line)
+        yue = langs.get("yue")
+        aligned = SourceLayerTest.aligned(self, [("佢系学生", [word("佢系学生", 1, 2)])], lang=yue)  # "he is a student"
+        layer = source_layer(self.d, langs.in_script(yue, "Hans"), aligned)
+        self.assertEqual((layer["script"], layer["scripts"]), ("Hans", {"Hant": {"texts": ["佢係學生"]}}))
+        check_scripts(layer)
 
     def test_serbian_is_untouched(self):
         layer = translation_layer(self.source, exported("sr", ["Љубав"]))

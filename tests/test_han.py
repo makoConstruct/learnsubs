@@ -238,10 +238,25 @@ class Rendering(unittest.TestCase):
     def test_nothing_changes(self):
         self.assertIsNone(han.rendering(["OK", "你好"], "Hans"))
 
+    def test_simplified_cantonese_is_rendered_with_the_cantonese_rules(self):
+        lines = ["佢系学生", "你咧？", "呢只狗"]  # "he is a student", "and you?", "this dog"
+        self.assertEqual(han.rendering(lines, "Hans", cantonese=True), ("Hant", ["佢係學生", "你呢？", "呢隻狗"]))
+        self.assertEqual(han.rendering(lines, "Hans"), ("Hant", ["佢系學生", "你咧？", "呢只狗"]))  # Mandarin: s2tw alone
+        self.assertEqual(han.rendering(["佢係學生"], "Hant", cantonese=True), han.rendering(["佢係學生"], "Hant"))
+
+    def test_the_cantonese_rules_keep_every_line_s_length(self):
+        # Each rule replaces one code point by one. 𠮶 "that", outside the Basic Multilingual Plane, is one code point
+        # as 嗰 is (s2tw itself writes 嗰 for it).
+        lines = ["\U00020BB6个人系边个？", "佢系学生", "你咧？"]  # "who is that person?", "he is a student", "and you?"
+        other, out = han.rendering(lines, "Hans", cantonese=True)
+        self.assertEqual((other, out[0]), ("Hant", "嗰個人係邊個？"))
+        self.assertEqual([len(line) for line in out], [len(line) for line in lines])
+
     def test_a_changed_length_is_no_rendering(self):
         # Neither conversion has changed a line's length on the lines measured, so a converter that does is stood in
-        with patch.object(han, "to_hant", lambda line: "麵"):
+        with patch.object(han, "to_hant", lambda line, cantonese=False: "麵"):
             self.assertIsNone(han.rendering(["面条"], "Hans"))  # "noodles"
+            self.assertIsNone(han.rendering(["面条"], "Hans", cantonese=True))
 
 
 if __name__ == "__main__":

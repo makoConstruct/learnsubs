@@ -119,14 +119,16 @@ def to_hant(text: str, cantonese: bool = False) -> str:
     return out
 
 
-def rendering(lines: list[str], script: str) -> tuple[str, list[str]] | None:
-    """The other script's code and `lines` in it: from "Hant" by to_hans, from "Hans" by to_hant, a line at a time.
-    None when no line changes, or when any line's length in code points changes: a rendering's words sit at the stored
-    text's positions, so it is used only where those hold."""
+def rendering(lines: list[str], script: str, cantonese: bool = False) -> tuple[str, list[str]] | None:
+    """The other script's code and `lines` in it: from "Hant" by to_hans, from "Hans" by to_hant, a line at a time,
+    with CANTONESE's rules where `cantonese` (lines in Cantonese): simplified Cantonese sent through `s2tw` alone loses
+    Cantonese words, 29.8 and 59.2 per 1,000 characters on two corpora of it (work/chinese-support, e4, table 4), 係
+    "to be" left as 系 above all. None when no line changes, or when any line's length in code points changes: a
+    rendering's words sit at the stored text's positions, so it is used only where those hold."""
     if script == "Hant":
         other, out = "Hans", [to_hans(line) for line in lines]
     elif script == "Hans":
-        other, out = "Hant", [to_hant(line) for line in lines]
+        other, out = "Hant", [to_hant(line, cantonese=cantonese) for line in lines]
     else:
         raise ValueError(f"not a Han script: {script!r}")
     if out == lines or any(len(a) != len(b) for a, b in zip(lines, out)):
