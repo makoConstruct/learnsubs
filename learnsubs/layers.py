@@ -150,7 +150,8 @@ def _han_rendering(layer: dict, script: str, what: str) -> tuple[str, list[str]]
     """The other script's code and the layer's lines in it (han.rendering from `script`), checked (check_scripts);
     None where converting changes no line. None too, noted in the trace (`script.rendering`, kept False, and why),
     where converting changes a line's length, raises or gives lines that fail the check: a rendering is never a reason
-    for a layer, or a job, to fail. what: the layer, in the note ("source", or a translation's language)."""
+    for a layer, or a job, to fail. what: the layer, in the note ("source", or a translation's language and region:
+    "zh", "zh-TW")."""
     texts = layer["texts"]
 
     def dropped(why: str) -> None:
@@ -184,7 +185,8 @@ def _han_script(layer: dict) -> dict:
     glosses, each unit's glosses converted one string at a time by han.to_hant or han.to_hans (`glosses`, None for a
     unit without)."""
     script = han.script_of(layer["texts"], langs.translation(layer["language"], region=layer.get("region")).script)
-    rendered = _han_rendering(layer, script, layer["language"])
+    named = layer["language"] + (f"-{layer['region']}" if layer.get("region") else "")
+    rendered = _han_rendering(layer, script, named)
     if rendered is None:
         return {"script": script}
     other, texts = rendered

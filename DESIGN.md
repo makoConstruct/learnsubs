@@ -336,11 +336,13 @@ beside a mainland one. A viewer whose language it lacks can add a gloss in it fr
 pipeline opens the source layer with their video's key and runs the translation step a new job runs (above) for that
 one translation, which is published beside the others. The Watch page lists every language a gloss can be made in, and
 every region of one, that the source has no translation in, as tags (`zh-TW`) named by `Intl` ("Chinese (Taiwan)");
-unasked, it offers the viewer's own language, without a region. A tag carried from the listings (`gloss=zh-TW`) goes
-through the title and entry pages to the Watch page and starts chosen there; the title page's column is still its
-language's. A source may have no translation at all (its job's translations were all skipped, or one was taken out by
-hand): it plays as the plain video, and the Watch page offers a gloss in the viewer's language. Glossing a film into its
-own language is allowed, after an "are you sure?", which a Taiwan gloss of a Chinese film is asked too.
+unasked, it offers the viewer's own language, without a region, only when the source has no translation in that
+language of any kind or region (a Chinese reader with only a Taiwan gloss finds the mainland one in the list). A tag
+carried from the listings (`gloss=zh-TW`) goes through the title and entry pages to the Watch page and starts chosen
+there; the title page's column is still its language's, and named so. A source may have no translation at all (its
+job's translations were all skipped, or one was taken out by hand): it plays as the plain video, and the Watch page
+offers a gloss in the viewer's language. Glossing a film into its own language is allowed, after an "are you sure?",
+which a Taiwan gloss of a Chinese film is asked too.
 
 The site is shown in the viewer's own language, the same one glosses are written in (`/you`): `t()` reads the
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area

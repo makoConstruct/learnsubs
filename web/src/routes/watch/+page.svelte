@@ -35,7 +35,7 @@
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import SameLanguage from '#lib/SameLanguage.svelte';
-	import { glossLanguages } from '#lib/learnsub/gloss-languages.ts';
+	import { glossLanguages, offeredUnasked } from '#lib/learnsub/gloss-languages.ts';
 	import { glossParam } from '#lib/library/library.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack } from '#lib/render/track-choice.ts';
@@ -229,10 +229,10 @@
 	}
 
 	// A source can have a gloss added in any language, or region of one, it has no translation in (glossOptions are
-	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it lacks that, and in
-	// another on request.
+	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it has no translation in
+	// that language at all (a Taiwan gloss is one in Chinese), and in another, or a region, on request.
 	const glossOptions = $derived(entryKey && timings ? glossLanguages(timings.translations) : []);
-	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code));
+	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && offeredUnasked(timings!.translations, nativeLanguage.code));
 	// A tag carried from the listing (`gloss`) starts chosen.
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');

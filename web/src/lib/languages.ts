@@ -126,10 +126,12 @@ export const isTranslationLanguage = (code: string) => !!info(code);
  * `regions`. */
 export const isRegion = (language: string, region: string) => !!region && Object.hasOwn(info(language)?.regions ?? {}, region);
 /** The region a tag names, upper-case, when it is one of the tag's language's (isRegion): 'TW' for 'zh-TW',
- * 'zh-Hant-TW' or 'zh_tw'; undefined for 'zh', 'zh-HK', 'zh-Hant', 'en-TW' or 'yue-TW'. The words a gloss is asked in,
+ * 'zh-Hant-TW' or 'zh_tw'; undefined for 'zh', 'zh-HK', 'zh-Hant', 'en-TW' or 'yue-TW'. Only before the first
+ * one-character subtag, which starts an extension or private use ('zh-x-tw' names none). The words a gloss is asked in,
  * where scriptOfTag is the script it is drawn in ('zh-HK' says traditional, but no region of Chinese). */
 export function regionOfTag(tag: string): string | undefined {
-	const region = subtagsOf(tag).find((s) => /^([a-z]{2}|\d{3})$/.test(s))?.toUpperCase();
+	const subtags = subtagsOf(tag), singleton = subtags.findIndex((s) => s.length === 1);
+	const region = (singleton < 0 ? subtags : subtags.slice(0, singleton)).find((s) => /^([a-z]{2}|\d{3})$/.test(s))?.toUpperCase();
 	return region && isRegion(normalizeLanguage(tag), region) ? region : undefined;
 }
 /** A translation's language as one tag, at the edges that name it so (a URL, an option's value, Intl): 'zh-TW' for

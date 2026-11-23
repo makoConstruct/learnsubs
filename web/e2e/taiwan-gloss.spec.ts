@@ -71,6 +71,27 @@ test.describe('a browser that names the mainland', () => {
 	});
 });
 
+// A Chinese reader of either region whose film has only the Taiwan gloss has a translation in their language: no gloss
+// is offered unasked, and the mainland one is in the list.
+for (const locale of ['zh-TW', 'zh-CN']) {
+	test.describe(`a ${locale} browser on a film with only the Taiwan gloss`, () => {
+		test.use({ locale });
+		test('is offered no gloss unasked, and finds the mainland one in the list', async ({ page }) => {
+			const errors = await open(page, timings((x) => x.language !== 'zh' || x.region === 'TW'));
+			const other = page.getByRole('button', { name: 'Add a gloss in another language' });
+			await expect(other).toBeVisible();
+			await expect(page.getByText('translation yet')).toHaveCount(0);
+			await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveCount(0);
+			await other.click();
+			const language = page.getByRole('combobox', { name: 'Translated into' });
+			await expect(language.locator('option[value="zh-TW"]')).toHaveCount(0);
+			await language.selectOption('zh');
+			await expect(page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true })).toBeVisible();
+			expect(errors).toEqual([]);
+		});
+	});
+}
+
 test.describe('an English browser', () => {
 	test.use({ locale: 'en-US' });
 

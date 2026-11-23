@@ -497,9 +497,10 @@ test('a language that can be added leads through the title and entry pages to /w
 	await page.locator('input[type=file]').first().setInputFiles({ name: 'film.mkv', mimeType: 'video/x-matroska', buffer: Buffer.alloc(8192, 7) });
 	await expect.poll(() => page.evaluate(() => location.pathname + location.search)).toBe('/watch?entry=99&gloss=ko');
 });
-test('a Taiwan gloss is carried as its tag, and the episodes\' column is named for it', async ({ page }) => {
+test('a Taiwan gloss is carried as its tag, and the episodes\' column is named for its language', async ({ page }) => {
 	await page.goto(`${base}library/series-1?gloss=zh-TW`);
-	await expect(page.getByRole('columnheader', { name: 'Chinese (Taiwan)' }).first()).toBeVisible();
+	await expect(page.getByRole('columnheader', { name: 'Chinese', exact: true }).first()).toBeVisible();
+	await expect(page.getByRole('columnheader', { name: 'Chinese (Taiwan)' })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Voyagers', exact: true }).first()).toHaveAttribute('href', '/library/special-1?gloss=zh-TW');
 	await withCopy(page, { rows: [known(42, 1)], subs: [JAPANESE_SUBS] });
 	await page.goto(`${base}library/episode-1?gloss=zh-TW`);

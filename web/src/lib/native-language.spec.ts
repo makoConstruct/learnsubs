@@ -66,4 +66,9 @@ describe('the region a viewer reads their language\'s words in', () => {
 	])('is the region of a browser that prefers %j', async (languages, region) => {
 		expect((await viewer(languages)).readerRegion()).toBe(region);
 	});
+	it('is read from the one tag browserTag picks, by decision: a later tag\'s region is not looked for', async () => {
+		const v = await viewer(['zh-Hant', 'zh-TW']);
+		expect(v.browserTag('zh')).toBe('zh-Hant');
+		expect(v.readerRegion()).toBeUndefined();
+	});
 });

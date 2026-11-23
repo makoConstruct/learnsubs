@@ -126,13 +126,14 @@ def engines(r: Reading) -> dict:
 
 def inputs(r: Reading) -> dict:
     """What the job was made from: two jobs are compared only when these are the same. The film (its path, clip and
-    the audio's length), the tracks chosen, the languages, and the sizes of the extracted audio and subtitle files."""
+    the audio's length), the tracks chosen, the languages and the gloss's region, and the sizes of the extracted audio
+    and subtitle files."""
     film, options = r.manifest.get("film") or {}, r.manifest.get("options") or {}
     chosen = r.data("select").get("chosen") or {}
     files = r.data("inputs").get("files") or {}
     return {"film": film.get("path"), "clip": film.get("clip"), "duration_ms": film.get("duration_ms"),
             **{k: chosen.get(k) for k in ("audioTrack", "srcSubs", "trSubs")},
-            **{k: options.get(k) for k in ("lang", "target", "trLanguage")},
+            **{k: options.get(k) for k in ("lang", "target", "targetRegion", "trLanguage")},
             "files": {k: files.get(k) for k in ("audio.wav", "src.subs", "tr.subs") if k in files}}
 
 
@@ -448,8 +449,8 @@ def same_inputs(a: dict, b: dict) -> list[str]:
     """Why two jobs' inputs (inputs()) aren't the same: what differs, as text; [] when they are."""
     names = {"film": "the film file", "clip": "the clip", "duration_ms": "the audio's length",
              "audioTrack": "the audio track", "srcSubs": "the spoken-language subtitles", "trSubs": "the translation "
-             "subtitles", "lang": "the spoken language", "target": "the gloss's language", "trLanguage": "the "
-             "translation subtitles' language"}
+             "subtitles", "lang": "the spoken language", "target": "the gloss's language", "targetRegion": "the "
+             "gloss's region", "trLanguage": "the translation subtitles' language"}
     out = [f"{what}: {b.get(k)!r}, then {a.get(k)!r}" for k, what in names.items() if a.get(k) != b.get(k)]
     for name in sorted(set(a.get("files") or {}) | set(b.get("files") or {})):
         x, y = (a.get("files") or {}).get(name), (b.get("files") or {}).get(name)
@@ -563,6 +564,8 @@ def text(c: dict) -> str:
     out = []
     film = c["film"]
     versus = c.get("against")
+    region = (c.get("inputs") or {}).get("targetRegion")
+    gloss = f"{c['target']}-{region}" if region else c["target"]  # a Taiwan gloss: zh-TW
     out.append(f"{c['run']} job {c['job']} ({(c['created'] or '?')[:16].replace('T', ' ')} UTC, {c['state']})"
                + (f", against job {versus['job']}" if versus else ", against no job"))
     failed = [i for i in c["invariants"] if not i["pass"]]
@@ -572,7 +575,7 @@ def text(c: dict) -> str:
                             else "ok"))
     out.append(f"  film     {film.get('path')}")
     out.append(f"           {clock(film.get('duration_ms'))} of audio" + (f", clip {film['clip']}" if film.get("clip") else "")
-               + f"; {c['lang']}, translation subtitles in {c['tr_language']}, gloss in {c['target']}; source: {c['source']}")
+               + f"; {c['lang']}, translation subtitles in {c['tr_language']}, gloss in {gloss}; source: {c['source']}")
     layers = {v: made for v, made in c["engines"].items() if v != "code" and made}
     for v, made in (layers or {"the code's": c["engines"].get("code") or {}}).items():
         if made:

@@ -515,7 +515,8 @@ export const event = v.union(
 	// words, as the job asked (targetRegion).
 	v.object({ type: v.literal('translation'), key: v.string(), kind: v.union(v.literal('gloss'), v.literal('subtitles')), language: v.string(), region: v.optional(v.string()),
 		engine: layerEngine, commit: v.optional(v.string()), cues: v.number(), units: v.number() }),
-	// A translation the job went on without. `code`: when its page can say why (report.py's Refused).
+	// A translation the job went on without. `code`: when its page can say why (report.py's Refused). Its `region`, like
+	// its `language`, is accepted for the pipeline's sake and not recorded.
 	v.object({ type: v.literal('skipped'), kind: v.union(v.literal('subtitles'), v.literal('gloss')), language: v.string(), region: v.optional(v.string()), error: v.string(), code: v.optional(v.string()) }),
 	v.object({ type: v.literal('done') }),
 	// `code`: when the job's page can say why (report.py's Refused).

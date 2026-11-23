@@ -407,6 +407,17 @@ class AgainstTest(Temp):
                 out = score.text(c)
                 self.assertIn("AGAINST JOB 1: not compared, the two were made from different inputs\n    " + why[0], out)
 
+    def test_a_taiwan_gloss_is_compared_only_with_another(self):
+        film(self.run, options={"target": "zh"}).write()
+        for n in (2, 3):
+            film(self.run, n, options={"target": "zh", "targetRegion": "TW"}).write()
+        mainland = self.scored(2, versus="1")["against"]
+        self.assertEqual((mainland["comparable"], mainland["why"]), (False, ["the gloss's region: None, then 'TW'"]))
+        c = self.scored(3, versus="2")
+        self.assertTrue(c["against"]["comparable"])
+        self.assertIn("gloss in zh-TW;", score.text(c))
+        self.assertIn("gloss in zh;", score.text(self.scored(1)))
+
     def test_the_job_compared_with_is_the_one_before_or_the_one_named_or_none(self):
         film(self.run).write()
         film(self.run, 2).write()

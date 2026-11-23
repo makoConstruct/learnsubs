@@ -384,6 +384,14 @@ class HanScripts(unittest.TestCase):
                 [note] = [n for n in notes if n["kind"] == "script.rendering"]
                 self.assertEqual((note["layer"], note["kept"]), ("source", False))
                 self.assertIn(why, note["why"])
+        # A translation's note names it by its language and, a Taiwan gloss's, its region.
+        for more, named in (({"region": "TW"}, "zh-TW"), ({}, "zh")):
+            with self.subTest(named=named), tempfile.TemporaryDirectory() as kept:
+                with trace.recording(Path(kept)), patch.object(han, "rendering", fails):
+                    translation_layer(self.source, serbian(["這個世界最令人難受的是窮"], language="zh", **more))
+                notes = [json.loads(line) for line in (Path(kept) / "trace.jsonl").read_text().splitlines()]
+                [note] = [n for n in notes if n["kind"] == "script.rendering"]
+                self.assertEqual((note["layer"], note["kept"]), (named, False))
 
     def test_a_length_the_conversion_changes_is_noted(self):
         with tempfile.TemporaryDirectory() as kept:

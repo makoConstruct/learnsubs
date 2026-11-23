@@ -148,6 +148,10 @@ describe('a translation\'s region', () => {
 		expect(['zh-TW', 'zh-Hant-TW', 'zh_tw'].map(regionOfTag)).toEqual(['TW', 'TW', 'TW']);
 		expect(['zh', 'zh-HK', 'zh-Hant', 'en-TW', 'yue-TW'].map(regionOfTag)).toEqual(Array(5).fill(undefined));
 	});
+	it('is read only before an extension or private use', () => {
+		expect(['zh-x-tw', 'zh-u-nu-latn'].map(regionOfTag)).toEqual([undefined, undefined]);
+		expect(['zh-TW', 'zh-Hant-TW', 'zh_tw', 'zh-TW-u-nu-latn'].map(regionOfTag)).toEqual(['TW', 'TW', 'TW', 'TW']);
+	});
 	it('names a region of a language, and reads its tag', () => {
 		expect(isRegion('zh', 'TW')).toBe(true);
 		for (const [l, r] of [['zh', 'HK'], ['de', 'TW'], ['yue', 'TW'], ['zh', 'tw'], ['zh', '']]) expect(isRegion(l, r)).toBe(false);
