@@ -179,6 +179,10 @@ sentences ("перевода на {language}") can come out in the wrong grammat
   session, "kaupeka" for season, "kua herea" for forced subtitles, and the cowatch technical coinages (anga matua,
   mihimihi kiriata, arawhiti hoa). Some of CLDR's Māori language names, which Intl supplies to these sentences, look
   doubtful (af "Awherikāna", hi "Hīni").
+- **Traditional Chinese** (`zh-Hant.json`, 2026-11-23), in Taiwan's wording, is the one catalogue for a script rather
+  than a language. It was converted from `zh.json` with OpenCC's `s2tw` (`learnsubs.langs.han.to_hant`), Taiwan's terms
+  were applied from a fixed list, and Claude read every message against its English; then another Claude agent read all
+  725 a second time. No fluent reader has reviewed it.
 
 ## Māori as a spoken language (2026-10-25)
 

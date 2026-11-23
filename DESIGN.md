@@ -348,7 +348,8 @@ The site is shown in the viewer's own language, the same one glosses are written
 catalogue for it (`web/src/lib/i18n/`), English underneath. English is written by hand by area
 (`messages/en/*.json`); the other languages are written and reviewed by Claude message by message, never by a
 translation service (CLAUDE.md), and `web/scripts/check-catalogue.ts` checks each parses, takes the same arguments as
-its English, is in its language's script and, for the languages kept in step, was written from the current English. The
+its English, is in its catalogue's language and script (a Chinese catalogue has no character only the other script
+writes) and, for the languages kept in step, was written from the current English. The
 unit tests run the same check on every catalogue (`web/scripts/catalogue.spec.ts`), so CI stops a change that breaks
 one; a translated message that still can't be read shows its English. Server errors a
 person sees are codes, shown in their language. Arabic, Hebrew, Persian, Pashto and Urdu readers get the site right to
@@ -388,11 +389,11 @@ Cyrillic to Latin is exact; Latin to Cyrillic has to tell the letters lj, nj and
 
 Left for later (found in the final review of 2026-11-10, none blocking):
 
-- After the switch is changed, dates and some language names (`day()` on `/you`, `/watch`, `/entry`, `/library` and the
-  home page; bare `languageName()` options on `/watch`) keep the old script until the next navigation: they follow
-  `i18n.locale`, which a change of script alone doesn't change.
+- After the switch is changed, the bare `languageName()` options on `/watch` (the gloss and subtitle languages offered)
+  keep the old script until the next navigation: they read no state the change touches. Dates and the other names
+  follow `i18n.tag`.
 - The sign-in email is written in Convex in the catalogue's language (`sr`), so a viewer who reads Latin gets it in
-  Cyrillic. Convex doesn't know the script preference.
+  Cyrillic. Convex knows the catalogue, not the script.
 - The two converters differ in case, never in positions, when the letter beside Љ, Њ or Џ is a capital with no
   lower-case form (ℝ): LJ in Python, Lj in TypeScript. A capital followed by a combining stress mark (Љ́У) gives Lj in
   both. Neither occurs in subtitles or the catalogue.
@@ -408,6 +409,22 @@ Left for later (found in the final review of 2026-11-10, none blocking):
 
 Not built: translations made before this have one script and are not rewritten; a language whose second script is not
 Latin would need a switch of its own.
+
+**Traditional Chinese has a catalogue of its own** (2026-11-23, `zh-Hant.json`, in Taiwan's wording). Simplified and
+traditional differ in words as well as characters, so the site's traditional text is a catalogue, not a conversion as
+Serbian's Latin is. A language's registry entry can name a catalogue for a script (`catalogues`; Chinese's `Hant` is
+`zh-Hant`), and the site loads the one for the script its reader reads (`catalogueOf`, from the reader's script below),
+else the language's own. The code stays `zh` everywhere inside: `nativeLanguage.code`, `i18n.locale` and every
+`display` sent to Convex. `i18n.catalogue` is the file loaded (`zh-Hant`), and `i18n.tag` what the browser and `Intl`
+are told the page is in: the script for Chinese and Cantonese (`zh-Hans`, `zh-Hant`, `yue-Hant`), a second script read
+(`sr-Latn`), else the code. `app.css` picks the script's fonts from that tag. Dates, numbers, lists and names read
+`displayLocales()`, the tag and, for Cantonese, Hong Kong's traditional Chinese after it, which a runtime without
+Cantonese data (Chromium) falls back to rather than to its own default; a change of script alone changes the tag, so
+they follow it. Cantonese has one catalogue, `yue.json`, whatever script its reader chose. The sign-in email is
+written in the catalogue's language, so a traditional reader gets it in `zh-Hant`. `/you` lists Chinese twice in the
+viewer's own language, as "Simplified Chinese" and "Traditional Chinese", named by `Intl` for `zh-Hans` and `zh-Hant`
+in English and in themselves; choosing one sets the language and the script, and following the browser again forgets
+both. Every other language, Cantonese too, is listed once, and the learning language lists Chinese once.
 
 **A Chinese layer records its script and carries the other** (2026-11-23, in the pipeline;
 `docs/superpowers/specs/2026-11-23-chinese-varieties-design.md`). A layer in a language whose entry lists `scripts`
@@ -443,7 +460,9 @@ for a viewer who reads neither. Mixed for a viewer who reads a script, chosen or
 has no rendering in it (an older layer beside a new one), so pressing for that same script again would change nothing,
 as often as it was pressed. It is offered only where a line on screen has a rendering in another script: with the spoken
 words hidden under a translation in another language, or under an older Chinese one with none, it is gone. A film with
-no rendering (every one made before the pipeline change) has no switch and is drawn as before. A cowatch guest reads in
+no rendering (every one made before the pipeline change) has no switch and is drawn as before. The same preference
+chooses the site's catalogue (above), so the switch changes the site's words too, and `/you` sets it with the language.
+A cowatch guest reads in
 its own script, from the words the host sends on, and an older peer in the stored one. Open: a Serbian line drawn in
 Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between two Chinese subtitle tracks of a film
 without a learnsub stays simplified.

@@ -21,11 +21,14 @@ npm test              # the renderer port against render.py's output, and the fi
   (ICU MessageFormat subset, `format.ts`); `catalogue.spec.ts` fails on a key used but not written, written but not
   used, or written twice. The other catalogues are brought up to date in batches (CLAUDE.md, "Translating the site"), and
   `node --import tsx scripts/check-catalogue.ts` must report 0 problems for each; `scripts/catalogue.spec.ts` runs
-  the same check in `npm test`. Server
+  the same check in `npm test`. A catalogue is named for its language (`de.json`), or for a script of it where the
+  registry gives one (`catalogues` in `languages.json`: `zh-Hant.json`, loaded for a reader of traditional Chinese);
+  `i18n.catalogue` is the one loaded, and `i18n.tag` the tag the page is in, which `displayLocales()` gives `Intl`. Server
   errors a person sees: `userError('area.code')` (`convex/errors.ts`), English in `error.area.code`. An error nobody
   can act on has a code and no message: `fault('area.code')` on the server, `new Fault('area.code')` in the browser
   (`src/lib/fault.ts`); `errorText` shows the general sentence with the code after it. E2E tests of
-  behaviour that set another viewer language use `e2e/english-ui.ts`.
+  behaviour that set another viewer language use `e2e/english-ui.ts`; `e2e/rtl.spec.ts` and
+  `e2e/traditional-site.spec.ts` read real catalogues.
 - `src/lib/fingerprint.ts`: identifies a video file from its size and 16 sampled 64 KB chunks (BLAKE3).
 - `src/lib/cowatch/`: watching together (`../docs/superpowers/specs/2026-11-03-cowatch-room-mesh-design.md`). A film and its learnsub travel through a mesh of
   WebRTC data channels (`swarm.ts`, `neighbour.ts`: each peer trades pieces with a few neighbours, STUN by default,
