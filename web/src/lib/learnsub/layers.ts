@@ -3,18 +3,25 @@
  * word's `core` (the player and the .ass export draw from unit and word times), checks only for a blank reading, and
  * otherwise trusts what it's given. splitTimings is test tooling: it makes the layers of a v3 learnsub, with shifts of 0,
  * validating its input first, and either gives layers that assemble back to the same JSON value (key order aside) or
- * throws. The shared fixtures in ../render/fixtures/layers-*.json are what it writes, and tests/test_layers.py holds the
- * pipeline to them. */
-import { validateV3, type Cue, type CueTrack, type SecondScript, type Timings, type TimingUnit, type TranslationKind } from './v3';
+ * throws. Assembling carries a Chinese layer's `script` and a source's `scripts` (its lines in the other Han script)
+ * onto the learnsub, as it does a translation's `scripts`. The shared fixtures in ../render/fixtures/layers-*.json are
+ * what it writes, and tests/test_layers.py holds the pipeline to them. */
+import { validateV3, type Cue, type CueTrack, type HanScript, type SecondScript, type SourceTrack, type Timings, type TimingUnit, type TranslationKind } from './v3';
 
 /** `core`: the word's core, stored only where the pipeline's rebuild would get it wrong from its text. */
 export type SourceWord = { cue: number; runs: number[]; start: number | null; end: number | null; read?: [string, string]; core?: string };
 /** `shifts` (s), one per line: where alignment found its speech, less the line's own time. `signs`, here and on a
- * supplied translation's layer: the film's signs put on that layer's timeline (Timings `signs`). */
-export type SourceLayer = { format: 'learnsub-source'; version: 5; lang: string; cues: Cue[]; shifts: number[]; texts: string[]; words: SourceWord[]; signs?: Timings['signs'] };
+ * supplied translation's layer: the film's signs put on that layer's timeline (Timings `signs`). `script` and `scripts`,
+ * for Chinese: the Han script the lines are in, and the lines in the other (SourceTrack). */
+export type SourceLayer = {
+	format: 'learnsub-source'; version: 5; lang: string; cues: Cue[]; shifts: number[]; texts: string[]; words: SourceWord[]; signs?: Timings['signs'];
+	script?: HanScript; scripts?: SourceTrack['scripts'];
+};
 export type TranslationUnit = Omit<TimingUnit, 'src' | 'read'> & { src: number[] };
 export type TranslationLayer = {
 	format: 'learnsub-translation'; version: 5; kind: TranslationKind; language: string; cues: Cue[]; texts: string[]; units: TranslationUnit[];
+	/** For Chinese, the Han script its text is in; `scripts` then holds the other (learnsubs/layers.py). */
+	script?: HanScript;
 	/** In its language's second script, where it has one and the text isn't in it already (learnsubs/layers.py). */
 	scripts?: Record<string, SecondScript>;
 	signs?: Timings['signs'];
@@ -37,7 +44,7 @@ function texts({ texts }: CueTrack, what: string): string[] {
 export function splitTimings(t: Timings): Layers {
 	validateV3(t);
 	known(t, ['format', 'version', 'lang', 'audioTrack', 'subtitleOffsetSeconds', 'source', 'translations', 'signs'], 'learnsub');
-	known(t.source, ['cues', 'texts'], 'source');
+	known(t.source, ['cues', 'texts', 'script', 'scripts'], 'source');
 	const words: SourceWord[] = [], index = new Map<string, number>();
 	const placedBy = new Map<string, number>(); // cue and runs -> the translation that first gave them times
 	const word = ([cue, runs, start, end]: TimingUnit['src'][number], reading: [string, string], n: number) => {
@@ -57,13 +64,14 @@ export function splitTimings(t: Timings): Layers {
 		return words.push({ cue, runs, start, end, ...(!blank(reading) && { read: reading }) }) - 1;
 	};
 	const translations = t.translations.map((tr, n): TranslationLayer => {
-		known(tr, ['kind', 'language', 'cues', 'texts', 'units', 'scripts'], 'translation');
+		known(tr, ['kind', 'language', 'cues', 'texts', 'units', 'script', 'scripts'], 'translation');
 		return {
 			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, cues: tr.cues, texts: texts(tr, 'translation'),
 			units: tr.units.map(({ src, read, ...rest }) => {
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
 			}),
+			...(tr.script && { script: tr.script }),
 			...(tr.scripts && { scripts: tr.scripts }),
 		};
 	});
@@ -71,7 +79,8 @@ export function splitTimings(t: Timings): Layers {
 		lang: t.lang,
 		...(t.audioTrack !== undefined && { audioTrack: t.audioTrack }),
 		...(t.subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds: t.subtitleOffsetSeconds }),
-		source: { format: 'learnsub-source', version: 5, lang: t.lang, cues: t.source.cues, shifts: t.source.cues.map(() => 0), texts: texts(t.source, 'source'), words, ...(t.signs && { signs: t.signs }) },
+		source: { format: 'learnsub-source', version: 5, lang: t.lang, cues: t.source.cues, shifts: t.source.cues.map(() => 0), texts: texts(t.source, 'source'), words,
+			...(t.signs && { signs: t.signs }), ...(t.source.script && { script: t.source.script }), ...(t.source.scripts && { scripts: t.source.scripts }) },
 		translations,
 	};
 }
@@ -86,9 +95,9 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 		format: 'learnsub-timings', version: 3, lang,
 		...(audioTrack !== undefined && { audioTrack }),
 		...(subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds }),
-		source: { cues: source.cues, texts: source.texts },
-		translations: translations.map(({ kind, language, cues, texts, units, scripts }) => ({
-			kind, language, cues, texts, ...(scripts && { scripts }),
+		source: { cues: source.cues, texts: source.texts, ...(source.script && { script: source.script }), ...(source.scripts && { scripts: source.scripts }) },
+		translations: translations.map(({ kind, language, cues, texts, units, script, scripts }) => ({
+			kind, language, cues, texts, ...(script && { script }), ...(scripts && { scripts }),
 			units: units.map(({ src, ...rest }) => ({
 				...rest,
 				src: src.map((i): TimingUnit['src'][number] => [words[i].cue, words[i].runs, words[i].start, words[i].end]),

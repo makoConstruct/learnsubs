@@ -172,7 +172,7 @@ describe('layers', () => {
 		expect(assembleTimings(layers).translations[0].scripts!.Latn.glosses).toEqual([['mačka', ''], null]);
 	});
 	it('assembles layers that record a Han script and carry the other as a rendering', () => {
-		// A Chinese film with Chinese subtitles, as the pipeline will write it (the design's "Layers"): each layer says the
+		// A Chinese film with Chinese subtitles, as the pipeline writes it (the design's "Layers"): each layer says the
 		// script its text is in, and carries the other script's rendering. 汉语 "Chinese (the language)" is 漢語 in
 		// traditional, 说汉语 "speaks Chinese" is 說漢語: the same lengths, so the rendering's `tr` is the stored `tr`.
 		const layers = splitTimings(timings([translation([unit([[0, [0, 2], 1, 2]])], {
@@ -183,12 +183,12 @@ describe('layers', () => {
 		// Layers are stored as JSON.
 		const t = assembleTimings(JSON.parse(JSON.stringify({ lang: 'zh', source, translations: [zh] })));
 		expect(() => validateV3(t)).not.toThrow();
-		// Today's reader takes only the fields it knows: the source shows its stored text, and neither layer's `script`
-		// nor the source's rendering is carried; the translation's rendering is, as before.
-		expect(t.source).toStrictEqual({ cues: [[1000, 2000, 'a']], texts: ['汉语'] });
-		expect(t.translations[0]).not.toHaveProperty('script');
+		// The site carries both fields: each layer's `script`, and the source's rendering beside the translation's, so
+		// the reader can show a line in either script; splitting gives the same layers back.
+		expect(t.source).toStrictEqual({ cues: [[1000, 2000, 'a']], texts: ['汉语'], script: 'Hans', scripts: { Hant: { texts: ['漢語'] } } });
+		expect(t.translations[0].script).toBe('Hans');
 		expect(t.translations[0]).toMatchObject({ language: 'zh', texts: ['说汉语'], scripts: { Hant: { texts: ['說漢語'], tr: [[[0, [0, 3]]]] } } });
-		expect(t).toStrictEqual(assembleTimings(layers));
+		expect(splitTimings(t)).toEqual(JSON.parse(JSON.stringify({ ...layers, source, translations: [zh] })));
 	});
 	it('accepts the language und', () => {
 		roundTrips(timings([translation([unit([cat])], { language: 'und' })]));

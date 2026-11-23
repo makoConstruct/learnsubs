@@ -1,9 +1,18 @@
 /** The in-memory learnsub, which layers assemble into (layers.ts): translations in any language, several per learnsub,
  * or none, for a source published before its translations (versions.ts hasTranslation). learnsubs/timings.py
  * validate_v3 keeps parity, but for the `provenance` the pipeline's export gives each translation, which repeats its kind
- * and isn't stored in a layer, and for a learnsub with no translation, which the pipeline never exports. */
+ * and isn't stored in a layer, and for a learnsub with no translation, which the pipeline never exports. Nor for a
+ * Chinese layer's `script` and a source's `scripts`, which only layers carry (the pipeline's export never has them):
+ * learnsubs/layers.py check_scripts is the Python check of the rule validateSourceScripts holds a source's to. */
 export type Cue = [number, number, string];
 export interface CueTrack { cues: Cue[]; texts?: (string | null)[] }
+/** The two scripts Chinese is written in: simplified and traditional. */
+export type HanScript = 'Hans' | 'Hant';
+export const HAN_SCRIPTS: readonly HanScript[] = ['Hans', 'Hant'];
+/** `script`: the Han script the spoken lines are in, where the pipeline decided it (learnsubs/layers.py source_layer).
+ * `scripts`: the lines in the other, by script, where converting changed some line: each line as long in code points
+ * as its stored one, so a word's runs place it in either. */
+export interface SourceTrack extends CueTrack { script?: HanScript; scripts?: Record<string, { texts: string[] }> }
 
 /** `subtitles`: a subtitle track the maker supplied. `gloss`: our very direct LLM translation of the spoken lines. */
 export type TranslationKind = 'subtitles' | 'gloss';
@@ -23,6 +32,8 @@ export interface Translation extends CueTrack {
 	kind: TranslationKind;
 	language: string; // BCP 47 primary subtag, or 'und'
 	units: TimingUnit[];
+	/** For Chinese, the Han script its text is in; its `scripts` then holds the other, its lines as long as these. */
+	script?: HanScript;
 	/** The translation in its language's second script (languages.json `second`), by script: every line, and for each
 	 * unit its `tr` references placed in that line. Its times, source words and influences are the units'. */
 	scripts?: Record<string, SecondScript>;
@@ -32,7 +43,7 @@ export interface SecondScript { texts: string[]; tr: [number, number[]][][]; glo
 export interface Timings {
 	format: 'learnsub-timings'; version: 3; lang: string;
 	audioTrack?: number; subtitleOffsetSeconds?: number;
-	source: CueTrack;
+	source: SourceTrack;
 	translations: Translation[];
 	/** Text in the picture (signs, captions, screens, titles), by language: `signsFit`. */
 	signs?: Record<string, Cue[]>;
@@ -118,6 +129,10 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 	if (!object(raw) || raw.version !== 3) invalid('version');
 	validateMetadata(raw);
 	validateTrack(raw.source);
+	const hanScript = (x: unknown) => { if (x !== undefined && !HAN_SCRIPTS.includes(x as HanScript)) invalid('script'); };
+	const source = raw.source as SourceTrack;
+	hanScript(source.script);
+	if (source.scripts !== undefined) validateSourceScripts(source.scripts, source);
 	if (!Array.isArray(raw.translations)) invalid('translations');
 	const seen = new Set<string>();
 	for (const t of raw.translations as Translation[]) {
@@ -126,10 +141,27 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 		if (seen.has(`${t.kind}:${t.language}`)) invalid('duplicate translation');
 		seen.add(`${t.kind}:${t.language}`);
 		validateTrack(t);
-		validateUnits(t.units, raw.source as CueTrack, t);
+		validateUnits(t.units, source, t);
+		hanScript(t.script);
 		if (t.scripts !== undefined) validateScripts(t.scripts, t);
 	}
 	if (raw.signs !== undefined && !signsFit(raw.signs)) invalid('signs');
+}
+/** The spoken lines' renderings, by Han script: each has a line for each cue, as long in code points as the stored line
+ * at its place, since the source's words sit at the stored text's positions and are drawn at the same ones in it. A
+ * stored line that is null (no text) has nothing to render, so a source with one has no rendering. Lengths are code
+ * points, as the pipeline's (a character outside the BMP, 𡃁, is one), not UTF-16 units. Parity with
+ * learnsubs/layers.py check_scripts. */
+function validateSourceScripts(x: unknown, source: SourceTrack) {
+	const bad = (): never => invalid('source script');
+	if (!object(x)) bad();
+	for (const [script, r] of Object.entries(x as Record<string, unknown>)) {
+		if (!HAN_SCRIPTS.includes(script as HanScript) || !object(r) || !Array.isArray(r.texts) || r.texts.length !== source.cues.length) bad();
+		(r as { texts: unknown[] }).texts.forEach((line, k) => {
+			const stored = source.texts?.[k];
+			if (typeof line !== 'string' || typeof stored !== 'string' || [...line].length !== [...stored].length) bad();
+		});
+	}
 }
 /** Each rendering has the translation's lines and, unit by unit, its words: the same number, in the same lines; and its
  * glosses, if it has them, unit by unit: none, or one string a spoken word. */
