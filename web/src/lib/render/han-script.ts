@@ -1,5 +1,8 @@
-/** Which Chinese script a layer is written in, from its words: the player draws traditional text with traditional glyph
- * shapes (languages.ts scriptFont, langTag). Nothing is stored; a layer is read again when it is shown. */
+/** Which Chinese script each side the player draws is in, so it is tagged and drawn with that script's glyph shapes
+ * (languages.ts scriptFont, langTag): the rendering the viewer reads where there is one, else the script the layer
+ * records (stage 1's pipeline writes it), else, for a layer made before that, guessed from its words. */
+import { HAN_SCRIPTS, type Cue, type HanScript } from '../learnsub/v3';
+import { info, isChinese } from '../languages';
 import type { Unit } from './learnsub';
 
 /** Traditional/simplified character pairs, each traditional character then its simplified form: from OpenCC's
@@ -34,9 +37,29 @@ export function hanScript(texts: Iterable<string>): 'Hans' | 'Hant' | null {
 	return null;
 }
 
-/** The script one side of `units` is written in, where its language `code` is Chinese: for scriptFont and langTag.
+/** The script a Chinese language is written in where nothing else says: its record's (`zh` simplified, `yue`
+ * traditional, which a model always writes Cantonese in). */
+const ownScript = (code: string) => info(code)!.script as HanScript;
+
+/** The script one side of `units` is drawn in, where its language `code` is Chinese (Mandarin or Cantonese), else null:
+ * for scriptFont and langTag. `units` are as drawn (learnsub.ts inScript with `read`, the scripts the viewer reads in),
+ * so the side is in the first Han script of `read` that some word of it has a form in; where none has, it is as
+ * written, in `stored`, the script its layer records (Learnsub.sourceScript, RenderTranslation.script); a layer made
+ * before layers recorded one is read from its words (hanScript), and where they cannot tell, the language's own.
  * Read once per layer and translation, not per frame. */
-export function sideScript(units: readonly Unit[], side: 'src_words' | 'tr_words', code: string | null | undefined) {
-	if (code !== 'zh') return null;
-	return hanScript((function* () { for (const u of units) for (const w of u[side]) yield w.surface; })());
+export function sideScript(units: readonly Unit[], side: 'src_words' | 'tr_words', code: string | null | undefined, stored?: HanScript | null,
+	read: readonly string[] = []): HanScript | null {
+	if (!isChinese(code)) return null;
+	const rendered = read.find((script): script is HanScript => HAN_SCRIPTS.includes(script as HanScript)
+		&& units.some((u) => u[side].some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
+	return rendered ?? stored ?? hanScript((function* () { for (const u of units) for (const w of u[side]) yield w.surface; })()) ?? ownScript(code!);
+}
+
+/** The script a language's signs (text in the picture) are drawn in, where `code` is Chinese, else null. Signs have no
+ * rendering and are drawn as written, so their script is read from their texts, never from the translation's rendering
+ * the viewer may be reading; where the texts cannot tell (a few characters written alike in both), `stored`, the
+ * translation's recorded script, else the language's own. */
+export function signsScript(signs: readonly Cue[], code: string | null | undefined, stored?: HanScript | null): HanScript | null {
+	if (!isChinese(code)) return null;
+	return hanScript(signs.map((sign) => sign[2])) ?? stored ?? ownScript(code!);
 }

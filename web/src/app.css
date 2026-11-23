@@ -33,6 +33,7 @@ colour meanings
   --sans:"IBM Plex Sans",system-ui,sans-serif;
   --jp:"Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;
   --zh:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --zh-hant:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
   --ko:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   color-scheme:light;
 }
@@ -132,6 +133,11 @@ p{margin:0 0 14px}
 .dim{color:var(--dim)}
 :lang(ja){font-family:var(--jp)}
 :lang(zh){font-family:var(--zh)}
+/* :lang(zh) matches zh-Hant too, and drew traditional text in PingFang SC's simplified shapes (骨 "bone" and 次 "next"
+   differ most); Cantonese had no rule and fell to system-ui. Traditional and Cantonese take the TC stack, and Cantonese
+   written in simplified (yue-Hans) the SC one. */
+:lang(zh-Hant),:lang(yue){font-family:var(--zh-hant)}
+:lang(yue-Hans){font-family:var(--zh)}
 :lang(ko){font-family:var(--ko)}
 :lang(ar),:lang(fa),:lang(ur),:lang(ps){font-family:"Noto Sans Arabic",system-ui,sans-serif}
 :lang(he){font-family:"Noto Sans Hebrew",system-ui,sans-serif}

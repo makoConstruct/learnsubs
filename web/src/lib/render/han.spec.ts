@@ -5,8 +5,14 @@ import fixture from './fixtures/layers-han.json' with { type: 'json' };
 import { assembleTimings, splitTimings, type Layers } from '../learnsub/layers';
 import { validateV3, type Timings } from '../learnsub/v3';
 import { rebuild } from './rebuild';
-import { hasScript, inScript, parseLearnsub, type Unit } from './learnsub';
+import { DEFAULT_THEME, hasScript, inScript, parseLearnsub, type Unit } from './learnsub';
 import { Fault } from '../fault';
+import { render } from 'svelte/server';
+import Subtitles from './Subtitles.svelte';
+import { pausedPlan } from './study-view';
+import { DEFAULT_LIMITS } from './pagination';
+import { sideScript } from './han-script';
+import { learnsubAss } from './build';
 
 const layers = () => structuredClone({ lang: 'zh', source: fixture.layers.source, translations: fixture.layers.translations }) as unknown as Layers;
 const timings = () => assembleTimings(layers());
@@ -146,4 +152,38 @@ describe('a drawn learnsub from a cowatch peer', () => {
 			learnsub.translations[0].units[0].src_words[2].scripts = forms;
 			expect(code(learnsub)).toBe('learnsub.words');
 		});
+});
+
+describe('the study look while paused', () => {
+	/** The paused page at 1.5 s, drawn as the player draws it for a viewer who reads in `read`. */
+	const drawn = (read: string[]) => {
+		const us = inScript(units(), read);
+		return render(Subtitles, { props: { blocks: pausedPlan(us, DEFAULT_THEME, 'zh', DEFAULT_LIMITS), time: 1.5, theme: DEFAULT_THEME, lang: 'zh', trLang: 'zh',
+			srcScript: sideScript(us, 'src_words', 'zh', 'Hant', read), trScript: sideScript(us, 'tr_words', 'zh', 'Hans', read), study: true, stilled: true } }).body;
+	};
+	const lines = (html: string) => [...html.matchAll(/<div class="ln[^"]*" lang="([^"]*)"/g)].map((m) => m[1]);
+	const glossed = (html: string) => [...html.matchAll(/<span class="gl[^"]*" lang="([^"]*)"[^>]*>([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`).slice(0, 6);
+	it('draws each Chinese line as written, tagged by its own script, for a viewer with no preference', () => {
+		expect(lines(drawn([]))).toEqual(['zh-Hant', 'zh-Hans']);
+		expect(glossed(drawn([]))).toEqual(['你', '快要', '跟着', '我', '两年', '了'].map((g) => `zh-Hans ${g}`));
+	});
+	it('re-reads the spoken line, the translation and the glosses together when the script is switched', () => {
+		expect(lines(drawn(['Hant']))).toEqual(['zh-Hant', 'zh-Hant']);
+		expect(glossed(drawn(['Hant']))).toEqual(['你', '快要', '跟著', '我', '兩年', '了'].map((g) => `zh-Hant ${g}`));
+		expect(lines(drawn(['Hans']))).toEqual(['zh-Hans', 'zh-Hans']);
+	});
+});
+
+describe('the .ass file', () => {
+	const styles = (read: string[]) => learnsubAss(timings(), DEFAULT_THEME, 0, read).ass.split('\n').filter((l) => l.startsWith('Style:')).map((l) => l.split(',').slice(0, 2).join(','));
+	it('names the font of the script drawn on each side', () => {
+		expect(styles([])).toEqual(['Style: SRC,Noto Sans CJK TC', 'Style: TR,Noto Sans CJK SC']);
+		expect(styles(['Hans'])).toEqual(['Style: SRC,Noto Sans CJK SC', 'Style: TR,Noto Sans CJK SC']);
+		expect(styles(['Hant'])).toEqual(['Style: SRC,Noto Sans CJK TC', 'Style: TR,Noto Sans CJK TC']);
+	});
+	it('is written in the script read', () => {
+		const hans = learnsubAss(timings(), DEFAULT_THEME, 0, ['Hans']).ass, hant = learnsubAss(timings(), DEFAULT_THEME, 0, ['Hant']).ass;
+		expect(hans).toContain('跟着'); expect(hans).not.toContain('跟著');
+		expect(hant).toContain('跟著'); expect(hant).not.toContain('跟着');
+	});
 });

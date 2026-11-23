@@ -10,8 +10,9 @@ import { rebuild, type Timings } from './timings';
  * inScript); each line in its stored script where it has none of them. */
 export function learnsubAss(t: Timings, th: Theme = DEFAULT_THEME, selection?: number, read: readonly string[] = []) {
 	const { learnsub } = rebuild(t, selection);
-	const trLang = learnsub.translations.find((tr) => tr.units === learnsub.units)?.language;
+	const shown = learnsub.translations.find((tr) => tr.units === learnsub.units), trLang = shown?.language;
 	const units = inScript(learnsub.units, read);
-	const scripts = { src: sideScript(units, 'src_words', t.lang), tr: sideScript(units, 'tr_words', trLang) };
+	// Each side's style names the font of the script it is written in, as the player's lines are drawn (han-script.ts).
+	const scripts = { src: sideScript(units, 'src_words', t.lang, learnsub.sourceScript, read), tr: sideScript(units, 'tr_words', trLang, shown?.script, read) };
 	return { ass: toAss(plan(units, th, trLang), th, t.lang, t.subtitleOffsetSeconds ?? 0, trLang, scripts) };
 }

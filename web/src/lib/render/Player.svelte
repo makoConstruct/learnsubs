@@ -36,7 +36,7 @@
 	import { currentCue, mediaRange, backwardTime, forwardTime, SPEEDS, type CueRange } from './playback';
 	import { fullscreenActivity } from './fullscreenActivity';
 	import { toAss } from './ass';
-	import { sideScript } from './han-script';
+	import { sideScript, signsScript } from './han-script';
 	import LatinScript from '../LatinScript.svelte';
 	import { downloadName } from '../job-labels';
 	import { saveAs } from '../saveas';
@@ -168,10 +168,11 @@
 	// translation's lines, `topReach` px down the picture; it stays above the dialogue's, `bottomReach` px up from its bottom.
 	const signs = $derived(learnsub?.signs?.[trLang] ?? []);
 	let topReach = $state(0), bottomReach = $state(0);
-	// Chinese text in traditional characters is drawn with traditional glyphs: each side's script, read from its words.
-	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang) : null);
-	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang));
-	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang) : null);
+	// Chinese text is tagged and drawn with the glyphs of the script on screen (han-script.ts sideScript): the rendering
+	// read where a side has one, else the script its layer records, else read from its words.
+	const srcScript = $derived(learnsub ? sideScript(selectedUnits, 'src_words', lang, learnsub.sourceScript, read) : null);
+	const trScript = $derived(sideScript(selectedUnits, 'tr_words', trLang, learnsub?.translations[selectedTranslation]?.script, read));
+	const topScript = $derived(dual ? sideScript(topUnits, 'tr_words', topLang, learnsub?.translations[topTranslation]?.script, read) : null);
 	let hasReadings = $derived({
 		above: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.above)),
 		below: [...selectedUnits, ...topUnits].some((u) => u.src_words.some((w) => w.below))
@@ -297,7 +298,7 @@
 				if (wanted !== null) preview.want(wanted);
 			}).catch(() => { loading = false; }); // not loaded: tried again at the pointer's next move
 		};
-		const read = () => {
+		const measure = () => {
 			const on = slider.hasAttribute('data-pointing') || slider.hasAttribute('data-dragging');
 			if (!on) {
 				if (scrubbing) { scrubbing = pictured = false; wanted = null; preview?.rest(); }
@@ -309,7 +310,7 @@
 			const seconds = Math.min(1, Math.max(0, percent / 100)) * video.duration;
 			if (seconds !== wanted) want(seconds);
 		};
-		const watcher = new MutationObserver(read);
+		const watcher = new MutationObserver(measure);
 		watcher.observe(slider, { attributes: true, attributeFilter: ['style', 'data-pointing', 'data-dragging'] });
 		return () => { gone = true; watcher.disconnect(); preview?.close(); if (scrub === preview) scrub = undefined; scrubbing = pictured = false; };
 	});
@@ -548,7 +549,7 @@
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
-			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={trScript} font={shownTh.font} />{/if}
+			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, learnsub?.translations[selectedTranslation]?.script)} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls}>

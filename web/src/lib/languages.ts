@@ -61,10 +61,13 @@ export function scriptFont(font: string, code: string | null | undefined, script
 	if (!l || !/^Noto Sans CJK (JP|SC|TC|KR)$/.test(font)) return font;
 	return l.font ?? FONTS[script ?? l.script] ?? font;
 }
-/** The lang attribute for text in `code` written in `script`: 'zh-Hant' for traditional Chinese, so the browser falls
- * back to traditional glyphs too, and the plain code where the script is the language's own or not known. */
+/** The lang attribute for text in `code` written in `script`. Chinese is always tagged with the script drawn
+ * ('zh-Hans', 'zh-Hant', 'yue-Hant', 'yue-Hans'), its language's default script too, so app.css's :lang rules and the
+ * browser's own fallback pick that script's glyph shapes from the tag alone (e9 section 3: a bare 'zh' is drawn in
+ * simplified shapes, and Chromium draws 'yue' in traditional ones). Another language is tagged with a script only where
+ * it is not its own ('sr-Latn'); the plain code where the script is not known. */
 export const langTag = (code: string, script?: string | null) =>
-	code && script && script !== info(code)?.script ? `${code}-${script}` : code;
+	code && script && (isChinese(code) || script !== info(code)?.script) ? `${code}-${script}` : code;
 
 /** Whether `code`'s text may be in either Han script, simplified or traditional (its record has `scripts`: Chinese and
  * Cantonese). */

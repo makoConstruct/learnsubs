@@ -96,12 +96,18 @@ describe('fonts and tags for a Chinese script', () => {
 		expect(scriptFont('Noto Sans CJK JP', 'zh', 'Hans')).toBe('Noto Sans CJK SC');
 		expect(scriptFont('Arial', 'zh', 'Hant')).toBe('Arial');
 	});
-	it('tags a script only where it is not the language\'s own', () => {
+	it('tags Chinese with the script drawn, and other languages\' scripts only where not their own', () => {
 		expect(langTag('zh', 'Hant')).toBe('zh-Hant');
-		expect(langTag('zh', 'Hans')).toBe('zh');
+		expect(langTag('zh', 'Hans')).toBe('zh-Hans');
+		expect(langTag('yue', 'Hant')).toBe('yue-Hant');
+		expect(langTag('yue', 'Hans')).toBe('yue-Hans');
+		expect(langTag('zh', null)).toBe('zh');
+		expect(langTag('sr', 'Latn')).toBe('sr-Latn');
+		expect(langTag('sr', 'Cyrl')).toBe('sr');
 		expect(langTag('ja', undefined)).toBe('ja');
-		expect(langTag('yue', 'Hant')).toBe('yue');
 		expect(langTag('', 'Hant')).toBe('');
+		expect(scriptFont('Noto Sans CJK JP', 'yue')).toBe('Noto Sans CJK TC');
+		expect(scriptFont('Noto Sans CJK JP', 'yue', 'Hans')).toBe('Noto Sans CJK SC');
 	});
 });
 
