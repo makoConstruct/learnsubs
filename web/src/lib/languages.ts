@@ -8,8 +8,9 @@ import type { HanScript } from './learnsub/v3';
 /** A reading aid of a spoken language, as its record has it: `id` names its label in the catalogue (site.reading.<id>),
  * `draw` is how the aid over a word is drawn, `by` who writes it ('llm': a model, which costs per source character). */
 interface Aid { id: string; draw?: string; by: string }
-/** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py). */
-interface Spoken { iso3: string; transcriber?: string; aids?: { above?: Aid; below?: Aid } }
+/** What the site reads of a language's `spoken` record (the pipeline reads the rest: learnsubs/langs/__init__.py).
+ * `times`: 'aligner' where the aligner times a transcript's lines, not its transcriber (Cantonese). */
+interface Spoken { iso3: string; transcriber?: string; times?: string; aids?: { above?: Aid; below?: Aid } }
 /** `script` is the language's default script, assumed where a text records none; `scripts`, where given, the scripts its
  * text may be recorded in (`zh` and `yue`: simplified and traditional Chinese); `catalogues`, where given, the site's
  * catalogue for a reader of the language in a script, where it is not the language's own (catalogueOf). `regions`,

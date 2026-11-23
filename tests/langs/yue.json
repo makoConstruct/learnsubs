@@ -1,0 +1,103 @@
+{
+ "lang": {
+  "iso3": "chi",
+  "quote": [
+   "「",
+   "」"
+  ],
+  "joiner": "",
+  "cue_sep": "　",
+  "word_gap": " ",
+  "cased": false,
+  "rtl": false,
+  "transcriber": "qwen/qwen3-asr-1.7b",
+  "aligner": "mms"
+ },
+ "clean": [
+  [
+   "[music] 佢哋喺邊度？",
+   "佢哋喺邊度？"
+  ],
+  [
+   "- 佢哋喺邊度？\\N- 佢哋喺邊度？",
+   "佢哋喺邊度？ 佢哋喺邊度？"
+  ],
+  [
+   "{\\an8}佢哋喺邊度？ ♪",
+   "佢哋喺邊度？"
+  ],
+  [
+   "(laughs) 佢哋喺邊度？ *sigh*",
+   "佢哋喺邊度？ *sigh*"
+  ],
+  [
+   "♪ 星空下 ♪",
+   ""
+  ],
+  [
+   "- 你嚟咗\\N- 我走先",
+   "你嚟咗 我走先"
+  ]
+ ],
+ "tokens": {
+  "text": "佢哋喺邊度？",
+  "words": [
+   {
+    "surface": "佢哋",
+    "core": "佢哋",
+    "reading": "",
+    "roman": "qudie",
+    "pos": "",
+    "above": "keoi5 dei6",
+    "below": ""
+   },
+   {
+    "surface": "喺",
+    "core": "喺",
+    "reading": "",
+    "roman": "xi",
+    "pos": "",
+    "above": "hai2",
+    "below": ""
+   },
+   {
+    "surface": "邊度？",
+    "core": "邊度",
+    "reading": "",
+    "roman": "biandu",
+    "pos": "",
+    "above": "bin1 dou6",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "我有2個仔",
+   "woyoulianggezai"
+  ],
+  [
+   "3:15見",
+   "sandiansanjian"
+  ],
+  [
+   "$20",
+   "ershiwen"
+  ]
+ ],
+ "compare_key": [
+  "佢哋喺邊度？",
+  "keoideihaibindou"
+ ],
+ "hallucinations": {
+  "hit": [
+   "多謝大家收看，下次見",
+   "字幕:CaptionCube"
+  ],
+  "miss": [
+   "多謝大家今日嚟送",
+   "佢哋喺邊度？"
+  ]
+ },
+ "prompt": null
+}

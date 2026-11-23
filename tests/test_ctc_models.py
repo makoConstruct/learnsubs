@@ -46,7 +46,7 @@ class RoutingTest(unittest.TestCase):
 
     def test_non_commercial_languages_lists_languages_whose_spec_is_not_commercial(self):
         others = [code for code in langs.SPOKEN if code != "ja"]
-        self.assertEqual(len(others), 18)
+        self.assertEqual(len(others), 19)
         self.assertEqual(models.non_commercial_languages(langs.SPOKEN), others)
         with patch.object(models, "default_key", return_value="mms"):
             self.assertEqual(models.non_commercial_languages(["en", "ja", "ko"]), ["en", "ja", "ko"])

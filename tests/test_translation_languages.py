@@ -88,8 +88,8 @@ class TokenizeTest(unittest.TestCase):
             ("你", "你", True), ("快", "快", False), ("跟著", "跟著", False), ("我", "我", False), ("兩年", "兩年", False),
             ("了", "了", False), ("（音樂）", "", True), ("乾淨", "乾淨", False), ("衛生。", "衛生", False)])
 
-    def test_cantonese_is_one_word_per_character(self):
-        self.assertEqual(words("「走吧」", "yue"), [("「走", "走", True), ("吧」", "吧", False)])
+    def test_cantonese_uses_pycantonese_words_as_spoken_cantonese_does(self):
+        self.assertEqual(words("佢哋喺邊度？", "yue"), [("佢哋", "佢哋", True), ("喺", "喺", False), ("邊度？", "邊度", False)])
 
     def test_thai_lao_khmer_and_burmese_are_split_by_icu(self):
         self.assertEqual([c for _, c, _ in words("ผมไม่รู้ว่าเขาไปไหน", "th")], ["ผม", "ไม่รู้", "ว่า", "เขา", "ไป", "ไหน"])

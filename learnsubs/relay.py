@@ -66,7 +66,7 @@ JSON_FIELDS = {"chat/completions": ("model", "messages", "response_format", "tem
                "systemone": ("model", "state", "questions")}
 JSON_PATHS = tuple(JSON_FIELDS)  # requests the relay reads and checks
 # audio/transcriptions: the transcribers the languages name (each spoken language's `transcriber` in langs).
-TRANSCRIBERS = ("elevenlabs/scribe-v2", "microsoft/mai-transcribe-2")
+TRANSCRIBERS = ("elevenlabs/scribe-v2", "microsoft/mai-transcribe-2", "qwen/qwen3-asr-1.7b")
 # A transcription request's form, as learnsubs/transcribe.py's transcribe_clip sends it: a WAV clip; the model, the
 # language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; and its prompt.
 TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt")

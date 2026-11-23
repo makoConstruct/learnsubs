@@ -87,3 +87,75 @@ class NumbersTest(unittest.TestCase):
             spans(line)
             took.append(time.perf_counter() - began)
         self.assertLess(min(took), 0.05)  # about 2 ms on the M-series Macs
+
+
+class WordsTest(unittest.TestCase):
+    """Cantonese's words (learnsubs/langs/yue.py): PyCantonese's cut, Jyutping over each word, and the aligner's letters,
+    toneless pinyin of what the word says."""
+    def words(self, text):
+        from learnsubs.langs import yue
+        return [(w.surface, w.core, w.above, w.roman) for w in yue.tokenize(text)]
+
+    def test_words_jyutping_and_the_aligners_letters(self):
+        self.assertEqual(self.words("佢哋喺邊度？"), [  # "where are they?"
+            ("佢哋", "佢哋", "keoi5 dei6", "qudie"), ("喺", "喺", "hai2", "xi"), ("邊度？", "邊度", "bin1 dou6", "biandu")])
+
+    def test_the_override_list(self):
+        from learnsubs.langs import yue
+        above = lambda text: {w.core: w.above for w in yue.tokenize(text)}
+        self.assertEqual(above("坐下啦")["坐下"], "co5 haa5")   # "sit down": not zo6 haa5
+        self.assertEqual(yue.jyutping("睇下先")[1], "haa5")     # "have a look first"
+        self.assertEqual(yue.jyutping("返屋企")[0], "faan1")    # "go home"
+        self.assertEqual(yue.jyutping("咪係囉")[0], "mai6")     # "isn't that so"
+        self.assertEqual(yue.jyutping("唧")[0], "zek1")         # a particle
+        self.assertEqual(yue.jyutping("你冇事呀嘛")[3], "aa3")  # "you're all right, aren't you": ToJyutping says aa6
+        for verb in "睇試諗搵唱等傾行坐問食玩聽講飲休息瞓洗執學望揾":
+            self.assertEqual(yue.jyutping(verb + "下")[1], "haa5", verb)
+
+    def test_digits_are_read_as_said_and_kept_as_written(self):
+        from learnsubs.langs import yue
+        self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("我有2個仔")][2], ("2", "loeng5", "liang"))
+        self.assertEqual([(w.surface, w.above) for w in yue.tokenize("3:15見")],   # "see you at 3:15"
+                         [("3:15", "saam1 dim2 saam1"), ("見", "gin3")])
+        self.assertEqual([(w.surface, w.above, w.roman) for w in yue.tokenize("$20")], [("$20", "ji6 sap6 man1", "ershiwen")])
+        self.assertEqual("".join(w.roman for w in yue.tokenize("我有2個仔")), "woyoulianggezai")
+
+    def test_latin_words_are_whole_and_have_no_reading(self):
+        from learnsubs.langs import yue
+        self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("阿John話close file")][:2],  # "John said 'close file'"
+                         [("阿", "aa3", "a"), ("John", "", "")])
+
+    def test_spelling_variants_compare_equal(self):
+        from learnsubs.langs import yue
+        self.assertEqual(yue.compare_key("佢哋喺邊度？"), "keoideihaibindou")
+
+    def test_a_simplified_line_is_read_through_its_traditional_form(self):
+        from learnsubs import langs
+        hans = langs.in_script(langs.get("yue"), "Hans")
+        self.assertEqual([(w.core, w.above, w.roman) for w in hans.tokenize("我系学生")],  # "I am a student"
+                         [("我", "ngo5", "wo"), ("系", "hai6", "xi"), ("学生", "hok6 saang1", "xuesheng")])
+
+    def test_a_span_over_several_words_is_said_by_the_first(self):
+        from learnsubs.langs import yue
+        said = lambda text: [(w.surface, w.above, w.roman) for w in yue.tokenize(text)]
+        # "see you on the 15th of the 2nd or 3rd month": one span, said 兩三月十五號, all of it over 2; 3, 月 "month", 15
+        # and 日 "day" are inside it and say nothing; 見 "see" is its own
+        self.assertEqual(said("2、3月15日見"), [
+            ("2、", "loeng5 saam1 jyut6 sap6 ng5 hou6", "liangsanyueshiwuhao"), ("3", "", ""), ("月", "", ""),
+            ("15", "", ""), ("日", "", ""), ("見", "gin3", "jian")])
+        # "120 million dollars": one span said 一億二, over $1.2; 億 "hundred million" is inside it
+        self.assertEqual(said("$1.2億"), [("$1.2", "jat1 jik1 ji6", "yiyier"), ("億", "", "")])
+        # "30 °C": two spans that touch, 三十 "thirty" and 度 "degrees", both over 30° (the ° is its mark); the C says
+        # nothing, in compare_key too
+        self.assertEqual(said("30°C"), [("30°", "saam1 sap6 dou6", "sanshidu"), ("C", "", "")])
+        self.assertEqual(yue.compare_key("30°C"), "saamsapdou")
+        self.assertEqual(yue.compare_key("阿John話"), "aajohnwaa")  # "John said": a Latin word as written
+
+    def test_a_line_without_digits_is_not_looked_at_for_numbers(self):
+        from learnsubs.langs import yue
+        with unittest.mock.patch.object(yue, "spans", wraps=yue.spans) as spans:
+            yue.tokenize("佢哋喺邊度？")  # "where are they?"
+            yue.tokenize("今日好熱，三十度")  # "it's hot today, thirty degrees": numbers in characters
+            self.assertEqual(spans.call_count, 0)
+            yue.tokenize("我有2個仔")  # "I have two sons"
+            self.assertEqual(spans.call_count, 1)

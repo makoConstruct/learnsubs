@@ -362,6 +362,7 @@ What each spoken language uses and what was checked for it, as its record in `le
 | language | transcriber | aligner | aligner reads | numbers | aid above | aid below | transcription checked on | alignment | influence | aids |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Chinese (`zh`) | microsoft/mai-transcribe-2 | mms | `langs/zh.py` | `langs/zh.py` | pinyin (ruby, by its module) | – | unscripted | read | set | library |
+| Cantonese (`yue`) | qwen/qwen3-asr-1.7b | mms | `langs/yue.py` | `langs/yue.py` | jyutping (ruby, by its module) | – | unscripted | none | none | library |
 | Russian (`ru`) | microsoft/mai-transcribe-2 | mms | uroman (rus) | num2words | stress (inline, by an LLM) | – | unscripted | read | set | unmeasured |
 | Arabic (`ar`) | microsoft/mai-transcribe-2 | mms | uroman (ara) | num2words | vowels (inline, by an LLM) | transliteration (by an LLM) | unscripted | read | set | unmeasured |
 | English (`en`) | microsoft/mai-transcribe-2 | mms | its spelling, accents removed | num2words | – | – | unscripted | read | set | – |

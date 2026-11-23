@@ -45,10 +45,10 @@ describe('language facts for cost estimates', () => {
 		expect(hasLlmAids('ja')).toBe(false);
 	});
 
-	it('counts only the aids an LLM writes, and names Scribe where a record does', () => {
-		// Japanese, Chinese and Korean have aids too: their tokenizer or the aligner writes them, at no cost
+	it('counts only the aids an LLM writes, and names Scribe and Qwen where a record does', () => {
+		// Japanese, Chinese, Cantonese and Korean have aids too: their tokenizer or the aligner writes them, at no cost
 		expect(SPOKEN.filter(hasLlmAids).sort()).toEqual(['ar', 'fa', 'he', 'hi', 'ru', 'uk', 'ur']);
-		expect(SPOKEN.filter((code) => transcriberOf(code) !== 'microsoft/mai-transcribe-2').sort()).toEqual(['fa', 'mi']);
+		expect(SPOKEN.filter((code) => transcriberOf(code) !== 'microsoft/mai-transcribe-2').sort()).toEqual(['fa', 'mi', 'yue']);
 		expect(hasLlmAids('xx')).toBe(false);
 		expect(transcriberOf('xx')).toBe('microsoft/mai-transcribe-2');
 	});
@@ -79,6 +79,7 @@ describe('a spoken language\'s record', () => {
 		expect(READING_AIDS).toEqual({
 			ja: { above: { id: 'furigana', draw: 'ruby' }, below: { id: 'romaji' } },
 			zh: { above: { id: 'pinyin', draw: 'ruby' } },
+			yue: { above: { id: 'jyutping', draw: 'ruby' } },
 			ko: { below: { id: 'romanization' } },
 			hi: { below: { id: 'romanization' } },
 			ru: { above: stress }, uk: { above: stress },

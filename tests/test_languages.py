@@ -10,9 +10,9 @@ from learnsubs import langs, readings, transcribe
 from learnsubs.langs import spaced, zh
 from learnsubs.text import load_cues
 
-SPOKEN = "zh ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
+SPOKEN = "zh yue ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
 SAMPLES = {
-    "zh": "你好！我不知道。", "ru": "Привет, как дела?", "ar": "مرحبا، كيف حالك؟", "en": "Hello, how are you?",
+    "zh": "你好！我不知道。", "yue": "佢哋喺邊度？", "ru": "Привет, как дела?", "ar": "مرحبا، كيف حالك؟", "en": "Hello, how are you?",
     "hi": "पता नहीं, आप कैसे हैं?", "ur": "آپ كيسے ہيں؟", "fa": "سلام، نمی‌دونم.", "es": "¿Qué tal, amigo?",
     "ko": "안녕하세요? 학교에 갔어요.", "tr": "Anlamıyorum, çok güzel!", "he": "שלום, מה שלומך?",
     "uk": "Привіт, як справи?", "id": "Apa kabar, teman?", "pt": "Olá, tudo bem?", "fr": "« Quoi ? » dit-il.",
@@ -33,10 +33,11 @@ class SpokenLanguagesTest(unittest.TestCase):
                     self.assertTrue(w.core and re.fullmatch(r"[a-z']+", w.roman), (code, w))
                 self.assertEqual(lang.rtl, code in ("ar", "fa", "ur", "he"))
 
-    def test_persian_and_maori_are_transcribed_by_scribe_and_the_rest_by_mai(self):
+    def test_persian_and_maori_are_transcribed_by_scribe_cantonese_by_qwen_and_the_rest_by_mai(self):
         for code in ("fa", "mi"):
             self.assertEqual(langs.get(code).transcriber, "elevenlabs/scribe-v2")
-        self.assertEqual({langs.get(c).transcriber for c in SPOKEN if c not in ("fa", "mi")}, {langs.MAI})
+        self.assertEqual(langs.get("yue").transcriber, "qwen/qwen3-asr-1.7b")
+        self.assertEqual({langs.get(c).transcriber for c in SPOKEN if c not in ("fa", "mi", "yue")}, {langs.MAI})
 
     def test_vowel_signs_stay_part_of_the_word(self):
         self.assertEqual([w.core for w in langs.get("hi").tokenize("पता नहीं,")], ["पता", "नहीं"])
@@ -417,8 +418,8 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(by("transcribe", "film"), ["ja"])
         self.assertEqual(by("transcribe", "read"), ["id", "mi", "uk"])
         self.assertEqual(by("align", "film"), ["ja"])
-        self.assertEqual(by("align", "none"), ["mi"])
-        self.assertEqual(by("influence", "set"), sorted(langs.SPOKEN))
+        self.assertEqual(by("align", "none"), ["mi", "yue"])
+        self.assertEqual(by("influence", "set"), sorted(set(langs.SPOKEN) - {"yue"}))
 
     def test_a_gloss_target_says_only_what_is_known(self):
         sampled = sorted(code for code, e in langs.REGISTRY.items() if "gloss" in e)

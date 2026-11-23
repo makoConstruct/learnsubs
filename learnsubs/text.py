@@ -94,9 +94,9 @@ def tokenize_tr(text: str, code: str = "en") -> list[TrWord]:
     [...] or (...) (sound cues, SDH speaker notes) and words without letters or digits get an empty core.
 
     The language's `segmenter` (langs/languages.json) splits it: "spaces" (most languages), every
-    whitespace-separated token is a word; "mecab" (Japanese) and "jieba" (Chinese), the spoken-language tokenizer's
-    words (langs/ja.py, langs/zh.py); "han" (Cantonese), one word per Han character; "icu" (Thai, Lao, Khmer,
-    Burmese), ICU's dictionary word breaks. Punctuation sticks to the word before it."""
+    whitespace-separated token is a word; "mecab" (Japanese), "jieba" (Chinese) and "pycantonese" (Cantonese), the
+    spoken-language tokenizer's words (langs/ja.py, langs/zh.py, langs/yue.py); "icu" (Thai, Lao, Khmer, Burmese),
+    ICU's dictionary word breaks. Punctuation sticks to the word before it."""
     from . import langs
     segmenter = langs.REGISTRY.get(code, {}).get("segmenter", "spaces")
     if segmenter != "spaces":
@@ -124,39 +124,6 @@ def _core(token: str) -> str:
 
 
 _OPEN, _CLOSE = "[(（［【", "])）］】"
-_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")
-
-
-def _han_words(piece: str) -> list[tuple[str, str]]:
-    """(surface, core) per Han character; runs of other letters/digits (names in Latin, numbers) are one word."""
-    words: list[list[str]] = []
-    lead = ""
-    for m in re.finditer(r"\s+|[^\W_]+|.", piece):
-        t = m.group(0)
-        if t.isspace():
-            if words:
-                words[-1][0] += t
-            continue
-        if not re.match(r"[^\W_]", t):  # punctuation
-            if words:
-                words[-1][0] += t
-            else:
-                lead += t
-            continue
-        for part in ([c for c in t] if _HAN.search(t) else [t]):
-            # a mixed run ("A夢") splits at Han characters
-            # joined when nothing came after the word before; what leads the line's first word (“) is before it
-            if words and not _HAN.match(part) and not _HAN.match(words[-1][1]) and words[-1][0].endswith(words[-1][1]):
-                words[-1][0] += part
-                words[-1][1] += part
-            else:
-                words.append([lead + part, part])
-                lead = ""
-    if lead:
-        words.append([lead, ""])
-    return [(a.rstrip(), b) for a, b in words]
-
-
 def _icu_words(piece: str, code: str) -> list[tuple[str, str]]:
     """(surface, core) per ICU word; whitespace and punctuation stick to the word before (or lead the first). These
     languages write no spaces between words but one between clauses (Thai): a word keeps the space it ends with."""
@@ -180,9 +147,9 @@ def _icu_words(piece: str, code: str) -> list[tuple[str, str]]:
 
 
 def _tokenize_unspaced(text: str, segmenter: str, code: str) -> list[TrWord]:
-    if segmenter in ("mecab", "jieba"):
-        from .langs import ja, zh
-        tokenize = ja.tokenize if segmenter == "mecab" else zh.tokenize
+    if segmenter in ("mecab", "jieba", "pycantonese"):
+        from .langs import ja, yue, zh
+        tokenize = {"mecab": ja.tokenize, "jieba": zh.tokenize, "pycantonese": yue.tokenize}[segmenter]
 
         def split(piece):
             ws = tokenize(piece)
@@ -190,7 +157,7 @@ def _tokenize_unspaced(text: str, segmenter: str, code: str) -> list[TrWord]:
     elif segmenter == "icu":
         split = lambda piece: _icu_words(piece, code)
     else:
-        split = _han_words
+        raise ValueError(f"languages.json: no segmenter {segmenter!r} (language {code!r})")
     out, depth = [], 0
     for line in text.split("\n"):
         first = len(out)

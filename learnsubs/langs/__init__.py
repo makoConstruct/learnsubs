@@ -4,10 +4,10 @@ Every language is in languages.json, which the web app (web/src/lib/languages.ts
 name (for prompts and Jev questions), other codes for it, its script, whether it is written right to left
 (`rtl`) and how its text splits into words (`segmenter`); and which languages are spoken languages (`spoken`).
 
-Spoken languages: each has a `spoken` record in languages.json (its tags, quotes, transcriber, aligner, how its
-numbers are spelled, its reading aids and the prompts for them), and get(code) makes its Lang from that. A language
-written with spaces between words needs nothing else: spaced.py splits, cleans and romanises it. One that isn't
-(Japanese, Chinese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
+Spoken languages: each has a `spoken` record in languages.json (its tags, quotes, transcriber, what times its
+transcript, aligner, how its numbers are spelled, its reading aids and the prompts for them), and get(code) makes its
+Lang from that. A language written with spaces between words needs nothing else: spaced.py splits, cleans and
+romanises it. One that isn't (Japanese, Chinese, Cantonese) brings a module named by its code with `clean`, `tokenize` and `compare_key`, and may bring rules
 for subtitles written for the deaf and hard of hearing (`shown`, `noise`: see Lang), for the debugger's comparison
 of two sources (`compare_words`, `same_word`) and for a film's own words, the names and slang no dictionary has
 (`spelt`, `nameable`, `guessed`, `unglued`, `knowing`: see Lang, and vocab.py) and for the word a word serves
@@ -149,6 +149,9 @@ class Lang:
     compare_key: Callable[[str], str]           # normalised text for comparing a transcript with subtitles
     hallucinations: re.Pattern                  # an ASR model's stock phrases over music and silence (Whisper's)
     transcriber: str = MAI                      # OpenRouter transcription model (docs/language-support.md)
+    # What times a transcript's words, as the record's `times` says: None, the transcriber's own word times; "aligner",
+    # the aligner, which times its lines one run of chunks at a time (Cantonese: Qwen's times are not used).
+    times: str | None = None
     # Reading aids for learners, as in the record: `above` (over each word, or in its place) and `below` (the words
     # romanised, in a line under), each {"id", "by": who writes it, ...}. Read-only, and no part of what makes two
     # Langs equal: the code says which language it is.
@@ -229,7 +232,7 @@ class Lang:
 def from_record(code: str, record: dict) -> dict:
     """The Lang fields a `spoken` record gives whatever the language's words are split by."""
     return {"code": code, "iso3": record["iso3"], "quote": tuple(record.get("quote", ('"', '"'))),
-            "transcriber": record.get("transcriber", MAI),
+            "transcriber": record.get("transcriber", MAI), "times": record.get("times"),
             "credits": tuple(w.casefold() for w in record.get("credits", ())),
             "aids": MappingProxyType({where: MappingProxyType(aid) for where, aid in record.get("aids", {}).items()})}
 
@@ -268,7 +271,7 @@ def in_script(lang: Lang, script: str | None) -> Lang:
         raise ValueError(f"{lang.code} is written in {', '.join(scripts)}, not {script}")
     if lang.script is not None:
         raise ValueError(f"this {lang.code} Lang reads {lang.script} already, not {script}")
-    name = f"{__name__}.{lang.code}"  # Cantonese has no module yet
+    name = f"{__name__}.{lang.code}"  # a language split by spaces has none
     module = importlib.import_module(name) if importlib.util.find_spec(name) is not None else None
     if hasattr(module, "in_script"):
         return replace(lang, script=script, **module.in_script(script))
