@@ -64,12 +64,12 @@ Anti-goals:
    that keys by code would change (the code pattern in `timings.py` and `v3.ts`, Convex's "one current translation per
    source, kind and language", `normalizeLanguage`, signs, URLs), and a film would hold two Chinese glosses that say
    the same thing. Rejected.
-2. *Convert in the browser when drawn.* Nothing new is stored. But simplified to traditional needs a model at the
-   ambiguous characters (below), the converter's tables are megabytes, and a guest watching together would convert for
-   themselves with no way to share a correction. Rejected.
+2. *Convert in the browser when drawn.* Nothing new is stored. But the converter's tables are megabytes, the rules
+   that go with them (著, quotation marks, the Cantonese ones) would have to be kept the same in two languages, and
+   a correction could never be made once and kept. Rejected.
 3. *Identity is the spoken variety; each text records the script it is written in; the pipeline stores the other script
    as a rendering.* This is the Serbian second-script field, widened. Chosen: it changes no identity, each viewer of
-   a shared session reads their own script, and the model's corrections are made once and kept.
+   a shared session reads their own script, and a rendering is made once and kept.
 
 **How Cantonese words get their times.** The recogniser that writes the best Cantonese gives no word times.
 Alternatives were a recogniser that does (MAI-Transcribe-2: 25 to 36% of characters wrong on Cantonese), or carrying
@@ -133,14 +133,18 @@ One module, `learnsubs/langs/han.py`, pipeline only. The site never converts.
   - Corner-bracket quotation marks become curly ones (「」 to “”, 『』 to ‘’), as simplified text writes them.
   - A character `t2s` would turn into one outside the Basic Multilingual Plane stays as it is. That keeps 嗰 ("that",
     Cantonese), which `t2s` makes 𠮶, a character missing from the Noto fonts.
-- `to_hant(text, ask)`: `s2tw` (Taiwan forms, characters only), then at each position where the simplified character
-  has more than one traditional form, the gloss model chooses among those forms given the line, and its choice
-  stands. Measured: `s2tw` alone is wrong at 0.88 characters per 1,000; on 150 test positions it was right at 133 and
-  the gloss model at 145; where the model and `s2tw` disagreed and a second model agreed with it, the model was right
-  18 times of 18. About 9% of characters are such positions, so the pass is one batched call per layer. If the call
-  fails, `s2tw`'s text is kept: a rendering is never a reason for a job to fail. Double curly quotation
-  marks become corner brackets in a line that holds Chinese characters; single ones are left alone, since the same
-  mark is the apostrophe of an English word. The forms offered to the model are Taiwan's (麵, not OpenCC's 麪).
+- `to_hant(text)`: `s2tw` (Taiwan forms, characters only). Double curly quotation marks become corner brackets in a
+  line that holds Chinese characters; single ones are left alone, since the same mark is the apostrophe of an English
+  word. Measured against the official traditional tracks it is wrong at 0.88 characters per 1,000 (麵 "noodles"
+  written 面 "face").
+  - A model pass at the ambiguous characters was designed, built and then removed (2026-11-23). About 9% of
+    characters have more than one traditional form, and on a test set of 150 such positions the gloss model was right
+    at 145 where `s2tw` was right at 133. But that set was weighted toward `s2tw`'s errors. On a whole film `s2tw` is
+    wrong at about 1% of these positions and the model changes about 3% of the ones it had right: on Link Click
+    S01E01 the model fixed 2 characters and broke 7 (`s2tw` matched the official track at 197 of 199 positions, the
+    model's text at 193). It cost $0.001 a film. A pass that asks only at the few characters where `s2tw`'s errors
+    concentrate was not tried; the 16 known errors are kept as a test fixture for it, and the removed code is commit
+    e09aa93f.
 - A conversion that changes any line's length is not used: the layer is written with no rendering, and the trace
   says so. The figure above is from 20,749 lines, not from every phrase the tables hold.
 
@@ -233,7 +237,7 @@ A file may carry the same subtitles in simplified and in traditional. A job uses
   traditional track localised for Taiwan (主管 where the simplified track and, by inference, the speech have 领导,
   "boss"; 螢幕 for 屏幕, "screen"), so its simplified track is the one that follows what is said.
 - **As a translation** (Chinese subtitles of a film in another language): the traditional track. Nothing spoken
-  depends on it, and its simplified rendering needs no model.
+  depends on it, and traditional to simplified is the more exact direction.
 - Either way the chosen track is stored as written and the other script is its rendering. A simplified reader of a
   film whose traditional track was chosen reads that track converted, not the file's own simplified track.
 - A film already made keeps the track it was made from.
@@ -280,7 +284,7 @@ A file may carry the same subtitles in simplified and in traditional. A job uses
 - Three guards on each chunk's text, as measured: a unit of 1 to 6 characters repeated 4 or more times is cut to two
   copies; runs in Thai, Cyrillic, kana, Hangul, Arabic and Devanagari are removed; a chunk with more than 9 tokens a
   second is dropped.
-- The text is then made traditional: `s2tw` without the model pass, then a short list of Cantonese rules. The main
+- The text is then made traditional: `s2tw`, then a short list of Cantonese rules. The main
   ones are 系 to 係 ("to be") except in words that keep 系 such as 系統 ("system"), and the particle spellings 噶 to 㗎
   and 咧 to 呢; the list is the experiment's (`e1b-merge`, section 3), with the two rules it proposed and did not apply
   (箇 to 個, and 只 to 隻 after 呢, 嗰 or 一, "this", "that", "one"). Measured without those two: 1.5 wrong characters
@@ -332,7 +336,7 @@ Cantonese job includes the aligner's time, which a transcribed job in other lang
   - Written Cantonese (`yue`) in traditional characters is a candidate for the spoken line, as any spoken-language
     subtitle is. In simplified characters it is not (the agreed decision D8: not until measured), and the film is
     transcribed. As a supplied translation it is stored as written, with `script` `Hans`, and its traditional
-    rendering is made as a transcript's is: `s2tw` and the Cantonese rules, no model pass.
+    rendering is made as a transcript's is: `s2tw` and the Cantonese rules.
 - **Dubs.** A film whose original language is known only from a title tagged `zh` is not judged a dub for having
   `yue` audio, or the reverse; Wikidata's original-language statement, where present, decides.
 
@@ -348,7 +352,6 @@ Cantonese job includes the aligner's time, which a transcribed job in other lang
 
 - A conversion that changes a line's length: the layer has no rendering and is shown as written (see "Converting").
   Tests hold the lengths on the fixture.
-- The model pass of `to_hant` failing or answering outside the offered forms: that position keeps `s2tw`'s character.
 - A layer whose source-side `scripts` has the wrong shape is refused by `validateV3`.
 - A transcript chunk emptied by the guards is a chunk with no speech.
 - No new message is shown for any of these.
