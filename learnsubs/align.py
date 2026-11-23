@@ -196,6 +196,34 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
     print(f"  {len(out)} cues, {sum(len(c['words']) for c in out)} words, mean char prob {np.mean(scores):.2f}")
 
 
+# A word of a transcript timed by the aligner (chunk_words) ends no later than this after it starts, and this more for
+# each character it says beyond its first (said_characters): MMS can stretch a word it barely hears over a silence,
+# its first letters where it was said and its last at the next speech. In The Last Dance (550-850 s) it spread one 收
+# ("collect", heard for 叔 "uncle") over a 7.6 s silence, and the line holding it ran 7.93 s; with every word ended
+# no more than a flat 1.0 s after its start, the two real 300 s clips' longest lines were 4.28 and 3.76 s. A word of
+# several characters takes longer to say: 一九九七年 ("the year 1997") may run 2.2 s.
+CAPPED_WORD_S, CAPPED_CHARACTER_S = 1.0, 0.3
+_HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")
+
+
+def said_characters(word) -> int:
+    """How many characters `word` says: its Han characters, or the syllables of its reading (Word.above, one a
+    character said: a number expression's spoken form, 1997 said 一九九七), whichever is more; a word of Latin letters
+    one for each three of them, rounded up."""
+    n = max(len(_HAN.findall(word.core)), len(word.above.split()))
+    return n or math.ceil(len(re.sub(r"[^A-Za-z]", "", word.core)) / 3)
+
+
+def capped(word) -> bool:
+    """Ends a word the aligner timed no later than its characters take to say (CAPPED_WORD_S, CAPPED_CHARACTER_S) after
+    its start, which stays; whether it was shortened."""
+    longest = CAPPED_WORD_S + CAPPED_CHARACTER_S * max(0, said_characters(word) - 1)
+    if word.end - word.start <= longest:
+        return False
+    word.end = round(word.start + longest, 3)
+    return True
+
+
 def spread(words, start: float, end: float) -> None:
     """Times each run of a chunk's `words` that have none (a word the aligner couldn't place) between the words either
     side of it that have one, or the chunk's start or end (s): in order, each by its share of the run's letters and a
@@ -247,8 +275,9 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
     of their own, where the engine's padding (as experiment E2 measured it), the words it found outside the chunk
     losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%. A word still found outside its chunk (the engine looks
     past its bounds when they hold too few frames for the words) has no time of its own, nor has one the model has no
-    letters for (Latin words, and 㗎 and 嗰 for MMS's pinyin: a chunk of only those isn't aligned at all): such words
-    are put between their neighbours (spread), and each word's end runs on to the next's start (CtcAligner.finish).
+    letters for (Latin words, and 㗎 and 嗰 for MMS's pinyin: a chunk of only those isn't aligned at all). A word the
+    aligner timed ends no later than its characters take to say (capped); then the words without a time are put
+    between their neighbours (spread), and each word's end runs on to the next's start (CtcAligner.finish).
     Raises ValueError, before anything is paid for, when no chunk has a word the model has letters for: as asr_section
     does for a transcript none of whose words have times, nothing would be heard to time it."""
     audio_path = d / "src_mono16k.wav"
@@ -259,7 +288,7 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
         raise ValueError("The transcription has no words the aligner can time; cannot time this learnsub.")
     decoded(d, audio_path)
     em, frame_s = emissions(aligner, d, audio_path, aligner.plan_columns(chunks))
-    out, untimed = [], 0
+    out, untimed, shortened = [], 0, 0
     for ((start, end), words), aligned in zip(chunks, heard):
         if aligned:
             aligner.align_cue(em, frame_s, start, end, words, start, end)
@@ -267,11 +296,13 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
             if w.start is not None and not start <= w.start <= w.end <= end:
                 w.start = w.end = w.score = None
         untimed += sum(w.start is None for w in words)
+        shortened += sum(capped(w) for w in words if w.start is not None)  # before the words without a time are placed
         spread(words, start, end)
         CtcAligner.finish(words, start, end)  # every word has a time now: only each one's end runs on
         out += [{"word": w.surface, "start": w.start, "end": w.end, "score": w.score} for w in words]
-    trace.note("align.chunks", chunks=len(chunks), words=len(out), untimed=untimed)
-    print(f"  {len(out)} words aligned in {len(chunks)} chunks, {untimed} without a time of their own", flush=True)
+    trace.note("align.chunks", chunks=len(chunks), words=len(out), untimed=untimed, capped=shortened)
+    print(f"  {len(out)} words aligned in {len(chunks)} chunks, {untimed} without a time of their own, {shortened} "
+          "ended sooner (capped)", flush=True)
     return out
 
 

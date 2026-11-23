@@ -247,6 +247,33 @@ class ChunkWordsTest(unittest.TestCase):
                          [("我哋", 5.0, 5.05, None), ("走啦。", 5.05, 5.1, None)])
         self.assert_in_order(chunks, out)
 
+    def test_a_word_the_aligner_stretched_over_a_silence_ends_its_characters_time_after_it_starts(self):
+        from learnsubs.align import CAPPED_CHARACTER_S, CAPPED_WORD_S
+        self.assertEqual((CAPPED_WORD_S, CAPPED_CHARACTER_S), (1.0, 0.3))
+        # "In 1997 he came." with the year written out (一九九七年, five characters: 2.2 s at most), its last letter heard
+        # 5 s after its first; then 佢嚟咗 "he came", each word shorter than its 1.0 s, as it was aligned. And the year
+        # in digits (1997年: 1997 said 一九九七, 1.9 s at most), its last letter 5 s on.
+        out, _ = self.words([(0.0, 9.0, "一九九七年佢嚟咗。"), (9.0, 18.0, "1997年佢嚟咗。")],
+                            [(1.0, "yijiujiuqinia"), (6.0, "n"), (6.5, "qulizuo"),
+                             (10.0, "yijiujiuq"), (15.0, "inian"), (15.5, "qulizuo")])
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out],
+                         [("一九九七年", 1.0, 3.2), ("佢", 6.5, 6.62), ("嚟", 6.62, 6.74), ("咗。", 6.74, 6.88),
+                          ("1997", 10.0, 11.9), ("年", 15.06, 15.5), ("佢", 15.5, 15.62), ("嚟", 15.62, 15.74),
+                          ("咗。", 15.74, 15.88)])
+        # A bare 1997 is said as a number, 一千九百九十七 "one thousand nine hundred and ninety-seven": 2.8 s
+        from learnsubs.align import said_characters
+        [w] = self.yue.tokenize("1997")
+        self.assertEqual((w.above, said_characters(w)), ("jat1 cin1 gau2 baak3 gau2 sap6 cat1", 7))
+        [w] = self.yue.tokenize("Hello")  # a Latin word: a character for each three letters, rounded up
+        self.assertEqual(said_characters(w), 2)
+
+    def test_a_word_without_a_time_after_a_capped_one_is_put_after_its_capped_end(self):
+        # "Collect... let's go.": 收 (one character, 1.0 s at most) heard from 1.0 s, its last letter at 5.0 s; the
+        # particle 㗎 has no letters, and is put between 收's capped end and 走's start
+        out, _ = self.words([(0.0, 9.0, "收㗎，走啦。")], [(1.0, "sho"), (5.0, "u"), (5.5, "zoula")])
+        self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out],
+                         [("收", 1.0, 2.0, False), ("㗎，", 2.0, 5.5, True), ("走啦。", 5.5, 5.76, False)])
+
     def test_a_transcript_with_nothing_the_aligner_can_time_is_refused_before_anything_is_paid_for(self):
         from learnsubs.align import chunk_words
         write_audio(self.d, 10)
@@ -325,6 +352,20 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual([(w["surface"], w["start"], w["end"]) for line in lines for w in line["words"]],
                          [(w["word"], w["start"], w["end"]) for w in words])
         self.assertEqual(result["timing"]["method"], "asr")
+
+    def test_a_word_the_aligner_stretched_over_a_silence_does_not_hold_its_line_over_it(self):
+        # As MMS heard The Last Dance's chunk: the third 收 "collect" from 17.56 s, its last letter at 25.0 s, after the
+        # 7.3 s silence; the fourth 收 and 一杯茶 "a cup of tea" straight after it. 收's end is held to 1.0 s after its
+        # start: the line is cut at the silence, which no line spans.
+        words, result = self.source((16.833, 33.05), UNCLE_MING, [
+            (16.9, "shouyanmiansho"), (25.0, "ushouyibeicha"), (26.3, "wugaiwugai"), (27.5, "mieshia"),
+            (28.7, "shuaizaiwushengshi"), (29.9, "wuhaoti"), (32.3, "ashuyange")], UNCLE_MING_TR)
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in words[1:4]],
+                         [("啱面", 17.14, 17.56), ("收。", 17.56, 18.56), ("收。", 25.06, 25.3)])
+        lines = result["cues"]
+        self.assertEqual([(line["text"], line["start"], line["end"]) for line in lines[:2]],
+                         [("收，啱面收。", 16.9, 18.56), ("收。一杯茶，", 25.06, 25.74)])
+        self.assertTrue(all(line["end"] - line["start"] <= 7.0 for line in lines))
 
     def test_a_word_keeps_the_time_the_aligner_gave_it_through_the_whole_path(self):
         # "He gave me $20, see you at 3:15, OK? That guy is handsome.": numbers said as words (二十蚊 "twenty dollars",
