@@ -5,9 +5,10 @@ export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
 	isForced?: boolean; commentary?: boolean; description?: boolean; original?: boolean;
 	/** What a subtitle track's dialogue was read as (text-language.ts textTraits), set by whoever has read it (the Get
-	 * page): its language and its Chinese script. They count only where the tag or name says Chinese or Cantonese and the
-	 * text was read as one of them (textDecides), and then decide between those two (trackLanguage) and the track's
-	 * script for every choice made by it (scriptOf); otherwise the tag and name decide. */
+	 * page and the debugger, through withTextTraits): its language and its Chinese script. They count only where the tag
+	 * or name says Chinese or Cantonese and the text was read as one of them (textDecides), and then decide between those
+	 * two (trackLanguage) and the track's script for every choice made by it (scriptOf); otherwise the tag and name
+	 * decide. */
 	textLanguage?: string; textScript?: HanScript;
 }>;
 
@@ -427,22 +428,25 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 
 /** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
  * unless that is what's spoken (defaultSubtitles; of equal Chinese tracks, the traditional one, wherever the film was
- * made); with none, on a Cantonese film, its written-Chinese track, likewise the traditional one of a pair (rule
- * "written-chinese": a Hong Kong film's Chinese subtitles translate its speech, E5); and the spoken subtitles
- * defaultSpokenSubtitles chooses (rules "only-plain", "simplified" or "traditional" for a Chinese pair chosen by
- * spokenScript, "qualified"), else, when no track in the language has a plain or a qualified label, the one
+ * made); with none, on a Cantonese film, its full written-Chinese track, likewise the traditional one of a pair (rule
+ * "written-chinese": a Hong Kong film's Chinese subtitles translate its speech, E5; a partial track isn't one); and the
+ * spoken subtitles defaultSpokenSubtitles chooses (rules "only-plain", "simplified" or "traditional" for a Chinese pair
+ * chosen by spokenScript, "qualified"), else, when no track in the language has a plain or a qualified label, the one
  * labelled SDH (rule "sdh": its speaker names and sounds are less trouble than a transcription's mishearings); none when
  * the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
 	const own = lang === native ? null : defaultSubtitles(text, native, 'Hant');
 	// With nothing in the viewer's language, a Cantonese film's written-Chinese track: a translation of its speech, which
-	// differs from it in 95.4% of windows (E5). A Chinese track whose text was read as Cantonese isn't one (trackLanguage).
+	// differs from it in 95.4% of the windows measured (E5). A Chinese track whose text was read as Cantonese isn't one
+	// (trackLanguage). Nor is a partial one (isPartialSubtitle: forced, signs, songs, commentary, description), which
+	// translates only some of the film: the viewer's own-language translation (`own`) may still be one, as before.
 	const writtenChinese = own === null && lang === 'yue' && lang !== native;
 	const trIn = writtenChinese ? 'zh' : native;
-	const tr = writtenChinese ? defaultSubtitles(text, trIn, 'Hant') : own;
+	const tr = writtenChinese ? defaultSubtitles(text.filter((t) => !isPartialSubtitle(t)), trIn, 'Hant') : own;
 	const trConsidered = text.map((t) => trackLanguage(t) !== trIn ? { number: t.number, score: null, note: languageNote(t, trackLanguage(t)) }
 		: !t.supported ? { number: t.number, score: null, note: 'unsupported' }
+		: writtenChinese && isPartialSubtitle(t) ? { number: t.number, score: null, note: 'partial' }
 		: { number: t.number, score: subtitleScore(t, trIn, 'Hant'),
 			note: writtenChinese ? `written Chinese${labelLanguage(t) === trIn ? '' : ', by its text'}` : `in ${native}` });
 	const trRule = lang === native ? 'native-spoken' : tr === null ? 'none' : writtenChinese ? 'written-chinese' : 'fullest';

@@ -777,6 +777,27 @@ describe('written Chinese on a Cantonese film', () => {
 		expect(subs('en', [track(4, 'fre', 'Français')]).trSubs).toMatchObject({ value: null, rule: 'none', considered: [{ note: 'in fr' }] });
 		expect(subs('en', [track(4, 'zh', '', { supported: false })]).trSubs).toMatchObject({ value: null, rule: 'none', considered: [{ note: 'unsupported' }] });
 	});
+	it('is never a partial track (isPartialSubtitle): forced, signs, commentary or description', () => {
+		const partial = { value: null, rule: 'none', considered: [{ note: 'partial' }] };
+		expect(subs('en', [track(3, 'chi', 'Signs', { isForced: true })]).trSubs).toMatchObject(partial);
+		expect(subs('en', [track(3, 'chi', 'Signs')]).trSubs).toMatchObject(partial);             // by its label alone
+		expect(subs('en', [track(3, 'chi', 'Songs')]).trSubs).toMatchObject(partial);
+		expect(subs('en', [track(3, 'chi', '', { isForced: true })]).trSubs).toMatchObject(partial); // by its flag alone
+		expect(subs('en', [track(3, 'chi', '', { commentary: true })]).trSubs).toMatchObject(partial);
+		expect(subs('en', [track(3, 'chi', 'Commentary')]).trSubs).toMatchObject(partial);
+		expect(subs('en', [track(3, 'chi', '', { description: true })]).trSubs).toMatchObject(partial);
+		// Beside a full track, the full one, as before.
+		expect(subs('en', [track(3, 'chi', 'Signs', { isForced: true, isDefault: true }), track(4, 'chi', '繁体')]).trSubs) // "traditional"
+			.toMatchObject({ value: 4, rule: 'written-chinese', considered: [{ number: 3, note: 'partial' }, { number: 4, note: 'written Chinese' }] });
+	});
+	it('may be a track for the deaf and hard of hearing, which is full (its speaker names and sounds are extra)', () => {
+		expect(subs('en', [track(3, 'chi', 'SDH')]).trSubs).toMatchObject({ value: 3, rule: 'written-chinese' });
+		expect(subs('en', [track(3, 'chi', 'SDH'), track(4, 'chi', '')]).trSubs).toMatchObject({ value: 4, rule: 'written-chinese' }); // of equals, not the SDH one
+	});
+	it('leaves the viewer\'s own-language translation as it was: a partial one is still the fullest there is', () => {
+		expect(subs('en', [track(3, 'eng', 'Signs', { isForced: true })]).trSubs).toMatchObject({ value: 3, rule: 'fullest', considered: [{ note: 'in en' }] });
+		expect(subs('en', [track(3, 'eng', 'Signs', { isForced: true }), ...pair]).trSubs).toMatchObject({ value: 3, rule: 'fullest' });
+	});
 	it('leaves every other film as it was', () => {
 		// A Japanese film with Chinese subtitles and none in English: no translation, as before.
 		expect(chooseSubtitles({ text: pair, audio: [{ number: 1, language: 'jpn' }], spoken: ['ja', 'zh', 'yue'], native: 'en', learning: null, lang: 'ja' }).trSubs)
@@ -835,13 +856,22 @@ describe('the real track lists of The Last Dance and Another World', () => {
 		text: [track(3, 'en-US', '', { isDefault: true }), track(4, 'es-419', ''), track(5, 'fr-FR', '')],
 	};
 	const viewer = { spoken: SPOKEN, native: 'en', learning: null };
-	// Wikidata (2026-11-23): The Last Dance's titles 破·地獄 (zh-hant) and The Last Dance (en), P364 Yue Chinese, P495 Hong Kong.
+	// Wikidata (2026-11-23): The Last Dance's titles 破·地獄 "Breaking Hell" (zh-hant; its English title is The Last Dance)
+	// and The Last Dance (en), P364 Yue Chinese, P495 Hong Kong.
 	const work = { originals: ['zh-hant', 'en'], madeIn: ['Q8646'], stated: ['yue'] };
 	const rules = (c: ReturnType<typeof chooseTracks>) => [c.lang, c.audioTrack, c.srcSubs, c.trSubs].map((d) => [d.value, d.rule]);
 	it('takes The Last Dance as Cantonese, on its Cantonese track, transcribed, with its traditional track as the translation', () => {
 		const c = chooseTracks({ ...lastDance, ...viewer, ...work });
 		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [5, 'written-chinese']]);
 		expect(c.dub).toBe(false);
+	});
+	it('does the same once the Get page has read its subtitles\' text: both written Chinese, simplified and traditional', () => {
+		// As textTraits reads them (the form, once it has read the tracks): written Chinese, in each track's own script.
+		const read = { ...lastDance, text: [track(4, 'zh', '简体', { isDefault: true, textLanguage: 'zh', textScript: 'Hans' }),
+			track(5, 'zh', '繁体', { isDefault: true, textLanguage: 'zh', textScript: 'Hant' })] };
+		expect(rules(chooseTracks({ ...read, ...viewer, ...work }))).toEqual(rules(chooseTracks({ ...lastDance, ...viewer, ...work })));
+		expect(rules(chooseTracks({ ...read, ...viewer }))).toEqual(rules(chooseTracks({ ...lastDance, ...viewer })));
+		expect(rules(chooseTracks({ ...read, ...viewer, ...work }))).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [5, 'written-chinese']]);
 	});
 	it('does the same before its work is chosen, when two audio languages may mean a dub', () => {
 		const c = chooseTracks({ ...lastDance, ...viewer });

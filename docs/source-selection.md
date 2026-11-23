@@ -100,9 +100,10 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   titles' languages, Chinese and Cantonese counted together (a Hong Kong film's Chinese title is tagged `zh-hant`). A work
   with several counts each as original. A statement decides between the two varieties: Mandarin (`cmn`) makes Chinese
   original and Cantonese a dub, Cantonese the reverse, and plain Chinese (the macrolanguage) makes both original. A
-  stated language is read by its ISO codes (P218, P220). A few that films often state have their code only at
-  deprecated rank, and are read from a table in `wikidata.ts` (`CODELESS_LANGUAGES`): "Cantonese" (Q9186) as `yue`,
-  "Standard Taiwanese Mandarin" as `cmn`, "Taiwanese Hokkien" as `nan`. Where any stated language still has no code,
+  stated language is read by its ISO codes (P218, P220). A few that films often state have no ISO code at normal
+  rank, and are read from a table in `wikidata.ts` (`CODELESS_LANGUAGES`): "Cantonese" (Q9186, whose `yue` is
+  deprecated) as `yue`, and "Standard Taiwanese Mandarin" (Q262828) as `cmn` and "Taiwanese Hokkien" (Q36778) as `nan`,
+  which have no ISO code at any rank, only IETF tags (`cmn-TW`, `nan-TW`). Where any stated language still has no code,
   the statement is set aside and the titles decide. A work whose stored metadata predates the statement's keeping
   (2026-11), and a new version in a family, go by titles.
   Choosing the work re-applies the default, unless the viewer has already chosen.
@@ -143,7 +144,8 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   the track's `textLanguage`: `languageFromText` in `text-language.ts`, two distinct characters of written
   Cantonese such as 嘅 "of", 唔 "not", 佢 "he" and 哋 (plural) in its first 400 lines), and only between those two:
   text read as anything else, or not read, leaves the tag's language. The debugger notes such a track as
-  `in zh, by its text` (or `yue`), for the spoken line and the translation alike.
+  `in zh, by its text` (or `yue`), and a translation chosen by rule `written-chinese` as `written Chinese, by its
+  text`. It reads every text track's text before choosing, as the form does (`withTextTraits`).
 
   Where the text decided, a label naming either variety names the track's own language, not another one
   (`ownLanguages`): it makes the same claim as the tag the text overrode. So written Cantonese labelled 中文
@@ -235,9 +237,13 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
   simplified for its own choice of a Chinese track. With none, on a Cantonese film (and a viewer whose language isn't
   Cantonese), the film's written-Chinese track is chosen (rule `written-chinese`), the traditional one of a simplified
   and a traditional pair, wherever the film was made: a Hong Kong film's Chinese subtitles are standard written Chinese,
-  a translation of the speech, whose content words differ from it in 95.4% of windows (E5; the experiment results
-  report's "The Cantonese path as measured", item 2). A Chinese track whose text was read as Cantonese is not one; a
-  Chinese track whose text wasn't read, or was read as written Chinese whatever its label says (粵語 "Cantonese"), is.
+  a translation of the speech, whose content words differ from it in 95.4% of 239 windows that hold both speech and a
+  subtitle, in 6 clips of one film, The Last Dance (E5; the experiment results report's "The Cantonese path as
+  measured", item 2). A Chinese track whose text was read as Cantonese is not one; a Chinese track whose text wasn't
+  read, or was read as written Chinese whatever its label says (粵語 "Cantonese"), is. A partial track
+  (`isPartialSubtitle`: forced, signs, songs, commentary, description) is not: it translates only some of the film,
+  and the job's coverage check would drop it after it was priced. A track for the deaf and hard of hearing is full, and
+  may be. A partial track in the viewer's own language is still chosen as before, when it is the only one.
   Otherwise the choice is None.
 - **One track is never both lines by default.** The default translation is chosen from the tracks other than the
   spoken line's. Whenever the viewer picks the spoken line (a track, a file or none), a default translation is chosen
