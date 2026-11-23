@@ -546,6 +546,16 @@ measured on real lines and removed:
 - Of 7 three-word re-cuts, 3 were right and 3 wrong, and the one on real film made a non-word (老鼠翻 "mouse-turn",
   inside a mishearing). Asking alone gives up 3 right repairs seen on the written lines (嗌交 "quarrel" kept whole).
 - The written lines' reference is Claude's, and the free rule's threshold was tuned on those same lines.
+- A word across two neighbouring guesses that are each cut in parts is joined (2026-11-24): each guess was cut alone,
+  so 正|仆 and 街|嚟|㗎 of 啲正仆街嚟㗎 "they're real bastards" could never give 仆街 "bastard". Free and offline, on
+  the same two askings' cached answers: lines wrong 38 (22) and 33 (19) unchanged, F1 88.8 and 89.0 (from 88.7 and
+  88.9), The Last Dance lines 0–39 unchanged. It joins only where the rarer character at the join is a word alone in
+  HKCanCor at most 28 times (GLUED) and the word's first character is not mostly a measure word there: joining every
+  lexicon word across the boundary made 間房 "a room" and 下人 "servant" (for 逗下人 "tease someone a bit") and
+  cost a line in each count. On every text with saved verdicts it made 8 joins at 4 places: 圓規 "compasses", 婚禮
+  "wedding", 仆街 right, 候選 of 候選人 "candidate" unsure; none wrong. Four rules were tried, and the two
+  conditions were chosen after seeing those two wrong joins (work/cantonese-followups/cuts). A doubled word (正正經經
+  "properly" from 正經) was not made one: only one such word not in the lexicon occurs in the measured lines.
 - Names. Full names PyCantonese's lexicon knows stay whole (李嘉誠 "Li Ka-shing"). Names a Latin-script translation
   spells are matched by Hong Kong spellings (陳 Chan, 張 Cheung) from a table of 207 surnames and 284 given-name
   characters that Claude wrote from its own knowledge, and by each character's usual Jyutping reading. False matches

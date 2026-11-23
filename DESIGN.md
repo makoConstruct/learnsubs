@@ -329,8 +329,10 @@ vocabulary is needed once. The lines a transcript is cut into are made before, b
 `docs/language-support.md` has the numbers. A Cantonese film's lines go through the same step, with Cantonese's part
 in `langs/yue.py`: PyCantonese's guesses are asked about each alone, as Mandarin's are (showing each between its
 neighbours was built and measured no better, and many of its answers could not be read: `docs/language-support.md`);
-names PyCantonese's lexicon knows stay whole and a surname joins its given name; and a name a Latin translation spells
-is matched by Hong Kong's spellings (陳 Chan, 志 Chi: `langs/yue_names.py`, a table Claude wrote) and each character's
+names PyCantonese's lexicon knows stay whole and a surname joins its given name; a word lying across two neighbouring
+guesses that are each cut in parts is one, unless a common character or a measure word is at the join (正|仆 and
+街|嚟|㗎 give 仆街 "bastard"; measured 2026-11-24: no line got worse, 8 joins, none wrong); and a name a Latin
+translation spells is matched by Hong Kong's spellings (陳 Chan, 志 Chi: `langs/yue_names.py`, a table Claude wrote) and each character's
 usual Jyutping reading, not by pinyin. A word the film's own tokenizer cuts out of a word the aligner timed takes its
 characters' share of that word's time.
 

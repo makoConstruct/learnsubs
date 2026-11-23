@@ -597,19 +597,83 @@ class FilmWordsTest(unittest.TestCase):
 
     def test_guesses_side_by_side_each_go_by_their_own_verdict(self):
         """Real lines of The Last Dance, as Qwen heard them. 到時正正經經著套西裝 "then dress properly in a suit":
-        PyCantonese 到時|正正經|經著|套|西裝, two guesses side by side."""
+        PyCantonese 到時|正正經|經著|套|西裝, two guesses side by side. A guess kept whole is a wall: nothing joins
+        across it."""
         line = "到時正正經經著套西裝。"
         self.assertEqual(yue.guessed(line), ["正正經", "經著"])
         tokenize = yue.knowing({}, {"正正經": ["正正經"], "經著": ["經", "著"]})
         self.assertEqual(self.cut(tokenize, line), "到時|正正經|經|著|套|西裝")
+        # both split: 經經 is no word, so each keeps its parts (正正經經 "properly" is not made one: no AABB rule)
+        tokenize = yue.knowing({}, {"正正經": ["正正", "經"], "經著": ["經", "著"]})
+        self.assertEqual(self.cut(tokenize, line), "到時|正正|經|經|著|套|西裝")
         # 做婚禮同做喪禮 "doing a wedding or a funeral": 做婚|禮同|做喪禮, three in a row, each cut or kept by its own
+        # verdict, and 婚禮 "wedding" joined across the first two
         line = "做婚禮同做喪禮，喂。"
         self.assertEqual(self.cut(yue.tokenize, line), "做婚|禮同|做喪禮|喂")
         self.assertEqual(yue.guessed(line), ["做婚", "禮同", "做喪禮"])
         verdicts = {"做婚": ["做", "婚"], "禮同": ["禮", "同"], "做喪禮": ["做喪禮"]}
-        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做喪禮|喂")
-        verdicts["做喪禮"] = ["做", "喪禮"]
-        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚|禮|同|做|喪禮|喂")
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做喪禮|喂")
+        verdicts["做喪禮"] = ["做", "喪禮"]  # 同做 is no word: 同 "and" and 做 "do" stay apart
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "做|婚禮|同|做|喪禮|喂")
+
+    def test_a_word_across_two_split_guesses_is_joined(self):
+        """啲正仆街嚟㗎 "they're real bastards" (The Last Dance, ld2): PyCantonese 啲|正仆|街嚟㗎, both guesses split
+        by the model; 仆街 "bastard" lies across them, its 仆 rarely a word alone (HKCanCor: once)."""
+        line = "啲正仆街嚟㗎"
+        self.assertEqual(yue.guessed(line), ["正仆", "街嚟㗎"])
+        tokenize = yue.knowing({}, {"正仆": ["正", "仆"], "街嚟㗎": ["街", "嚟", "㗎"]})
+        self.assertEqual(self.cut(tokenize, line), "啲|正|仆街|嚟|㗎")
+        # cut by the free rule (unglued) they are as well known not to be one word
+        self.assertEqual(self.cut(yue.knowing({}, {}), line), "啲|正|仆街|嚟㗎")
+        # one ruled one word is a wall
+        self.assertEqual(self.cut(yue.knowing({}, {"正仆": ["正仆"], "街嚟㗎": ["街", "嚟", "㗎"]}), line),
+                         "啲|正仆|街|嚟|㗎")
+        # 同圓|規畫個 "with compasses draw a": 圓規 "compasses" across them, 圓 never a word alone
+        line = "同圓規畫個正六角形"
+        self.assertEqual(yue.guessed(line), ["同圓", "規畫個", "正六角形"])
+        tokenize = yue.knowing({}, {"同圓": ["同", "圓"], "規畫個": ["規", "畫", "個"], "正六角形": ["正六角形"]})
+        self.assertEqual(self.cut(tokenize, line), "同|圓規|畫|個|正六角形")
+        # the parts that touch no word across the boundary stay as given, even where they are no lexicon word
+        line = "面向同雙手掹住條扶把"  # "face (the barre) and grab the barre with both hands"
+        self.assertEqual(yue.guessed(line), ["面向同雙手", "掹住條扶把"])
+        verdicts = {"面向同雙手": ["面向", "同", "雙手"], "掹住條扶把": ["掹住", "條", "扶把"]}
+        self.assertEqual(self.cut(yue.knowing({}, verdicts), line), "面向|同|雙手|掹住|條|扶把")
+
+    def test_no_join_of_two_common_words(self):
+        """Where either character at the boundary is a common word alone (HKCanCor: more than GLUED times), the parts
+        stay apart: 逗下|人得 "tease a bit, someone ...", not 下人 "servant" (下 alone 393 times)."""
+        line = "咁你幫手逗下人得唔得啊？"  # "so can you help me tease someone a bit?" (The Last Dance)
+        self.assertEqual(yue.guessed(line), ["逗下", "人得"])
+        self.assertEqual(yue._hkcancor()[2]["下"], 393)
+        self.assertEqual(self.cut(yue.knowing({}, {"逗下": ["逗", "下"], "人得": ["人", "得"]}), line),
+                         "咁|你|幫手|逗|下|人|得|唔|得|啊")
+
+    def test_no_join_after_a_measure_word(self):
+        """A measure word before its noun stays apart, though a word list holds the two as one: 入間|房度 "into the
+        room", not 間房 "a room". 間 is a measure word (HKCanCor's tag q) 143 of the 145 times it is a word alone,
+        and 房 "room" is rare alone (13)."""
+        line = "我跟佢走咗入間房度。"
+        self.assertEqual(yue.guessed(line), ["入間", "房度"])
+        self.assertIn("間房", yue._lexicon())
+        self.assertIn("間", yue._measure_words())
+        self.assertNotIn("仆", yue._measure_words())
+        self.assertEqual(self.cut(yue.knowing({}, {"入間": ["入", "間"], "房度": ["房", "度"]}), line),
+                         "我|跟|佢|走|咗|入|間|房|度")
+
+    def test_a_joined_word_is_timed_across_the_aligner_s_words(self):
+        """A transcript's word made of the end of one timed word and the start of the next (仆街 of 正仆|街嚟㗎) starts
+        with its first character's share of the one and ends with its last's of the next (source_timing)."""
+        from learnsubs.source_timing import by_character, inherit_timestamps
+        from learnsubs.text import Cue
+        line = "啲正仆街嚟㗎"
+        words = yue.knowing({}, {"正仆": ["正", "仆"], "街嚟㗎": ["街", "嚟", "㗎"]})(line)
+        timed = [{"word": "啲", "start": 1.0, "end": 1.2}, {"word": "正仆", "start": 1.2, "end": 1.6},
+                 {"word": "街嚟㗎", "start": 1.6, "end": 2.2}]
+        stats = inherit_timestamps([(Cue(1000, 2500, line), words)], timed, by_character(timed))
+        self.assertEqual(stats["timed_words"], 5)
+        self.assertEqual([w.core for w in words], ["啲", "正", "仆街", "嚟", "㗎"])
+        self.assertEqual([(round(w.start, 3), round(w.end, 3)) for w in words],
+                         [(1.0, 1.2), (1.2, 1.4), (1.4, 1.8), (1.8, 2.0), (2.0, 2.2)])
 
     def test_names_as_long_are_placed_leftmost_first(self):
         """志斌哥同陳大文哥 "Brother Chi-bun and Brother Tai-man Chan", with 志斌, 斌哥 "Brother Bun", 文哥 "Brother Man" and
@@ -625,7 +689,8 @@ class FilmWordsTest(unittest.TestCase):
         paid run and its offline replay would ask the model different things."""
         import subprocess, sys
         script = ("from learnsubs.langs import yue; n = {'志斌': '', '斌哥': '', '文哥': '', '大文': '', '陳大': ''}; "
-                  "print([w.core for w in yue.knowing(n)('志斌哥同陳大文哥')], yue.guessed('斌哥同志斌哥', n))")
+                  "print([w.core for w in yue.knowing(n)('志斌哥同陳大文哥')], yue.guessed('斌哥同志斌哥', n), "
+                  "sorted(yue._measure_words()), [w.core for w in yue.knowing({})('我跟佢走咗入間房度啲正仆街嚟㗎')])")
         out = {subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=True,
                               env={**__import__("os").environ, "PYTHONHASHSEED": seed}).stdout for seed in "1234"}
         self.assertEqual(len(out), 1, out)
