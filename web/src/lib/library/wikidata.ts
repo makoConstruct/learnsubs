@@ -1,4 +1,5 @@
 import { isLatinReading, isShown, shownTexts, type Romanization, type LocalizedText, type NamedEntity, type WorkMetadata } from './metadata';
+import { normalizeLanguage } from '../languages';
 
 // Raw data is confined to this adapter; the rest of the application uses WorkMetadata.
 export interface Entity {
@@ -64,6 +65,18 @@ export function retryDelay(value: string | null, attempt: number, now = Date.now
 	const seconds = value && /^\d+$/.test(value) ? Number(value) * 1000 : value ? Date.parse(value) - now : NaN;
 	return Number.isFinite(seconds) ? Math.max(1000, seconds) : Math.min(60_000, 2000 * 2 ** attempt);
 }
+/** The languages Wikidata states a work was made in (P364), as WorkMetadata.originalLanguages keeps them: each one's ISO
+ * codes (P218, P220) normalised (normalizeLanguage) and deduplicated, except that Mandarin (P220 `cmn`) is kept as
+ * `cmn`, apart from the macrolanguage Chinese (P218 `zh`, P220 `zho`), which says nothing of the variety. A language that
+ * carries Chinese's code beside a variety's (`cmn`, `yue`) keeps the variety's alone. Codes that name no language
+ * (`und`, `mul`, `zxx`, `mis`) say nothing of which was spoken and are left out. */
+function statedLanguages(entity: Entity, entities: Record<string, Entity>): string[] {
+	return [...new Set(ids(entity, 'P364').flatMap(id => {
+		const codes = [...values(entities[id], 'P218'), ...values(entities[id], 'P220')].filter((v): v is string => typeof v === 'string')
+			.map(code => code.trim().toLowerCase() === 'cmn' ? 'cmn' : normalizeLanguage(code)).filter(code => code && !['und', 'mul', 'zxx', 'mis'].includes(code));
+		return codes.some(code => code === 'cmn' || code === 'yue') ? codes.filter(code => code !== 'zh') : codes;
+	}))];
+}
 export function normalizeEntity(qid: string, entities: Record<string, Entity>, now: number): WorkMetadata | null {
 	const entity = entities[qid];
 	if (!entity || entity.missing !== undefined) return null;
@@ -83,7 +96,9 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	const video = other || ['Q34508', 'Q15416', 'Q1107'].some(id => ancestors.has(id));
 	if (!(movie || series || video)) return null;
 	const kind = other ? 'other' : movie && !series ? 'movie' : series && !movie ? 'series' : 'other';
+	// The stated languages' codes as written, which mark labels in them native where the work has no P1476.
 	const originalLanguages = ids(entity, 'P364').flatMap(id => [...values(entities[id], 'P218'), ...values(entities[id], 'P220')]).filter(v => typeof v === 'string');
+	const stated = statedLanguages(entity, entities);
 	const native: LocalizedText[] = statements(entity, 'P1476').flatMap(s => {
 		const v = s.mainsnak.datavalue!.value;
 		if (typeof v?.text !== 'string' || typeof v.language !== 'string') return [];
@@ -103,6 +118,7 @@ export function normalizeEntity(qid: string, entities: Record<string, Entity>, n
 	return { qid, kind, titles: titles.length ? titles : [{ language: 'und', text: qid }],
 		aliases: Object.values(entity.aliases ?? {}).flat().map(t => ({ language: t.language, text: t.value })), descriptions: shownTexts(texts(entity.descriptions)),
 		years, genres: named(['P136']), countries: named(['P495']), creators: named(['P57', 'P170']), runtimes,
+		...(stated.length ? { originalLanguages: stated } : {}),
 		...(['Q202866', 'Q63952888', 'Q1107'].some(id => ancestors.has(id)) ? { animated: true } : {}),
 		...(entity.lastrevid ? { revision: entity.lastrevid } : {}), fetchedAt: now };
 }

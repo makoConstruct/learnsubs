@@ -313,6 +313,33 @@ describe('likelyDub', () => {
 		expect(likelyDub('ja', [], ['jpn', 'und'])).toBe(false);
 		expect(likelyDub('ja', [], ['jpn'])).toBe(false);
 	});
+	it('takes Chinese and Cantonese together when only titles say, and a stated original language over titles', () => {
+		// The Last Dance: its Chinese title 破·地獄 is tagged zh-hant, and Wikidata states Yue Chinese (P364)
+		expect(likelyDub('yue', ['zh-hant', 'en'], ['zh', 'zh'])).toBe(false);
+		expect(likelyDub('zh', ['yue'], ['yue'])).toBe(false);
+		expect(likelyDub('yue', ['zh-hant', 'en'], ['yue', 'zh'], ['yue'])).toBe(false);
+		expect(likelyDub('zh', ['zh-hant', 'en'], ['yue', 'zh'], ['yue'])).toBe(true);  // its Mandarin track is a dub
+		expect(likelyDub('en', ['zh-hant', 'en'], ['yue', 'en'], ['yue'])).toBe(true);  // the stated language over an English title
+		expect(likelyDub('ja', ['zh'], ['jpn'])).toBe(true);                             // other languages as before
+		expect(likelyDub('yue', ['zh-hant'], ['yue', 'zh'], ['zh'])).toBe(false);         // "Chinese" stated: neither variety is a dub
+		expect(likelyDub('zh', ['zh-hant'], ['yue', 'zh'], ['zh'])).toBe(false);
+		expect(likelyDub('yue', ['zh-hant'], ['yue', 'zh'], ['cmn'])).toBe(true);         // Mandarin stated: the Cantonese track is a dub
+		expect(likelyDub('zh', ['zh-hant'], ['yue', 'zh'], ['cmn'])).toBe(false);
+		expect(likelyDub('zh', ['ja'], ['ja', 'zh'], ['ja'])).toBe(true);
+	});
+	it('takes a variety as original where it or "Chinese" is stated beside another language, and other languages as before', () => {
+		// Two statements, Chinese and Cantonese: the macrolanguage covers Mandarin too.
+		expect(likelyDub('zh', [], ['yue', 'zh'], ['zh', 'yue'])).toBe(false);
+		expect(likelyDub('yue', [], ['yue', 'zh'], ['cmn', 'yue'])).toBe(false);
+		expect(likelyDub('yue', [], ['yue', 'en'], ['en'])).toBe(true);
+		// A stated language decides for any other language, by normalizeLanguage, Mandarin read as Chinese.
+		expect(likelyDub('ja', ['en'], ['jpn', 'eng'], ['ja'])).toBe(false);
+		expect(likelyDub('en', ['en'], ['jpn', 'eng'], ['ja'])).toBe(true);
+		expect(likelyDub('en', [], ['eng'], ['cmn', 'en'])).toBe(false);
+		// Without a statement, every case above in the titles' and the audio's rules is unchanged.
+		expect(likelyDub('en', ['ja'], ['jpn', 'eng'], [])).toBe(true);
+		expect(likelyDub('ja', [], ['jpn', 'eng'], [])).toBe(true);
+	});
 });
 
 describe('chooseTracks: the Get page\'s decisions, in order', () => {

@@ -79,7 +79,7 @@
 	let fileKeyId = $state<string | null>(null); // which compatible-copy matches are this file's (key-envelope.ts)
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp, ...(fileKeyId && { keyId: fileKeyId }) } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
-	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string; metadata?: Pick<WorkMetadata, 'titles' | 'countries'> } | null>(null);
+	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string; metadata?: Pick<WorkMetadata, 'titles' | 'countries' | 'originalLanguages'> } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), guessedKind = $state<'movie' | 'series'>('movie'), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
@@ -302,6 +302,9 @@
 	}
 	/** What the file's tracks and the work say, for chooseTracks (track-choice.ts), which takes the defaults below. */
 	const originals = $derived((makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? []).filter(t => t.native).map(t => t.language));
+	// The languages Wikidata states the work was made in, which decide over its titles whether the spoken language is a
+	// dub (likelyDub). A family's entry keeps titles only (identitySnapshot), so none is stated for a new version in it.
+	const stated = $derived(makingFor ? [] : selectedWork?.metadata?.originalLanguages ?? series?.metadata?.originalLanguages ?? []);
 	// The work's countries of origin, which choose between a simplified and a traditional Chinese track (spokenScript), in
 	// the same order. A family's entry keeps titles but no countries (identitySnapshot), so its work is read for them, as
 	// /get?work= reads its own: for a new version in it, else for the Found view's. Unknown while it loads, as they are
@@ -314,7 +317,7 @@
 	const familyMadeIn = (entry: { workId?: string }) =>
 		familyWorkId && entry.workId && familyWork.data?.id === entry.workId ? (familyWork.data.metadata?.countries ?? []).map((c) => c.id) : [];
 	const madeIn = $derived(makingFor ? familyMadeIn(makingFor) : (selectedWork?.metadata?.countries ?? series?.metadata?.countries ?? []).map((c) => c.id));
-	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, madeIn });
+	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, stated, madeIn });
 	// The matched family's versions, listed on Found, and whether the file has subtitles a better one could be made from
 	// (better-version.ts): the notice says so above the buttons whenever it does, which counts as /watch having shown it.
 	const foundLayers = useQuery(api.entries.layers, () => (found ? { entryId: found.entry._id } : 'skip'));

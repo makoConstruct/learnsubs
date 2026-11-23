@@ -14,6 +14,28 @@ it('normalizes native monolingual titles, subclasses, runtime units and statemen
 	expect(m.titles[0]).toEqual({ language: 'ja', text: '映画', native: true });
 	expect(m.runtimes.map(r => r.seconds)).toEqual([7500, 7200, undefined]);
 });
+it('keeps the languages Wikidata states a work was made in (P364), Mandarin as cmn, and none when it states none', () => {
+	const work = (...languages: string[]) => ({ id: 'Q1', claims: { P31: [claim({ id: 'Q11424' })], ...(languages.length ? { P364: languages.map(id => claim({ id })) } : {}) } });
+	const stated = (entities: Record<string, Entity>) => normalizeEntity('Q1', entities, 1)!.originalLanguages;
+	// As fetched 2026-11-24: Yue Chinese (Q7033959) P220 yue; Chinese (Q7850) P218 zh, P220 zho; Mandarin (Q9192) P220 cmn.
+	const yue = { id: 'Q7033959', claims: { P220: [claim('yue')] } };
+	const chinese = { id: 'Q7850', claims: { P218: [claim('zh')], P220: [claim('zho')] } };
+	const mandarin = { id: 'Q9192', claims: { P220: [claim('cmn')] } };
+	expect(stated({ Q1: work('Q7033959'), Q7033959: yue })).toEqual(['yue']);
+	expect(stated({ Q1: work('Q7850'), Q7850: chinese })).toEqual(['zh']);
+	expect(stated({ Q1: work('Q9192'), Q9192: mandarin })).toEqual(['cmn']);
+	expect(normalizeEntity('Q1', { Q1: work() }, 1)).not.toHaveProperty('originalLanguages');
+	// Two languages, deduplicated, normalised (ja, jpn → ja); a language entity with Chinese's code and a variety's keeps the variety's.
+	const japanese = { id: 'Q5287', claims: { P218: [claim('ja')], P220: [claim('jpn')] } };
+	expect(stated({ Q1: work('Q5287', 'Q7850', 'Q5287'), Q5287: japanese, Q7850: chinese })).toEqual(['ja', 'zh']);
+	expect(stated({ Q1: work('Q2'), Q2: { claims: { P218: [claim('zh')], P220: [claim('cmn')] } } })).toEqual(['cmn']);
+	expect(stated({ Q1: work('Q2'), Q2: { claims: { P218: [claim('zh')], P220: [claim('yue')] } } })).toEqual(['yue']);
+	expect(stated({ Q1: work('Q7850', 'Q9192'), Q7850: chinese, Q9192: mandarin })).toEqual(['zh', 'cmn']);
+	// Codes that name no language (mul "multiple languages", zxx "no linguistic content") say nothing; an entity without
+	// codes neither (cases written for the test).
+	expect(stated({ Q1: work('Q2', 'Q7033959'), Q2: { claims: { P220: [claim('mul')] } }, Q7033959: yue })).toEqual(['yue']);
+	expect(normalizeEntity('Q1', { Q1: work('Q2', 'Q3'), Q2: { claims: { P220: [claim('zxx')] } }, Q3: { claims: {} } }, 1)).not.toHaveProperty('originalLanguages');
+});
 it('rejects non-screen entities and handles cycles or incomplete types conservatively', () => {
 	expect(normalizeEntity('Q1', { Q1: { claims: { P31: [claim({ id: 'Q5' })] } } }, 1)).toBeNull();
 	expect(normalizeEntity('Q1', { Q1: { labels: { en: { language: 'en', value: 'Maybe' } }, claims: { P31: [claim({ id: 'Q99' })] } }, Q99: { claims: { P279: [claim({ id: 'Q99' })] } } }, 1)).toBeNull();

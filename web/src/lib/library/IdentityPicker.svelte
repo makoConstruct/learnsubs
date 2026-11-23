@@ -15,7 +15,7 @@
   durationSeconds?: number; searchLanguage?: string; locale?: string; initialExistingId?: Id<'works'>;
   /** Something was attempted that needs an identity: mark what is still missing for one. */ attention?: boolean;
   /** What the identity still lacks: details to fill in, or a match (or Continue without a match) to choose. */ missing?: 'details' | 'choice' | null;
-  onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'>; metadata?: Pick<WorkMetadata, 'titles' | 'countries'> } | null) => void;
+  onselect: (selection: { draft: IdentityDraft; title: string; workId?: Id<'works'>; metadata?: Pick<WorkMetadata, 'titles' | 'countries' | 'originalLanguages'> } | null) => void;
  } = $props();
  const client = useConvexClient(), gate = createRequestGate();
  type Candidate = WorkMetadata & { existingId?: Id<'works'> };

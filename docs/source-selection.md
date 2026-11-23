@@ -93,8 +93,12 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
 | No original language known, and the audio has several languages | Transcribe |
 | No original language known, one audio language | Its subtitle track, on the same condition |
 
-- **Original language** is the language of the work's native titles in its metadata (Wikidata). A work with several counts
-  each as original. Choosing the work re-applies the default, unless the viewer has already chosen.
+- **Original language** is Wikidata's stated original language of the work (P364) where there is one; else the native
+  titles' languages, Chinese and Cantonese counted together (a Hong Kong film's Chinese title is tagged `zh-hant`). A work
+  with several counts each as original. A statement decides between the two varieties: Mandarin (`cmn`) makes Chinese
+  original and Cantonese a dub, Cantonese the reverse, and plain Chinese (the macrolanguage) makes both original. A work
+  whose stored metadata predates the statement's keeping (2026-11), and a new version in a family, go by titles.
+  Choosing the work re-applies the default, unless the viewer has already chosen.
 - **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
   `Japanese 2` don't qualify, and two candidates means neither. Chinese is the exception: a script may stand beside the
   name, or alone (`Chinese (Simplified)`, `中文（繁體）`, `Simplified`, `繁体`), and of a simplified and a traditional track

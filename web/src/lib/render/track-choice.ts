@@ -139,9 +139,17 @@ export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' |
 }
 
 /** Whether `language` is probably a dub, where subtitles in it are most likely a translation of the original and not
- * what's said. `originals`: the work's original languages, if known. Otherwise a file with several languages could be either. */
-export function likelyDub(language: string, originals: readonly string[], audio: readonly string[]): boolean {
-	if (originals.length) return !isOriginalLanguage(language, originals);
+ * what's said. `stated`: the languages Wikidata states the work was made in (WorkMetadata.originalLanguages), which
+ * decide where there are any. For Chinese and Cantonese they decide by the variety stated: Mandarin (`cmn`) makes `zh`
+ * original, `yue` makes `yue` original, and plain Chinese (`zh`, the macrolanguage, which says nothing of the variety)
+ * makes both; where none of the three is stated, both are dubs. For any other language, `cmn` counts as Chinese. Else `originals`:
+ * the languages of the work's native titles, where Chinese and Cantonese count together, since a Hong Kong film's
+ * Chinese title is tagged Chinese (`zh-hant`: The Last Dance's 破·地獄, "Breaking Hell"). Otherwise a file with several
+ * languages could be either. */
+export function likelyDub(language: string, originals: readonly string[], audio: readonly string[], stated: readonly string[] = []): boolean {
+	const code = normalizeLanguage(language);
+	if (stated.length) return isChinese(code) ? !stated.some((s) => s === 'zh' || s === (code === 'zh' ? 'cmn' : code)) : !isOriginalLanguage(code, stated);
+	if (originals.length) return !isOriginalLanguage(code, originals) && !(isChinese(code) && originals.some((o) => isChinese(normalizeLanguage(o))));
 	return new Set(audio.map(normalizeLanguage).filter(code => code && !['und', 'mul', 'zxx', 'mis'].includes(code))).size > 1;
 }
 
@@ -357,8 +365,11 @@ type ChoiceInput<L extends string> = {
 	spoken: readonly L[]; native: string; learning: string | null;
 	/** A series' languages. */
 	preferred?: readonly L[];
-	/** The work's original languages. */
+	/** The work's original languages: those of its native titles. */
 	originals?: readonly string[];
+	/** The languages Wikidata states the work was made in (WorkMetadata.originalLanguages), which decide over `originals`
+	 * whether the spoken language is a dub (likelyDub). */
+	stated?: readonly string[];
 	/** The work's countries of origin, by Wikidata id (spokenScript). */
 	madeIn?: readonly string[];
 	/** The viewer's choice: given (even as null), it stands, as rule "given". */
@@ -426,7 +437,7 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 	const trRule = lang === native ? 'native-spoken' : tr === null ? 'none' : writtenChinese ? 'written-chinese' : 'fullest';
 	const trSubs = { value: tr, rule: trRule, considered: trConsidered };
 
-	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map(audioIn));
+	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map(audioIn), input.stated ?? []);
 	const tiers = TIERS.map((kind) => lang ? spokenCandidates(text, lang, kind) : []);
 	// A tier only when the ones before it have no track at all: two plain tracks are ambiguous, not a reason to take a third.
 	const chosenTier = Math.max(0, tiers.findIndex((tier) => tier.length));

@@ -10,6 +10,9 @@ export interface WorkMetadata {
 	qid?: string; kind: 'movie' | 'series' | 'other' | 'unknown'; titles: LocalizedText[]; aliases: LocalizedText[];
 	descriptions: LocalizedText[]; years: number[]; genres: NamedEntity[]; countries: NamedEntity[]; creators: NamedEntity[];
 	runtimes: RuntimeClaim[]; animated?: boolean; revision?: number; fetchedAt: number;
+	/** The languages Wikidata states the work was made in (P364), normalised, with Mandarin kept as `cmn` apart from the
+	 * macrolanguage `zh` (wikidata.ts statedLanguages). Absent where it states none, and on works stored before it was kept. */
+	originalLanguages?: string[];
 }
 export interface IdentityDraft {
 	title: string; kind: 'movie' | 'series' | 'other'; existingId?: Id<'works'>; qid?: string;

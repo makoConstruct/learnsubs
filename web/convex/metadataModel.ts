@@ -7,7 +7,8 @@ export const metadataValue = v.object({
 	titles: v.array(text), aliases: v.array(text), descriptions: v.array(text), years: v.array(v.number()),
 	genres: v.array(named), countries: v.array(named), creators: v.array(named),
 	runtimes: v.array(v.object({ amount: v.number(), unit: v.string(), seconds: v.optional(v.number()), qualifiers: v.optional(v.string()) })),
-	animated: v.optional(v.boolean()), revision: v.optional(v.number()), fetchedAt: v.number()
+	animated: v.optional(v.boolean()), revision: v.optional(v.number()), fetchedAt: v.number(),
+	originalLanguages: v.optional(v.array(v.string()))
 });
 export const mediaValue = v.object({ version: v.literal(1), kind: v.union(v.literal('movie'), v.literal('other'), v.literal('episode')),
 	verification: v.union(v.literal('provider-linked'), v.literal('unverified')), titles: v.array(text),
