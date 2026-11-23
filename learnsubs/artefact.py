@@ -16,8 +16,8 @@ ROLE = "debug"  # the role it is uploaded under (web/convex/jobs.ts DEBUG_KEY)
 SUFFIXES = (".json", ".jsonl", ".srt", ".subs")
 SKIPPED = ("cache",)  # directories of the job's that aren't its record: the paid answers (job.job_caches)
 MAX_FILE, MAX_TOTAL = 16 << 20, 96 << 20  # bytes of text: a film's whole record is a few MB
-SPEC = ("kind", "formatVersion", "job_id", "lang", "target", "trLanguage", "minutes", "srcChars", "trChars", "free",
-        "audioTrack")
+SPEC = ("kind", "formatVersion", "job_id", "lang", "target", "targetRegion", "trLanguage", "minutes", "srcChars",
+        "trChars", "free", "audioTrack")
 
 
 def spec(job: dict) -> dict:

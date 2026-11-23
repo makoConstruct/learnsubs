@@ -1,7 +1,7 @@
 """The events the pipeline reports, as a file Convex is tested against too (web/convex/events-contract.spec.ts): a
 change on one side the other can't read fails a test, not a job after its paid work.
 
-events.json holds, for each of four fake jobs (the harness of test_pipeline.py, run as the pipeline runs a job, with a
+events.json holds, for each of five fake jobs (the harness of test_pipeline.py, run as the pipeline runs a job, with a
 real Reporter), the batches it sent, each the list of its events. EVENTS=write rewrites it.
 """
 import json
@@ -52,6 +52,10 @@ class EventsTest(unittest.TestCase):
         family = seal(json.loads(json.dumps(uploaded["source"])), "12" * 32)
         self.produce(english=False, kind="gloss", base="family-source", family=family, target="es", wire=True)
         made["added gloss"] = self.batches
+        # A gloss in Chinese in Taiwan's words added to that source.
+        self.produce(english=False, kind="gloss", base="family-source", family=family, target="zh", targetRegion="TW",
+                     gloss_srt=lines("你好"), wire=True)
+        made["added Taiwan gloss"] = self.batches
         # The only translation of a new entry fails, after its source was reported.
         self.produce(english=False, target="de", fails={"gloss": RuntimeError("no answer")}, wire=True)
         made["failed after the source"] = self.batches
@@ -73,6 +77,7 @@ class EventsTest(unittest.TestCase):
             "entry with subtitles": [["source"], ["translation"], ["translation"], ["done"]],
             "entry with skipped subtitles": [["source"], ["skipped"], ["translation"], ["done"]],
             "added gloss": [["translation"], ["done"]],
+            "added Taiwan gloss": [["translation"], ["done"]],
             "failed after the source": [["source"], ["skipped"], ["failed"]]})
 
     def test_the_file_holds_no_temporary_paths_run_ids_or_times(self):

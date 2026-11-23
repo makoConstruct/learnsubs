@@ -307,7 +307,7 @@ class AddedTranslationTest(unittest.TestCase):
             self.assertEqual(url, "signed-source")
             path.write_bytes(seal(stored or base(), KEY))
 
-        async def generate(directory, lang, progress, target="en", spend=None):
+        async def generate(directory, lang, progress, target="en", spend=None, region=None):
             self.glossed.append(target)
             spend(0.01)
             (directory / "gloss.srt").write_text(SRT.format("Guten Tag"))

@@ -234,8 +234,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             spend(0.004)
             return [None] * len(todo), 0.004
 
-        async def generate(directory, lang, progress, target="en", spend=None):
-            self.glossed.append(target)
+        async def generate(directory, lang, progress, target="en", spend=None, region=None):
+            self.glossed.append(target if region is None else (target, region))
             self.uploaded_at_gloss = list(uploaded)
             if "write" in fails:
                 raise fails["write"]

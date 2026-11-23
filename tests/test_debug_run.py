@@ -128,6 +128,15 @@ class RunWithoutFilmTest(Temp):
         self.assertLessEqual(started["subtitles"]["epoch_ms"], started["transcript"]["epoch_ms"])
         self.assertRegex(started["subtitles"]["at"], r"^\d{4}-\d\d-\d\dT")
 
+    def test_a_gloss_s_region_is_the_job_s_and_a_run_without_one_asks_for_none(self):
+        for options, region in (({"target": "zh", "targetRegion": "TW"}, {"targetRegion": "TW"}), ({}, {})):
+            with self.subTest(options=options), quiet(), \
+                    patch.object(job, "make_source", side_effect=ValueError("stop")):
+                out = run.run(self.run_dir, {**OPTIONS, **options, "source": "transcript"})
+                spec = json.loads((out / "transcript" / "job.json").read_text())
+                self.assertEqual({k: spec[k] for k in ("target", "targetRegion") if k in spec},
+                                 {"target": options.get("target", "en"), **region})
+
     def test_a_run_given_its_number_makes_that_job_and_never_one_already_there(self):
         with patch.object(job, "make_source", side_effect=ValueError("stop")), quiet():
             self.assertEqual(run.run(self.run_dir, {**OPTIONS, "source": "transcript"}, n=5),

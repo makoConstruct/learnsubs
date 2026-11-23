@@ -423,6 +423,23 @@ class HanScripts(unittest.TestCase):
         self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["跟着我们走吧"], None])
         check_scripts(layer)
 
+    def test_a_taiwan_gloss_records_its_region_and_traditional_and_carries_simplified(self):
+        layer = translation_layer(self.source,
+                                  serbian(["這個世界最令人難受的是窮", "我們走吧"], language="zh", region="TW"))
+        self.assertEqual(list(layer)[:5], ["format", "version", "kind", "language", "region"])
+        self.assertEqual((layer["language"], layer["region"], layer["script"]), ("zh", "TW", "Hant"))
+        self.assertEqual(layer["scripts"]["Hans"]["texts"], ["这个世界最令人难受的是穷", "我们走吧"])
+        check_scripts(layer)  # each line as long as its stored one
+
+    def test_a_taiwan_gloss_whose_lines_don_t_tell_is_traditional_where_one_without_a_region_is_simplified(self):
+        # "Hello", "good": no character of them only one script writes
+        for more, script in (({"region": "TW"}, "Hant"), ({}, "Hans")):
+            with self.subTest(more=more):
+                layer = translation_layer(self.source, serbian(["你好", "好"], language="zh", **more))
+                self.assertEqual(layer["script"], script)
+                self.assertNotIn("scripts", layer)
+                self.assertEqual("region" in layer, bool(more))
+
     def test_a_cantonese_translation_defaults_to_traditional(self):
         layer = translation_layer(self.source, exported("yue", ["好"]))
         self.assertEqual(layer["script"], "Hant"); self.assertNotIn("scripts", layer)

@@ -111,8 +111,8 @@ def fetch(film: Path, job_id: str, runs: Path, name: str | None = None, *, env_f
     for left in packed.get("left_out") or []:
         say(f"  left out of the artefact (too large): {left}")
     (d / "job.json").write_text(json.dumps(spec, ensure_ascii=False, indent=1), encoding="utf-8")
-    options = {**{k: about[k] for k in ("lang", "target", "trLanguage") if about.get(k)}, "source": variant,
-               "hybrid": None, "relay": False, "align": None}
+    options = {**{k: about[k] for k in ("lang", "target", "targetRegion", "trLanguage") if about.get(k)},
+               "source": variant, "hybrid": None, "relay": False, "align": None}
     bundle.write_json(run_dir / "run.json", {
         "film": {"path": str(film), "length_ms": tracks.get("duration_ms"), "clip": None}, "stat": stat,
         "options": options, "git": deployed(d),

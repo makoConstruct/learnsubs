@@ -257,6 +257,22 @@ def job_languages(job: dict) -> tuple[str, str]:
     return target, tr_language
 
 
+def target_region(job: dict) -> str | None:
+    """The job's `targetRegion`, checked: one of its `target`'s regions (languages.json `regions`: Taiwan, of Chinese),
+    in whose words its gloss is written; None for a job without the field, whose gloss is in the language's own. Only
+    a gloss has a region: a job adding subtitles with one is refused, as is a region the target doesn't have."""
+    from . import langs
+    if "targetRegion" not in job:
+        return None
+    region = job["targetRegion"]
+    if job.get("kind") == "subtitles":
+        raise ValueError("the job adds subtitles, which have no region")
+    if region is None:
+        raise ValueError("the job's targetRegion is null")
+    langs.translation(job.get("target", "en"), region=region)
+    return region
+
+
 def check_format(job: dict):
     if type(job.get("formatVersion")) is not int or job["formatVersion"] != FORMAT_VERSION:
         raise ValueError("unsupported learnsub output version")
@@ -609,8 +625,11 @@ def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind:
 def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, wanted: list[str],
                      published_before=False) -> None:
     """Step 2: the `wanted` translations of `source`, a source layer ("subtitles": those in inputs.tr_subs, in
-    `trLanguage`; "gloss": ours, in `target`; in that order), each made from the layer alone, uploaded under its kind as
-    role and reported, alone, in a `translation` event.
+    `trLanguage`; "gloss": ours, in `target`, in the words of `targetRegion` where the job has one (target_region); in
+    that order), each made from the layer alone, uploaded under its kind as role and reported, alone, in a
+    `translation` event. A gloss in a region's words is that region's everywhere it is made (its TrLang: the gloss, its
+    pairing, scoring and word glosses), and its layer and events say so (`region`); a gloss without one, and supplied
+    subtitles, have no such field.
 
     The timed source is rebuilt from the layer in d/translations (rebuilt; in a job whose step 1 just wrote the layer,
     that is the rebuild step 1 made before uploading it). Then, a stage at a time for all of them, subtitles first: the
@@ -640,8 +659,13 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     assert lang.script is None, f"add_translations takes the language's own Lang, not one reading {lang.script}"
     lang = langs.in_script(lang, source.get("script"))
     target, tr_language = job_languages(job)
-    language = {"subtitles": tr_language, "gloss": target}
-    name = lambda kind: f"{kind} ({language[kind]})"
+    region = target_region(job)
+    language, regions = {"subtitles": tr_language, "gloss": target}, {"subtitles": None, "gloss": region}
+    trs = {"subtitles": langs.translation(tr_language, allow_und=True),
+           "gloss": langs.translation(target, region=region)}
+    name = lambda kind: f"{kind} ({language[kind]}{'' if regions[kind] is None else '-' + regions[kind]})"
+    # What the job's events say a translation is in: its language, and the gloss's region where it has one.
+    said = lambda kind: {"language": language[kind], **({} if regions[kind] is None else {"region": regions[kind]})}
     free, stage = job.get("free"), ["fetch"]
     trace.note("stage", id="fetch", state="active")
     going, errors = list(wanted), []  # the translations still on their way, and what stopped the others
@@ -661,7 +685,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 if (going or published_before) and not isinstance(e, Refused):
                     traceback.print_exception(e)
                 rep.log(stage[0], f"{name(kind)} skipped: {error_text(e)}", "warn")
-                rep.send({"type": "skipped", "kind": kind, "language": language[kind], "error": error_text(e),
+                rep.send({"type": "skipped", "kind": kind, **said(kind), "error": error_text(e),
                           **({"code": e.code} if isinstance(e, Refused) else {})}, alone=True)
         if errors and not going and not published_before:
             raise errors[-1]
@@ -699,7 +723,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 rep.stage("gloss")
                 trace.note("stage", id="gloss", state="active")
                 asyncio.run(gloss_srt(root, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
-                                      target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True)))
+                                      target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True),
+                                      region=region))
                 rep.stage("gloss", "done")
                 trace.note("stage", id="gloss", state="done")
 
@@ -720,8 +745,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 (td / file).hardlink_to(root / file)
             (td / "tr.srt").hardlink_to(root / ("tr.srt" if kind == "subtitles" else "gloss.srt"))
             print(f"pairing {name(kind)}")
-            pair_section(td, lang, tr=langs.translation(language[kind], allow_und=True), choose=kind == "subtitles",
-                         gloss=kind == "gloss")
+            pair_section(td, lang, tr=trs[kind], choose=kind == "subtitles", gloss=kind == "gloss")
 
         if not each(pair):
             return
@@ -771,7 +795,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             """None, or the Exception that skips it. Any other error (the job was stopped) is raised, and stops the
             others' scoring (influence.together). Once scored, its word glosses are made, which never skip it."""
             try:
-                tr = langs.translation(language[kind], allow_und=True)
+                tr = trs[kind]
                 await run_section(dirs[kind], lang, tr=tr, spend=lambda usd: rep.spend("influence", usd),
                                   max_questions=question_limit(dirs[kind], free),
                                   progress=lambda done, total: report(kind, done, total))
@@ -797,7 +821,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             glosses = json.loads(glossed.read_text()) if glossed.exists() else None
             questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
             exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language[kind],
-                                      groups=groups, glosses=glosses)
+                                      region=regions[kind], groups=groups, glosses=glosses)
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
             layers[kind] = translation_layer(source, exported)
@@ -812,7 +836,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
         def publish(kind):
             layer = layers[kind]
             key = upload_layers(rep, job["key"], {kind: layer})[kind]
-            if not rep.send({"type": "translation", "key": key, "kind": kind, "language": language[kind],
+            if not rep.send({"type": "translation", "key": key, "kind": kind, **said(kind),
                              "engine": translation_engine(kind), **built(), "cues": len(layer["cues"]),
                              "units": len(layer["units"])},
                             alone=True):
@@ -837,6 +861,7 @@ def run(job: dict, rep: Reporter) -> None:
         raise ValueError(f"the job's kind is {kind!r}, not one of {', '.join(NEW + ADDED)}")
     lang = langs.get(job["lang"])
     job_languages(job)
+    target_region(job)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
         raise ValueError("the job has no key for its learnsub")
     if kind != "entry" and not job.get("base"):

@@ -87,13 +87,13 @@ def translation_layer(source: dict, exported: dict) -> dict:
     """The one translation of `exported` (timings.export) as a layer on `source`, a source layer, which doesn't
     change: its units refer to the source's words by index, each found by its line, runs and times (one without runs,
     by its reading too). A word the source doesn't have raises: exported from that very source, it should have them
-    all. A word's reading stays with the source. In a language with a second script, or with two Han scripts, the
-    layer has its lines in the other too (_second_script)."""
+    all. A word's reading stays with the source. A gloss in a region's words keeps its `region`. In a language with a
+    second script, or with two Han scripts, the layer has its lines in the other too (_second_script)."""
     validate_v3(exported)
     if exported["source"]["cues"] != source["cues"] or exported["source"].get("texts") != source["texts"]:
         _invalid("the translation was made from another source")
     [tr] = exported["translations"]
-    _known(tr, ("kind", "language", "provenance", "cues", "texts", "units"), "translation")
+    _known(tr, ("kind", "language", "region", "provenance", "cues", "texts", "units"), "translation")
     index = {_identity([w["cue"], w["runs"], w["start"], w["end"]], w.get("read", _NO_READING)): i
              for i, w in enumerate(source["words"])}
 
@@ -114,7 +114,8 @@ def translation_layer(source: dict, exported: dict) -> dict:
 
     # The export's `provenance` repeats `kind`, and isn't stored.
     layer = {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
-             "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
+             **({"region": tr["region"]} if "region" in tr else {}), "cues": tr["cues"],
+             "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
     return {**layer, **_second_script(layer)}
 
 
@@ -175,13 +176,14 @@ def _han_rendering(layer: dict, script: str, what: str) -> tuple[str, list[str]]
 
 
 def _han_script(layer: dict) -> dict:
-    """The Chinese translation `layer`'s script, as its `script` field: han.script_of its lines, with the language's
-    own where they don't tell (a gloss's batch in the other script is asked for again before it is a layer, so for a
-    gloss it is the script the model was asked to write). And where there is one (_han_rendering), its rendering in
-    the other, as the `scripts` field has a second script: every line converted, each unit's `tr` as it is (its places
-    are the same in both), and where some unit has glosses, each unit's glosses converted one string at a time by
-    han.to_hant or han.to_hans (`glosses`, None for a unit without)."""
-    script = han.script_of(layer["texts"], langs.info(layer["language"])["script"])
+    """The Chinese translation `layer`'s script, as its `script` field: han.script_of its lines, with its region's
+    (Taiwan's, traditional) where it has one, else the language's own, where they don't tell (a gloss's batch in the
+    other script is asked for again before it is a layer, so for a gloss it is the script the model was asked to
+    write). And where there is one (_han_rendering), its rendering in the other, as the `scripts` field has a second
+    script: every line converted, each unit's `tr` as it is (its places are the same in both), and where some unit has
+    glosses, each unit's glosses converted one string at a time by han.to_hant or han.to_hans (`glosses`, None for a
+    unit without)."""
+    script = han.script_of(layer["texts"], langs.translation(layer["language"], region=layer.get("region")).script)
     rendered = _han_rendering(layer, script, layer["language"])
     if rendered is None:
         return {"script": script}

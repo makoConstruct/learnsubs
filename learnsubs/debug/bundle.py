@@ -497,7 +497,8 @@ def build(run_dir: Path, n: int, *, state: str) -> Path:
 
     first = next(iter(jobs.values()), None)
     spec = first.spec if first else {}
-    options = about.get("options") or {**{k: spec[k] for k in ("lang", "target", "trLanguage") if k in spec},
+    options = about.get("options") or {**{k: spec[k] for k in ("lang", "target", "targetRegion", "trLanguage")
+                                          if k in spec},
                                        "source": "both" if len(variants) > 1 else (variants or [None])[0],
                                        "hybrid": None, "relay": False, "align": None}
     # duration_ms: the audio's, whose timeline everything is on (the clip's length with one); length_ms: the film's

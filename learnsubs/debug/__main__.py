@@ -71,6 +71,9 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--tr-language", dest="trLanguage",
                    help="the translation subtitles' language (default: its track's, else --native)")
     p.add_argument("--target", help="the gloss's language (default: --native)")
+    p.add_argument("--target-region", dest="targetRegion",
+                   help="the region in whose words the gloss is written, one of --target's (TW, of zh; default: none, "
+                        "the language's own)")
     p.add_argument("--source", choices=launch.SOURCES,
                    help="the source made: from the supplied subtitles, transcribed, or both (default: subtitles when "
                         "spoken-language subtitles are chosen, else transcript)")

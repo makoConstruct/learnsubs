@@ -8,9 +8,10 @@ grows, at most once a second, and once at the end with the run's state.
 
 What a run is asked (the command line's flags, the fields of the server's POST /runs) is a dict of these, each only when
 given: lang, native, learning, originals (a list of codes), audioTrack, srcSubs and trSubs (a track's number among the
-film's subtitles, a file's path, or None for none), trLanguage, target, source, from and to (seconds), run (its name),
-localAlign, hybrid ("module:function"), relay, and cap (dollars) and minutes, the relay's grant's, and offline (nothing
-is paid for: run.run's offline; never with relay).
+film's subtitles, a file's path, or None for none), trLanguage, target, targetRegion (one of target's regions, in whose
+words the gloss is written), source, from and to (seconds), run (its name), localAlign, hybrid ("module:function"),
+relay, and cap (dollars) and minutes, the relay's grant's, and offline (nothing is paid for: run.run's offline; never
+with relay).
 
 With relay, Launch mints the grant as it starts (relay_client.grant) and the run's paid calls go through the relay
 (relay_client.relayed), its alignment too unless localAlign; the options record the grant's cap and expiry, never its
@@ -34,8 +35,9 @@ SOURCES = ("subtitles", "transcript", "both")
 DECISIONS = ("lang", "audioTrack", "srcSubs", "trSubs", "source")  # what selection decides and the user may change
 NUMBER, SUBS = (int, float), (int, str, type(None))
 TYPES = {"lang": str, "native": str, "learning": str, "originals": list, "audioTrack": int, "srcSubs": SUBS,
-         "trSubs": SUBS, "trLanguage": str, "target": str, "source": str, "from": NUMBER, "to": NUMBER, "run": str,
-         "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER, "offline": bool}
+         "trSubs": SUBS, "trLanguage": str, "target": str, "targetRegion": str, "source": str, "from": NUMBER,
+         "to": NUMBER, "run": str, "localAlign": bool, "hybrid": str, "relay": bool, "cap": NUMBER, "minutes": NUMBER,
+         "offline": bool}
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")  # a run's name: a directory of the runs root
 BUILD_EVERY_S = 1.0
 
@@ -104,9 +106,9 @@ def plan(film, asked: dict, runs: Path) -> dict:
     """A run of `film` as `asked`: {"name", "run_dir", "film", "select", "options", "clip"} (clip: (from, to) seconds,
     or None). Raises Refused, saying why, when the job couldn't take it: a spoken language the pipeline doesn't support
     (or none), no audio, a subtitles source without spoken-language subtitles, a track or file that isn't there, a
-    translation language it can't name, a clip that isn't one, a grant's cap or minutes past Convex's maxima or without
-    relay, an offline run that is relayed, and a hybrid that names no function (hybrids.check, in a process of its own)
-    or isn't of both sources."""
+    translation language it can't name or a region its gloss's language doesn't have, a clip that isn't one, a grant's
+    cap or minutes past Convex's maxima or without relay, an offline run that is relayed, and a hybrid that names no
+    function (hybrids.check, in a process of its own) or isn't of both sources."""
     if unknown := sorted(set(asked) - set(TYPES)):
         raise Refused(f"unknown options: {', '.join(unknown)}")
     for k, v in asked.items():
@@ -170,11 +172,11 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
         raise Refused(str(e)) from None
     native = asked.get("native") or "en"
     tr = chosen["trSubs"]
-    target = asked.get("target") or native
+    target, region = asked.get("target") or native, asked.get("targetRegion")
     tr_language = asked.get("trLanguage") or (isinstance(tr, int) and track_language(tracks["text"][tr]["language"])
                                               or native)
     try:
-        langs.translation(target)
+        langs.translation(target, region=region)
         langs.translation(tr_language, allow_und=True)
     except ValueError as e:
         raise Refused(str(e)) from None
@@ -187,7 +189,8 @@ def checked(name: str, film: Path, sel: dict, asked: dict, runs: Path) -> dict:
             raise Refused(f"the clip starts at {clip[0]} s, after the film's end ({tracks['duration_ms'] / 1000} s)")
     relay = bool(asked.get("relay"))
     # Alignment is relayed with the rest, or else on this machine's CPU: there is no Modal token here.
-    options = {"lang": lang, "target": target, "trLanguage": tr_language, "source": source,
+    options = {"lang": lang, "target": target, **({} if region is None else {"targetRegion": region}),
+               "trLanguage": tr_language, "source": source,
                "hybrid": asked.get("hybrid"), "relay": relay, "native": native,
                "learning": asked.get("learning") or asked.get("lang"), "originals": asked.get("originals"),
                "align": "relay" if relay and not asked.get("localAlign") else "local",

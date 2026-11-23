@@ -108,6 +108,16 @@ class AudioTrackTimingsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             export(self.directory, self.lang, self.units, {}, kind="english")
 
+    def test_a_gloss_in_a_region_s_words_says_so_and_one_without_has_no_region(self) -> None:
+        timings, _ = export(self.directory, self.lang, self.units, {"0": [[1]]}, with_text=True, kind="gloss",
+                            language="zh", region="TW")
+        [gloss] = timings["translations"]
+        self.assertEqual(list(gloss)[:3], ["kind", "language", "region"])
+        self.assertEqual((gloss["language"], gloss["region"]), ("zh", "TW"))
+        timings, _ = export(self.directory, self.lang, self.units, {"0": [[1]]}, with_text=True, kind="gloss",
+                            language="zh")
+        self.assertNotIn("region", timings["translations"][0])
+
     def test_export_counts_astral_characters_as_single_codepoints(self) -> None:
         (self.directory / "src.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\n😀日本語\n")
         self.units[0]["src_words"][0]["surface"] = "日本語"
@@ -241,6 +251,35 @@ class V3ValidationTest(unittest.TestCase):
                 mutate(data, path, invalid)
                 with self.assertRaises(ValueError):
                     contract.validate_v3(data)
+
+    @staticmethod
+    def chinese_glosses(*regions):
+        """fixture(3) with its gloss in Chinese, once for each of `regions` (None: without one)."""
+        data = fixture(3)
+        gloss = data["translations"].pop()
+        for region in regions:
+            data["translations"].append({**gloss, "language": "zh", **({} if region is None else {"region": region})})
+        return data
+
+    def test_a_gloss_in_a_region_s_words_is_another_translation_than_one_without(self):
+        contract.validate_v3(self.chinese_glosses(None, "TW"))
+        contract.validate_v3(self.chinese_glosses("TW"))
+        contract.validate_v3(fixture(3))  # no region anywhere: as before
+        for regions in ((None, None), ("TW", "TW")):
+            with self.subTest(regions=regions), self.assertRaisesRegex(ValueError, "duplicate translation"):
+                contract.validate_v3(self.chinese_glosses(*regions))
+
+    def test_a_region_is_one_of_its_language_s_on_a_gloss_only(self):
+        subtitles = self.chinese_glosses(None)
+        subtitles["translations"][0].update(language="zh", region="TW")
+        cases = {"on subtitles": subtitles, "of German": fixture(3), "Hong Kong": self.chinese_glosses("HK"),
+                 "null": self.chinese_glosses(None), "empty": self.chinese_glosses(""),
+                 "not a string": self.chinese_glosses(["TW"])}
+        cases["of German"]["translations"][1].update(language="de", region="TW")
+        cases["null"]["translations"][1]["region"] = None
+        for case, data in cases.items():
+            with self.subTest(case), self.assertRaisesRegex(ValueError, "translation region"):
+                contract.validate_v3(data)
 
     def test_signs_by_language_in_order_of_start(self):
         data = fixture(3)

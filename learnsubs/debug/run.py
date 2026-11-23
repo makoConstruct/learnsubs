@@ -65,7 +65,8 @@ def run(run_dir: Path, options: dict, *, aligner=None, hybrid=None, local_align:
         n: int | None = None, offline: bool = False) -> Path:
     """Runs the job on run_dir/inputs once for each source variant `options["source"]` asks for ("subtitles",
     "transcript" or "both", subtitles first), each in run_dir/job.<n>/<variant>, n one more than the last run's, and
-    returns run_dir/job.<n> (n: given, as the launcher that named it says, else next_job's). options: also "lang", and "target" and "trLanguage" as a job takes them.
+    returns run_dir/job.<n> (n: given, as the launcher that named it says, else next_job's). options: also "lang", and
+    "target", "targetRegion" and "trLanguage" as a job takes them.
     A run of both then compares them (compare_sources), and with `hybrid` ("module:function", hybrids.py) makes a third
     source from them in job.<n>/hybrid, a job of its own with the same translations.
 
@@ -213,7 +214,8 @@ def job_dict(run_dir: Path, n: int, variant: str, options: dict) -> dict:
     if variant == "subtitles":
         files["src_subs"] = inputs / "src.subs"
     return {"kind": "entry", "formatVersion": job.FORMAT_VERSION, "key": KEY, "job_id": f"{run_dir.name}/job.{n}/{variant}",
-            "lang": options["lang"], **{k: options[k] for k in ("target", "trLanguage") if k in options},
+            "lang": options["lang"],
+            **{k: options[k] for k in ("target", "targetRegion", "trLanguage") if k in options},
             "inputs": {name: path.as_uri() for name, path in files.items() if path.exists()}}
 
 

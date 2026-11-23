@@ -199,6 +199,49 @@
    {"type": "done"}
   ]
  ],
+ "added Taiwan gloss": [
+  [
+   {"type": "generated", "sides": ["gloss"]}
+  ],
+  [
+   {"type": "stage", "id": "gloss", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "gloss", "usd": 0.01, "generated": true},
+   {"type": "stage", "id": "gloss", "state": "done"}
+  ],
+  [
+   {"type": "stage", "id": "pair", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "pair", "text": "pairing gloss (zh-TW)", "kind": ""},
+   {"type": "log", "stage": "pair", "text": "1 units (1 bilingual) from 1 fr / 1 zh cues", "kind": ""},
+   {"type": "stage", "id": "pair", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active"}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "influences for gloss (zh-TW)", "kind": ""},
+   {"type": "stage", "id": "influence", "state": "active", "done": 0, "total": 1}
+  ],
+  [
+   {"type": "stage", "id": "influence", "state": "active", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "spend", "kind": "influence", "usd": 0.02, "generated": false},
+   {"type": "stage", "id": "influence", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "zh", "region": "TW", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-1 script-2", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-2"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+  ],
+  [
+   {"type": "log", "stage": "influence", "text": "gloss (zh-TW): 1 units made", "kind": "ok"}
+  ],
+  [
+   {"type": "done"}
+  ]
+ ],
  "failed after the source": [
   [
    {"type": "log", "stage": "fetch", "text": "src: 1 lines in, 1 dialogue lines out", "kind": ""}

@@ -31,7 +31,7 @@ export type Manifest = {
 	/** align: where the supplied subtitles were aligned; relay: paid calls went through the deployed key's relay, under
 	 * a grant of capUsd dollars that expires (ISO). */
 	options: {
-		lang?: string; target?: string; trLanguage?: string; source?: string; hybrid?: string | null; native?: string;
+		lang?: string; target?: string; targetRegion?: string; trLanguage?: string; source?: string; hybrid?: string | null; native?: string;
 		learning?: string | null; originals?: string[] | null; align?: 'local' | 'relay' | null; relay?: boolean; capUsd?: number; expires?: string;
 	} & Record<string, unknown>;
 	engines: Record<string, string>; audio: string | null; variants: string[]; stages: Stage[];

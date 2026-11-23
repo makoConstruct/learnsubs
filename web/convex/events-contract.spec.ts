@@ -21,11 +21,11 @@ const modules = {
 	'./push.ts': () => import('./push'), './console.ts': () => import('./console'), './http.ts': () => import('./http')
 };
 type Batch = FunctionArgs<typeof internal.jobs.report>['events'];
-const EVENTS: Record<'entry with subtitles' | 'entry with skipped subtitles' | 'added gloss' | 'failed after the source', Batch[]> =
+const EVENTS: Record<'entry with subtitles' | 'entry with skipped subtitles' | 'added gloss' | 'added Taiwan gloss' | 'failed after the source', Batch[]> =
 	JSON.parse(readFileSync('../tests/events.json', 'utf8'));
 // The fake jobs' languages (test_events.py): a new entry's subtitles in English and its gloss in German, and a gloss in
-// Spanish added to its source.
-const TARGET = 'de', TR_LANGUAGE = 'en', ADDED = 'es';
+// Spanish added to its source, and one in Chinese in Taiwan's words.
+const TARGET = 'de', TR_LANGUAGE = 'en', ADDED = 'es', TAIWAN = { target: 'zh', targetRegion: 'TW' };
 const key = 'a'.repeat(64);
 const input = { fp: 'fingerprint', size: 100, lang: 'fr' as const, title: 'Film', minutes: 2, audioTrack: 0, key, formatVersion: 5 };
 
@@ -90,6 +90,18 @@ describe('the events the pipeline reports (tests/events.json)', () => {
 		await report(t, jobId, EVENTS['added gloss']);
 		expect(await job(t, jobId)).toMatchObject({ status: 'done', generated: ['gloss'] });
 		expect(await layers(t, jobId)).toEqual({ sources: [], translations: [['gloss', ADDED]] });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('end an added Taiwan gloss done, its row in Chinese with its region', async () => {
+		const t = convexTest(schema, modules), entry = await entryJob(t);
+		await report(t, entry, EVENTS['entry with subtitles']);
+		const [{ _id: sourceId }] = await t.run((ctx) => ctx.db.query('sources').collect());
+		const jobId = await t.mutation(api.jobs.addTranslation, { sourceId, fp: input.fp, size: input.size, key, ...TAIWAN });
+		await asDispatched(t, jobId);
+		await report(t, jobId, EVENTS['added Taiwan gloss']);
+		expect(await job(t, jobId)).toMatchObject({ status: 'done', generated: ['gloss'] });
+		const rows = await t.run(async (ctx) => (await ctx.db.query('translations').collect()).filter((x) => x.jobId === jobId));
+		expect(rows.map((x) => [x.kind, x.language, x.region, x.current])).toEqual([['gloss', TAIWAN.target, TAIWAN.targetRegion, true]]);
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('fail a new entry whose only translation failed, keeping its source', async () => {

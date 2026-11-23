@@ -10,6 +10,7 @@ import math
 import re
 import zlib
 
+from .langs import REGISTRY
 from .text import _STRIP, canon, clean_tr, load_cues
 
 KINDS = ("subtitles", "gloss")  # in the order translations are listed
@@ -81,10 +82,11 @@ def bare(s: str) -> str:
 
 
 def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
-           language="en", groups=None, glosses=None):
+           language="en", region: str | None = None, groups=None, glosses=None):
     """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
     the archive's sealed copy. Its one translation is tr.srt, of `kind` ("subtitles": supplied; "gloss": ours)
-    in `language`. groups: {unit id: groups} (groups_jev_<mode>.json); a unit with any has them as `groups`.
+    in `language`, with its `region` where given (a gloss in the words of one of its language's regions). groups:
+    {unit id: groups} (groups_jev_<mode>.json); a unit with any has them as `groups`.
     glosses: {unit id: [gloss a spoken word]} (glosses.json); a unit with one that isn't "" has them as `glosses`."""
     if kind not in KINDS:
         raise ValueError(f"Unknown translation kind: {kind}")
@@ -128,7 +130,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
         out["audioTrack"] = audio_track
     out["source"] = tracks["src"]
     out["translations"] = [{
-        "kind": kind, "language": language, **tracks["tr"],
+        "kind": kind, "language": language, **({} if region is None else {"region": region}), **tracks["tr"],
         "provenance": "generated" if kind == "gloss" else "provided", "units": out_units,
     }]
     validate_v3(out)
@@ -140,8 +142,10 @@ def validate_v3(data):
 
     Cue spans count Unicode codepoints (Python string indexing), not UTF-16 units.
     Empty spans and missing embedded text remain valid for legacy reconstruction.
-    translations: a non-empty list, (kind, language) pairs unique, every subtitles before any gloss: the order of a new
-    job's own list. Subtitles added to a source later list after its gloss, by when they were made, and aren't checked here.
+    translations: a non-empty list, (kind, language, region) unique, every subtitles before any gloss: the order of a
+    new job's own list. Subtitles added to a source later list after its gloss, by when they were made, and aren't
+    checked here. A translation's region: optional, a gloss's only, one of its language's (languages.json `regions`:
+    TW, of zh); a gloss without one is another translation than one with it.
     signs: optional, as signs_fit.
     A unit's groups: optional, as grouped; never on a unit without influence.
     A unit's glosses: optional, one string a spoken word, not all "", with or without influence.
@@ -246,8 +250,12 @@ def validate_v3(data):
         require(kind in KINDS, "translation kind")
         require(isinstance(language, str) and (language == "und" or LANGUAGE.fullmatch(language)),
                 "translation language")
-        require((kind, language) not in seen, "duplicate translation")
-        seen.add((kind, language))
+        region = value.get("region")
+        if "region" in value:
+            require(kind == "gloss" and isinstance(region, str)
+                    and region in REGISTRY.get(language, {}).get("regions", {}), "translation region")
+        require((kind, language, region) not in seen, "duplicate translation")
+        seen.add((kind, language, region))
         translation(value)
     order = [KINDS.index(value["kind"]) for value in translations]
     require(order == sorted(order), "translation order")

@@ -396,5 +396,132 @@ class SourceScriptTest(unittest.TestCase):
                 self.assertEqual(self.reopened(kind, {**layer, "script": "Hant"}), "Hant")
 
 
+# "Hello", "thank you": the Taiwan gloss's lines, 謝 only traditional writes, and the mainland one's.
+TAIWAN, MAINLAND = ["你好", "謝謝你"], ["你好", "谢谢你"]
+PHRASE = "traditional Chinese characters, with the words used in Taiwan"
+
+
+class TargetRegionTest(unittest.TestCase):
+    """A job's `targetRegion`: the gloss in a region's words (Chinese in Taiwan's), asked for, stored and reported as
+    such; a job without one is as before."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+
+    def test_a_job_s_region_is_one_of_its_target_s_for_a_gloss(self):
+        self.assertEqual(job.target_region({"kind": "gloss", "target": "zh", "targetRegion": "TW"}), "TW")
+        self.assertEqual(job.target_region({"kind": "entry", "target": "zh", "targetRegion": "TW"}), "TW")
+        self.assertIsNone(job.target_region({"kind": "gloss", "target": "zh"}))
+        self.assertIsNone(job.target_region({"kind": "subtitles", "target": "zh"}))
+        for fields in ({"target": "de", "targetRegion": "TW"}, {"target": "zh", "targetRegion": "HK"},
+                       {"targetRegion": "TW"}, {"target": "zh", "targetRegion": ""},
+                       {"target": "zh", "targetRegion": None},
+                       {"kind": "subtitles", "target": "zh", "targetRegion": "TW"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                job.target_region({"kind": "gloss", **fields})
+
+    def test_a_job_with_a_region_its_target_doesn_t_have_fails_before_anything_is_fetched(self):
+        rep = SimpleNamespace(published=lambda: {"source": None, "translations": []})
+        the_job = {"kind": "gloss", "lang": "fr", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION, "base": "base",
+                   "target": "zh", "targetRegion": "HK"}
+        with patch.object(job, "fetch", side_effect=AssertionError("fetched")), \
+                self.assertRaisesRegex(ValueError, "region 'HK'"):
+            job.run(the_job, rep)
+
+    def stored_source(self) -> dict:
+        """A French source of two lines, each one word, as a job stores it."""
+        from learnsubs.layers import source_layer
+        made = self.d / "made"
+        made.mkdir()
+        srt(made / "src.srt", ["Bonjour", "Merci"])
+        aligned = {"cues": [{"start": i, "end": i + 0.9, "offset": 0, "text": text,
+                             "words": [{"surface": text, "core": text, "start": i, "end": i + 0.9}]}
+                            for i, text in enumerate(["Bonjour", "Merci"])]}
+        return source_layer(made, langs.get("fr"), aligned)
+
+    def added_gloss(self, **fields) -> tuple[list[str], dict, list[dict], list]:
+        """A gloss in Chinese added to a stored French source, run as job.run runs it, offline but for the model's
+        answers (a Taiwan prompt's TAIWAN, another's MAINLAND), with its scoring and word glosses faked: the prompts
+        sent, the layer uploaded, the events sent, and the TrLang each of scoring and word glosses was given."""
+        from learnsubs import influence
+        prompts, uploaded, sent, given = [], {}, [], []
+
+        async def post(client, sem, body, what):
+            prompts.append(prompt := body["messages"][0]["content"])
+            content = json.dumps({"lines": TAIWAN if PHRASE in prompt else MAINLAND}, ensure_ascii=False)
+            return {"choices": [{"message": {"content": content}}], "usage": {"cost": 0.001}}
+
+        async def run_section(directory, lang, tr=None, spend=None, max_questions=None, progress=None):
+            given.append(("influence", tr))
+            units = json.loads((directory / "units.json").read_text())
+            (directory / "units_merged.json").write_text(json.dumps(units))
+            (directory / f"influence_jev_{influence.DEFAULT_MODE}.json").write_text(json.dumps(
+                {str(u["id"]): [[0.5] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
+
+        async def gloss_units(units, lang, tr, spend=None):
+            given.append(("word glosses", tr))
+            return {}, 0.0, 0
+
+        def upload_layers(rep, key, layers):
+            uploaded.update(layers)
+            return {role: f"stored/{role}" for role in layers}
+
+        rep = SimpleNamespace(published=lambda: {"source": None, "translations": []},
+                              send=lambda event, **k: sent.append(event) or True, stage=lambda *a, **k: None,
+                              log=lambda *a, **k: None, spend=lambda *a, **k: None, record=None)
+        the_job = {"kind": "gloss", "lang": "fr", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION, "base": "base",
+                   "target": "zh", **fields}
+        with patch.object(job, "open_source", return_value=self.stored_source()), \
+                patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
+                patch.object(gloss, "post", post), patch.object(influence, "run_section", run_section), \
+                patch.object(wordgloss, "gloss_units", gloss_units), \
+                patch.object(job, "upload_layers", upload_layers), \
+                patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()):
+            job.run(the_job, rep)
+        self.assertEqual(list(uploaded), ["gloss"])
+        return prompts, uploaded["gloss"], sent, given
+
+    def test_a_taiwan_gloss_is_asked_for_in_its_words_and_stored_and_reported_with_its_region(self):
+        prompts, layer, sent, given = self.added_gloss(targetRegion="TW")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn(f"Write the Chinese in {PHRASE}.", prompts[0])
+        self.assertEqual((layer["language"], layer["region"], layer["script"], layer["texts"]),
+                         ("zh", "TW", "Hant", TAIWAN))
+        self.assertEqual(layer["scripts"]["Hans"]["texts"], MAINLAND)
+        [translation] = [e for e in sent if e["type"] == "translation"]
+        self.assertEqual(list(translation)[:5], ["type", "key", "kind", "language", "region"])
+        self.assertEqual((translation["language"], translation["region"]), ("zh", "TW"))
+        self.assertEqual([(step, tr.code, tr.region) for step, tr in given],
+                         [("influence", "zh", "TW"), ("word glosses", "zh", "TW")])
+
+    def test_a_gloss_without_a_region_is_the_mainland_s_and_says_none(self):
+        prompts, layer, sent, given = self.added_gloss()
+        self.assertIn("Write the Chinese in simplified Chinese characters.", prompts[0])
+        self.assertNotIn("Taiwan", prompts[0])
+        self.assertEqual((layer["script"], layer["texts"]), ("Hans", MAINLAND))
+        self.assertNotIn("region", layer)
+        [translation] = [e for e in sent if e["type"] == "translation"]
+        self.assertNotIn("region", translation)
+        self.assertEqual([tr.region for _, tr in given], [None, None])
+
+    def test_a_skipped_taiwan_gloss_says_its_region(self):
+        sent = []
+        rep = SimpleNamespace(published=lambda: {"source": None, "translations": []},
+                              send=lambda event, **k: sent.append(event) or True, stage=lambda *a, **k: None,
+                              log=lambda *a, **k: None, spend=lambda *a, **k: None, record=None)
+        the_job = {"kind": "gloss", "lang": "fr", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION, "base": "base",
+                   "target": "zh", "targetRegion": "TW"}
+        with patch.object(job, "open_source", return_value=self.stored_source()), \
+                patch("learnsubs.gloss.gloss_srt", side_effect=RuntimeError("no answer")), \
+                patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "no answer"):
+            job.run(the_job, rep)
+        [skipped] = [e for e in sent if e["type"] == "skipped"]
+        self.assertEqual(skipped, {"type": "skipped", "kind": "gloss", "language": "zh", "region": "TW",
+                                   "error": "RuntimeError: no answer"})
+
+
 if __name__ == "__main__":
     unittest.main()
