@@ -78,13 +78,22 @@ from `likelyDub` and `defaultSpokenSubtitles`; `pickSpokenSubtitles` in `web/src
   each as original. Choosing the work re-applies the default, unless the viewer has already chosen.
 - **Plainly labelled** means no name, or a name that's only the language (`jpn`, `Japanese`, `日本語`). `Japanese SDH` and
   `Japanese 2` don't qualify, and two candidates means neither. Chinese is the exception: a script may stand beside the
-  name, or alone (`Chinese (Simplified)`, `中文（繁體）`, `Simplified`, `繁体`), and of a simplified and a traditional track,
-  the simplified one is the default (`trackScript`).
+  name, or alone (`Chinese (Simplified)`, `中文（繁體）`, `Simplified`, `繁体`), and of a simplified and a traditional track
+  (`trackScript`), the default is the one in the script of where the work was made (`spokenScript`, from its countries of
+  origin in its metadata, Wikidata's P495): traditional for a work of Taiwan, Hong Kong or Macau, British Hong Kong and
+  Portuguese Macau included (`TRADITIONAL_COUNTRIES`), unless it was also made in mainland China (`MAINLAND_COUNTRIES`:
+  the People's Republic, mainland China, China); simplified otherwise, and while no country is known. The two tracks
+  are not always the same text: Link Click, a mainland show, has a traditional track localised for Taiwan (主管 where
+  its speech has 领导, "boss"), so its simplified track is the one that follows what is said. On Wikidata (2026-11-23),
+  Cantonese-language films give Hong Kong as their country 1,224 times, British Hong Kong 36 and Taiwan 15. When the
+  file is probed, the form knows the country only for `/get?series=` and `/get?work=`, and for a new version in a
+  family, whose work it reads (`api.library.work`, since an entry's identity keeps no countries); otherwise it selects
+  simplified, and selects again once the work is chosen, unless the viewer has chosen a track.
 - **A label only rules a track out by naming another language.** `English (日本語)` on a Japanese track, `Cantonese
   Chinese` on a Chinese one, a Chinese script on anything else or two languages at once (`简日双语`) say the tag is
   wrong. Every other full track in the language is a candidate, in tiers (`labelKind`), and a tier is looked at only
   when every tier before it is empty; two tracks in one tier are ambiguous:
-  1. plain (rules `only-plain`, `simplified`);
+  1. plain (rules `only-plain`, and `simplified` or `traditional` for a Chinese pair);
   2. qualified (`qualified`): the language's names, or none, beside words saying only where it's spoken, that it's
      subtitles, full or primary, its format or its service (`Spanish (Latin America)`, `Brazil`, `English Subtitles
      (CR)`, `Japanese Subtitle`, `German Full`): `QUALIFIERS` and Intl's region names, in English and the spoken
@@ -157,7 +166,9 @@ Each language's transcriber was chosen by measurement (`docs/language-support.md
 
 - **Translation subtitles** default to the fullest track in the viewer's language (`defaultSubtitles`): full or dialogue
   names are preferred, forced and signs tracks avoided, SDH slightly avoided. Of two otherwise equal Chinese tracks, the
-  simplified one. With none, the choice is None.
+  traditional one, wherever the film was made: nothing spoken depends on it, and traditional to simplified is the more
+  exact conversion, which a reader of simplified reads it in. The plain player, which knows nothing of the film, keeps
+  simplified for its own choice of a Chinese track. With none, the choice is None.
 - **A gloss** in the viewer's language is always made, even when subtitles in that language were
   supplied. This is deliberate: its literalism is useful beside a human translation, though its influence pass was 45% of
   one measured job's cost (`docs/local-debugging/2026-10-30-e2e-apothecary-s01e16.md`). The form only mentions it when no such

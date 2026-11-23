@@ -451,3 +451,24 @@ describe('chooseTracks: the Get page\'s decisions, in order', () => {
 		expect(chooseSubtitles(input)).toEqual({ trSubs, srcSubs, dub });
 	});
 });
+
+describe('which of a simplified and a traditional Chinese track', () => {
+	const pair = [track(4, 'chi', '简体中文'), track(5, 'chi', '繁體中文')];
+	const sub = (madeIn: string[]) => chooseSubtitles({ text: pair, audio: [], spoken: ['zh'], native: 'en', learning: null, lang: 'zh', madeIn }).srcSubs;
+	it('is the traditional one as the spoken line of a film made in Taiwan, Hong Kong or Macau', () => {
+		for (const country of ['Q865', 'Q8646', 'Q14773', 'Q1054923', 'Q3916279']) expect(defaultSpokenSubtitles(pair, 'zh', [country]), country).toBe(5);
+		expect(sub(['Q8646'])).toMatchObject({ value: 5, rule: 'traditional' });
+	});
+	it('is the simplified one otherwise: made on the mainland, with the mainland, elsewhere, or nobody knows where', () => {
+		for (const madeIn of [['Q148'], ['Q8646', 'Q148'], ['Q865', 'Q19188'], ['Q30'], []]) expect(defaultSpokenSubtitles(pair, 'zh', madeIn), madeIn.join()).toBe(4);
+		expect(defaultSpokenSubtitles(pair, 'zh')).toBe(4);
+		expect(sub([])).toMatchObject({ value: 4, rule: 'simplified' });
+	});
+	it('is the traditional one as a translation, wherever the film was made', () => {
+		const text = [track(1, 'zh-Hans', ''), track(2, 'zh-Hant', '')];
+		expect(chooseSubtitles({ text, audio: [{ number: 0, language: 'jpn' }], spoken: ['ja', 'zh'], native: 'zh', learning: null, lang: 'ja' }).trSubs)
+			.toMatchObject({ value: 2, rule: 'fullest' });
+		expect(defaultSubtitles(text, 'zh', 'Hant')).toBe(2);
+		expect(defaultSubtitles(text, 'zh')).toBe(1); // the plain player's default, unchanged
+	});
+});

@@ -24,7 +24,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { chooseSubtitles, chooseTracks, isPartialSubtitle, isSecondaryTrack, trackLanguage } from '#lib/render/track-choice.ts';
+	import { chooseSubtitles, chooseTracks, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage } from '#lib/render/track-choice.ts';
 	import { SPOKEN, isSpoken, isTranslationLanguage, languageList, languageName, normalizeLanguage, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -79,7 +79,7 @@
 	let fileKeyId = $state<string | null>(null); // which compatible-copy matches are this file's (key-envelope.ts)
 	const match = useQuery(api.entries.byFile, () => (picked.fp ? { fp: picked.fp, ...(fileKeyId && { keyId: fileKeyId }) } : 'skip'));
 	const compatibility = useQuery(api.compatibility.status, {});
-	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string; metadata?: Pick<WorkMetadata, 'titles'> } | null>(null);
+	let selectedWork = $state<{ draft: IdentityDraft; workId?: Id<'works'>; title: string; metadata?: Pick<WorkMetadata, 'titles' | 'countries'> } | null>(null);
 	let guessedYear = $state<number | undefined>(), measuredDuration = $state<number | undefined>();
 	let guessedTitle = $state(''), guessedKind = $state<'movie' | 'series'>('movie'), taggedTitles = $state<string[]>([]), referenceWarning = $state('');
 	let guessedSeason = $state<number | undefined>(), guessedEpisode = $state<number | undefined>();
@@ -302,20 +302,29 @@
 	}
 	/** What the file's tracks and the work say, for chooseTracks (track-choice.ts), which takes the defaults below. */
 	const originals = $derived((makingFor?.media?.titles ?? selectedWork?.metadata?.titles ?? series?.metadata?.titles ?? []).filter(t => t.native).map(t => t.language));
-	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals });
+	// The work's countries of origin, which choose between a simplified and a traditional Chinese track (spokenScript), in
+	// the same order. A family's entry keeps titles but no countries (identitySnapshot), so its work is read for them, as
+	// /get?work= reads its own: for a new version in it, else for the Found view's. Unknown while it loads, as they are
+	// for a new file until its work is chosen.
+	const familyWorkId = $derived((makingFor ?? found?.entry)?.workId);
+	const familyWork = useQuery(api.library.work, () => familyWorkId ? { id: familyWorkId, display: nativeLanguage.code } : 'skip');
+	const familyMadeIn = (entry: { workId?: string }) =>
+		entry.workId && familyWork.data?.id === entry.workId ? (familyWork.data.metadata?.countries ?? []).map((c) => c.id) : [];
+	const madeIn = $derived(makingFor ? familyMadeIn(makingFor) : (selectedWork?.metadata?.countries ?? series?.metadata?.countries ?? []).map((c) => c.id));
+	const choiceInput = () => ({ audio, text: textTracks.map(t => ({ ...t, supported: true })), spoken: SPOKEN, native: nativeLanguage.code, learning: learningLanguage.code, originals, madeIn });
 	// The matched family's versions, listed on Found, and whether the file has subtitles a better one could be made from
 	// (better-version.ts): the notice says so above the buttons whenever it does, which counts as /watch having shown it.
 	const foundLayers = useQuery(api.entries.layers, () => (found ? { entryId: found.entry._id } : 'skip'));
 	const foundVersions = $derived(foundLayers.data?.sources ?? []);
 	const betterTrack = $derived(found && foundLayers.data && audio.some((a) => a.number === audioTrack)
-		? betterVersionTrack({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), versions: foundVersions },
+		? betterVersionTrack({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), madeIn: familyMadeIn(found.entry), versions: foundVersions },
 			{ audio, text: choiceInput().text }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN)
 		: null);
 	$effect(() => { if (view === 'found' && found && betterTrack !== null) markNoticeSeen(found.entry._id); });
 	// What this file can add a version of the matched family from (better-version.ts versionRows), listed on Found: its
 	// full subtitle tracks in the family's language, the one a new job would take first and filled, then a subtitle file.
 	const addable = $derived(found && foundLayers.data && audio.some((a) => a.number === audioTrack)
-		? versionRows({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), versions: foundVersions },
+		? versionRows({ lang: found.entry.lang as SpokenLanguage, originals: (found.entry.media?.titles ?? []).filter(t => t.native).map(t => t.language), madeIn: familyMadeIn(found.entry), versions: foundVersions },
 			{ audio, text: choiceInput().text }, { native: nativeLanguage.code, learning: learningLanguage.code }, SPOKEN)
 		: []);
 	// The spoken text the form held before a row opened it: Cancel puts it back, so the row's choice goes with its form
@@ -361,8 +370,10 @@
 		const src = chooseSubtitles({ ...choiceInput(), lang }).srcSubs.value;
 		srcSubs = src != null ? { kind: 'track', number: src } : { kind: 'none' };
 	}
-	// Choosing the work can settle whether this is a dub, after the file's defaults were picked.
-	$effect(() => { dub; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); }); });
+	// Choosing the work can settle whether this is a dub, or where it was made, which chooses between a simplified and a
+	// traditional Chinese track, after the file's defaults were picked: unless the viewer has chosen, they're picked again.
+	const madeInScript = $derived(spokenScript(madeIn));
+	$effect(() => { dub; madeInScript; untrack(() => { if (!spokenChosen) pickSpokenSubtitles(); }); });
 	/** The track chosen: its tag, if it names a spoken language, is what's spoken. An untagged track leaves the language. */
 	function followTrack() {
 		const tag = normalizeLanguage(audio.find((a) => a.number === audioTrack)?.language ?? '');

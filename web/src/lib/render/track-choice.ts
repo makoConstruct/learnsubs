@@ -1,4 +1,5 @@
 import { info, isOriginalLanguage, languageFromName, languageNames, normalizeLanguage, scriptOfTag } from '../languages';
+import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
 	number: number; language: string; name: string; isDefault: boolean; supported: boolean;
@@ -39,9 +40,11 @@ export function defaultSpoken<L extends string>(audio: readonly string[], spoken
 	return preferred.find((l) => tagged.includes(l)) ?? tagged.find((l) => l !== native) ?? tagged[0] ?? null;
 }
 
-/** The fullest track in `language` (the viewer's own, for translations), or null. */
-export function defaultSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => subtitleScore(t, language));
+/** The fullest track in `language` (the viewer's own, for translations), or null; of equal Chinese tracks, the one in
+ * `script`: traditional for a job's translation (chooseSubtitles), simplified for the plain player, which knows nothing
+ * of the film. */
+export function defaultSubtitles(tracks: readonly TrackChoice[], language: string, script: HanScript = 'Hans'): number | null {
+	return best(tracks.filter((t) => trackLanguage(t) === language), (t) => subtitleScore(t, language, script));
 }
 /** A label's words (words() form), one a token. */
 const tokens = (s: string): string[] => words(s).split(' ').filter(Boolean);
@@ -65,12 +68,12 @@ const SDH_WORDS = phraseList(['sdh', 'cc', 'closed caption', 'closed captions', 
 	'für hörgeschädigte', 'hörgeschädigte', 'für gehörlose', 'gehörlose', 'для слабослышащих', 'слабослышащих', 'для глухих',
 	'청각장애인용', '聴覚障害者用', '听障', '聽障']);
 /** How full a track in `language` is: what defaultSubtitles takes the highest of. */
-function subtitleScore(t: TrackChoice, language: string): number {
+function subtitleScore(t: TrackChoice, language: string, script: HanScript): number {
 	const name = words(t.name);
 	const full = /\b(full|dialogue|dialog)\b/.test(name) && !/\b(no|non) dialogue\b/.test(name);
 	const partial = t.isForced || (!full && (/\b(signs?|songs?|forced)\b/.test(name) || /\bs\s*[&+/]\s*s\b/i.test(t.name)));
 	return (full ? 20 : 0) - (partial ? 100 : 0) + (t.isDefault ? 3 : 0) - (without(tokens(name), SDH_WORDS).found ? 1 : 0)
-		+ (language === 'zh' && trackScript(t) === 'Hans' ? 0.5 : 0); // of equals, simplified (as defaultSpokenSubtitles)
+		+ (language === 'zh' && trackScript(t) === script ? 0.5 : 0); // of equals, the one in `script`
 }
 
 /** What a label says a track goes without ('English Subs without Karaoke (ASS)'): that doesn't make it partial. */
@@ -110,18 +113,35 @@ function withoutScript(name: string): string {
 	return w.join(' ');
 }
 
-/** Conservative spoken-language defaults: the plainly labelled track, else the qualified one (labelKind), and no guessing
- * between candidates, except that of a simplified and a traditional Chinese track, the simplified one (the script the
- * pipeline and the site write). Two plain tracks are ambiguous, not a reason to take a qualified one. */
-export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language: string): number | null {
-	const plain = spokenCandidates(tracks, language, 'plain');
-	return onlyOne(plain.length ? plain : spokenCandidates(tracks, language, 'qualified'), language);
+/** Countries of origin (Wikidata's P495, by id) whose Chinese films are written in traditional characters: Taiwan, Hong
+ * Kong, Macau, and British Hong Kong and Portuguese Macau, which older films give. On Wikidata (2026-11-23),
+ * Cantonese-language films give Hong Kong 1,224 times, British Hong Kong 36, Taiwan 15; The Last Dance and Another World
+ * give Hong Kong. */
+export const TRADITIONAL_COUNTRIES: ReadonlySet<string> = new Set(['Q865', 'Q8646', 'Q14773', 'Q1054923', 'Q3916279']);
+/** The People's Republic of China, mainland China and China (Link Click gives the first): a film made there, or with it,
+ * is written in simplified characters, and its traditional track is a conversion, which may be localised for Taiwan
+ * (主管 where its speech has 领导, "boss"). */
+export const MAINLAND_COUNTRIES: ReadonlySet<string> = new Set(['Q148', 'Q19188', 'Q29520']);
+/** The script a Chinese film's spoken line is written in where it was made (`madeIn`, its countries of origin by
+ * Wikidata id): traditional for a film of Taiwan, Hong Kong or Macau made without the mainland; simplified otherwise,
+ * and when no country is known. */
+export function spokenScript(madeIn: readonly string[]): HanScript {
+	return madeIn.some((c) => TRADITIONAL_COUNTRIES.has(c)) && !madeIn.some((c) => MAINLAND_COUNTRIES.has(c)) ? 'Hant' : 'Hans';
 }
-/** The one of `candidates`, or the simplified of a simplified and a traditional Chinese pair; else null. */
-function onlyOne(candidates: readonly TrackChoice[], language: string): number | null {
+
+/** Conservative spoken-language defaults: the plainly labelled track, else the qualified one (labelKind), and no guessing
+ * between candidates, except that of a simplified and a traditional Chinese track, the one in the script of where the
+ * film was made (spokenScript: simplified when `madeIn` is unknown). Two plain tracks are ambiguous, not a reason to take
+ * a qualified one. */
+export function defaultSpokenSubtitles(tracks: readonly TrackChoice[], language: string, madeIn: readonly string[] = []): number | null {
+	const plain = spokenCandidates(tracks, language, 'plain');
+	return onlyOne(plain.length ? plain : spokenCandidates(tracks, language, 'qualified'), language, spokenScript(madeIn));
+}
+/** The one of `candidates`, or the one in `script` of a simplified and a traditional Chinese pair; else null. */
+function onlyOne(candidates: readonly TrackChoice[], language: string, script: HanScript): number | null {
 	if (candidates.length === 2 && language === 'zh') {
 		const scripts = candidates.map(trackScript);
-		if (scripts.includes('Hans') && scripts.includes('Hant')) return candidates[scripts.indexOf('Hans')].number;
+		if (scripts.includes('Hans') && scripts.includes('Hant')) return candidates[scripts.indexOf(script)].number;
 	}
 	return candidates.length === 1 ? candidates[0].number : null;
 }
@@ -255,6 +275,8 @@ type ChoiceInput<L extends string> = {
 	preferred?: readonly L[];
 	/** The work's original languages. */
 	originals?: readonly string[];
+	/** The work's countries of origin, by Wikidata id (spokenScript). */
+	madeIn?: readonly string[];
 	/** The viewer's choice: given (even as null), it stands, as rule "given". */
 	lang?: L | null;
 };
@@ -291,16 +313,17 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 }
 
 /** The subtitles' defaults for a spoken language already chosen: the fullest translation in the viewer's own language,
- * unless that is what's spoken (defaultSubtitles); and the spoken subtitles defaultSpokenSubtitles chooses (rules
- * "only-plain", "simplified", "qualified"), else, when no track in the language has a plain or a qualified label, the one
+ * unless that is what's spoken (defaultSubtitles; of equal Chinese tracks, the traditional one, wherever the film was
+ * made); and the spoken subtitles defaultSpokenSubtitles chooses (rules "only-plain", "simplified" or "traditional" for
+ * a Chinese pair chosen by spokenScript, "qualified"), else, when no track in the language has a plain or a qualified label, the one
  * labelled SDH (rule "sdh": its speaker names and sounds are less trouble than a transcription's mishearings); none when
  * the language is likely a dub (likelyDub), which is transcribed. */
 export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang: L | null }): Pick<TrackDecisions<L>, 'trSubs' | 'srcSubs' | 'dub'> {
 	const { text, native, lang } = input;
 	const trConsidered = text.map((t) => trackLanguage(t) !== native ? { number: t.number, score: null, note: `in ${trackLanguage(t)}` }
 		: !t.supported ? { number: t.number, score: null, note: 'unsupported' }
-		: { number: t.number, score: subtitleScore(t, native), note: `in ${native}` });
-	const tr = lang === native ? null : defaultSubtitles(text, native);
+		: { number: t.number, score: subtitleScore(t, native, 'Hant'), note: `in ${native}` });
+	const tr = lang === native ? null : defaultSubtitles(text, native, 'Hant');
 	const trSubs = { value: tr, rule: lang === native ? 'native-spoken' : tr !== null ? 'fullest' : 'none', considered: trConsidered };
 
 	const dub = !!lang && likelyDub(lang, input.originals ?? [], input.audio.map((a) => a.language));
@@ -315,9 +338,10 @@ export function chooseSubtitles<L extends string>(input: ChoiceInput<L> & { lang
 			: trackLanguage(t) !== lang ? `in ${trackLanguage(t)}` : `names another language: ${t.name}`;
 		return { number: t.number, score: null, note };
 	});
-	const src = lang && !dub ? onlyOne(pool, lang) : null;
+	const script = spokenScript(input.madeIn ?? []);
+	const src = lang && !dub ? onlyOne(pool, lang, script) : null;
 	const rule = !lang ? 'none' : dub ? 'dub'
-		: src !== null ? (chosenTier === 0 ? (pool.length === 2 ? 'simplified' : 'only-plain') : TIER_RULES[chosenTier])
+		: src !== null ? (chosenTier === 0 ? (pool.length === 2 ? (script === 'Hant' ? 'traditional' : 'simplified') : 'only-plain') : TIER_RULES[chosenTier])
 		: pool.length > 1 ? 'ambiguous' : 'none';
 	return { trSubs, srcSubs: { value: src, rule, considered: srcConsidered }, dub };
 }

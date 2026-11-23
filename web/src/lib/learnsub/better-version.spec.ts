@@ -78,3 +78,15 @@ describe('the notice seen', () => {
 		expect(() => markNoticeSeen('e')).not.toThrow();
 	});
 });
+
+describe('a Chinese family made in Hong Kong', () => {
+	const zh = { lang: 'zh', originals: ['zh'], versions: [{ kind: 'transcript' as const, level: 2 as Level }] };
+	const pair = { audio: [{ number: 1, language: 'chi' }], text: [
+		{ number: 4, language: 'chi', name: '简体中文', isDefault: false, supported: true },
+		{ number: 5, language: 'chi', name: '繁體中文', isDefault: false, supported: true }] };
+	it('would take the traditional track, and lists it first', () => {
+		expect(betterVersionTrack({ ...zh, madeIn: ['Q8646'] }, pair, viewer, ['zh'])).toBe(5);
+		expect(versionRows({ ...zh, madeIn: ['Q8646'] }, pair, viewer, ['zh'])[0]).toEqual({ kind: 'track', number: 5, filled: true });
+		expect(betterVersionTrack(zh, pair, viewer, ['zh'])).toBe(4); // its countries unknown
+	});
+});
