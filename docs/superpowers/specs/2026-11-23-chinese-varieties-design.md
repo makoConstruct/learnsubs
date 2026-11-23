@@ -138,8 +138,9 @@ One module, `learnsubs/langs/han.py`, pipeline only. The site never converts.
   stands. Measured: `s2tw` alone is wrong at 0.88 characters per 1,000; on 150 test positions it was right at 133 and
   the gloss model at 145; where the model and `s2tw` disagreed and a second model agreed with it, the model was right
   18 times of 18. About 9% of characters are such positions, so the pass is one batched call per layer. If the call
-  fails, `s2tw`'s text is kept: a rendering is never a reason for a job to fail. Curly quotation marks become
-  corner brackets.
+  fails, `s2tw`'s text is kept: a rendering is never a reason for a job to fail. Double curly quotation
+  marks become corner brackets in a line that holds Chinese characters; single ones are left alone, since the same
+  mark is the apostrophe of an English word. The forms offered to the model are Taiwan's (麵, not OpenCC's 麪).
 - A conversion that changes any line's length is not used: the layer is written with no rendering, and the trace
   says so. The figure above is from 20,749 lines, not from every phrase the tables hold.
 
