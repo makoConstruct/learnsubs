@@ -77,13 +77,10 @@ def wordgloss_answer(body: dict) -> dict:
 
 
 def vocab_answer(body: dict) -> dict:
-    """No names of the film's, and every word the tokenizer guessed one word (vocab.py's two questions); and asked by
-    vocab.ask for a traditional character's form (han_choice.py), each item's first candidate."""
+    """No names of the film's, and every word the tokenizer guessed one word (vocab.py's two questions)."""
     prompt = body["messages"][0]["content"]
     if '{"names"' in prompt:
         return chat({"names": []})
-    if '{"answers"' in prompt:
-        return chat({"answers": dict(re.findall(r"^(\d+)\. .*  candidates: (\S)", prompt, re.M))})
     return chat({"words": [{"i": int(i), "one": True} for i in re.findall(r"^(\d+): \S+   in: ", prompt, re.M)]})
 
 

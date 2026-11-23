@@ -13,7 +13,8 @@ from unittest.mock import patch
 
 import httpx
 
-from learnsubs import gloss, jev, job, langs, readings, transcribe, vocab, wordgloss
+from learnsubs import credentials, gloss, jev, job, langs, readings, transcribe, vocab, wordgloss
+from learnsubs.langs import han
 from learnsubs.sealed import unseal
 
 LANG = SimpleNamespace(code="fr", name="French", transcriber="m")
@@ -214,6 +215,8 @@ def srt(path: Path, lines: list[str]) -> None:
 # no character of it is one t2s changes.
 TRADITIONAL = ["提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一", "這裡沒有監視器嗎",
                "默念著"]
+SIMPLIFIED = ["提早拿到他们的核心财务数据", "接下来是社会时事", "就你废话多", "连续3季全球游戏线上人数第一", "这里没有监视器吗",
+              "我们吃面"]
 
 
 class SourceScriptTest(unittest.TestCase):
@@ -297,13 +300,14 @@ class SourceScriptTest(unittest.TestCase):
             job.make_source(the_job, rep, self.d, self.zh)
         self.assertEqual(seen, [("vocab.film", "Hant", True)])
 
-    def test_a_new_job_on_a_traditional_source_publishes_its_script_and_makes_its_translations_reading_it(self):
-        # The whole of step 1 as a job runs it, but for what is paid or heard, and step 2 up to its first stage: the
-        # source layer published records "Hant", and the Lang the translations are made with reads it.
+    def new_job(self, lines: list[str]) -> tuple[dict, list[str | None]]:
+        """The whole of step 1 as a job runs it on supplied subtitles of `lines`, but for what is paid or heard, and
+        step 2 up to its first stage, offline: the source layer it published, and the script of the Lang each step
+        rebuilt the source with."""
         published, scripts = [], []
 
         def as_srt(path, out, lang=None, other=None):
-            srt(out, TRADITIONAL)
+            srt(out, lines)
             return []
 
         def command(args, **kwargs):
@@ -340,13 +344,27 @@ class SourceScriptTest(unittest.TestCase):
                 patch.object(job, "coarse_sync", return_value={}), patch.object(vocab, "film", lambda lang, d, **k: lang), \
                 patch.object(job, "upload_layers", upload_layers), patch.object(job, "rebuilt", rebuilt), \
                 patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), \
-                self.assertRaises(Stop):
+                credentials.offline(), self.assertRaises(Stop):
             job.run(the_job, rep)
         self.assertEqual([list(layers) for layers in published], [["source"]])
-        source = published[0]["source"]
+        return published[0]["source"], scripts
+
+    def test_a_new_job_on_a_traditional_source_publishes_its_script_and_makes_its_translations_reading_it(self):
+        # The source layer published records "Hant", and the Lang the translations are made with reads it.
+        source, scripts = self.new_job(TRADITIONAL)
         self.assertEqual((source["script"], source["texts"]), ("Hant", TRADITIONAL))
         self.assertEqual(source["scripts"]["Hans"]["texts"][:2], ["提早拿到他们的核心财务数据", "接下来是社会时事"])
         self.assertEqual(scripts, ["Hant", "Hant"])
+
+    def test_a_new_job_on_a_simplified_source_carries_traditional_without_asking_a_model(self):
+        # The rendering is s2tw's: an offline run sends nothing for it. SIMPLIFIED is TRADITIONAL's first five lines in
+        # simplified characters, and "we eat noodles", whose 面 s2tw writes as 麵: 20 characters only simplified
+        # writes, so the script is the lines', not Chinese's default.
+        source, scripts = self.new_job(SIMPLIFIED)
+        self.assertEqual((source["script"], source["texts"]), ("Hans", SIMPLIFIED))
+        self.assertEqual(source["scripts"], {"Hant": {"texts": [han.to_hant(line) for line in SIMPLIFIED]}})
+        self.assertEqual(source["scripts"]["Hant"]["texts"][-1], "我們吃麵")
+        self.assertEqual(scripts, ["Hans", "Hans"])
 
     def reopened(self, kind: str, layer: dict) -> str | None:
         """The script of the Lang a job of `kind` makes its translations with, from `layer`, the stored source it

@@ -156,8 +156,9 @@ def hybrid_source(name: str, out: Path):
     own (hybrids.call) on both variants' sources and their comparison (hybrids.py's contract), what it printed put in
     the align stage's log (kind "stderr") and its module's file and SHA-256 noted (trace kind "hybrid.code"), its value
     checked (hybrids.checked), written as the job's src.srt and src_aligned.json (write_source) and published as a job
-    publishes a source (job.publish_source), in the align stage. Raises for a comparison that isn't there, a hybrid
-    that gave no source (hybrids.HybridError) or raised, and whatever the check or the layer raise."""
+    publishes a source (job.publish_source, read in the script job.source_script finds), in the align stage. Raises
+    for a comparison that isn't there, a hybrid that gave no source (hybrids.HybridError) or raised, and whatever the
+    check or the layer raise."""
     def make(spec: dict, rep: Reporter, d: Path, lang) -> dict:
         rep.stage("align")
         trace.note("stage", id="align", state="active")
@@ -180,6 +181,8 @@ def hybrid_source(name: str, out: Path):
         value = hybrids.checked(answer["source"], lang.code)
         write_source({**value, "lang": lang.code}, d)
         rep.log("align", f"{name}: {len(value['cues'])} lines, {sum(len(c['words']) for c in value['cues'])} words")
+        # in the script its lines are in, as job.make_source decides a source's, so a Chinese hybrid's layer records it
+        lang = langs.in_script(lang, job.source_script(lang, d))
         return job.publish_source(spec, rep, d, lang, json.loads((d / "src_aligned.json").read_text()), HYBRID,
                                   {"hybrid": name})
     return make

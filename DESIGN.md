@@ -408,13 +408,15 @@ them. A source's is decided before its lines are split into words, and `langs/zh
 script is stored beside it (`scripts`), every line as long in code points as its stored one, so words' runs and readings
 apply to both (`learnsubs/langs/han.py`, OpenCC 1.4.2). Traditional to simplified is `t2s` with 著 as the particle 着
 where it is one, which `t2s` leaves: 27 of its 29 differences from Link Click's official simplified track in 7,041
-characters. Simplified to traditional is one to many (发 is 發 or 髮), and `s2tw` alone is wrong at 0.88 characters in
-1,000, so at each character with several forms the gloss model chooses among them given the line (`han_choice.py`; on
-150 such places `s2tw` was right at 133 and the model at 145), paid with the step's other questions to a model; a
-word's gloss is converted on its own, without it. A model that fails leaves `s2tw`'s character, and a conversion that
-would change a line's length leaves the layer in one script (neither conversion changed one on the 20,749 lines
-measured): neither fails a job. Layers made before this record no script and are read as they always were. The site carries both fields
-through when it assembles a learnsub, and reads neither yet.
+characters. Simplified to traditional is one to many (发 is 發 or 髮), and is `s2tw` alone, Taiwan's forms, wrong at
+0.88 characters in 1,000 against the official traditional tracks, always at a character with several forms. A pass in
+which the gloss model chose among the forms at each such character, given its line, was built and removed: on a whole
+film (Link Click S01E01) it fixed 2 characters and broke 7, and `s2tw` matched the official track at 197 of 199
+positions to its 193. A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
+conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
+23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
+Layers made before this record no script and are read as they always were. The site accepts both fields and reads
+neither yet: when it assembles a learnsub it drops `script`, and a source's `scripts`.
 
 ## Debugger
 

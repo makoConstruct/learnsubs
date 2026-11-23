@@ -56,8 +56,7 @@ ENGINES = {
     # thousands are grouped as its language writes them (Hebrew 5,000, German 5.000: spaced.spell_numbers), in the
     # letters the aligner is given and Korean's romanisation shown. han-1 (here and for supplied subtitles): a Chinese
     # source records the script its lines are in and carries them in the other (layers.py, langs/han.py: OpenCC 1.4.2's
-    # t2s with 著 as the particle 着, or s2tw with the gloss model's choice at each simplified character with several
-    # traditional forms, han_choice.py)
+    # t2s with 著 as the particle 着, or s2tw alone)
     "align-transcript": "transcriber-timestamps frames-1 words-3 han-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
@@ -86,7 +85,7 @@ ENGINES = {
     # 8 lines before a batch and 3 after it. script-1: a Chinese batch with more characters only its other script writes
     # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
-    # source does (han-1), with its word glosses converted one at a time, with no model
+    # source does (han-1), with its word glosses converted one at a time
     "gloss": "prompt-2 turns-1 script-2",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word

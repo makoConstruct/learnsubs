@@ -26,7 +26,7 @@ from tests.debug_stubs import vocab_answer
 
 
 SRT = "1\n00:00:01,000 --> 00:00:02,000\n{}\n"
-LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", asks=(None, None))
+LANG = SimpleNamespace(code="fr", name="French", clean=clean_tr, cue_sep=" ", asks=(None, None), script=None)
 FIXTURES = Path(__file__).parent / "fixtures"
 # The units a job made at ad975da, before a job made its source first (resolved), written by that code: what a job
 # makes from its stored source is held to it.
@@ -452,10 +452,10 @@ class PipelineTranslationsTest(unittest.TestCase):
         # Step 2 makes its translations from those words, and never splits the source again
         self.assertEqual({tuple(u["src"]) for u in uploaded["gloss"]["units"]},
                          {tuple(range(len(uploaded["source"]["words"])))})
-        # what the model was asked about the film's words is spent as reading aids are, and so is its choice of the
-        # traditional form of 别, 干 and 了 for the source's rendering (han_choice.py, the stub's first candidate each)
-        self.assertEqual(self.vocab_asked, 4)  # its names, the words it guessed twice, and the forms
-        self.assertEqual(self.spent[:6], [("transcribe", 0.03, True), *[("readings", 0.0001, False)] * 4, ("gloss", 0.01, True)])
+        # what the model was asked about the film's words is spent as reading aids are
+        self.assertEqual(self.vocab_asked, 3)  # its names, and the words it guessed twice
+        self.assertEqual(self.spent[:5], [("transcribe", 0.03, True), *[("readings", 0.0001, False)] * 3, ("gloss", 0.01, True)])
+        # the source's rendering in traditional characters is s2tw's, and asks the model nothing
         self.assertEqual((uploaded["source"]["script"], uploaded["source"]["scripts"]),
                          ("Hans", {"Hant": {"texts": ["程小時，別幹傻事了。"]}}))
         self.assertNotIn("script", uploaded["gloss"])  # an English gloss
@@ -565,8 +565,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         could ever be added to, so it fails its job before it is published."""
         real = layers.source_layer
 
-        def damaged(d, lang, aligned, hant=None):
-            source = real(d, lang, aligned, hant)
+        def damaged(d, lang, aligned):
+            source = real(d, lang, aligned)
             source["cues"][0][2] = "00000000"  # not the crc of its line: the rebuild doesn't give the stored lines back
             return source
 

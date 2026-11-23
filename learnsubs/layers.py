@@ -10,10 +10,8 @@ in both. Either layer may keep the film's signs put on its timeline (`signs`, wi
 language. Each gives a layer or raises, so what doesn't fit is reported rather than damaged; a rendering in the other
 script is never a reason to raise. web/src/lib/learnsub/layers.ts reads them."""
 from pathlib import Path
-from typing import Callable
 
 from . import langs, trace
-from .credentials import Offline
 from .langs import han, scripts
 from .text import _core, canon, load_cues
 from .timings import bare, crc, rebuild, signs_fit, spans, validate_v3
@@ -45,7 +43,7 @@ def _identity(ref, reading):
     return (cue, tuple(runs), start, end) if runs else (cue, (), start, end, tuple(reading))
 
 
-def source_layer(d: Path, lang, aligned: dict, hant: Callable[[list[str]], list[str]] | None = None) -> dict:
+def source_layer(d: Path, lang, aligned: dict) -> dict:
     """The source layer of d/src.srt and its aligned source (the value of src_aligned.json).
 
     A line keeps its text, as timings.export writes it, its shift (`shifts`, s: how far alignment found the file's
@@ -57,8 +55,7 @@ def source_layer(d: Path, lang, aligned: dict, hant: Callable[[list[str]], list[
 
     Where `lang` reads one of its language's scripts (Lang.script, as job.make_source decides it for the film), the
     layer records it (`script`) and carries its lines in the other (`scripts`: {"Hans" or "Hant": {"texts"}}), where
-    converting changes a line and keeps every line's length (_han_rendering). hant: simplified lines in traditional
-    characters, all of a layer's at once (a job's: han_choice.chosen); None, han.to_hant of each."""
+    converting changes a line and keeps every line's length (_han_rendering)."""
     cues, lines = load_cues(d / "src.srt", lang.clean), aligned["cues"]
     if [c.text for c in cues] != [line["text"] for line in lines]:
         raise ValueError("the aligned source's lines aren't the source subtitles' lines")
@@ -79,19 +76,19 @@ def source_layer(d: Path, lang, aligned: dict, hant: Callable[[list[str]], list[
              "cues": [[*(round((line[t] - shift) * 1000) for t in ("start", "end")), crc(text)]
                       for line, shift, text in zip(lines, shifts, texts)],
              "shifts": shifts, "texts": texts, "words": words}
-    if (script := getattr(lang, "script", None)) is None:  # one script, or a Lang no script was decided for
+    if (script := lang.script) is None:  # one script, or a Lang no script was decided for
         return layer
-    rendered = _han_rendering(layer, script, hant, "source")
+    rendered = _han_rendering(layer, script, "source")
     return {**layer, "script": script,
             **({"scripts": {rendered[0]: {"texts": rendered[1]}}} if rendered else {})}
 
 
-def translation_layer(source: dict, exported: dict, hant: Callable[[list[str]], list[str]] | None = None) -> dict:
+def translation_layer(source: dict, exported: dict) -> dict:
     """The one translation of `exported` (timings.export) as a layer on `source`, a source layer, which doesn't
     change: its units refer to the source's words by index, each found by its line, runs and times (one without runs,
     by its reading too). A word the source doesn't have raises: exported from that very source, it should have them
     all. A word's reading stays with the source. In a language with a second script, or with two Han scripts, the
-    layer has its lines in the other too (_second_script; hant as source_layer takes it)."""
+    layer has its lines in the other too (_second_script)."""
     validate_v3(exported)
     if exported["source"]["cues"] != source["cues"] or exported["source"].get("texts") != source["texts"]:
         _invalid("the translation was made from another source")
@@ -118,7 +115,7 @@ def translation_layer(source: dict, exported: dict, hant: Callable[[list[str]], 
     # The export's `provenance` repeats `kind`, and isn't stored.
     layer = {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
              "cues": tr["cues"], "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
-    return {**layer, **_second_script(layer, hant)}
+    return {**layer, **_second_script(layer)}
 
 
 def with_signs(layer: dict, signs: dict[str, list[list]]) -> dict:
@@ -134,8 +131,10 @@ def with_signs(layer: dict, signs: dict[str, list[list]]) -> dict:
 def check_scripts(layer: dict) -> None:
     """Raises ValueError unless each of the layer's renderings in another script (`scripts`) has as many lines as the
     layer, each a string as long in code points as its stored line: what a Han rendering holds to, since its words
-    sit at the stored text's positions (and what the site's validateV3 refuses a source layer's for). Serbian's Latin
-    lines have lengths of their own, with their words placed in them (`tr`), and are not held to it."""
+    sit at the stored text's positions. It holds every rendering to both, so it is for a Han layer's: Serbian's Latin
+    lines have lengths of their own, with their words placed in them (`tr`), and would fail it. The site's validateV3
+    checks only a translation's `scripts` (a line for each of its cues, and each word's runs inside its line), and
+    never sees a source layer's."""
     texts = layer["texts"]
     for code, entry in layer.get("scripts", {}).items():
         lines = entry.get("texts") if isinstance(entry, dict) else None
@@ -146,35 +145,25 @@ def check_scripts(layer: dict) -> None:
                 _invalid(f"{code} texts: line {i} isn't a line as long as its stored one")
 
 
-def _han_rendering(layer: dict, script: str, hant, what: str) -> tuple[str, list[str]] | None:
-    """The other script's code and the layer's lines in it (han.rendering from `script`, `hant` converting to
-    traditional), checked (check_scripts); None where converting changes no line. None too, noted in the trace
-    (`script.rendering`, kept False, and why), where converting changes a line's length, `hant` raises or the lines
-    fail the check: a rendering is never a reason for a layer, or a job, to fail. An offline run's unsent request
-    (credentials.Offline) is raised, as it is everywhere, so that the stage that needed it fails. what: the layer, in
-    the note ("source", or a translation's language)."""
-    texts, made = layer["texts"], []
-
-    def converted(lines):  # kept, to say why han.rendering gave none
-        made.append(hant(lines) if hant else [han.to_hant(line) for line in lines])
-        return made[-1]
+def _han_rendering(layer: dict, script: str, what: str) -> tuple[str, list[str]] | None:
+    """The other script's code and the layer's lines in it (han.rendering from `script`), checked (check_scripts);
+    None where converting changes no line. None too, noted in the trace (`script.rendering`, kept False, and why),
+    where converting changes a line's length, raises or gives lines that fail the check: a rendering is never a reason
+    for a layer, or a job, to fail. what: the layer, in the note ("source", or a translation's language)."""
+    texts = layer["texts"]
 
     def dropped(why: str) -> None:
         trace.note("script.rendering", layer=what, script=script, kept=False, why=why)
 
     try:
-        rendered = han.rendering(texts, script, converted)
-    except Offline:
-        raise
+        rendered = han.rendering(texts, script)
     except Exception as e:
         dropped(f"{type(e).__name__}: {e}")
         return None
     if rendered is None:
         if trace.active():  # no line changed, or a length did: only the second is said
-            out = made[0] if made else [han.to_hans(text) for text in texts]
-            if len(out) != len(texts):
-                dropped(f"converting gives {len(out)} lines for {len(texts)}")
-            elif changed := sum(len(a) != len(b) for a, b in zip(texts, out)):
+            convert = han.to_hans if script == "Hant" else han.to_hant
+            if changed := sum(len(text) != len(convert(text)) for text in texts):
                 dropped(f"converting changes the length of {changed} of {len(texts)} lines")
         return None
     try:
@@ -185,16 +174,15 @@ def _han_rendering(layer: dict, script: str, hant, what: str) -> tuple[str, list
     return rendered
 
 
-def _han_script(layer: dict, hant) -> dict:
+def _han_script(layer: dict) -> dict:
     """The Chinese translation `layer`'s script, as its `script` field: han.script_of its lines, with the language's
     own where they don't tell (a gloss's batch in the other script is asked for again before it is a layer, so for a
     gloss it is the script the model was asked to write). And where there is one (_han_rendering), its rendering in
     the other, as the `scripts` field has a second script: every line converted, each unit's `tr` as it is (its places
     are the same in both), and where some unit has glosses, each unit's glosses converted one string at a time by
-    han.to_hant or han.to_hans, never by the model, since a word's gloss has no line to judge its characters by
-    (`glosses`, None for a unit without)."""
+    han.to_hant or han.to_hans (`glosses`, None for a unit without)."""
     script = han.script_of(layer["texts"], langs.info(layer["language"])["script"])
-    rendered = _han_rendering(layer, script, hant, layer["language"])
+    rendered = _han_rendering(layer, script, layer["language"])
     if rendered is None:
         return {"script": script}
     other, texts = rendered
@@ -205,7 +193,7 @@ def _han_script(layer: dict, hant) -> dict:
     return {"script": script, "scripts": {other: entry}}
 
 
-def _second_script(layer: dict, hant=None) -> dict:
+def _second_script(layer: dict) -> dict:
     """The translation `layer` in its language's second script (languages.json `second`), as the layer's `scripts`
     field: every line converted, and for each unit its `tr` references with their runs placed in the converted
     line; where some unit has glosses, each unit's glosses converted as the lines are (`glosses`, None for a unit
@@ -213,7 +201,7 @@ def _second_script(layer: dict, hant=None) -> dict:
     has one script, or where converting changes no line (Serbian already in Latin letters). A language whose text may
     be in either of two Han scripts (its entry's `scripts`) records which, and carries the other (_han_script)."""
     if langs.REGISTRY.get(layer["language"], {}).get("scripts"):
-        return _han_script(layer, hant)
+        return _han_script(layer)
     second = langs.second(layer["language"])
     if not second:
         return {}

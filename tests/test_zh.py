@@ -513,6 +513,14 @@ class ByLayerScript(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Latn"):
             langs.in_script(ZH, "Latn")
 
+    def test_a_lang_in_one_script_is_not_put_in_the_other(self):
+        # in_script is given the language's own Lang (langs.get): one already reading traditional, asked for
+        # simplified, would keep its traditional rules under a simplified name
+        hant = langs.in_script(ZH, "Hant")
+        with self.assertRaisesRegex(ValueError, "reads Hant already, not Hans"):
+            langs.in_script(hant, "Hans")
+        self.assertIs(langs.in_script(hant, "Hant"), hant)
+
 
 if __name__ == "__main__":
     unittest.main()

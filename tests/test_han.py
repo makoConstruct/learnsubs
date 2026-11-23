@@ -3,6 +3,7 @@ import json
 import unittest
 from importlib.metadata import version
 from pathlib import Path
+from unittest.mock import patch
 
 from opencc import OpenCC
 
@@ -13,6 +14,7 @@ from learnsubs.langs import han
 # holds lines s2tw writes as the traditional track does (of e4-conversion's q9 items, where s2tw's pick at a
 # one-to-many position was the track's), `to_hans` lines to_hans writes as the simplified track does, nine of them
 # with 著 as the particle. Neither film's tracks have 著名 or 顯著: Converting.test_to_hans holds those.
+# `to_hant_wrong` holds where s2tw's pick is not the track's (KnownLimits).
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "han.json").read_text())
 
 
@@ -35,19 +37,6 @@ class Tables(unittest.TestCase):
     def test_six_hong_kong_characters_count_for_neither_script(self):
         for c in "晒吓响糍恒咤":
             self.assertNotIn(c, langs.HAN_ONLY["Hans"]); self.assertNotIn(c, langs.HAN_ONLY["Hant"])
-
-    def test_one_to_many(self):
-        self.assertEqual(han.MANY["发"], "發髮")
-        self.assertIn("麵", han.MANY["面"]); self.assertIn("面", han.MANY["面"])
-        self.assertNotIn("你", han.MANY)
-        self.assertEqual(han.many("我吃面"), [(2, han.MANY["面"])])
-
-    def test_every_one_to_many_character_s_forms_hold_what_s2tw_writes(self):
-        # MANY's forms are Taiwan's (STCharacters' 麪 as TWVariants' 麵), so to_hant's character is always among them
-        s2tw = OpenCC("s2tw")
-        for c, forms in han.MANY.items():
-            with self.subTest(c=c):
-                self.assertIn(s2tw.convert(c), forms)
 
 
 class ScriptOf(unittest.TestCase):
@@ -74,9 +63,11 @@ class ScriptOf(unittest.TestCase):
 class Converting(unittest.TestCase):
     def test_the_fixture(self):
         for s, t in FIXTURE["to_hant"]:
-            self.assertEqual(han.to_hant(s), t)
+            with self.subTest(simplified=s):
+                self.assertEqual(han.to_hant(s), t)
         for t, s in FIXTURE["to_hans"]:
-            self.assertEqual(han.to_hans(t), s)
+            with self.subTest(traditional=t):
+                self.assertEqual(han.to_hans(t), s)
 
     def test_to_hans(self):
         self.assertEqual(han.to_hans("跟著我"), "跟着我")
@@ -103,6 +94,19 @@ class Converting(unittest.TestCase):
             self.assertEqual(len(han.to_hans(text)), len(text)); self.assertEqual(len(han.to_hant(text)), len(text))
 
 
+class KnownLimits(unittest.TestCase):
+    def test_the_sixteen_places_s2tw_picks_the_wrong_form(self):
+        # s2tw alone is wrong at 0.88 characters per 1,000 against the official traditional tracks; these are the 16
+        # found (e4-conversion). A model's choice among the forms fixed most of them and broke more elsewhere on a
+        # whole film (Link Click S01E01: 2 fixed, 7 broken), so the rendering is s2tw's. If OpenCC comes to get one
+        # right this fails, and the row can go.
+        self.assertEqual(len(FIXTURE["to_hant_wrong"]), 16)
+        for line, pos, got, want in FIXTURE["to_hant_wrong"]:
+            with self.subTest(line=line):
+                self.assertEqual(han.to_hant(line)[pos], got)
+                self.assertNotEqual(got, want)
+
+
 class Rendering(unittest.TestCase):
     def test_each_way(self):
         self.assertEqual(han.rendering(["跟著我", "OK"], "Hant"), ("Hans", ["跟着我", "OK"]))
@@ -111,11 +115,10 @@ class Rendering(unittest.TestCase):
     def test_nothing_changes(self):
         self.assertIsNone(han.rendering(["OK", "你好"], "Hans"))
 
-    def test_the_callers_converter_is_used_from_simplified(self):
-        self.assertEqual(han.rendering(["面"], "Hans", hant=lambda lines: ["麵"]), ("Hant", ["麵"]))
-
     def test_a_changed_length_is_no_rendering(self):
-        self.assertIsNone(han.rendering(["面条"], "Hans", hant=lambda lines: ["麵"]))
+        # Neither conversion has changed a line's length on the lines measured, so a converter that does is stood in
+        with patch.object(han, "to_hant", lambda line: "麵"):
+            self.assertIsNone(han.rendering(["面条"], "Hans"))  # "noodles"
 
 
 if __name__ == "__main__":

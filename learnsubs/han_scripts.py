@@ -1,6 +1,6 @@
 """Builds langs/han_scripts.json, the characters only one of Chinese's two scripts writes, which langs.wrong_script
-tells a gloss in the wrong one by and langs/han.script_of a text's script, and the simplified characters that stand for
-more than one traditional one as Taiwan writes them (langs/han.MANY), from OpenCC's character tables (Apache 2.0, ATTRIBUTIONS.md):
+tells a gloss in the wrong one by and langs/han.script_of a text's script, from OpenCC's character tables (Apache 2.0,
+ATTRIBUTIONS.md):
 
     uv run python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary
 
@@ -48,21 +48,7 @@ def build(where: Path) -> dict:
                       "release 1.4.2 (data/dictionary)",
             "licence": "Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0",
             "made": "learnsubs/han_scripts.py",
-            "only": {"Hans": "".join(sorted(hans)), "Hant": "".join(sorted(hant))},
-            "many": many(st, t["TWVariants"])}
-
-
-def many(st: dict[str, list[str]], tw: dict[str, list[str]]) -> dict[str, str]:
-    """Each simplified character with more than one traditional form as Taiwan writes it, to those forms in
-    STCharacters' order: the forms s2tw (langs/han.to_hant) can write, so the ones a model may choose among. A form
-    with a Taiwan variant is that variant (麪 is 麵 "noodles", 喫 is 吃 "eat"), so 面 has 面 and 麵, and 吃, whose
-    forms 喫 and 吃 are both 吃 in Taiwan, has one and is left out."""
-    out = {}
-    for c, forms in st.items():
-        taiwan = list(dict.fromkeys(tw[f][0] if f in tw else f for f in forms))
-        if len(c) == 1 and len(taiwan) > 1:
-            out[c] = "".join(taiwan)
-    return out
+            "only": {"Hans": "".join(sorted(hans)), "Hant": "".join(sorted(hant))}}
 
 
 if __name__ == "__main__":
@@ -70,5 +56,4 @@ if __name__ == "__main__":
         sys.exit("usage: python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary")
     data = build(Path(sys.argv[1]))
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=0) + "\n")
-    print(f"{len(data['only']['Hans'])} simplified and {len(data['only']['Hant'])} traditional characters, and "
-          f"{len(data['many'])} with more than one traditional form, to {OUT}")
+    print(f"{len(data['only']['Hans'])} simplified and {len(data['only']['Hant'])} traditional characters to {OUT}")
