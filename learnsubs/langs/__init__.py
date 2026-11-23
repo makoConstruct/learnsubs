@@ -168,11 +168,6 @@ def judge_variety(code: str, lines: list[str]) -> tuple[str | None, str | None]:
     return label, None if label in CANTONESE_PASSES else f"cantonesedetect labels the lines {label}, not cantonese"
 
 
-def wrong_variety(code: str, lines: list[str]) -> str | None:
-    """Why `lines`, a batch written in language `code`, are not in its variety, or None (judge_variety)."""
-    return judge_variety(code, lines)[1]
-
-
 def info(code: str) -> dict:
     """languages.json's entry for `code`: name, aliases, script, and rtl and segmenter where they apply."""
     return REGISTRY[code]

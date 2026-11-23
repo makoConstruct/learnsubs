@@ -8,14 +8,15 @@ over 郭志斌. yue.spelt matches such a name to the characters a line writes, a
 
 Where the table comes from: written by Claude (2026-11-24) from its own knowledge of that romanisation and of Hong Kong
 names as they are written in English, the commonest first; no outside dataset was used and no list copied, so there is
-nothing to attribute. An entry its writer was not sure of says `# unsure` and why; a reviewer read every such entry and
-a sample of 30 others (.superpowers/sdd/2026-11-24-chinese-varieties-4b-cantonese-vocabulary/task-4-report.md). A
-character that has a surname reading and another (曾 Tsang, the surname, and cang4 "once"; 區 Au and keoi1 "district")
-is listed by its surname's spelling in SURNAMES, for a character's Jyutping form is its usual reading's only
-(spellings): a name's reading that is not the usual one is here or nowhere (單 Sin, not daan1; 易 Yik, not ji6; 平 Ping,
-not peng4). A spelling equal to the character's toneless Jyutping is listed too where Hong Kong writes it so (文 Man),
-though spellings would give it anyway. A wrong or missing entry costs a name: its characters are not matched to the
-translation's spelling, and the word is cut as the splitter cuts it.
+nothing to attribute. An entry its writer was not sure of says `# unsure` and why; a reviewer read the 16 such entries
+and 60 others drawn at random, and found none wrong (progress.md in
+.superpowers/sdd/2026-11-24-chinese-varieties-4b-cantonese-vocabulary); two `# unsure` entries were added after that
+read and no reviewer has read them (卜 Pok, 勳 Fun). A character that has a surname reading and another (曾 Tsang, the
+surname, and cang4 "once"; 區 Au and keoi1 "district") is listed by its surname's spelling in SURNAMES, for a character's
+Jyutping form is its usual reading's only (spellings): a name's reading that is not the usual one is here or nowhere (單
+Sin, not daan1; 易 Yik, not ji6; 平 Ping, not peng4). A spelling equal to the character's toneless Jyutping is listed too
+where Hong Kong writes it so (文 Man), though spellings would give it anyway. A wrong or missing entry costs a name: its
+characters are not matched to the translation's spelling, and the word is cut as the splitter cuts it.
 
 What it finds of real names (tests/fixtures/yue_names/public_names.tsv, 178 Hong Kong public figures, 173 with a given
 name of two characters or more; measured 2026-11-24): 141 given names with the table as first written, 144 once the 13
@@ -23,8 +24,10 @@ characters a reviewer named were added (柱, 燊, 霞 among them, all three in t
 18 characters of the set's missed names were added. That last figure is measured on the set the table was extended
 from, so it overstates what the table finds of other names. The 13 still missed are spelt against the convention (Tung
 Chee-hwa 董建華, To Kun-sun 涂謹申, Leung Kwan-yuen 梁君彥, Tsang Yok-sing 曾鈺成). Applying the convention (hk) to every
-character's reading found 159 of 173 at 141's table, but let particles spell English words: 343 false matches on
-19,000 lines against 3.
+character's reading found 159 of 173 at 141's table, but let particles spell English words: 343 false matches
+against the table's 3, on 19,087 real lines (The Last Dance's subtitles, Qwen's transcripts of both films' excerpts,
+E8's Tatoeba and UD Cantonese-HK sets, HKCanCor's 16,162: work/chinese-varieties-4b/names2); tests/test_yue.py counts
+the table's 3 again on HKCanCor's 16,162 lines alone.
 """
 import functools
 import re
@@ -553,14 +556,14 @@ def spellings(chars: str) -> frozenset[str]:
     spellings in SURNAMES and GIVEN in lower case, hyphens and spaces removed ("auyeung"), and for one character its
     usual Jyutping reading without its tone (曾: tsang, the surname, and cang, "once").
 
-    Only the usual reading, not each of ToJyutping's candidates: rare readings of particles spell English words (呢
-    li1 and 係 e6 "Lie", 難 no4 and 呢 ne1 "None", 咪 mi1 and 呢 "Mine"). Measured 2026-11-24 with yue.spelt, no time
-    window, over 18,000 real Cantonese lines (The Last Dance's subtitles, Qwen's transcripts of both films' excerpts,
-    E8's Tatoeba and UD Cantonese-HK sets, HKCanCor), the keys being the capitalised words of real English subtitles
+    Only the usual reading, not each of ToJyutping's candidates: rare readings of particles spell English words (呢 li1
+    and 係 e6 "Lie", 難 no4 and 呢 ne1 "None", 咪 mi1 and 呢 "Mine"). Measured 2026-11-24 with yue.spelt, no time window,
+    over 19,087 real Cantonese lines (The Last Dance's subtitles, Qwen's transcripts of both films' excerpts, E8's
+    Tatoeba and UD Cantonese-HK sets, HKCanCor's 16,162), the keys being the capitalised words of real English subtitles
     (Another World, Link Click e01-e03), of the model's English glosses of the excerpts, and 252 common English words:
-    96 false matches with every candidate, 10 with the usual reading only, and every right one kept (43 Hong Kong
-    names: the same 59 right; work/chinese-varieties-4b/names). A character the table lacks is spelt by its
-    Jyutping only: a reason to grow the table, not to apply the convention to every character (the module's header)."""
+    96 false matches with every candidate, 10 with the usual reading only, and every right one kept (43 Hong Kong names:
+    the same 59 right; work/chinese-varieties-4b/names). A character the table lacks is spelt by its Jyutping only: a
+    reason to grow the table, not to apply the convention to every character (the module's header)."""
     forms = {re.sub(r"[^a-z]", "", s.lower()) for s in (*SURNAMES.get(chars, ()), *GIVEN.get(chars, ()))}
     if len(chars) == 1:
         forms.update(_jyutping(chars))
@@ -569,9 +572,10 @@ def spellings(chars: str) -> frozenset[str]:
 
 # ---------- the convention, by rule (hk) ----------
 # How the Hong Kong Government writes a Jyutping syllable, initial and final apart, each rule with a name it spells.
-# Not used to match (spellings): over 18,000 real lines it made particles spell English words (啊 aa3 as "ah" after 嘢
-# je5: "Yeah" 171 times), 343 false matches against 3 (task-4-report.md, "Fix round 1"). It checks the table: every
-# spelling the table gives is the rule's for one of the character's readings, or a known exception (tests/test_yue.py).
+# Not used to match (spellings): over 19,087 real lines (those of spellings) it made particles spell English words (啊
+# aa3 as "ah" after 嘢 je5: "Yeah" 171 times), 343 false matches against the table's 3 (task-4-report.md, "Fix round 1";
+# work/chinese-varieties-4b/names2). It checks the table: every spelling the table gives is the rule's for one of the
+# character's readings, or a known exception (tests/test_yue.py).
 _INITIALS = ("gw", "kw", "ng", "b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "w", "z", "c", "s", "j")
 _INITIAL = {
     "": ("",), "m": ("m",), "f": ("f",), "n": ("n",), "l": ("l",), "h": ("h",), "w": ("w",), "ng": ("ng",),  # 吳 Ng 顏 Ngan

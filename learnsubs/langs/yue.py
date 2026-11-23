@@ -425,10 +425,10 @@ def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dic
         if not _is_guess(a, word):
             continue
         s, e, _ = word
-        parts = verdicts.get(text[s:e])
+        parts = verdicts.get(text[s:e])  # a verdict only if its parts spell the guess as written, as zh.knowing's
         lengths = [len(p) for p in parts] if isinstance(parts, list) and parts and all(
-            isinstance(p, str) and p for p in parts) else None
-        if not lengths or sum(lengths) != e - s:
+            isinstance(p, str) and p for p in parts) and "".join(parts) == text[s:e] else None
+        if not lengths:
             lengths = _unglue(a[s:e], own)[0]
         elif lengths == [2]:
             whole.add((s, e))
@@ -463,8 +463,7 @@ def knowing(names: dict, words: dict | None = None):
     spelling, zh.knowing).
     words: the words guessed (guessed), each with its parts: itself when it is one word, else what it is cut into,
     at every place it stands (機嚟 as 機|嚟). No verdict changes a word beside its guess: 司 of 司|機嚟 "driver" and a
-    particle stays as PyCantonese cut it. A guess not in `words`, or whose parts are not as long as it, goes by
-    unglued.
+    particle stays as PyCantonese cut it. A guess not in `words`, or whose parts don't spell it, goes by unglued.
     Then a surname (yue_names.SURNAMES) standing alone just before a name of 2 characters, or a guess of 2 its verdict
     kept whole, is one word with it (陳|大文 "Chan Tai-man" to 陳大文), never over 4 characters. Numbers and Latin
     words are cut as tokenize cuts them."""

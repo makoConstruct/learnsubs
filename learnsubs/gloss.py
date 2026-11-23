@@ -6,11 +6,14 @@ batches, each with the lines just before and after it for context. The prompt na
 answer in another script is asked for again (langs.wrong_script): on 2026-11-10 the model wrote Serbian in Latin
 letters every time it wasn't told, and answered one of two identical Georgian requests in Russian (work/gloss-script);
 told to write simplified Chinese characters, it wrote 3 batches of 141 in traditional (alicesteve-s01e01-en, s01e02-en).
-A gloss asked for in Cantonese is also checked to be Cantonese (langs.wrong_variety: cantonesedetect on the batch), as
+A gloss asked for in Cantonese is also checked to be Cantonese (langs.judge_variety: cantonesedetect on the batch), as
 the model often writes standard written Chinese, in the same traditional characters, instead: on E6's 30-line batches,
 1 false alarm in 48 good batches and every batch with 6 or more written-Chinese lines in 30 caught
-(work/chinese-support/experiments/e6-gloss, out/gate.md); a batch with no marker of either (neutral) passes too, with
-its figures at langs.CANTONESE_PASSES. A batch it doesn't find Cantonese is asked again as one in the wrong script is,
+(work/chinese-support/experiments/e6-gloss, out/gate.md); in a real run, glossing a 495-line English episode into
+Cantonese (Alice and Steve S01E01), 16 of 17 batches passed first time and 1 natural batch was labelled mixed four
+times and kept (probably for 的確 "indeed", which uses a written-Chinese particle): 1 false alarm in 17, at a cost of 3
+extra requests (work/chinese-varieties-4b/step4); a batch with no marker of either (neutral) passes too, with its
+figures at langs.CANTONESE_PASSES. A batch it doesn't find Cantonese is asked again as one in the wrong script is,
 but when the tries run out the last answer in the right script is kept: the check errs on short lines, and a gloss
 shouldn't fail on it. A Cantonese batch's answer is cached under the request it answered, or, kept, under the last; a
 run that finds it there, paying or not, asks for none before it.
@@ -134,8 +137,10 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     where = lambda b: CACHE / f"{hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()}.json"
-    # A batch whose variety is checked: where each of its requests' answers is cached (the first has no seed). Only one
-    # answer of a batch is ever cached, so one under a later request means the run that cached it couldn't use those
+    # A batch whose variety is checked: where each of its requests' answers is cached (the first has no seed). This code
+    # caches one answer a batch, but in a cache code without the check wrote to, an answer under the first request can
+    # sit beside one this code cached under a later request after reading the first and finding it not Cantonese: each
+    # is read in turn. Either way, an answer under a later request means the run that cached it couldn't use those
     # before it: a run that pays isn't charged for them again, as an offline one isn't.
     ahead = (([where(body)] + [where({**body, "seed": a}) for a in range(1, ANSWERS)])
              if langs.checks_variety(tr.code) else ())

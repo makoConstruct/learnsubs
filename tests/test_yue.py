@@ -466,7 +466,8 @@ class HongKongSpellingTest(unittest.TestCase):
     def test_english_words_seldom_spell_cantonese_lines(self):
         # HKCanCor's 16,162 lines against 386 keys an English translation gives (fixtures/yue_names/english_keys.txt):
         # measured 2026-11-24, 3 false matches: "Mama" over 麻麻 "so-so" twice, "Taiwan" over 體揾 in 集體揾錢 "earn
-        # money collectively". With the rule's forms for every character's reading it was 343 on 19,000 lines.
+        # money collectively". With the rule's forms for every character's reading it was 343, against the same 3, on
+        # 19,087 lines (these and five other sets: yue_names.hk).
         import pycantonese
         from learnsubs.langs import yue
         keys = {l for l in (self.FIX / "english_keys.txt").read_text(encoding="utf-8").split("\n") if l and not l.startswith("#")}
@@ -629,14 +630,16 @@ class FilmWordsTest(unittest.TestCase):
                               env={**__import__("os").environ, "PYTHONHASHSEED": seed}).stdout for seed in "1234"}
         self.assertEqual(len(out), 1, out)
 
-    def test_parts_as_long_as_the_guess_cut_it_at_their_lengths(self):
-        # the model mends a character as it answers: 机 simplified for 機 (vocab._said cuts the word at their lengths)
-        tokenize = yue.knowing({}, {"機嚟": ["机", "嚟"]})
-        self.assertEqual(self.cut(tokenize, "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")
-        # parts of another length are no verdict, and the free rule cuts 機嚟 (by 機, 65): a cut of 司|機嚟|㗎 together
-        # re-cuts nothing, and nor does a verdict keyed by the guess with its neighbours
-        for words in ({"機嚟": ["司機", "嚟", "㗎"]}, {"機嚟": ["司機", "嚟"]}, {("司", "機嚟", "㗎"): ["司機", "嚟", "㗎"]}):
-            self.assertEqual(self.cut(yue.knowing({}, words), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎", words)
+    def test_parts_that_spell_the_guess_cut_it_and_no_others_do(self):
+        # 我雙髀好痛 "my thighs hurt": 雙髀 "both thighs" is guessed, and the free rule keeps it whole (by 雙, 3)
+        line = "我雙髀好痛"
+        self.assertEqual(yue.guessed(line), ["雙髀", "好痛"])
+        self.assertEqual(yue.unglued("雙髀"), (["雙髀"], 3))
+        self.assertEqual(self.cut(yue.knowing({}, {"雙髀": ["雙", "髀"]}), line), "我|雙|髀|好|痛")
+        # parts as long that spell other characters (双 simplified for 雙) are no verdict, as in Mandarin (zh.knowing):
+        # the free rule keeps it whole (vocab._said gives knowing parts cut from the word itself)
+        for parts in (["双", "髀"], ["雙", "腳"], ["雙髀好"], ["雙"]):
+            self.assertEqual(self.cut(yue.knowing({}, {"雙髀": parts}), line), "我|雙髀|好|痛", parts)
 
     def test_a_guess_not_judged_goes_by_the_free_rule(self):
         self.assertEqual(self.cut(yue.knowing({}, {}), "佢係咪的士司機嚟㗎"), "佢|係|咪|的士|司|機|嚟|㗎")

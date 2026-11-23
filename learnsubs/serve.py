@@ -105,7 +105,7 @@ ENGINES = {
     # (traditional for simplified) than only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
-    # doesn't label Cantonese is asked again, and the last such answer is kept (langs.wrong_variety)
+    # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety)
     "gloss": "prompt-2 turns-1 script-2 variety-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word

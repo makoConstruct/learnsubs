@@ -169,10 +169,10 @@ class WrongScriptTest(unittest.TestCase):
 
 class VarietyTest(unittest.TestCase):
     def test_written_chinese_is_not_cantonese(self):
-        self.assertEqual(langs.wrong_variety("yue", WRITTEN), "cantonesedetect labels the lines swc, not cantonese")
-        self.assertIsNone(langs.wrong_variety("yue", SPOKEN))
-        self.assertIsNone(langs.wrong_variety("zh", WRITTEN))   # no other language is checked
-        self.assertIsNone(langs.wrong_variety("en", ["Hello."]))
+        self.assertEqual(langs.judge_variety("yue", WRITTEN)[1], "cantonesedetect labels the lines swc, not cantonese")
+        self.assertIsNone(langs.judge_variety("yue", SPOKEN)[1])
+        self.assertEqual(langs.judge_variety("zh", WRITTEN), (None, None))   # no other language is checked
+        self.assertEqual(langs.judge_variety("en", ["Hello."]), (None, None))
 
     def test_a_batch_with_no_marker_of_either_variety_passes(self):
         # Qwen's 好。 "OK." and 多謝。 "thanks." are neutral: cantonese alone failed 41 of its 109 lines one at a time.
@@ -189,8 +189,8 @@ class VarietyTest(unittest.TestCase):
         # Two of Qwen's lines ("yes, it's the knife. Er,", "it's all a show anyway."): 係啊 "yes" is Cantonese, the
         # detector reads 靠把刀 "relying on the knife" as written Chinese. Not a real failure, but one it keeps
         # failing: the last answer is kept.
-        self.assertEqual(langs.wrong_variety("yue", ["係啊，靠把刀。誒，", "總之都係show嚟嘅啫嘛。"]),
-                         "cantonesedetect labels the lines mixed, not cantonese")
+        self.assertEqual(langs.judge_variety("yue", ["係啊，靠把刀。誒，", "總之都係show嚟嘅啫嘛。"]),
+                         ("mixed", "cantonesedetect labels the lines mixed, not cantonese"))
 
 
 def key(request):
@@ -396,8 +396,9 @@ class GlossScriptTest(unittest.TestCase):
     def test_other_languages_send_and_cache_what_they_did_before_the_check(self):
         # The requests each batch sends and where its answer is cached, as at 54b48417, before the variety check: the
         # same, so the caches still answer and no batch costs more. To recompute: `git worktree add <dir> 54b48417`,
-        # copy this file's WRITTEN and these four cases into that tree's tests/test_gloss_script.py, and print
-        # [key(c)[:16] for c in calls] for each (the class's batch helper there has no `cache` and no self.keys).
+        # copy this file's WRITTEN, its `key` helper (that file has none) and these four cases into that tree's
+        # tests/test_gloss_script.py, and print [key(c)[:16] for c in calls] for each (the class's batch helper there
+        # has no `cache` and no self.keys).
         for name, target, region, answers, cues, sent, under in (
                 ("en", "en", None, [answer(["I told you.", "Batou!", "Hello."])], 3, ["a23bfc2b54cf3c0c"], 0),
                 ("zh, wrong script then right", "zh", None, [answer(TRADITIONAL_SUBTITLES), answer(SIMPLIFIED[:3] + SIMPLIFIED[:5])],

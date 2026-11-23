@@ -33,8 +33,11 @@ its licence asks for.
   rustling, by the same author. The segmenter's model, which the package ships, was trained on four data sets it also
   ships: the Hong Kong Cantonese Corpus (HKCanCor, K. K. Luke and May L. Y. Wong), rime-cantonese's word and
   character lists, Common Voice's Cantonese sentences and the Cantonese-Traditional Chinese Parallel Corpus (CTCPC).
-  The package also ships the CantoMap corpus, which its segmenter does not use: learnsubs installs it with the package
-  and never reads or redistributes it.
+  Two of those learnsubs also reads directly, from the installed package, to split a film's lines into its own words
+  (`yue._lexicon`, `yue._hkcancor`): HKCanCor's words, the words it tags as names and how often each character is a
+  word alone, and the keys of rime-cantonese's characters-to-Jyutping table. The package also ships the CantoMap
+  corpus, which its segmenter does not use: learnsubs installs it with the package and never reads or redistributes
+  it.
 - Source: PyCantonese 5.0.0 by Jackson L. Lee, <https://github.com/jacksonllee/pycantonese>; rustling 0.9.0 by
   Jackson L. Lee, <https://github.com/jacksonllee/rustling>; HKCanCor, <https://github.com/fcbond/hkcancor>;
   rime-cantonese, <https://github.com/rime/rime-cantonese> and <https://github.com/CanCLID/rime-cantonese-upstream>;
@@ -63,7 +66,7 @@ its licence asks for.
 ## cantonesedetect
 
 - What: the check that a gloss asked for in Cantonese is Cantonese, not standard written Chinese
-  (`langs.wrong_variety`), by cantonesedetect's detector, installed in the pipeline's image and run there.
+  (`langs.judge_variety`), by cantonesedetect's detector, installed in the pipeline's image and run there.
 - Source: cantonesedetect 1.1.2 by Chaak Ming Lau, Mingfei Lau and Ann Wai Huen To,
   <https://pypi.org/project/cantonesedetect/1.1.2/>.
 - Licence: MIT License, Copyright (c) 2024 粵語計算語言學基礎建設組 (CanCLID), the Cantonese Computational Linguistics
