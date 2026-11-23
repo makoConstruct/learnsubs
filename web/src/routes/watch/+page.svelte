@@ -231,7 +231,7 @@
 	// A source can have a gloss added in any language, or region of one, it has no translation in (glossOptions are
 	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it has no translation in
 	// that language at all (a Taiwan gloss is one in Chinese), and in another, or a region, on request.
-	const glossOptions = $derived(entryKey && timings ? glossLanguages(timings.translations) : []);
+	const glossOptions = $derived(entryKey && timings ? (i18n.tag, glossLanguages(timings.translations)) : []);
 	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && offeredUnasked(timings!.translations, nativeLanguage.code));
 	// A tag carried from the listing (`gloss`) starts chosen.
 	const carried = glossParam(page.url.searchParams);
@@ -239,7 +239,7 @@
 	// The tag of the gloss offered, its language and region, and its name.
 	const missingTag = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
 	const missing = $derived(missingTag ? parseTranslationTag(missingTag) : null);
-	const missingName = $derived(missing ? languageName(missing.language, missing.region) : '');
+	const missingName = $derived(missing ? (i18n.tag, languageName(missing.language, missing.region)) : '');
 	// While the job that made the source shown is queued or running, its translations may be on their way: the missing one
 	// is said, but none is offered to be added (entries.layers `making`). Subscribed, so the offers come once it has ended.
 	const liveLayers = useQuery(api.entries.layers, () => (entry.data && !guest ? { entryId: entry.data._id } : 'skip'));
@@ -391,8 +391,8 @@
 	// The language they're added in: what the track or its text says, until the viewer says otherwise.
 	let subsLanguagePick = $state<string | null>(null);
 	const subsLanguage = $derived(subsLanguagePick ?? chosenSubs?.language ?? null);
-	const subsLanguages = $derived(subsContext ? LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code))
-		.sort((a, b) => languageName(a).localeCompare(languageName(b))) : []);
+	const subsLanguages = $derived(subsContext ? (i18n.tag, LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code)))
+		.sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())) : []);
 	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
 	const subsLabel = (track: EmbeddedSubtitle) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
@@ -687,7 +687,7 @@
 		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingTag ?? ''} disabled={adding}
 			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
 			{#if !missingTag}<option value="">—</option>{/if}
-			{#each glossOptions as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{languageName(option.language, option.region)}</option>{/each}
+			{#each glossOptions as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}
 		</select></p>
 		{#if missing}
 			<p>{t('watch.gloss.missing', { language: missingName })}
@@ -703,11 +703,11 @@
 {#if ready && !making && !behind && choosing === null && (subsRead ? subsOptions.length > 0 : subsOfferable)}
 	<section class="measure add-subs">
 		{#if subsRead}
-			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => { subsTrack = Number(e.currentTarget.value); subsLanguagePick = null; }}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {fmtN(o.analysis.dialogue)} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
+			<p><label>{t('make.get.subsTranslation')} <select value={chosenSubs?.track.number} disabled={addingSubs} onchange={(e) => { subsTrack = Number(e.currentTarget.value); subsLanguagePick = null; }}>{#each subsOptions as o (o.track.number)}<option value={o.track.number} disabled={!o.usable}>{subsLabel(o.track)} · {(i18n.tag, fmtN(o.analysis.dialogue))} {t('make.unit.lines', { n: o.analysis.dialogue })}{o.usable ? '' : t('make.get.notFullDialogue')}</option>{/each}</select></label>
 				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit' && !subsTopUp} onclick={addSubtitles}>{t('watch.subs.add')}{#if chosenSubs && (subsOffer.data?.kind === 'paid' || subsOffer.data?.kind === 'credit')}<Price low={subsOffer.data.low} high={subsOffer.data.high} />{/if}</button></p>
 			{#if chosenSubs && subsOffer.data?.kind === 'credit'}<ShortCredit need={subsOffer.data.need} bind:choice={subsTopUp} />{/if}
 			{#if chosenSubs}<p class="small"><label for="subs-language">{t('site.listings.translatedInto')}</label> <select id="subs-language" value={subsLanguage} disabled={addingSubs} onchange={(e) => (subsLanguagePick = e.currentTarget.value)}>
-				{#each subsLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></p>{/if}
+				{#each subsLanguages as code (code)}<option value={code}>{(i18n.tag, languageName(code))}</option>{/each}</select></p>{/if}
 			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('watch.subs.signIn'))}{/if}
 		{:else if subsReading}
 			<p class="dim" role="status">{t('make.job.readingSubs')} {new Intl.NumberFormat((i18n.tag, displayLocales()), { style: 'percent' }).format(subsProgress)}</p>

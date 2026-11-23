@@ -53,7 +53,7 @@
 
 	const isLang = (code: string, l: string) => normalizeLanguage(code) === l;
 	const spokenNames = $derived((i18n.tag, languageList(SPOKEN, 'disjunction')));
-	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b))));
+	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
@@ -400,7 +400,7 @@
 		return subtitleLanguage({ tag: t?.language, name: t?.name, fileName: s.kind === 'file' ? s.file.name : undefined },
 			text ? dialogueTexts(text) : undefined, nativeLanguage.code);
 	});
-	const translationLanguages = $derived(LANGUAGES.filter((code) => code !== lang).sort((a, b) => languageName(a).localeCompare(languageName(b))));
+	const translationLanguages = $derived((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 
 	const trackLabel = (track: MkvSubTrack) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');

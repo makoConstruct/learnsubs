@@ -389,9 +389,6 @@ Cyrillic to Latin is exact; Latin to Cyrillic has to tell the letters lj, nj and
 
 Left for later (found in the final review of 2026-11-10, none blocking):
 
-- After the switch is changed, the bare `languageName()` options on `/watch` (the gloss and subtitle languages offered)
-  keep the old script until the next navigation: they read no state the change touches. Dates and the other names
-  follow `i18n.tag`.
 - The sign-in email is written in Convex in the catalogue's language (`sr`), so a viewer who reads Latin gets it in
   Cyrillic. Convex knows the catalogue, not the script.
 - The two converters differ in case, never in positions, when the letter beside Љ, Њ or Џ is a capital with no

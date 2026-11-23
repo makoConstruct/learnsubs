@@ -9,8 +9,8 @@
 	import TranslationCell from '#lib/library/TranslationCell.svelte';
 	import SpokenList from '#lib/library/SpokenList.svelte';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
-	import { LANGUAGES, languageName } from '#lib/languages.ts';
-	import { t } from '#lib/i18n/index.svelte.ts';
+	import { LANGUAGES, displayLocales, languageName } from '#lib/languages.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 
@@ -18,7 +18,7 @@
 	const facets = useQuery(api.library.facets, {});
 	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code, nativeLanguage.code));
 	let tr = $derived(translationFilter(page.url.searchParams, nativeLanguage.code));
-	const translationOptions = $derived([...LANGUAGES].sort((a, b) => languageName(a).localeCompare(languageName(b))));
+	const translationOptions = $derived((i18n.tag, [...LANGUAGES]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 	// The language filtered by has an option even when no row has it (a learning language with no learnsubs yet).
 	const languageOptions = $derived([...new Set([...(facets.data?.languages ?? []), ...(args.lang ? [args.lang] : [])])].sort());
 	const results = useQuery(api.library.browse, () => ({ ...args, display: nativeLanguage.code }));
