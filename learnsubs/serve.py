@@ -106,7 +106,7 @@ TORCH = ("torch==2.14.1", "torchaudio==2.11.0")
 PACKAGES = ("transformers==5.18.0", "huggingface-hub==1.33.0", "fugashi==1.5.2", "unidic-lite==1.0.8", "pykakasi==2.3.0",
             "pysubs2==1.9.0", "numpy==2.5.3", "soundfile==0.14.0", "httpx==0.28.1", "certifi==2026.10.19",
             "num2words==0.5.14", "uroman==1.3.1.1", "jieba==0.42.1", "icu4py==1.1.0", "pypinyin==0.55.0", "cn2an==0.5.24",
-            "opencc-python-reimplemented==0.1.7", "kiwipiepy==0.24.1", "kiwipiepy-model==0.24.0", "ko-pron==1.3",
+            "OpenCC==1.4.2", "kiwipiepy==0.24.1", "kiwipiepy-model==0.24.0", "ko-pron==1.3",
             "cryptography==50.0.2", "fastapi[standard]==0.142.2")
 
 app = modal.App(APP_NAME)

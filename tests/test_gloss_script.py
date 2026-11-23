@@ -3,6 +3,8 @@ again, never cached, and fails the gloss if it keeps coming."""
 import asyncio
 import copy
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -98,9 +100,26 @@ class WrongScriptTest(unittest.TestCase):
         self.assertLessEqual(set("们这说谢还觉经"), only["Hans"])
         self.assertLessEqual(set("們這說謝還覺經裡後眞爲"), only["Hant"])
 
-    def test_the_table_is_what_its_builder_makes_of_the_installed_opencc_s(self):
+    def test_the_builder_counts_a_character_for_the_script_only_its_table_writes(self):
+        # Four tables in OpenCC's text format: 们 (we) is only simplified and 們 only traditional; 着 and 著 (the
+        # particle) are each given as their own form too, so they count for neither.
         from learnsubs import han_scripts
-        self.assertEqual(json.loads(han_scripts.OUT.read_text()), han_scripts.build(han_scripts.installed()))
+        with tempfile.TemporaryDirectory() as where:
+            for name, rows in (("STCharacters", "们\t們\n着\t著 着\n"), ("TSCharacters", "# a comment\n們\t们\n著\t着 著\n"),
+                               ("TWVariants", ""), ("HKVariants", "")):
+                (Path(where) / f"{name}.txt").write_text(rows, encoding="utf-8")
+            self.assertEqual(han_scripts.build(Path(where))["only"], {"Hans": "们", "Hant": "們"})
+
+    def test_the_builder_needs_the_tables_path(self):
+        # The package installs its dictionaries compiled, so there is no installed copy of the text tables to fall
+        # back on: with no path the builder stops with its usage and writes nothing.
+        from learnsubs import han_scripts
+        before = han_scripts.OUT.read_bytes()
+        run = subprocess.run([sys.executable, "-m", "learnsubs.han_scripts"], capture_output=True, text=True,
+                             cwd=Path(__file__).parents[1])
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("usage: python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary", run.stderr)
+        self.assertEqual(han_scripts.OUT.read_bytes(), before)
 
     def test_every_language_s_script_has_a_name_and_its_unicode_scripts(self):
         for code, entry in langs.REGISTRY.items():

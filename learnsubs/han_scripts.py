@@ -1,9 +1,10 @@
 """Builds langs/han_scripts.json, the characters only one of Chinese's two scripts writes, which langs.wrong_script
 tells a gloss in the wrong one by, from OpenCC's character tables (Apache 2.0, ATTRIBUTIONS.md):
 
-    uv run python -m learnsubs.han_scripts [path/to/OpenCC/data/dictionary]
+    uv run python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary
 
-By default the tables are those opencc-python-reimplemented ships (langs/zh.py's converter), the version in uv.lock.
+The tables are the text files in a release of OpenCC's source (data/dictionary), of the version uv.lock pins for
+langs/zh.py's converter. The package installs its dictionaries compiled, not as text, so the path is always given.
 Most characters are written alike in both scripts (你, 不, 是), and many simplified ones stand for a traditional one
 that is also written as it is (干 for 幹 and 乾, 台 for 臺, 只 for 隻; 着, 真 and 才 are standard in both), so a
 character is counted as simplified only when OpenCC's simplified-to-traditional table always changes it and no table
@@ -42,13 +43,9 @@ def build(where: Path) -> dict:
             "only": {"Hans": "".join(sorted(hans)), "Hant": "".join(sorted(hant))}}
 
 
-def installed() -> Path:
-    """The dictionaries of the installed opencc (opencc-python-reimplemented)."""
-    import opencc
-    return Path(opencc.__file__).parent / "dictionary"
-
-
 if __name__ == "__main__":
-    data = build(Path(sys.argv[1]) if len(sys.argv) > 1 else installed())
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m learnsubs.han_scripts path/to/OpenCC/data/dictionary")
+    data = build(Path(sys.argv[1]))
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=0) + "\n")
     print(f"{len(data['only']['Hans'])} simplified and {len(data['only']['Hant'])} traditional characters to {OUT}")

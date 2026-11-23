@@ -18,8 +18,8 @@ Third-party data that learnsubs ships, with the notice its licence asks for.
 
 - What: which characters only simplified Chinese writes and which only traditional, by which a gloss asked for in one
   and written in the other is told (`langs.wrong_script`). `learnsubs/langs/han_scripts.json` is derived by
-  `learnsubs/han_scripts.py` from OpenCC's character tables (STCharacters, TSCharacters, TWVariants, HKVariants) as
-  opencc-python-reimplemented 0.1.7 ships them.
+  `learnsubs/han_scripts.py` from OpenCC's character tables (STCharacters, TSCharacters, TWVariants, HKVariants) in
+  its source's `data/dictionary`; the release they were taken from is named in that file's `source`.
 - Source: OpenCC (Open Chinese Convert), by Carbo Kuo (BYVoid) and its contributors, <https://github.com/BYVoid/OpenCC>.
 - Licence: Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>. `learnsubs/langs/han_scripts.json` is a
   derived work, changed from the tables: it holds only characters that one table always converts and no table gives
