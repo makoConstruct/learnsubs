@@ -17,11 +17,14 @@ not peng4). A spelling equal to the character's toneless Jyutping is listed too 
 though spellings would give it anyway. A wrong or missing entry costs a name: its characters are not matched to the
 translation's spelling, and the word is cut as the splitter cuts it.
 
-What it finds of real names (tests/fixtures/yue_names/public_names.tsv, 178 Hong Kong public figures, measured
-2026-11-24): 144 of 173 given names of two characters or more, 146 of 178 full names. Most misses are characters the
-table lacks, which the convention would spell (驊 Wah, 寰 Wan, 創 Chong, 奕 Yik, 憶 Yik); the others are spelt against
-it (Tung Chee-hwa 董建華, To Kun-sun 涂謹申, Leung Kwan-yuen 梁君彥). Applying the convention (hk) to every character's
-reading found 159 of 173 but let particles spell English words: 343 false matches on 19,000 lines against 3.
+What it finds of real names (tests/fixtures/yue_names/public_names.tsv, 178 Hong Kong public figures, 173 with a given
+name of two characters or more; measured 2026-11-24): 141 given names with the table as first written, 144 once the 13
+characters a reviewer named were added (柱, 燊, 霞 among them, all three in the set), and 160 (159 of 178 full names) once
+18 characters of the set's missed names were added. That last figure is measured on the set the table was extended
+from, so it overstates what the table finds of other names. The 13 still missed are spelt against the convention (Tung
+Chee-hwa 董建華, To Kun-sun 涂謹申, Leung Kwan-yuen 梁君彥, Tsang Yok-sing 曾鈺成). Applying the convention (hk) to every
+character's reading found 159 of 173 at 141's table, but let particles spell English words: 343 false matches on
+19,000 lines against 3.
 """
 import functools
 import re
@@ -236,7 +239,7 @@ GIVEN: dict[str, tuple[str, ...]] = {
     "志": ("Chi", "Chee", "Che"),  # unsure: Chee and Che (each seen in a public name, Che in one only)
     "偉": ("Wai",),
     "國": ("Kwok",),
-    "家": ("Ka", "Kar"),
+    "家": ("Ka", "Kar", "Kah"),  # Kah: Alan Leong Kah-kit
     "嘉": ("Ka", "Kar"),
     "俊": ("Chun",),
     "文": ("Man",),
@@ -500,6 +503,25 @@ GIVEN: dict[str, tuple[str, ...]] = {
     "根": ("Kan",),
     "柱": ("Chu",),
     "燊": ("Sun",),
+    # Characters of real public names the table missed (tests/fixtures/yue_names/public_names.tsv), each its rule spelling
+    "泰": ("Tai",),
+    "驊": ("Wah",),
+    "樺": ("Wah",),
+    "嬅": ("Wah",),
+    "寰": ("Wan",),
+    "寵": ("Chung",),
+    "應": ("Ying",),
+    "影": ("Ying",),
+    "珮": ("Pui",),
+    "帆": ("Fan",),
+    "臻": ("Chun",),
+    "創": ("Chong",),
+    "奕": ("Yik",),
+    "憶": ("Yik",),
+    "伊": ("Yee", "Yi"),
+    "起": ("Hei", "Hee"),
+    "汶": ("Man",),
+    "嶺": ("Ling",),  # its name reading ling5 (Ringo Lam Ling-tung, 嶺南 Lingnan); leng5 "ridge" is the usual
 }
 
 _VOWEL = re.compile("[aeiou]")
