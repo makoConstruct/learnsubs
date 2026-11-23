@@ -8,10 +8,11 @@ from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
 
-from learnsubs import langs
+from learnsubs import credentials, langs, trace
+from learnsubs.credentials import Offline
 from learnsubs.langs import scripts
 from learnsubs.addition import rebuild_source
-from learnsubs.layers import VERSION, source_layer, translation_layer, with_signs
+from learnsubs.layers import VERSION, check_scripts, source_layer, translation_layer, with_signs
 from learnsubs.pair import pair_section
 from learnsubs.text import Word, _core, clean_tr
 from learnsubs.timings import crc, export, rebuild
@@ -310,6 +311,133 @@ class SecondScriptTest(unittest.TestCase):
     def test_one_cyrillic_line_among_latin_ones_is_enough(self):
         layer = translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou и Џон"]))
         self.assertEqual(layer["scripts"]["Latn"]["texts"], ["Ljubav je ovde.", "Batou i Džon"])
+
+
+ZH = langs.get("zh")
+
+
+def exported(language, texts):
+    """serbian()'s gloss, of a Japanese source, in `language`."""
+    return serbian(texts, language=language)
+
+
+def exported_zh(texts):
+    return exported("zh", texts)
+
+
+class HanScripts(unittest.TestCase):
+    """A Chinese layer records the script its text is in (`script`) and carries the other as a rendering (`scripts`):
+    the same number of lines, each as long in code points as its stored line, so that words' runs and readings apply
+    to both."""
+    source = SecondScriptTest.SOURCE
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+
+    def aligned_of(self, texts):
+        """SourceLayerTest's aligned source of `texts`, each line one word."""
+        return SourceLayerTest.aligned(self, [(t, [word(t, 1, 2)]) for t in texts], lang=ZH)
+
+    def test_a_traditional_source_records_it_and_carries_simplified(self):
+        d = self.d
+        layer = source_layer(d, langs.in_script(ZH, "Hant"), self.aligned_of(["這個世界最令人難受的", "跟著我"]))
+        self.assertEqual(layer["script"], "Hant")
+        self.assertEqual(layer["scripts"], {"Hans": {"texts": ["这个世界最令人难受的", "跟着我"]}})
+        self.assertEqual(layer["texts"], ["這個世界最令人難受的", "跟著我"])
+        check_scripts(layer)
+
+    def test_a_simplified_source_uses_the_callers_converter(self):
+        layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["我吃面"]),
+                             hant=lambda lines: ["我吃麵"])
+        self.assertEqual((layer["script"], layer["scripts"]), ("Hans", {"Hant": {"texts": ["我吃麵"]}}))
+
+    def test_a_source_with_no_script_is_as_before(self):
+        layer = source_layer(self.d, ZH, self.aligned_of(["這個世界"]))
+        self.assertNotIn("script", layer); self.assertNotIn("scripts", layer)
+
+    def test_a_source_the_conversion_leaves_alone_has_no_rendering(self):
+        layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["OK", "你好"]))
+        self.assertEqual(layer["script"], "Hans"); self.assertNotIn("scripts", layer)
+
+    def test_a_converter_that_changes_a_length_leaves_no_rendering(self):
+        layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["面条"]), hant=lambda lines: ["麵"])
+        self.assertNotIn("scripts", layer)
+
+    def test_a_rendering_is_never_a_reason_for_a_layer_to_fail(self):
+        # A converter that raises, or gives something other than lines (characters lists as long as the lines): the
+        # layer keeps its script and has no rendering, and the trace says why. An offline run's unsent request is
+        # raised, as everywhere (credentials.Offline).
+        def fails(lines):
+            raise RuntimeError("no answer")
+
+        for hant, why in ((fails, "RuntimeError: no answer"), (lambda lines: [list(line) for line in lines], "texts")):
+            with self.subTest(why=why), tempfile.TemporaryDirectory() as kept:
+                with trace.recording(Path(kept)):
+                    layer = source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["我吃面"]), hant=hant)
+                notes = [json.loads(line) for line in (Path(kept) / "trace.jsonl").read_text().splitlines()]
+                self.assertEqual(layer["script"], "Hans"); self.assertNotIn("scripts", layer)
+                [note] = [n for n in notes if n["kind"] == "script.rendering"]
+                self.assertEqual((note["layer"], note["kept"]), ("source", False))
+                self.assertIn(why, note["why"])
+        with credentials.offline(), self.assertRaises(Offline):
+            source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["我吃面"]),
+                         hant=lambda lines: credentials.sending("vocab"))
+
+    def test_a_length_the_conversion_changes_is_noted(self):
+        with tempfile.TemporaryDirectory() as kept:
+            with trace.recording(Path(kept)):
+                source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["面条"]), hant=lambda lines: ["麵"])
+                source_layer(self.d, langs.in_script(ZH, "Hans"), self.aligned_of(["OK", "你好"]))  # nothing to note
+            notes = [json.loads(line) for line in (Path(kept) / "trace.jsonl").read_text().splitlines()]
+        [note] = [n for n in notes if n["kind"] == "script.rendering"]
+        self.assertEqual((note["kept"], note["why"]), (False, "converting changes the length of 1 of 1 lines"))
+
+    def test_a_chinese_translation(self):
+        layer = translation_layer(self.source, exported_zh(["这个世界最令人难受的是穷", "我们走吧"]))   # a ja source, zh gloss
+        self.assertEqual(layer["script"], "Hans")
+        self.assertEqual(layer["scripts"]["Hant"]["texts"], ["這個世界最令人難受的是窮", "我們走吧"])
+        self.assertEqual(layer["scripts"]["Hant"]["tr"], [u["tr"] for u in layer["units"]])
+        check_scripts(layer)
+
+    def test_a_chinese_translation_uses_the_callers_converter_for_its_lines_and_converts_glosses_plainly(self):
+        learnsub = exported_zh(["我吃面", "我们走吧"])
+        learnsub["translations"][0]["units"][0]["glosses"] = ["面"]  # "noodles" or "face": no line to judge by
+        asked = []
+        layer = translation_layer(self.source, learnsub, hant=lambda lines: asked.append(lines) or ["我吃麵", "我們走吧"])
+        self.assertEqual(asked, [["我吃面", "我们走吧"]])
+        self.assertEqual(layer["scripts"], {"Hant": {"texts": ["我吃麵", "我們走吧"], "tr": [u["tr"] for u in layer["units"]],
+                                                     "glosses": [["面"], None]}})
+
+    def test_a_traditional_translation_records_it_and_carries_simplified_without_the_model(self):
+        # Subtitles supplied in traditional characters ("Following us", then Link Click's lines as in test_job_seams):
+        # 23 characters only traditional writes, so the layer's script is traditional, not Chinese's default.
+        texts = ["跟著我們走吧", "提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一",
+                 "這裡沒有監視器嗎"]
+        learnsub = exported_zh(texts)
+        learnsub["translations"][0]["units"][0]["glosses"] = ["跟著我們走吧"]
+        layer = translation_layer(self.source, learnsub, hant=lambda lines: self.fail("simplified is t2s's alone"))
+        self.assertEqual(layer["script"], "Hant")
+        self.assertEqual(layer["scripts"]["Hans"]["texts"][:2], ["跟着我们走吧", "提早拿到他们的核心财务数据"])
+        self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["跟着我们走吧"], None])
+        check_scripts(layer)
+
+    def test_a_cantonese_translation_defaults_to_traditional(self):
+        layer = translation_layer(self.source, exported("yue", ["好"]))
+        self.assertEqual(layer["script"], "Hant"); self.assertNotIn("scripts", layer)
+
+    def test_serbian_is_untouched(self):
+        layer = translation_layer(self.source, exported("sr", ["Љубав"]))
+        self.assertNotIn("script", layer); self.assertIn("Latn", layer["scripts"])
+
+    def test_check_scripts_refuses_a_line_of_another_length(self):
+        with self.assertRaises(ValueError):
+            check_scripts({"texts": ["面条"], "scripts": {"Hant": {"texts": ["麵"]}}})
+        for scripts_ in ({"Hant": {"texts": ["麵條", "x"]}}, {"Hant": {"texts": [["麵", "條"]]}}, {"Hant": {}}):
+            with self.subTest(scripts=scripts_), self.assertRaises(ValueError):
+                check_scripts({"texts": ["面条"], "scripts": scripts_})
+        check_scripts({"texts": ["面条"]})
 
 
 class SharedFixtureTest(unittest.TestCase):

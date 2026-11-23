@@ -398,9 +398,23 @@ Left for later (found in the final review of 2026-11-10, none blocking):
   which writes its layer by the same code.
 
 Not built: translations made before this have one script and are not rewritten; a language whose second script is not
-Latin would need a switch of its own. Chinese is not decided: traditional to simplified is nearly letter for letter
-(`langs/zh.py` already reads traditional text that way), but simplified to traditional is one to many (发 is 發 or 髮)
-and the two also differ in vocabulary.
+Latin would need a switch of its own.
+
+**A Chinese layer records its script and carries the other** (2026-11-23, in the pipeline;
+`docs/superpowers/specs/2026-11-23-chinese-varieties-design.md`). A layer in a language whose entry lists `scripts`
+(Mandarin, Cantonese) stores its text as written and says which script that is (`script`, `Hans` or `Hant`), decided
+once for the whole layer by counting the characters only one script writes, with the language's default under 20 of
+them. A source's is decided before its lines are split into words, and `langs/zh.py` reads every line by it. The other
+script is stored beside it (`scripts`), every line as long in code points as its stored one, so words' runs and readings
+apply to both (`learnsubs/langs/han.py`, OpenCC 1.4.2). Traditional to simplified is `t2s` with 著 as the particle 着
+where it is one, which `t2s` leaves: 27 of its 29 differences from Link Click's official simplified track in 7,041
+characters. Simplified to traditional is one to many (发 is 發 or 髮), and `s2tw` alone is wrong at 0.88 characters in
+1,000, so at each character with several forms the gloss model chooses among them given the line (`han_choice.py`; on
+150 such places `s2tw` was right at 133 and the model at 145), paid with the step's other questions to a model; a
+word's gloss is converted on its own, without it. A model that fails leaves `s2tw`'s character, and a conversion that
+would change a line's length leaves the layer in one script (neither conversion changed one on the 20,749 lines
+measured): neither fails a job. Layers made before this record no script and are read as they always were. The site carries both fields
+through when it assembles a learnsub, and reads neither yet.
 
 ## Debugger
 

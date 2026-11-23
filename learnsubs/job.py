@@ -440,6 +440,18 @@ def source_script(lang, d: Path) -> str | None:
     return script_of([c.text for c in load_cues(d / "src.srt", lang.clean)], entry["script"])
 
 
+def han_converter(rep: Reporter, stage: str):
+    """What a job's Chinese layers are put in traditional characters with (layers.py's `hant`): han_choice.chosen, the
+    gloss model choosing the form at each simplified character with several, what it asks paid as `stage`'s spend,
+    where the job pays its step's other questions to a model: step 1's "readings" (with vocab.film's), step 2's
+    "influence" (with the word glosses'). It never fails a layer, but for an offline run's unsent request (Offline),
+    which fails the stage that needed it, as any other does: the source's, or the one translation."""
+    from . import han_choice
+    from .gloss import Tally
+    tally = Tally(lambda usd: rep.spend(stage, usd))
+    return lambda lines: han_choice.chosen(lines, tally)
+
+
 def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
@@ -581,12 +593,14 @@ def publish_source(job: dict, rep: Reporter, d: Path, lang, aligned: dict, kind:
     source layer: the layer (layers.source_layer) with `signs` on it (placed_signs), rebuilt as step 2 will (rebuilt),
     the align stage done, the layer uploaded under role "source" and reported, alone, in a `source` event of `kind` with
     what made it (`engine`, and the deployed commit: serve.built) and, for subtitles, how well they fit the audio
-    (`check`: alignment_check) where that can be judged.
+    (`check`: alignment_check) where that can be judged. A Chinese source records the script `lang` reads (as
+    make_source decided it) and carries its lines in the other (layers.source_layer; to traditional by han_converter,
+    paid as readings).
     Raises ValueError, with nothing published, for an aligned source that isn't the file's or a layer that can't be
     rebuilt. Returns the layer. (The debugger's runner publishes a hybrid source it made with this.)"""
     from .layers import source_layer, with_signs
     # All the job's translations refer to this one source's words.
-    source = with_signs(source_layer(d, lang, aligned), signs or {})
+    source = with_signs(source_layer(d, lang, aligned, hant=han_converter(rep, "readings")), signs or {})
     # Step 2 makes every translation from this layer, now and whenever one is added. A layer it couldn't start from
     # would be a published source that can never have a translation, so the job fails here instead.
     rebuilt(source, lang, d)
@@ -618,7 +632,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
     its spoken lines: pair.choose_placement); their influences are scored together, and once a translation's are, its
     word glosses are made (word_glosses); each layer is written, the subtitles' with the signs of their file moved as
-    their lines were, then uploaded and reported.
+    their lines were and a Chinese one with its script and its lines in the other (layers.translation_layer; to
+    traditional by han_converter, paid as influence), then uploaded and reported.
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
     the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
@@ -779,7 +794,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 
         print(f"influences for {' and '.join(map(name, going))}")
         scored = dict(zip(going, asyncio.run(together(map(score, going)))))
-        layers, questions = {}, 0
+        layers, questions, hant = {}, 0, han_converter(rep, "influence")
 
         def write(kind):
             nonlocal questions
@@ -797,7 +812,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                                       groups=groups, glosses=glosses)
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
-            layers[kind] = translation_layer(source, exported)
+            layers[kind] = translation_layer(source, exported, hant=hant)
             if kind == "subtitles":
                 layers[kind] = with_signs(layers[kind], placed_signs(rep, stage[0], tr_signs["sets"],
                                                                      {"tr_subs": tr_signs["map"]}))

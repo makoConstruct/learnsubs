@@ -452,9 +452,13 @@ class PipelineTranslationsTest(unittest.TestCase):
         # Step 2 makes its translations from those words, and never splits the source again
         self.assertEqual({tuple(u["src"]) for u in uploaded["gloss"]["units"]},
                          {tuple(range(len(uploaded["source"]["words"])))})
-        # what the model was asked about the film's words is spent as reading aids are
-        self.assertEqual(self.vocab_asked, 3)  # its names, and the words it guessed twice
-        self.assertEqual(self.spent[:5], [("transcribe", 0.03, True), *[("readings", 0.0001, False)] * 3, ("gloss", 0.01, True)])
+        # what the model was asked about the film's words is spent as reading aids are, and so is its choice of the
+        # traditional form of 别, 干 and 了 for the source's rendering (han_choice.py, the stub's first candidate each)
+        self.assertEqual(self.vocab_asked, 4)  # its names, the words it guessed twice, and the forms
+        self.assertEqual(self.spent[:6], [("transcribe", 0.03, True), *[("readings", 0.0001, False)] * 4, ("gloss", 0.01, True)])
+        self.assertEqual((uploaded["source"]["script"], uploaded["source"]["scripts"]),
+                         ("Hans", {"Hant": {"texts": ["程小時，別幹傻事了。"]}}))
+        self.assertNotIn("script", uploaded["gloss"])  # an English gloss
         uploaded, _ = self.chinese(english=False, native=False, said="程小时，别干傻事了。")
         self.assertEqual(self.source_words(uploaded["source"])[:2], ["程", "小时，"])  # with no translation to spell it
 
@@ -561,8 +565,8 @@ class PipelineTranslationsTest(unittest.TestCase):
         could ever be added to, so it fails its job before it is published."""
         real = layers.source_layer
 
-        def damaged(d, lang, aligned):
-            source = real(d, lang, aligned)
+        def damaged(d, lang, aligned, hant=None):
+            source = real(d, lang, aligned, hant)
             source["cues"][0][2] = "00000000"  # not the crc of its line: the rebuild doesn't give the stored lines back
             return source
 

@@ -218,7 +218,8 @@ TRADITIONAL = ["提早拿到他們的核心財務數據", "接下來是社會時
 
 class SourceScriptTest(unittest.TestCase):
     """The script a Chinese source is read in: decided once for the film from its lines (job.source_script) when a job
-    makes the source, and taken from the stored layer (absent: None, read as before) when one reopens it."""
+    makes the source, which the layer it publishes records, and taken from the stored layer (absent: None, read as
+    before) when one reopens it."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -269,6 +270,83 @@ class SourceScriptTest(unittest.TestCase):
             job.make_source(the_job, rep, self.d, self.zh)
         self.assertEqual(seen, [("vocab.film", "Hant", ["mòniàn", "zhe"]), ("align_section", "Hant", ["mòniàn", "zhe"])])
         self.assertIsNone(self.zh.script)  # the language's own Lang is as it was
+
+    def test_a_transcribed_source_s_script_is_its_transcript_s(self):
+        # No supplied file: src.srt is the transcript's, written by the transcribe step, and read after it.
+        seen = []
+
+        def transcript_srt(d, lang, songs=(), spend=None):
+            srt(d / "src.srt", TRADITIONAL)
+
+        def command(args, **kwargs):  # ffmpeg's audio, or ffprobe's duration
+            if args[0] == "ffmpeg":
+                Path(args[-1]).write_bytes(b"")
+            return SimpleNamespace(stdout="1")
+
+        def film(lang, d, **kwargs):
+            seen.append(("vocab.film", lang.script, kwargs["transcribed"]))
+            raise Stop
+
+        rep = SimpleNamespace(send=lambda *a, **k: True, stage=lambda *a, **k: None, log=lambda *a, **k: None,
+                              spend=lambda *a, **k: None)
+        the_job = {"kind": "entry", "key": "12" * 32, "inputs": {"audio": "audio"}}
+        with patch.object(job, "fetch", lambda url, path, limit=None: path.write_text("x")), \
+                patch.object(transcribe, "transcript_srt", transcript_srt), patch.object(job.subprocess, "run", command), \
+                patch.object(vocab, "film", film), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), \
+                self.assertRaises(Stop):
+            job.make_source(the_job, rep, self.d, self.zh)
+        self.assertEqual(seen, [("vocab.film", "Hant", True)])
+
+    def test_a_new_job_on_a_traditional_source_publishes_its_script_and_makes_its_translations_reading_it(self):
+        # The whole of step 1 as a job runs it, but for what is paid or heard, and step 2 up to its first stage: the
+        # source layer published records "Hant", and the Lang the translations are made with reads it.
+        published, scripts = [], []
+
+        def as_srt(path, out, lang=None, other=None):
+            srt(out, TRADITIONAL)
+            return []
+
+        def command(args, **kwargs):
+            if args[0] == "ffmpeg":
+                Path(args[-1]).write_bytes(b"")
+            return SimpleNamespace(stdout="1")
+
+        def align_section(aligner, d, lang, spend=None):  # each line one word, where its cue is
+            from learnsubs.text import load_cues
+            (d / "src_aligned.json").write_text(json.dumps({"lang": "zh", "cues": [
+                {"start": c.start, "end": c.end, "offset": 0, "text": c.text,
+                 "words": [{"surface": c.text, "core": c.text, "start": c.start, "end": c.end}]}
+                for c in load_cues(d / "src.srt", lang.clean)]}, ensure_ascii=False))
+
+        def upload_layers(rep, key, layers):
+            published.append(layers)
+            return {role: f"stored/{role}" for role in layers}
+
+        def rebuilt(source, lang, d):  # step 1's, before it publishes the layer, and step 2's, which stops here
+            scripts.append(lang.script)
+            if len(scripts) == 2:
+                raise Stop
+
+        aligner = SimpleNamespace(make_aligner=lambda lang, remote=True: SimpleNamespace(gpu_seconds=0, usd_per_s=0),
+                                  align_section=align_section)
+        rep = SimpleNamespace(published=lambda: {"source": None, "translations": []}, send=lambda *a, **k: True,
+                              stage=lambda *a, **k: None, log=lambda *a, **k: None, spend=lambda *a, **k: None,
+                              record=None)
+        the_job = {"kind": "entry", "lang": "zh", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION,
+                   "inputs": {"audio": "audio", "src_subs": "source"}}
+        with patch.dict("sys.modules", {"learnsubs.align": aligner}), \
+                patch.object(job, "fetch", lambda url, path, limit=None: path.write_text("x")), \
+                patch.object(job, "as_srt", as_srt), patch.object(job.subprocess, "run", command), \
+                patch.object(job, "coarse_sync", return_value={}), patch.object(vocab, "film", lambda lang, d, **k: lang), \
+                patch.object(job, "upload_layers", upload_layers), patch.object(job, "rebuilt", rebuilt), \
+                patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()), \
+                self.assertRaises(Stop):
+            job.run(the_job, rep)
+        self.assertEqual([list(layers) for layers in published], [["source"]])
+        source = published[0]["source"]
+        self.assertEqual((source["script"], source["texts"]), ("Hant", TRADITIONAL))
+        self.assertEqual(source["scripts"]["Hans"]["texts"][:2], ["提早拿到他们的核心财务数据", "接下来是社会时事"])
+        self.assertEqual(scripts, ["Hant", "Hant"])
 
     def reopened(self, kind: str, layer: dict) -> str | None:
         """The script of the Lang a job of `kind` makes its translations with, from `layer`, the stored source it
