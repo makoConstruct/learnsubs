@@ -754,10 +754,13 @@ dependencies = [
     { name = "num2words" },
     { name = "numpy" },
     { name = "opencc" },
+    { name = "pycantonese" },
     { name = "pykakasi" },
     { name = "pypinyin" },
     { name = "pysubs2" },
+    { name = "rustling" },
     { name = "soundfile" },
+    { name = "tojyutping" },
     { name = "torch", version = "2.14.1", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "torch", version = "2.14.1+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine != 'arm64' or sys_platform != 'darwin'" },
     { name = "torchaudio", version = "2.11.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
@@ -784,10 +787,13 @@ requires-dist = [
     { name = "num2words", specifier = ">=0.5.14" },
     { name = "numpy" },
     { name = "opencc", specifier = "==1.4.2" },
+    { name = "pycantonese", specifier = "==5.0.0" },
     { name = "pykakasi", specifier = ">=2.3" },
     { name = "pypinyin", specifier = ">=0.55.0" },
     { name = "pysubs2", specifier = ">=1.7" },
+    { name = "rustling", specifier = "==0.9.0" },
     { name = "soundfile" },
+    { name = "tojyutping", specifier = "==3.2.0" },
     { name = "torch", specifier = ">=2.4", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchaudio", specifier = ">=2.4", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchvision", index = "https://download.pytorch.org/whl/cpu" },
@@ -1224,6 +1230,22 @@ wheels = [
 ]
 
 [[package]]
+name = "pycantonese"
+version = "5.0.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "rustling" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/09/09/32e8000e39eb9ff034e1d55a86536a14abab90f2f4df176129fd90c43c29/pycantonese-5.0.0.tar.gz", hash = "sha256:8655ba3cd891b528d6b070245abed55b20a08d673f1056fcf9afad0adbc47c1d", size = 39584891, upload-time = "2026-05-26T05:59:49.252Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1e/80/9b7163e41a460c7455026b7ff000ac8c75469ce8992a1f711bccf5759fbe/pycantonese-5.0.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:587387ffe61969d95a5ee5f3f47eb74712c50e76dbc00d578dfb59b45934e3f5", size = 42475866, upload-time = "2026-05-26T05:59:33.656Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/a9/cbc19623761136d7c8f7230d633bc4735acf685f12da78662f4c24206bbf/pycantonese-5.0.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:b33d794ea43c8bb7e18699e561fa51a0f48dfb5a033d569b99b733b6ffc30917", size = 42276871, upload-time = "2026-05-26T05:59:37.174Z" },
+    { url = "https://files.pythonhosted.org/packages/56/70/702c2edf2bd1dac56aef6236e30d977b83efe313e4a6b1ef9fa23004341a/pycantonese-5.0.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:609d14a588cb0b39fe1644347609677dbda77e25978dfd34f1f9de455f88637b", size = 42602997, upload-time = "2026-05-26T05:59:40.259Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/fe/ee179a7336935d71d1db34183008a5362457d657e59c7a4c63e20c0b7852/pycantonese-5.0.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4a010973683fb8d14313ef44cdf7a4ded1adbe1a1bc64c93d0f75e65f141dd1a", size = 42676646, upload-time = "2026-05-26T05:59:43.28Z" },
+    { url = "https://files.pythonhosted.org/packages/f3/fd/c13baa1362c377552644f3558759fc4b87557a9d9e3f7a030b25b897bfe3/pycantonese-5.0.0-cp310-abi3-win_amd64.whl", hash = "sha256:8f7bdc1e9a37b5e164cd57f22aecae8532d4d0b74ff5b6f5e28480a657fa53f9", size = 42123344, upload-time = "2026-05-26T05:59:46.154Z" },
+]
+
+[[package]]
 name = "pycparser"
 version = "3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1376,6 +1398,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/99/7e/8dbb4a950a99ec2f459ec1eb73818c519b56a1fee8a9a98f7a57460a0d5a/rotary_embedding_torch-0.6.5.tar.gz", hash = "sha256:a3623274c559e0215922edc7cd14068d5a64dea1ca469e1ecd642b293ee8af78", size = 7114, upload-time = "2024-08-20T20:52:44.155Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/10/1a/d78ef65d18ed5b9b8d04e68c69ef393adecc36f189186e250089ed432d7d/rotary_embedding_torch-0.6.5-py3-none-any.whl", hash = "sha256:96c0b27b688820cbde652dd7869cf035b4f653eee53ddaf78133cf7cdd4aab19", size = 5454, upload-time = "2024-08-20T20:52:43.266Z" },
+]
+
+[[package]]
+name = "rustling"
+version = "0.9.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/7c/c7324e7d463e31d313160e8f54273e3729482b3851ac344867612cdbc5f1/rustling-0.9.0.tar.gz", hash = "sha256:c698de9a650d6675673f1ead4743a86eb6de0d42c82be479f036a395bf4f27c6", size = 348474, upload-time = "2026-07-20T16:33:52.613Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/99/38/0e5af9217867b0884964549517e86330c9a5ab9705b78969696ade70ef5e/rustling-0.9.0-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:44c99629f7b251a740920837fea12653537e1b97281cdcfe8993ac93588576b3", size = 2824392, upload-time = "2026-07-20T16:33:44.635Z" },
+    { url = "https://files.pythonhosted.org/packages/56/76/72946585e18d5b3d8193126ba4e0e0843a0bc6fe479b6617d981876634d6/rustling-0.9.0-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:94d0938e910df2f41aa5bb8d69ce71262c9e17eff04824e660c49bd3808825ab", size = 2690618, upload-time = "2026-07-20T16:33:46.462Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/50/e71de3a4f09ccf198f71cfa82b9acc5b2ed8e4d7e9d648739fd56ddb0bc1/rustling-0.9.0-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:2467d93f82c00e2eb2d11efe14be42aa71cabb4f7d60ef554e113e2efc11ebc5", size = 3028200, upload-time = "2026-07-20T16:33:48.274Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/e5/6a7a3bb9d7c7df38897e263fb35234e44415e6db3339aea1b29326c4ed87/rustling-0.9.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:91b3bddab02d7ed48ff6adc5829cbb8675509f1b9166223b2cd592c0a1f24335", size = 3068174, upload-time = "2026-07-20T16:33:49.978Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/7d/0a60cfb46024dd662dca71bd653b86c7a4b07945782ff6c777c800b67dfb/rustling-0.9.0-cp310-abi3-win_amd64.whl", hash = "sha256:e78ce1bc7b9167d251d53541ffe8c978836bff2c0a6af992974f039eb2ad5c30", size = 2543968, upload-time = "2026-07-20T16:33:51.344Z" },
 ]
 
 [[package]]
@@ -1552,6 +1587,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/00/dc/6c58154c1c65f758ea979e7139cb76993a9cfc662d14e9be3c4a667cfb77/threadpoolctl-3.7.0.tar.gz", hash = "sha256:61348cfb77d53b9242e0017029244b559b810c142ced65b4e21eeca1843959a7", size = 31961, upload-time = "2026-09-15T15:46:20.263Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/43/3f/f88a53f60a472b46f4023f56d204dd7de33d34c5d2acbfa0d70a674e639e/threadpoolctl-3.7.0-py3-none-any.whl", hash = "sha256:cd8b60b5641b45c67bbf73c64c843235fc2d8a480c87389f52f5dbee893b86be", size = 26362, upload-time = "2026-09-15T15:46:19.168Z" },
+]
+
+[[package]]
+name = "tojyutping"
+version = "3.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fe/fe/d10b672782478e87b687779d7303c35d763132cf1b04ad4209c95eb7de4a/tojyutping-3.2.0.tar.gz", hash = "sha256:3a78560ff83716294bb87e88117e8f81ea3b4ef6fc6e9a54411d0e1dd356b6f0", size = 302121, upload-time = "2024-09-24T23:49:08.471Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/21/73/232b2ddc09db98b1ae37df6aebffa9c4808196e588d73f40cd6d26596cb7/ToJyutping-3.2.0-py3-none-any.whl", hash = "sha256:af7fe10095a3ce91b5cf2bcd7e7c62002407f432c3083562f725ddc140c6fd7e", size = 287884, upload-time = "2024-09-24T23:49:06.286Z" },
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 # Attributions
 
-Third-party data that learnsubs ships, with the notice its licence asks for.
+Third-party data that learnsubs ships, and third-party code and data its pipeline installs and runs, with the notice
+its licence asks for.
 
 ## CC-CEDICT
 
@@ -24,3 +25,37 @@ Third-party data that learnsubs ships, with the notice its licence asks for.
 - Licence: Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>. `learnsubs/langs/han_scripts.json` is a
   derived work, changed from the tables: it holds only characters that one table always converts and no table gives
   as the other script's.
+
+## PyCantonese
+
+- What: the words a Cantonese line is split into, by PyCantonese's word segmenter (`pycantonese.segment`), installed in
+  the pipeline's image and run there; the package itself is not copied into learnsubs or sent to viewers. It runs on
+  rustling, by the same author. The segmenter's model, which the package ships, was trained on four data sets it also
+  ships: the Hong Kong Cantonese Corpus (HKCanCor, K. K. Luke and May L. Y. Wong), rime-cantonese's word and
+  character lists, Common Voice's Cantonese sentences and the Cantonese-Traditional Chinese Parallel Corpus (CTCPC).
+  The package also ships the CantoMap corpus, which its segmenter does not use: learnsubs installs it with the package
+  and never reads or redistributes it.
+- Source: PyCantonese 5.0.0 by Jackson L. Lee, <https://github.com/jacksonllee/pycantonese>; rustling 0.9.0 by
+  Jackson L. Lee, <https://github.com/jacksonllee/rustling>; HKCanCor, <https://github.com/fcbond/hkcancor>;
+  rime-cantonese, <https://github.com/rime/rime-cantonese> and <https://github.com/CanCLID/rime-cantonese-upstream>;
+  Common Voice, <https://github.com/common-voice/common-voice>; CTCPC,
+  <https://huggingface.co/datasets/raptorkwok/cantonese-traditional-chinese-parallel-corpus>; CantoMap,
+  <https://github.com/gwinterstein/CantoMap>.
+- Licence, from the wheels' own licence files and metadata: PyCantonese, MIT License, Copyright (c) 2014-2026 Jackson
+  L. Lee; rustling, MIT License, Copyright (c) 2026- Jackson L. Lee; HKCanCor, Creative Commons Attribution 4.0
+  International; rime-cantonese, Creative Commons Attribution 4.0 International,
+  <https://creativecommons.org/licenses/by/4.0/>; Common Voice's sentences, Mozilla Public License 2.0,
+  <https://www.mozilla.org/en-US/MPL/2.0/>; CTCPC, CC0 1.0 Universal; CantoMap (installed, unused), GNU General Public
+  License v3.0.
+
+## ToJyutping
+
+- What: the Jyutping read over Cantonese words, from ToJyutping's dictionary (its `trie.txt`), installed in the
+  pipeline's image and run there.
+- Source: ToJyutping 3.2.0 by the Cantonese Computational Linguistics Infrastructure Development Workgroup (CanCLID),
+  <https://github.com/CanCLID/ToJyutping>. Its dictionary is built from rime-cantonese,
+  <https://github.com/rime/rime-cantonese>; the wheel does not say so, and this comes from the notes of the
+  project's Jyutping experiment.
+- Licence: the code, BSD 2-Clause License, Copyright (c) 2024 Cantonese Computational Linguistics Infrastructure
+  Development Workgroup (the wheel's `LICENSE`; its metadata names no licence). Its dictionary, as rime-cantonese's,
+  Creative Commons Attribution 4.0 International, <https://creativecommons.org/licenses/by/4.0/>.
