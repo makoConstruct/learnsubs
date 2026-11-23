@@ -223,7 +223,7 @@ def _spelt(texts: list[str], keys, script: str | None) -> list[tuple[int, int, i
 def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
     """Where lines of a film write what its translation spells: (line, start, end, key) for each run of 2 to 4 Han
     characters in a line of `texts` that a key spells, each character by one of its forms (yue_names.spellings: its
-    toneless Jyutping by any reading, or as Hong Kong spells it in a name), and a surname of two (歐陽 Au-Yeung, 司徒
+    usual Jyutping reading without its tone, or as Hong Kong spells it in a name), and a surname of two (歐陽 Au-Yeung, 司徒
     Szeto) by its own spelling. keys: a-z, each a word the translation writes with a capital, or two or three of them
     in a row joined, hyphens dropped ("kwokchibun": "Kwok Chi-bun"; vocab.spellings). As zh.spelt, with Hong Kong's
     spellings for pinyin's. The places are the line's own."""

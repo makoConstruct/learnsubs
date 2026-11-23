@@ -16,6 +16,12 @@ is listed by its surname's spelling in SURNAMES, for a character's Jyutping form
 not peng4). A spelling equal to the character's toneless Jyutping is listed too where Hong Kong writes it so (文 Man),
 though spellings would give it anyway. A wrong or missing entry costs a name: its characters are not matched to the
 translation's spelling, and the word is cut as the splitter cuts it.
+
+What it finds of real names (tests/fixtures/yue_names/public_names.tsv, 178 Hong Kong public figures, measured
+2026-11-24): 144 of 173 given names of two characters or more, 146 of 178 full names. Most misses are characters the
+table lacks, which the convention would spell (驊 Wah, 寰 Wan, 創 Chong, 奕 Yik, 憶 Yik); the others are spelt against
+it (Tung Chee-hwa 董建華, To Kun-sun 涂謹申, Leung Kwan-yuen 梁君彥). Applying the convention (hk) to every character's
+reading found 159 of 173 but let particles spell English words: 343 false matches on 19,000 lines against 3.
 """
 import functools
 import re
@@ -182,7 +188,7 @@ SURNAMES: dict[str, tuple[str, ...]] = {
     "屈": ("Wat",),
     "武": ("Mo",),
     "邢": ("Ying",),
-    "顧": ("Ku",),
+    "顧": ("Ku", "Koo"),
     "貝": ("Pui",),
     "裴": ("Pui",),
     "雲": ("Wan",),
@@ -206,6 +212,13 @@ SURNAMES: dict[str, tuple[str, ...]] = {
     "佘": ("Sheh",),
     "樂": ("Lok",),
     "鄔": ("Wu",),
+    "招": ("Chiu",),
+    "植": ("Chik",),
+    "禤": ("Huen",),
+    "俞": ("Yu",),
+    "段": ("Tuen",),
+    "齊": ("Chai",),
+    "卜": ("Pok",),  # unsure: buk1, which the convention writes Puk; Pok is its pok1 reading, and I cannot name one
     "仇": ("Kau",),  # unsure: the surname is read kau4 (Mandarin's Qiú), sau4 being "enmity"; how Hong Kong spells it
     "覃": ("Tam", "Cham"),  # unsure: read taam4 or cam4 as a surname; which Hong Kong writes
     "湛": ("Cham",),  # unsure: zaam3, by the convention (z as Ch, aam as am); not seen in a name
@@ -437,7 +450,7 @@ GIVEN: dict[str, tuple[str, ...]] = {
     "煥": ("Woon",),
     "和": ("Wo", "Woo"),
     "廣": ("Kwong",),
-    "勳": ("Fan",),
+    "勳": ("Fan", "Fun"),  # unsure: Fun (as 芬 Fun, Priscilla Leung Mei-fun); I cannot name one with 勳
     "柏": ("Pak",),
     "百": ("Pak",),
     "倫": ("Lun",),
@@ -473,6 +486,20 @@ GIVEN: dict[str, tuple[str, ...]] = {
     "堯": ("Yiu",),
     "鵬": ("Pang",),
     "茂": ("Mo", "Mau"),
+    # The reviewer's examples of common given-name characters the table lacked (each spelt by the rule, hk)
+    "霞": ("Ha",),
+    "蓉": ("Yung",),
+    "瑤": ("Yiu",),
+    "菁": ("Ching",),
+    "鈞": ("Kwan",),
+    "茵": ("Yan",),
+    "昕": ("Yan",),
+    "杰": ("Kit",),
+    "鈺": ("Yuk",),
+    "嫣": ("Yin",),
+    "根": ("Kan",),
+    "柱": ("Chu",),
+    "燊": ("Sun",),
 }
 
 _VOWEL = re.compile("[aeiou]")
@@ -502,8 +529,76 @@ def spellings(chars: str) -> frozenset[str]:
     E8's Tatoeba and UD Cantonese-HK sets, HKCanCor), the keys being the capitalised words of real English subtitles
     (Another World, Link Click e01-e03), of the model's English glosses of the excerpts, and 252 common English words:
     96 false matches with every candidate, 10 with the usual reading only, and every right one kept (43 Hong Kong
-    names: the same 59 right; work/chinese-varieties-4b/names)."""
+    names: the same 59 right; work/chinese-varieties-4b/names). A character the table lacks is spelt by its
+    Jyutping only: a reason to grow the table, not to apply the convention to every character (the module's header)."""
     forms = {re.sub(r"[^a-z]", "", s.lower()) for s in (*SURNAMES.get(chars, ()), *GIVEN.get(chars, ()))}
     if len(chars) == 1:
         forms.update(_jyutping(chars))
     return frozenset(forms)
+
+
+# ---------- the convention, by rule (hk) ----------
+# How the Hong Kong Government writes a Jyutping syllable, initial and final apart, each rule with a name it spells.
+# Not used to match (spellings): over 18,000 real lines it made particles spell English words (啊 aa3 as "ah" after 嘢
+# je5: "Yeah" 171 times), 343 false matches against 3 (task-4-report.md, "Fix round 1"). It checks the table: every
+# spelling the table gives is the rule's for one of the character's readings, or a known exception (tests/test_yue.py).
+_INITIALS = ("gw", "kw", "ng", "b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "w", "z", "c", "s", "j")
+_INITIAL = {
+    "": ("",), "m": ("m",), "f": ("f",), "n": ("n",), "l": ("l",), "h": ("h",), "w": ("w",), "ng": ("ng",),  # 吳 Ng 顏 Ngan
+    "b": ("p",), "p": ("p",),  # unaspirated as aspirated: 鮑 baau Pau, 柏 paak Pak
+    "d": ("t",), "t": ("t",),  # 杜 dou To, 田 tin Tin
+    "g": ("k",), "k": ("k",),  # 甘 gam Kam, 強 koeng Keung
+    "gw": ("kw",), "kw": ("kw",),  # 郭 gwok Kwok, 鄺 kwong Kwong
+    "z": ("ch", "ts"), "c": ("ch", "ts"),  # 陳 can Chan, 張 zoeng Cheung; 曾 zang Tsang, 徐 ceoi Tsui, 蔡 Choi or Tsoi
+    "s": ("s", "sh"),  # 蕭 siu Siu, 孫 syun Suen; 石 sek Shek, 成 sing Shing, 水 seoi Shui or Sui: both, always
+    "j": ("y",),  # 楊 joeng Yeung, 葉 jip Yip, 余 jyu Yu
+}
+_FINAL = {
+    "aa": ("a", "ah"), "a": ("a", "ah"),  # 馬 maa Ma, 家 gaa Ka; 華 waa Wah, 阿 aa Ah
+    "aai": ("ai",), "aau": ("au",), "aam": ("am",), "aan": ("an",), "aang": ("ang",),  # 賴 Lai, 包 Pau, 譚 Tam, 簡 Kan, 彭 Pang
+    "aap": ("ap",), "aat": ("at",), "aak": ("ak",),  # 達 daat Tat, 白 baak Pak
+    "ai": ("ai",), "au": ("au",), "am": ("am",), "an": ("an",), "ang": ("ang",),  # 偉 Wai, 劉 Lau, 林 Lam, 文 Man, 鄧 Tang
+    "ap": ("ap",), "at": ("at",), "ak": ("ak",),  # 立 lap Lap, 日 jat Yat, 德 dak Tak
+    "e": ("e",), "eu": ("eu",), "em": ("em",), "ep": ("ep",),  # 謝 ze Tse, 車 ce Che
+    "ei": ("ei", "ee"),  # 基 gei Kei or Kee, 美 mei Mei, 李 lei Lee, 起 hei Hee (Nina Paw Hee-ching)
+    "eng": ("eng",), "ek": ("ek",),  # 鄭 zeng Cheng, 石 sek Shek
+    "i": ("i",),  # after z, c, s, j only: see hk
+    "iu": ("iu",), "im": ("im",), "in": ("in",), "ing": ("ing",),  # 蕭 Siu, 嚴 Yim, 天 Tin, 明 Ming
+    "ip": ("ip",), "it": ("it",), "ik": ("ik",),  # 葉 Yip, 傑 Kit, 力 Lik
+    "o": ("o", "or"),  # 何 ho Ho; 柯 o Or, 娥 ngo Ngor (Carrie Lam Cheng Yuet-ngor), 波 bo Por (Chan Kin-por)
+    "oi": ("oi",), "on": ("on",), "ong": ("ong",), "ot": ("ot",), "ok": ("ok",),  # 蔡 Choi, 安 On, 方 Fong, 葛 Kot, 莫 Mok
+    "ou": ("o",),  # 杜 dou To, 高 gou Ko, 盧 lou Lo, 寶 bou Po
+    "u": ("u", "oo"),  # 胡 wu Wu or Woo, 古 gu Ku or Koo (Louis Koo Tin-lok), 富 fu Fu or Foo (Cheng Kar-foo)
+    "ui": ("ui",), "ung": ("ung",), "ut": ("ut",), "uk": ("uk",),  # 梅 Mui, 鍾 Chung, 活 Wut, 陸 Luk
+    "un": ("un", "oon"),  # 滿 mun Mun; 寬 fun Foon, 煥 wun Woon (Lam Woon-kwong)
+    "oe": ("oe",), "oet": ("eut",), "oek": ("euk",),  # 卓 coek Cheuk, 若 joek Yeuk
+    "oeng": ("eung", "eong"),  # 張 Cheung, 梁 Leung; unsure: eong (昌 Cheong, Leung Kai-cheong; 梁 Alan Leong)
+    "eoi": ("ui",), "eon": ("un",), "eot": ("ut",),  # 徐 ceoi Tsui, 許 heoi Hui; 俊 zeon Chun, 倫 leon Lun; 出 ceot Chut
+    "yu": ("u", "ue"),  # 朱 zyu Chu, 書 syu Shu; 余 jyu Yu or Yue
+    "yun": ("uen",), "yut": ("uet",),  # 孫 syun Suen, 源 jyun Yuen, 權 kyun Kuen; 月 jyut Yuet, 雪 syut Suet
+}
+
+
+def hk(syllable: str) -> frozenset[str]:
+    """The ways the Hong Kong Government's romanisation writes one Jyutping syllable (tone digits ignored), a to z:
+    each spelling of its initial with each of its final's (_INITIAL, _FINAL), and these by the pair: i after z or c
+    as chi, tsz, tze (志 Chi, 子 Tsz, 黃子華 Dayo Wong Tze-wah), after s as sze, si, see (詩 Sze, 思 Si, 何韻詩 Denise Ho
+    Wan-see), after j as yi, yee (兒 Yi, Yee); am after s also um (沈 Shum, 森 Sum); an after z, c, s also un (振 zan
+    Chun, as in Leung Chun-ying; 燊 san Sun, as in Stanley Ho Hung-sun); un after g, k also kwun (觀塘 Kwun Tong, 冠
+    Kwun). Nothing for a syllable without a vowel (m, ng: 吳's Ng is the table's) or one this does not parse."""
+    s = re.sub(r"[^a-z]", "", syllable.lower())
+    initial = next((i for i in _INITIALS if s.startswith(i) and s[len(i):] in _FINAL), "" if s in _FINAL else None)
+    if initial is None:
+        return frozenset()
+    final = s[len(initial):]
+    if final == "i":
+        by = {"z": ("chi", "tsz", "tze"), "c": ("chi", "tsz", "tze"), "s": ("sze", "si", "see"), "j": ("yi", "yee")}
+        return frozenset(by.get(initial, tuple(f + "i" for f in _INITIAL[initial])))
+    out = {a + b for a in _INITIAL[initial] for b in _FINAL[final]}
+    if initial == "s" and final == "am":
+        out |= {"sum", "shum"}
+    if initial in ("z", "c", "s") and final == "an":
+        out |= {a + "un" for a in _INITIAL[initial]}
+    if initial in ("g", "k") and final == "un":
+        out |= {"kw" + b for b in _FINAL[final]}
+    return frozenset(out)

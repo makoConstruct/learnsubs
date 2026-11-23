@@ -404,3 +404,75 @@ class NamesTest(unittest.TestCase):
         from learnsubs.langs import zh
         self.assertFalse(langs.get("zh").hyphens)
         self.assertEqual(zh.spelt(["程小时来了"], {"chengxiaoshi", "chibun"}), [(0, 0, 3, "chengxiaoshi")])
+
+
+class HongKongSpellingTest(unittest.TestCase):
+    """The table against the Hong Kong Government's convention (yue_names.hk), and real names found by yue.spelt."""
+    FIX = Path(__file__).parent / "fixtures" / "yue_names"
+    # Spellings the rule does not give from any reading of the character: Hong Kong's own exceptions, kept in the table
+    EXCEPTIONS = {("李", "Li"), ("吳", "Ng"), ("伍", "Ng"), ("羅", "Law"), ("蔡", "Choy"), ("葉", "Ip"), ("業", "Ip"),
+                  ("周", "Chow"), ("鄒", "Chow"), ("盧", "Lou"), ("易", "Yick"), ("廖", "Liao"), ("蔣", "Chiang"),
+                  ("佘", "Sheh"), ("志", "Chee"), ("志", "Che"), ("智", "Chee"), ("家", "Kar"), ("嘉", "Kar"),
+                  ("寶", "Bo"), ("保", "Bo"), ("炳", "Bing"), ("麒", "Ki"), ("斌", "Bun"), ("彬", "Bun"), ("孟", "Man"),
+                  ("勳", "Fun"), ("芬", "Fun"), ("茂", "Mo")}
+
+    def test_the_rule(self):
+        from learnsubs.langs.yue_names import hk
+        self.assertEqual(hk("can4"), {"chan", "tsan", "chun", "tsun"})  # 陳 Chan; 振 zan3 Chun (Leung Chun-ying)
+        self.assertEqual(hk("zi3"), {"chi", "tsz", "tze"})  # 志 Chi, 子 Tsz, Tze
+        self.assertEqual(hk("joeng4"), {"yeung", "yeong"})  # 楊 Yeung
+        self.assertEqual(hk("gwok3"), {"kwok"})  # 郭 Kwok
+        self.assertEqual(hk("seoi2"), {"sui", "shui"})  # 水 Sui, Shui
+        self.assertEqual(hk("jyut6"), {"yuet"})  # 月 Yuet
+        self.assertEqual(hk("ng4"), frozenset())  # 吳 Ng is the table's
+
+    def test_every_table_spelling_is_the_rule_s_for_one_of_its_readings_or_a_known_exception(self):
+        import itertools, re
+        import ToJyutping
+        from learnsubs.langs import yue_names
+
+        def forms(chars):
+            readings = [[r for r in ToJyutping.get_jyutping_candidates(c)[0][1] if " " not in r] for c in chars]
+            return {"".join(p) for p in itertools.product(*[[f for r in rs for f in yue_names.hk(r)] for rs in readings])}
+        off = {(chars, s) for table in (yue_names.SURNAMES, yue_names.GIVEN) for chars, spelt in table.items()
+               for s in spelt if re.sub("[^a-z]", "", s.lower()) not in forms(chars)}
+        self.assertEqual(off, self.EXCEPTIONS)  # 497 of 526 spellings are the rule's
+
+    def test_real_names_are_found_by_their_english_spellings(self):
+        # 178 Hong Kong public figures (fixtures/yue_names/public_names.tsv): measured 2026-11-24, 144 of 173 given names
+        # of two characters or more and 146 of 178 full names. Most misses are characters the table lacks (驊 Wah, 寰
+        # Wan, 創 Chong, 奕 Yik); the others are spelt against the convention (Tung Chee-hwa 董建華, To Kun-sun 涂謹申).
+        from learnsubs import vocab
+        from learnsubs.langs import yue
+        from learnsubs.text import Cue
+        rows = [l.split("\t") for l in (self.FIX / "public_names.tsv").read_text(encoding="utf-8").splitlines()
+                if l and not l.startswith("#")]
+        given = full = several = 0
+        for surname, name, english in rows:
+            keys = set(vocab.spellings([Cue(0, 1000, f"I met {english}.")], hyphens=True)[0])
+            found = {(a, b) for _, a, b, _ in yue.spelt([f"我見到{surname}{name}。"], keys)}  # "I saw …"
+            at = 3 + len(surname)
+            several += len(name) > 1
+            given += len(name) > 1 and (at, at + len(name)) in found
+            full += (3, at + len(name)) in found
+        self.assertEqual((len(rows), several), (178, 173))
+        self.assertGreaterEqual(given, 140)
+        self.assertGreaterEqual(full, 142)
+
+    def test_english_words_seldom_spell_cantonese_lines(self):
+        # HKCanCor's 16,162 lines against 386 keys an English translation gives (fixtures/yue_names/english_keys.txt):
+        # measured 2026-11-24, 3 false matches: "Mama" over 麻麻 "so-so" twice, "Taiwan" over 體揾 in 集體揾錢 "earn
+        # money collectively". With the rule's forms for every character's reading it was 343 on 19,000 lines.
+        import pycantonese
+        from learnsubs.langs import yue
+        keys = {l for l in (self.FIX / "english_keys.txt").read_text(encoding="utf-8").split("\n") if l and not l.startswith("#")}
+        lines = []
+        for words in pycantonese.hkcancor().words(by_utterance=True):
+            text = ""
+            for w in (w for w in words if w):
+                text += (" " if text and re.match(r"[A-Za-z0-9]", w[0]) and re.search(r"[A-Za-z0-9]$", text) else "") + w
+            if text:
+                lines.append(text)
+        found = [(lines[i][a:b], key) for i, a, b, key in yue.spelt(lines, keys)]
+        self.assertEqual(len(lines), 16162)
+        self.assertLessEqual(len(found), 5, found)
