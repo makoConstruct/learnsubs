@@ -685,9 +685,10 @@ each asking. Reading 畀 as 俾 for the splitter only would fix that (plain PyCa
 F1 84.2 to 86.8), but UD writes 畀 itself, so its lines would be cut anew and need the vocabulary model's answers,
 not measured. 咁 read gam2 to 噉: our reader says gam2 at 939 HKCanCor places and the corpus writes 噉 at 882 (93.9%,
 below the 95% asked), and it reads gam3 at 2,613 of 3,495 places HKCanCor writes 噉 "like this" (a reading fault in its
-own right, not fixed). 吓 read haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to
-返 "back": ToJyutping reads both faan1, and a word list still left 翻閱 "leaf through", 翻咗 "capsized" changed
-(HKCanCor 73% where nothing fires). 依家 to 而家 "now" and 姐係, 啫係, 唧係 to 即係 "that is" change the reading (ji1 to
+own right; see "Three spellings against a human text" below for the rule by place that replaced this one). 吓 read
+haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to 返 "back": ToJyutping reads
+both faan1, and a word list still left 翻閱 "leaf through", 翻咗 "capsized" changed (HKCanCor 73% where nothing fires;
+judged then on both ways, it was adopted later with a list of 翻's words, below). 依家 to 而家 "now" and 姐係, 啫係, 唧係 to 即係 "that is" change the reading (ji1 to
 ji4, ze1 to zik1: what was said); 啫係 is also the particle then 係嘛 "right?", 姐係 "sister is". 宜家 is also IKEA;
 她 and 妳, 您 stand in shop names (宜妳內衣); 渠 is 渠道 "channel"; 攪, 抖, 便, 督 and the like depend on the word.
 
@@ -706,6 +707,41 @@ comma after it, 11 are a sound alone (嗯, 哦); the line cutter (`transcribe.se
 cut at sentence marks, so 。 can't be dropped before them.
 
 The judgements of which hits were wrong are Claude's, a non-fluent reader's; no fluent speaker checked them.
+
+**Three spellings against a human text** (2026-11-24, `work/p3/c1/` of the Another World fix round). CantoCaptions'
+written-Cantonese subtitles of Another World are the first human text of a film we transcribed (aw30: film 10:00 to
+40:00, 3,634 characters). Qwen never writes 返 "back", 噉 "like this, then" or 畀 "give": it writes 翻 27 times (26 are
+返 in the human text, the 27th 推翻 "overthrow"), 咁 26 times (19 are 噉, 13 of them read gam3 where gam2 is said) and
+俾 11 times. Rules that don't read the tone were measured on text that writes each pair apart, merged first as Qwen
+writes it (is the rule's character the text's where it fires?), and where aw30's transcript and the human text have the
+same word (the audit's token alignment). A rule was kept only if right at 95% of 30 places or more on the human text
+and on HKCanCor, wrong on no word of its exceptions, keeping every line's length and word splitting no worse.
+
+| rule | human film text | HKCanCor | UD Cantonese-HK | aw30, same word both sides | kept |
+|---|---|---|---|---|---|
+| 翻 to 返, but in 翻譯 "translate", 推翻 "overthrow", 翻版 "pirated" and 55 more (`han._TURN`) | 56 of 56 | 500 of 502 | 56 of 56 | 26 of 26 | yes |
+| 咁 to 噉 before 樣 or a sentence-final particle, closing a clause, or opening one before a pronoun or a joining word (`han._GAM_FOLLOWED`, from HKCanCor) | 44 of 44 | 2,426 of 2,432 | 137 of 138 | 15 of 15 (and none of the 6 咁 "so") | yes |
+| 俾 to 畀 | 26 of 26 | writes 俾 (476, all bei2 "give, let, by") | 75 of 76 | 10 of 10 | no |
+
+Both kept rules are in `han.CANTONESE` (rules 13 and 14), so they reach a transcript (`yue.heard`) and a simplified
+Cantonese line made traditional, not a Cantonese gloss (whose writing was not measured). They leave 翻 for 返 at 1 of
+57 places of the human film ("turn round", 翻轉 "flip" being kept) and 咁 for 噉 at 14 of 58 (inside a clause before a
+verb, as "sincerely believe", or before 先 "only then"). Wrong where they fire: HKCanCor's two are a broken-off 翻-
+before 翻版 and 推得翻 "can be overturned"; UD's one is 係咪需要咁，誒 "is it needed so, er", cut off mid-clause; Tatoeba
+and HKEval (which write 返 and 翻 both for "back") add 翻咗 "capsized" and 翻做 "translate into", which no list can tell
+from 返咗 "went back". In aw30 the rules change 9 of the 13 wrong gam3 to gam2 (the other 4, as the transcript writes
+them: 咁富翁, misheard; 真誠咁相信 "sincerely believe" and 好好咁照顧 "look after well", inside a clause; 咁先可以 "only
+then can") and no
+other reading; on the four transcripts 21 readings change, all 咁 gam3 to 噉 gam2. Characters wrong against the human
+text, the audit's levels (the rules on the stored lines): 14.2% to 13.1% without punctuation, 12.7% and 11.2% with
+the pairs folded and with particles as one class, unchanged. Word splitting on the film-like lines, the film's own
+words from two askings' cached answers: 38 and 33 lines wrong (leniently 22 and 19, UD F1 88.8 and 89.0) as written,
+unchanged with the rules; written as Qwen writes (返 as 翻, 噉 as 咁) 39 and 34, and 38 and 33 again with the rules.
+
+俾 to 畀 is left out: the human film writes 畀 at only 26 places, under the 30 asked, and HKCanCor writes 俾 for the word
+throughout, so it cannot be right there by the measure (UD writes 畀 at 75 of 76). The design for it, if the owner
+waives that: 畀 shown and stored, while the copy the splitter and reader see keeps 俾 (yue's analysis copy), which needs
+a transcript's lines read as a transcript's, a decision carried with the source as its script is; not built.
 
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
@@ -767,9 +803,10 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   is the shop; 2.5日幣 "2.5 yen" and 2.5日語 "2.5 Japanese" are read as days; 0912：345 has its first run read as a
   number (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
 - CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
-  character forms; 俾 to 畀 "give" with the splitter reading 畀 as 俾, which needs the vocabulary model's answers on
-  UD's 畀 lines to measure; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the
-  reader says gam3 at 2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this".
+  character forms; 俾 to 畀 "give" (too few places in the one human film text to decide; the splitter would read 畀
+  as 俾); the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
+  2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this"; a transcript's 咁 is now 噉 where its place says so
+  (14 of 58 噉 of Another World's human text would still be left as 咁).
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 

@@ -55,8 +55,9 @@ ENGINES = {
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
     # (langs/han.py to_hant, cantonese=True); 2: with 揾 "look for" and the other CantoCaptions spellings
-    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵
-    "heard": "guards-1 hant-yue-2",
+    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵; 3: with 返 "back" and 噉 "like this, then"
+    # where Qwen writes 翻 and 咁 (han.CANTONESE rules 13 and 14), which changes 咁's reading from gam3 to gam2 there
+    "heard": "guards-1 hant-yue-3",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is

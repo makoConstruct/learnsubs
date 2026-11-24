@@ -498,11 +498,14 @@ stored as written and rendered traditional the same way as a transcript is made 
 
 - **Transcribed** by Qwen3-ASR in the pipeline's chunks of at most 25 s (`transcriber` in its record), each chunk's
   text through three guards (`yue.heard`: a unit repeated 4 or more times cut to two copies, a run of another script
-  removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and twelve Cantonese spelling rules
+  removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and fourteen Cantonese spelling rules
   (`han.CANTONESE`: 系 to 係 "to be" outside 系統 "system", the particles 㗎 and 呢, 隻 the measure word after 呢
-  "this", 嗰 "that", 揾 "look for" and the like), then the CantoCaptions conventions' one-for-one spellings
+  "this", 嗰 "that", 揾 "look for" and the like; and 返 "back" and 噉 "like this, then", which Qwen writes 翻 and 咁: 返
+  but in the words of 翻 "turn over, translate", 噉 by its place and neighbours, never by the reader's tone), then the
+  CantoCaptions conventions' one-for-one spellings
   (`han.SPELLINGS`, 2026-11-24: 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's lines and word
-  glosses get these and 揾 after their checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse),
+  glosses get these and 揾 after their checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse;
+  and the human text of one film has too few places to decide it),
   Hong Kong's character forms (説 裏 着, the owner's to decide) and the conventions' punctuation
   (`docs/language-support.md`).
 - **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are

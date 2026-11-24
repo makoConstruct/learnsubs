@@ -134,9 +134,9 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("高少少吓啦", "高少少吓啦"),          # "a bit higher, come on"
                                ("吓话？", "吓話？"),                  # "huh, what did you say?"
                                ("吓咩？", "吓咩？"),                  # "huh, what?"
-                               ("吓吓都系咁", "吓吓都係咁"),          # "it's like that every time"
+                               ("吓吓都系咁", "吓吓都係噉"),          # "it's like that every time"
                                ("一吓就", "一吓就"),                  # "all at once"
-                               ("咁样吓，", "咁樣吓，"),              # "like this, a bit,"
+                               ("咁样吓，", "噉樣吓，"),              # "like this, a bit,"
                                ("睇吓我", "睇吓我"),                  # "take a look at me"
                                ("等吓", "等吓"),                      # "wait a moment"
                                ("等吓一齐去", "等吓一齊去"),          # "let's go together in a moment"
@@ -221,6 +221,48 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("断咗只脚", "斷咗隻腳"),                  # "broke a leg"
                                ("呢只系", "呢隻係")])                     # "this one is"
 
+    def test_back_but_not_turn_over(self):
+        # The recogniser writes 翻 for 返 "back" (aw30: 27 times, 26 of them 返 in the human text); 翻 "turn over,
+        # translate, overturn" stays in its words
+        self.assert_cantonese([("我翻屋企食饭", "我返屋企食飯"),      # "I'm going home to eat"
+                               ("搵翻佢", "揾返佢"),                  # "find him again"
+                               ("翻嚟啊！", "返嚟啊！"),              # "come back!"
+                               ("你翻去先啦", "你返去先啦"),          # "you go back first"
+                               ("帮我翻译", "幫我翻譯"),              # "translate it for me"
+                               ("我要推翻佢", "我要推翻佢"),          # "I want to overthrow him"
+                               ("翻开本书", "翻開本書"),              # "open the book"
+                               ("买翻版碟", "買翻版碟"),              # "buy a pirated disc"
+                               ("架车翻侧咗", "架車翻側咗"),          # "the car tipped over"
+                               ("翻来覆去", "翻來覆去")])             # "tossing and turning"
+
+    def test_no_word_of_turning_is_made_back(self):
+        # every word on the list, alone and with "back" beside it: "go back and translate", "overthrew him and came back"
+        for word in han._TURN:
+            with self.subTest(word):
+                self.assertEqual(han.to_hant(word, cantonese=True), word)
+                line = f"翻去{word}翻嚟"
+                self.assertEqual(han.to_hant(line, cantonese=True), f"返去{word}返嚟")
+
+    def test_like_this_but_not_so(self):
+        # The recogniser writes 咁 "so (big)" for 噉 "like this, then" too (aw30: 19 of its 26 咁 are 噉 in the human
+        # text). 噉 where HKCanCor writes it: before 樣 or a sentence-final particle, closing a clause, and opening one
+        # before a pronoun or a joining word; 咁 kept before an adjective, 多, 耐, and wherever none of those holds
+        self.assert_cantonese([("咁你去唔去？", "噉你去唔去？"),      # "then are you going?"
+                               ("咁就算啦。", "噉就算啦。"),          # "then forget it"
+                               ("佢点解要咁样做？", "佢點解要噉樣做？"),  # "why did he do it like this?"
+                               ("我唔系咁嘅意思。", "我唔係噉嘅意思。"),  # "that's not what I meant"
+                               ("佢哋唔系天生都系咁㗎，", "佢哋唔係天生都係噉㗎，"),  # "they aren't like that by birth"
+                               ("系咁，", "係噉，"),                  # "that's it,"
+                               ("咁大个", "咁大個"),                  # "so big"
+                               ("咁快？", "咁快？"),                  # "so soon?"
+                               ("我等咗你咁耐", "我等咗你咁耐"),      # "I waited for you so long"
+                               ("咁多钱", "咁多錢"),                  # "so much money"
+                               ("变到咁可怕", "變到咁可怕"),          # "became so frightening"
+                               ("你真诚咁相信", "你真誠咁相信"),      # "you sincerely believe": inside a clause, left
+                               # opening a clause before 有, 唔, 可, which start adjectives too: "so rich!", "so
+                               # careless", "so frightening!"
+                               ("咁有钱！", "咁有錢！"), ("咁唔小心", "咁唔小心"), ("咁可怕！", "咁可怕！")])
+
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰, so through to_hant rule 3
         # finds nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is replaced as one.
@@ -235,7 +277,9 @@ class CantoneseRulesTest(unittest.TestCase):
                  ("噶喇", "㗎喇"),      # a particle
                  ("其實咧，佢咧開嘴", "其實呢，佢咧開嘴"),  # "actually, he grinned"
                  ("箇", "個"),          # the measure word
-                 ("同一只", "同一隻")]  # "the same one"
+                 ("同一只", "同一隻"),  # "the same one"
+                 ("揾翻佢，推翻佢", "揾返佢，推翻佢"),  # "find him again, overthrow him"
+                 ("咁你點睇？咁大", "噉你點睇？咁大")]  # "then what do you think? so big"
         self.assertEqual(len(han.CANTONESE), len(cases))
         for (pattern, replacement), (before, after) in zip(han.CANTONESE, cases):
             with self.subTest(pattern.pattern):
@@ -258,7 +302,7 @@ class CantoCaptionsSpellingsTest(unittest.TestCase):
              ("爹地", "爹哋"), ("爹啲", "爹哋"),  # "daddy"
              ("唔只十蚊", "唔止十蚊"),          # "not only ten dollars"
              ("唔单只系钱", "唔單止係錢"),      # "not only money": s2tw writes 唔單隻
-             ("衹系", "只係"), ("祇系咁", "只係咁"),  # "only", "just like that"
+             ("衹系", "只係"), ("祇系咁", "只係噉"),  # "only", "just like that" (噉: rule 14)
              ("神祇系", "神祇係"),              # "a deity is": 神祇 kept
              ("火车証", "火車證"),              # "rail pass"
              ("惟有", "唯有"),                  # "can only"

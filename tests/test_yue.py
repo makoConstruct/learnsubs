@@ -312,6 +312,10 @@ class HeardTest(unittest.TestCase):
         self.assertEqual(yue.heard("今日嗰个靓仔点啊？", 3.0)[0], "今日嗰個靚仔點啊？")        # "how's that handsome guy today?"
         # and CantoCaptions' spellings (han.SPELLINGS): "where can I find someone to chat with?"
         self.assertEqual(yue.heard("我去边度搵人倾计？", 3.0)[0], "我去邊度揾人傾偈？")
+        # and 返 "back", 噉 "then" where the recogniser writes 翻 and 咁 (aw30): "then we can surely find little brother
+        # again", read gam2 now
+        self.assertEqual(yue.heard("咁我哋一定可以揾翻细佬啫。", 4.0)[0], "噉我哋一定可以揾返細佬啫。")
+        self.assertEqual(yue.jyutping(yue.heard("咁你嚟呢度做咩啊？", 3.0)[0])[0], "gam2")  # "then why are you here?"
 
     def test_every_guard_that_changed_a_chunk_is_named_in_order(self):
         from learnsubs.langs import yue
