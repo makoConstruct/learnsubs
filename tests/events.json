@@ -65,13 +65,13 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 4, "total": 4}
   ],
   [
-   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "en", "engine": {"pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "subtitles (en): 1 units made", "kind": "ok"}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 1 units made", "kind": "ok"}
@@ -144,7 +144,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 5}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 5}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (de): 5 units made", "kind": "ok"}
@@ -190,7 +190,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 2, "total": 2}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "es", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (es): 1 units made", "kind": "ok"}
@@ -233,7 +233,7 @@
    {"type": "stage", "id": "influence", "state": "done", "done": 1, "total": 1}
   ],
   [
-   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "zh", "region": "TW", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
+   {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "zh", "region": "TW", "engine": {"gloss": "deepseek/deepseek-v4.1-flash-1017 prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1", "pair": "overlap-3 credits-1", "influence": "jev-latest ctx_claims hosts merge-3", "glosses": "deepseek/deepseek-v4.1-flash-1017 words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "units": 1}
   ],
   [
    {"type": "log", "stage": "influence", "text": "gloss (zh-TW): 1 units made", "kind": "ok"}

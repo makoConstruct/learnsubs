@@ -136,7 +136,11 @@ same characters, is also checked by cantonesedetect (`langs.judge_variety`), whi
 since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
 the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
 the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24). A Cantonese
-film's word glosses in Chinese are asked again when half or more of the words only Cantonese writes (`yue.marked`)
+film's word glosses in Chinese are asked for in standard written Chinese (書面語), with the rule that a word only
+Cantonese writes is glossed with the written word for it, never itself (`wordgloss._prompt`): asked for "Chinese" in
+traditional, the model copied the Cantonese words in 9 of 12 batches of Another World's subtitles, and asked so in 1
+of 12 (in simplified, 0 of 11; work/another-world-cc/fix2/t1, scratch that may not last). Every other pair's request
+is as it was. They are also asked again when half or more of the words only Cantonese writes (`yue.marked`)
 come back as their own glosses, 咗 "(done)" glossed 咗, and the last answer is taken without the lines that do
 (`wordgloss._copying`; on Another World 8 rejected answers copied 63 to 100% of such words, the 103 taken at most
 32%, 1.5% in all).

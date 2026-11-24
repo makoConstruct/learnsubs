@@ -29,9 +29,11 @@ one unit. An answer in another script is asked again with the seeds too; when th
 taken without the lines that are in another script on their own, and without any when the lines left are, together
 (as a batch of Serbian in Latin letters is). It is never halved: a smaller batch has fewer letters to judge.
 
-A Cantonese film's lines glossed in Chinese have a fault of their own: the model now and then answers a whole batch
-with its Cantonese words copied as their own glosses (咗 "(done)" glossed 咗, 但係 "but" 但係), which no reader of
-Chinese can use. An answer that glosses half or more of the words only Cantonese writes as themselves (_copying) is
+A Cantonese film's lines glossed in Chinese have a fault of their own: the model answers a whole batch with its
+Cantonese words copied as their own glosses (咗 "(done)" glossed 咗, 但係 "but" 但係), which no reader of Chinese can
+use. Asked for "Chinese" in traditional characters it did so in 9 of 12 batches of Another World's subtitles, in
+simplified in 8 of 112; asked for standard written Chinese with a rule against it (_prompt), in 1 of 12, and in
+simplified in none of 11 (2026-11-24, work/another-world-cc/fix2/t1, scratch that may not last). An answer that glosses half or more of the words only Cantonese writes as themselves (_copying) is
 asked again as one in another script is, and its last answer taken the same way, without the lines that do so on
 their own (_uncopied). Each answer asked again for either is traced (`wordgloss.again`, `why` "script" or "copies"),
 and so is each batch whose last answer is taken without some of its lines (`wordgloss.dropped`), as the log says.
@@ -59,6 +61,7 @@ nothing is raised for them. None are asked for a translation of unknown language
 (asked says which are).
 """
 import asyncio
+import dataclasses
 import hashlib
 import json
 import re
@@ -76,13 +79,22 @@ BATCH = 20  # units per request
 ASKS = 3  # a batch's answers, with seeds none, 1 and 2, before it is halved or taken with what is wrong in it
 COPIED = 0.5  # the share of an answer's Cantonese-only words glossed as themselves at which it is asked again (_copying)
 
-PROMPT = """These are lines of a {L} film with their {T} translation, each split into its {L} words. For people learning {L}, write a gloss of every word: what that word means in this line, in {T}, as short as it can be (one to three words). Write the {T} in {S}.
+PROMPT = """These are lines of a {L} film with their {T} translation, each split into its {L} words. For people learning {L}, write a gloss of every word: what that word means in this line, in {T}, as short as it can be (one to three words). Write the {T} in {S}{says}.
 - A word of grammar with no meaning of its own (a particle, a marker, an auxiliary) gets the role it plays in this line, in square brackets, written in {T} like every other gloss and as short as it can be (in English such labels would be [topic], [object], [question], [completed], [possessive]). The same word can play different roles in different lines: say this line's, not its most common one.
 - Gloss the word itself, as it is used here, not the whole phrase it stands in; where the translation words it loosely, give what the word means, not the translation's wording.
 - A name is written as the translation writes it.
-{notes}Answer in JSON: {{"lines": [[gloss, gloss, ...], ...]}}: {n} lists in order, each with exactly one gloss for each word of its line.
+{rule}{notes}Answer in JSON: {{"lines": [[gloss, gloss, ...], ...]}}: {n} lists in order, each with exactly one gloss for each word of its line.
 
 {lines}"""
+
+
+# A Cantonese film's lines glossed in Chinese (_written): the target named as the written language, and a rule
+WRITTEN = "standard written Chinese"
+WRITTEN_SAYS = ": 書面語, Chinese as it is written for Mandarin, not written Cantonese"
+WRITTEN_RULE = ("- The lines are spoken Cantonese and the glosses standard written Chinese: a word only Cantonese writes is "
+                "glossed with the written-Chinese word for it, never with itself ({examples}); a word of grammar gets its "
+                "role, as above.\n")
+WRITTEN_EXAMPLES = {"Hant": "喺 → 在, 唔 → 不, 佢哋 → 他們, 冇 → 沒有", "Hans": "喺 → 在, 唔 → 不, 佢哋 → 他们, 冇 → 没有"}
 
 
 NOTES = """- Some words of these lines play more than one role, and each of those is listed here with the roles to choose between. Read the word's line, decide which of its roles it plays there, and gloss it with that role, written in {T}. Each role is given as the gloss to write, then a dash, then when the word plays that role, with examples in round brackets. A gloss in square brackets is a label, and keeps its brackets. Where such a word is an ordinary word with a meaning of its own in its line, gloss that meaning instead.
@@ -221,14 +233,30 @@ def _notes(lang, tr, units, told) -> str:
                                                                 for note, words in spellings.items()))
 
 
+def _written(lang, tr) -> bool:
+    """Whether `lang`'s lines are glossed in standard written Chinese: a Cantonese film's glossed in Chinese, in
+    either script, a region's or none."""
+    return lang.code == "yue" and tr.code == "zh"
+
+
 def _prompt(lang, tr, units, told) -> str:
+    """The request for a batch of `units`. A Cantonese film's glossed in Chinese (_written) names the target as
+    standard written Chinese (書面語) and says that a word only Cantonese writes is glossed with the written word for
+    it, with examples in the asked script: asked for in traditional as "Chinese", the model copied the Cantonese words
+    as their own glosses in 9 of 12 batches of Another World's subtitles, and in 1 of 12 asked so (variants V0 and V3,
+    2026-11-24, in the scratch folder work/another-world-cc/fix2/t1, which may not last: try_prompt.py and its
+    output). Every other pair's request is as it was."""
+    written = _written(lang, tr)
+    if written:
+        tr = dataclasses.replace(tr, name=WRITTEN)  # named so in the notes' part too, as the requests measured were
     oneline = lambda text: text.replace("\n", " ")
     lines = "\n".join(f"{i}: {oneline(u['src_text'])}\n"
                       + f"   translation: {oneline(u['tr_text'])}".rstrip() + "\n"  # empty, without translated words
                       + f"   words: {json.dumps([w['core'] for w in u['src_words']], ensure_ascii=False)}"
                       for i, u in enumerate(units))
     return PROMPT.format(L=lang.name, T=tr.name, S=langs.script_name(tr), n=len(units), lines=lines,
-                         notes=_notes(lang, tr, units, told))
+                         notes=_notes(lang, tr, units, told), says=WRITTEN_SAYS if written else "",
+                         rule=WRITTEN_RULE.format(examples=WRITTEN_EXAMPLES[tr.script]) if written else "")
 
 
 def _lines(res, units) -> list[list[str] | None] | None:

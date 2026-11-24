@@ -2,6 +2,7 @@
 again or halved, and the requests that fail, each leaving its lines without glosses and nothing raised."""
 import asyncio
 import contextlib
+import hashlib
 import json
 import random
 import re
@@ -694,6 +695,43 @@ class GlossUnitsTest(unittest.TestCase):
     # A Cantonese film's lines glossed in written Chinese: a gloss that is the Cantonese word itself is no gloss.
     # Made-up lines, "I've eaten", "he's at home", "but I'm not going": 咗, 佢, 喺, 但係 and 唔 are written only in
     # Cantonese (yue.marked); 我 "I", 飯 "rice" and 去 "go" are written alike in both, and gloss as themselves.
+
+    def test_no_change_the_prompts_of_other_language_pairs_are_as_they_were(self):
+        # sha256 of each prompt before a Cantonese film's Chinese glosses were asked for in standard written Chinese
+        # (2026-11-24): only that pair's wording changed
+        was = {("ja", "en", None): "4ebd2dc4a7947c6969892e76e409e0180a74c7e176f1b328dd7dfcc660ce6eb2",
+               ("zh", "en", None): "7914623a9d80a5663bd4c9bef1129b3dec2a231a9c3cd24233d60a8a6fc8d4b1",
+               ("ja", "zh", None): "3c73d755eadb2eda30f679d0262fb87d941dff8c19462c81cb61986434c33d03",
+               ("ja", "zh", "TW"): "d38bbc78d54a53354de445a6cedd3a4b915f784ff58479807bb475303318982d",
+               ("zh", "de", None): "5813a3f7106dc083aa160d9bd1093cdd3685ea7a17857cc35ea494698bf2e332",
+               ("yue", "en", None): "ad0f8db1f89ce547ce2711dab9fbbeeba6b214000e1bc2bfcdd42b13530cb0aa"}
+        spoken = {"ja": (JA, UNITS), "zh": (ZH, ZH_UNITS), "yue": (YUE, YUE_UNITS)}
+        for (code, tr, region), digest in was.items():
+            with self.subTest(spoken=code, tr=tr, region=region):
+                lang, units = spoken[code]
+                prompt = self.prompt(lang, tr, units, region=region)
+                self.assertEqual(hashlib.sha256(prompt.encode()).hexdigest(), digest)
+
+    def test_a_cantonese_film_s_chinese_glosses_are_asked_for_in_standard_written_chinese(self):
+        # The wording that left 1 of 12 batches copying where the committed prompt left 9 (work/another-world-cc/fix2/t1)
+        opening = ("These are lines of a Cantonese film with their standard written Chinese translation, each split into "
+                   "its Cantonese words. For people learning Cantonese, write a gloss of every word: what that word "
+                   "means in this line, in standard written Chinese, as short as it can be (one to three words). Write "
+                   "the standard written Chinese in {S}: 書面語, Chinese as it is written for Mandarin, not written "
+                   "Cantonese.\n")
+        rule = ("- A name is written as the translation writes it.\n- The lines are spoken Cantonese and the glosses "
+                "standard written Chinese: a word only Cantonese writes is glossed with the written-Chinese word for "
+                "it, never with itself ({E}); a word of grammar gets its role, as above.\nAnswer in JSON")
+        hant, hans = "喺 → 在, 唔 → 不, 佢哋 → 他們, 冇 → 沒有", "喺 → 在, 唔 → 不, 佢哋 → 他们, 冇 → 没有"
+        taiwan = langs.script_name(langs.translation("zh", region="TW"))
+        for lines, region, script, examples in ((self.HANT_LINES, None, "traditional Chinese characters", hant),
+                                                (None, None, "simplified Chinese characters", hans),
+                                                (None, "TW", taiwan, hant)):
+            with self.subTest(region=region, script=script[:11]):
+                prompt = self.prompt(YUE, "zh", YUE_UNITS, region=region, lines=lines)
+                self.assertTrue(prompt.startswith(opening.format(S=script)), prompt[:400])
+                self.assertIn(rule.format(E=examples), prompt)
+                self.assertNotIn(" Chinese translation", prompt.replace("written Chinese translation", ""))
 
     def yue_replies(self, *replies, tr="zh", region=None):
         """run_units on YUE_UNITS, each request answered with the next of `replies` (glosses by unit id)."""
