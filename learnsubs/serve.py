@@ -112,8 +112,10 @@ ENGINES = {
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
     # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety). spell-yue-1: a
-    # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈)
-    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-1",
+    # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈).
+    # han-1: a batch in Latin script with a Han character in a line is asked again, and the answer with the fewest
+    # such lines is kept (langs.stray_han)
+    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-1 han-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
@@ -123,8 +125,9 @@ ENGINES = {
     # several roles (嘅, 㗎, 啊, 啦 and the other sentence-final particles) are asked about with their roles too.
     # mend-1: a noted word's label the request was told, written in another form (［断定］, 断言, 的[修饰]), is taken as
     # that label (wordgloss._mended). spell-yue-1: then a Cantonese word gloss is spelt as CantoCaptions writes it,
-    # as its line gloss is (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈)
-    "glosses": "words-3 script-1 mend-1 spell-yue-1",
+    # as its line gloss is (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈). han-1: an answer in Latin script with a
+    # gloss of Han characters alone is asked again as one with labels in English is (wordgloss._stray)
+    "glosses": "words-3 script-1 mend-1 spell-yue-1 han-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

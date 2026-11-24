@@ -132,6 +132,19 @@ def wrong_script(code: str, lines: list[str], script: str | None = None) -> str 
     return None
 
 
+def stray_han(script: str, lines: list[str]) -> int:
+    """How many of `lines`, written in `script` (a TrLang's), hold a Han character, where that script writes none: in
+    Latin script, the source's characters copied into a gloss, which wrong_script lets through as the rest of the
+    line is Latin. Measured 2026-11-24 on every saved gloss into Latin script (work/another-world-cc/p2): 10 of 7,921
+    line glosses of Japanese, Mandarin and Cantonese held one, every one a fault (the Cantonese particles 𡁜 and 𠸏
+    copied, 2; Japanese and Mandarin words left untranslated, 8: 腐海 "sea of decay", 默契 "tacit understanding");
+    none of 5,096 of Korean, Russian and Hebrew held a letter of its source's script but one rightly naming a letter
+    (Ш). 0 for any other script: never a Chinese, Japanese or Korean gloss of anything, nor measured in the others."""
+    if script != "Latn":
+        return 0
+    return sum(any(n.startswith(_NAMED["Han"]) for n in _letters(line)) for line in lines)
+
+
 @functools.cache
 def _cantonese_detector():
     from cantonesedetect import CantoneseDetector  # only a Cantonese gloss needs it

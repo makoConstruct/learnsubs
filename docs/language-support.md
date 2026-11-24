@@ -607,6 +607,24 @@ Kenji ah", and three more cues each glossed as two speakers (where the turn had 
 sentence before). Only the job that read the file has the turns: a gloss added later to a stored source is given
 such a line as one, as before.
 
+**Han characters in a gloss in Latin letters** (2026-11-24, `work/another-world-cc/p2/`, every saved gloss of
+`work/debug/`, `work/chinese-varieties-*/`, `work/cantonese-followups/` and the Another World clip above, each distinct
+line or word gloss once). Two English lines of Another World's ended in a particle copied from CantoCaptions' file
+("She said this means hungry𡁜"): the script check passes a line mostly in Latin letters. Of 7,921 line glosses into
+English of Japanese, Mandarin and Cantonese lines, 10 held a Han character, every one a fault: those 2 particles, and
+8 words left untranslated by older models in 3 Japanese and Mandarin films (腐海 "sea of decay", 审议会 "council",
+written in simplified Chinese for a Japanese 審議会, 默契 "tacit understanding"); no name and no title. Of 5,096 of Korean, Russian and Hebrew
+lines, none held its source's letters but one rightly naming a letter (Ш). So a line gloss in Latin script with a Han
+character is asked for again, and when every answer has one, the one with the fewest such lines is kept; never a
+Chinese, Japanese or Korean gloss. Another World's batch held both particles again at seed 1 and neither at seed 2.
+Expected cost: at most 10 of about 264 batches of those lines fire (3.8%), 1 to 3 more
+requests each; on the Another World clip under today's model, 1 batch of 30 (both sources), 2 more requests; none on
+films whose lines aren't in Han characters. Word glosses into English: 40 of 15,227 held a Han character, 37 of them
+beside a label or a meaning (着 [continuous], 部屋 [room]: a noted word's is mended to its label), readable; 3 were the
+word alone (𡁜, 𠸏, 腐海). Those are asked for again with the labels in English: Another World's batch, asked again,
+gave both particles labels; 1 of its 22 batches fires. Asking again whenever a gloss beside its label held one would
+have made Link Click's 着 [continuous] 着 alone.
+
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93
 particle tokens in two askings into Chinese, 34 and 26 of 78 into English; on 2153–2453 s, 73 of 105 and 40 of 114

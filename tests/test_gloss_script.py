@@ -420,6 +420,78 @@ class GlossScriptTest(unittest.TestCase):
                 self.assertIsInstance(out, RuntimeError if under is None else list)
 
 
+# An English gloss of Another World's CantoCaptions lines (work/another-world-cc, aw30) with the rare particles 𡁜 and 𠸏
+# copied into it, and the same lines without them; "Kenji!" stays alike.
+WITH_HAN = ["She said this means hungry𡁜", "so different from what I see𠸏?", "Kenji!"]
+ONE_HAN = ["She said this means hungry", "so different from what I see𠸏?", "Kenji!"]
+WITHOUT = ["She said this means hungry, wo", "so different from what I see, ge?", "Kenji!"]
+
+
+class StrayHanTest(unittest.TestCase):
+    """A gloss in Latin script with a Han character in a line: the source's characters copied (a particle, a word),
+    which a viewer who reads Latin letters can't read. Asked for again as a batch in the wrong script is, and when
+    every answer has one, the answer with the fewest such lines is kept: never a line dropped, never the gloss failed."""
+
+    batch = GlossScriptTest.batch
+
+    def test_which_lines_hold_one(self):
+        self.assertEqual(langs.stray_han("Latn", WITH_HAN), 2)
+        self.assertEqual(langs.stray_han("Latn", WITHOUT), 0)
+        # a letter of another script, named in a line about it (tedx-federmesser-ru: "on Ш the man says"), is not Han
+        self.assertEqual(langs.stray_han("Latn", ['on Ш the man says: "Shufutinsky"']), 0)
+        for script in ("Hans", "Hant", "Jpan", "Kore", "Cyrl"):  # never a Chinese, Japanese or Korean gloss of anything
+            with self.subTest(script):
+                self.assertEqual(langs.stray_han(script, CHINESE + ["你好𡁜", "나는 學生이다"]), 0)
+
+    def test_an_answer_with_one_is_asked_for_again(self):
+        out, spent, calls, cached, printed = self.batch("en", answer(WITH_HAN, 0.002), answer(WITHOUT, 0.003))
+        self.assertEqual(out, WITHOUT)
+        self.assertEqual((spent, [c.get("seed") for c in calls]), ([0.002, 0.003], [None, 1]))
+        self.assertEqual(self.keys, [key(calls[1])])  # the answer taken, under its own request
+        self.assertEqual(printed, ["  gloss: asked again, 2 of 3 lines hold a Han character, not Latin script"])
+
+    def test_when_every_answer_has_one_the_one_with_fewest_is_kept(self):
+        with tempfile.TemporaryDirectory() as where, trace.recording(Path(where)):
+            out, spent, calls, cached, printed = self.batch("en", answer(WITH_HAN), answer(ONE_HAN), answer(WITH_HAN),
+                                                            answer(WITH_HAN))
+            notes = [json.loads(line) for line in (Path(where) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(out, ONE_HAN)  # every line kept: not a RuntimeError, not split
+        self.assertEqual((len(calls), len(spent), calls[3]["seed"]), (4, 4, 3))
+        self.assertEqual(self.keys, [key(calls[3])])  # under the batch's last request, so an offline replay finds it
+        self.assertEqual({k: v for k, v in notes[0].items() if k != "at"},
+                         {"kind": "gloss.han", "t0": 0, "t1": 3, "lines": 3, "han": 1, "tries": 4})
+        self.assertEqual(printed[-1], "  gloss: kept, 1 of 3 lines hold a Han character, not Latin script, 4 times")
+        self.assertFalse(set("".join(printed) + json.dumps(notes, ensure_ascii=False)) & set("𡁜𠸏"))  # no text of theirs
+
+    def test_offline_the_kept_answer_is_found_and_nothing_is_counted(self):
+        for answers, kept in (([WITH_HAN, ONE_HAN, WITH_HAN, WITH_HAN], ONE_HAN), ([WITH_HAN, WITHOUT], WITHOUT)):
+            with self.subTest(kept), tempfile.TemporaryDirectory() as cache:
+                paid = self.batch("en", *map(answer, answers), cache=cache)[0]
+                again = self.batch("en", *[answer(WITHOUT)] * 4, cache=cache)  # a paying rerun sends nothing
+                with credentials.offline() as unsent:
+                    out, spent, calls, _, _ = self.batch("en", cache=cache)
+                self.assertEqual((paid, again[0], again[2], out), (kept, kept, [], kept))
+                self.assertEqual((unsent, spent, calls), ({}, [], []))
+
+    def test_an_older_cached_answer_with_one_is_a_request_offline_and_asked_again_paying(self):
+        first = self.batch("en", answer(WITHOUT))[2][0]
+        with tempfile.TemporaryDirectory() as cache:
+            (Path(cache) / f"{key(first)}.json").write_text(json.dumps(answer(WITH_HAN).json()))
+            with credentials.offline() as unsent:
+                out = self.batch("en", cache=cache)[0]
+            self.assertIsInstance(out, credentials.Offline)
+            self.assertEqual(unsent, {"gloss": 1})
+            out, spent, calls, _, _ = self.batch("en", answer(WITHOUT), cache=cache)
+        self.assertEqual((out, len(calls), calls[0]["seed"]), (WITHOUT, 1, 1))
+
+    def test_a_chinese_japanese_or_korean_gloss_is_taken_as_it_was(self):
+        for target, lines in (("zh", SIMPLIFIED[:3]), ("yue", SPOKEN[:3]), ("ja", ["モトコ、バトーはどこですか？", "人々", "東京"]),
+                              ("ko", ["나는 學生이다", "바토!", "안녕"])):
+            with self.subTest(target):
+                out, _, calls, _, printed = self.batch(target, answer(lines))
+                self.assertEqual((out, len(calls), printed), (lines, 1, []))
+
+
 class MendedTest(unittest.TestCase):
     """A Taiwan gloss's lines with a simplified character the batch's check let through made traditional
     (han.mend_simplified), after the checks and outside the cache; no other gloss's lines pass through it."""

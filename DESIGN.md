@@ -133,8 +133,10 @@ since converting whole lines changed good ones. Otherwise the check says nothing
 script, with one exception: a gloss into Cantonese, which the model often writes as standard written Chinese in the
 same characters, is also checked by cantonesedetect (`langs.judge_variety`), which passes the labels `cantonese` and
 `neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
-since the check errs on short lines. `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the
-figures for both.
+since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
+the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
+the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24).
+`docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.

@@ -490,6 +490,44 @@ class GlossUnitsTest(unittest.TestCase):
         again, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=ZH_UNITS, tr="de", lang=ZH, offline=True)
         self.assertEqual((again[0], again[2], sent, self.unsent), (out[0], 0, [], {}))
 
+    def zh_replies(self, *answers):
+        """The Chinese units asked about in turn, answered with each of `answers` ({unit id: glosses}) in turn."""
+        replies = list(answers)
+        return self.run_units(lambda body, _: (lambda r: answer([r[i] for i in zh_ids(body)]))(replies.pop(0)),
+                              units=ZH_UNITS, tr="en", lang=ZH)
+
+    def test_a_gloss_in_latin_script_of_han_characters_alone_is_asked_again(self):
+        # the word copied as its own gloss, as Another World's 𡁜 and 𠸏 were (aw30): 好 "good" here
+        copied = {1: ["I", "take", "[modifier]", "photo"], 2: ["know", "[new situation]", "then", "好"]}
+        fixed = {1: copied[1], 2: ["know", "[new situation]", "then", "good"]}
+        out, sent, _ = self.zh_replies(copied, fixed)
+        self.assertEqual((out[0], [b.get("seed") for b in sent]), ({"1": fixed[1], "2": fixed[2]}, [None, 1]))
+        self.assertEqual(self.printed, ["  word glosses: asked again, 1 gloss in Han characters alone"])
+
+    def test_three_answers_with_han_characters_alone_are_three_requests_and_the_one_with_fewest_is_taken(self):
+        two = {1: ["I", "拍", "[modifier]", "photo"], 2: ["know", "[new situation]", "then", "好"]}
+        one = {1: ["I", "take", "[modifier]", "photo"], 2: ["know", "[new situation]", "then", "好"]}
+        out, sent, _ = self.zh_replies(two, one, two)
+        self.assertEqual(([b.get("seed") for b in sent], out[0], out[2]), ([None, 1, 2], {"1": one[1], "2": one[2]}, 0))
+        self.assertEqual(self.printed[-1], "  word glosses: taken with 1 gloss in Han characters alone")
+        again, sent, _ = self.run_units(lambda body, _: self.fail("sent"), units=ZH_UNITS, tr="en", lang=ZH, offline=True)
+        self.assertEqual((again[0], sent, self.unsent), (out[0], [], {}))
+
+    def test_a_word_written_beside_its_label_is_not_asked_again(self):
+        # a noted word's is mended to the label (的 [modifier]); another's has the label to read (着 [continuous] and
+        # 把 [object] in lc01-hans): 好 here
+        lines = {1: ["I", "take", "的 [modifier]", "photo"], 2: ["know", "[new situation]", "then", "好 [fine]"]}
+        out, sent, _ = self.zh_replies(lines)
+        self.assertEqual((out[0]["1"][2], out[0]["2"][3], len(sent)), ("[modifier]", "好 [fine]", 1))
+
+    def test_a_chinese_japanese_or_korean_translation_s_glosses_are_taken_as_they_were(self):
+        for tr, lines in (("zh", {3: ["今天", "[话题]", "好", "天气", "是", "[吧]"], 7: ["哪里", "[方向]", "去", "[礼貌]", "[疑问]"]}),
+                          ("ko", {3: ["오늘", "[주제]", "좋은", "天氣", "이다", "[확인]"], 7: ["어디", "[방향]", "가다", "[공손]", "[질문]"]})):
+            with self.subTest(tr):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                out, sent, _ = self.run_units(lambda body, _: answer([lines[i] for i in asked_ids(body)]), tr=tr)
+                self.assertEqual((out[0], len(sent)), ({str(i): g for i, g in lines.items()}, 1))
+
     def test_only_a_noted_word_s_label_that_its_language_writes_otherwise_is_english(self):
         make = self.german()
         notes = noted.english()["zh"]
