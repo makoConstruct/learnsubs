@@ -37,7 +37,7 @@ import pysubs2
 
 from . import trace
 from .extract import WORK, load_config, section_lang, source, sub_file
-from .langs import CLAUSE_MARKS, REGISTRY, SENTENCE_MARKS
+from .langs import CLAUSE_MARKS, REGISTRY, SENTENCE_MARKS, mostly
 from .text import canon, clean_tr, load_cues, on_screen_lines, spoken_tr
 from .credentials import Offline, provider, sending
 
@@ -961,8 +961,7 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
 
 def _latin_letters(cues) -> bool:
     """Whether most of the letters of `cues`' lines are Latin (full-width ones too)."""
-    letters = [c for cue in cues for c in unicodedata.normalize("NFKC", cue.text) if unicodedata.category(c)[0] == "L"]
-    return sum(unicodedata.name(c, "").startswith("LATIN") for c in letters) * 2 > len(letters)
+    return mostly((cue.text for cue in cues), "LATIN")
 
 
 def _latin(text: str) -> bool:

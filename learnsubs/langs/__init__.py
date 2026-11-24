@@ -31,7 +31,7 @@ import unicodedata
 from pathlib import Path
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import Callable, Mapping
+from typing import Callable, Iterable, Mapping
 
 from ..text import Word
 
@@ -91,6 +91,13 @@ HAN_ONLY: dict[str, frozenset[str]] = {script: frozenset(chars) for script, char
 def _letters(line: str) -> list[str]:
     """The Unicode name of each letter of `line`, fullwidth and halfwidth forms as the letters they stand for."""
     return [unicodedata.name(c, "") for c in unicodedata.normalize("NFKC", line) if unicodedata.category(c)[0] == "L"]
+
+
+def mostly(lines: Iterable[str], letters: str) -> bool:
+    """Whether most of the letters of `lines` (fullwidth ones as the letters they stand for) are `letters`, the start
+    of their Unicode names: "LATIN", or "CJK" for Chinese characters. A track labelled Chinese can be in English."""
+    names = [n for line in lines for n in _letters(line)]
+    return sum(n.startswith(letters) for n in names) * 2 > len(names)
 
 
 def wrong_script(code: str, lines: list[str], script: str | None = None) -> str | None:

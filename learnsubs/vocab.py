@@ -443,7 +443,8 @@ def latin(code: str) -> bool:
 
 def written_as(lang, d: Path, tr_language: str) -> list:
     """The lines of the translation in d/tr.srt (Cues) that a transcript's names may be written as (as_translated):
-    a translation into a language written in Chinese characters, in the script `lang` reads (a traditional
+    a translation into a language written in Chinese characters whose letters are mostly Chinese characters
+    (langs.mostly: a track labelled zh can be in English), in the script `lang` reads (a traditional
     transcript doesn't take a simplified translation's characters: han.script_of, the lines' script where they don't
     tell), for a language whose sounds are known (Lang.sounds); [] otherwise."""
     entry = langs.REGISTRY.get(tr_language, {})
@@ -453,7 +454,8 @@ def written_as(lang, d: Path, tr_language: str) -> list:
     from .langs.han import script_of
     tr = load_cues(d / "tr.srt", clean_tr)
     mine = lang.script or langs.REGISTRY[lang.code]["script"]
-    return tr if script_of([c.text for c in tr], mine) == mine else []
+    lines = [c.text for c in tr]
+    return tr if langs.mostly(lines, "CJK") and script_of(lines, mine) == mine else []
 
 
 

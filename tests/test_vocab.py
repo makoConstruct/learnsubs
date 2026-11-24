@@ -649,6 +649,19 @@ class FilmTest(unittest.TestCase):
             self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)], [t for _, _, t in HEARD])
             self.assertEqual(self.record()["respelt"], [])
 
+    def test_an_english_translation_labelled_chinese_is_not_followed(self):
+        """A film's English subtitles labelled zh: their lines are mostly Latin letters, so no Chinese translation's
+        names are asked about and nothing is rewritten."""
+        english = [(1100, 2900, "We have to go to Wan-nga village."), (5100, 6900, "Kin-cheung, wait a moment."),
+                   (9100, 10900, "Who is Ning-saan?"), (17100, 18900, "Where did Father go?"),
+                   (21100, 22900, "Time's up.")]
+        self.transcript(HEARD)
+        self.listed, self.verdicts = LISTED_YUE, {}
+        self.film(HEARD, english, lang=YUE, transcribed=True, tr_language="zh")
+        self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)], [t for _, _, t in HEARD])
+        self.assertEqual(self.record()["respelt"], [])
+        self.assertFalse([p for p in self.prompts() if "Wan-nga village" in p])
+
     def test_supplied_cantonese_subtitles_are_never_written_as_the_translation_writes_them(self):
         self.listed, self.verdicts = LISTED_YUE, {}
         self.film(HEARD, WRITTEN, lang=YUE, tr_language="zh")
