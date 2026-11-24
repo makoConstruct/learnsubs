@@ -91,8 +91,8 @@ def _numerals(text: str, after: str = "") -> str:
     return re.sub(r"\d+(?:\.\d+)?", say, text)
 
 
-def _pinyin(text: str, style, after: str = "") -> list[str]:
-    return [p[0] for p in pinyin(_numerals(text, after), style=style, errors="ignore", v_to_u=True)]
+def _pinyin(text: str, style, after: str = "", errors="ignore") -> list[str]:
+    return [p[0] for p in pinyin(_numerals(text, after), style=style, errors=errors, v_to_u=True)]
 
 
 _HAN = re.compile(r"[㐀-鿿]+")
@@ -239,13 +239,16 @@ def _letters(syllables: str) -> str:
     return re.sub(r"[^a-z]", "", to_normal(syllables, v_to_u=True).lower().replace("ü", "u"))
 
 
-def _roman(a: str, after: str = "") -> str:
-    return re.sub(r"[^a-z]", "", "".join(_pinyin(a, Style.NORMAL, after)).lower().replace("ü", "u"))
+def _roman(a: str, after: str = "", unread=None) -> str:
+    errors = "ignore" if unread is None else lambda chars: "".join(map(unread, chars))
+    return re.sub(r"[^a-z]", "", "".join(_pinyin(a, Style.NORMAL, after, errors)).lower().replace("ü", "u"))
 
 
-def roman(text: str) -> str:
-    """The aligner's a-z: toneless pinyin, ü as u."""
-    return _roman(_analysis(text))
+def roman(text: str, unread=None) -> str:
+    """The aligner's a-z: toneless pinyin, ü as u. A character pypinyin has no reading for has none, unless `unread`
+    gives it some (Cantonese's: yue._unread), from the character as pypinyin is given it (simplified: 嗰 as 𠮶); the
+    letters of every other character are pypinyin's either way."""
+    return _roman(_analysis(text), unread=unread)
 
 
 _START_DASH = r"^\s*[-–—－]\s*"

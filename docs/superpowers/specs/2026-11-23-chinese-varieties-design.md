@@ -361,8 +361,9 @@ which on a Cantonese film are written Chinese. `influence` stays `none`: no run 
 
 A language whose `times` is `aligner` has a transcript with no word times of its own, so its words are timed as it is
 transcribed, before any of its lines is cut: each chunk's words are aligned by MMS inside the chunk's span
-(`align.chunk_words`). A word MMS has no letters for (a Latin word, the particle 㗎, 嗰 "that") is put beside the timed
-words either side of it. No word lasts longer than 1.0 s, and 0.3 s more for each character it says beyond its first,
+(`align.chunk_words`). A word MMS has no letters for (a Latin word; as built, 2026-11-24, the particle 㗎 and 嗰 "that"
+have letters, `yue._unread`) is put beside the timed words either side of it. No word lasts longer than 1.0 s, and
+0.3 s more for each character it says beyond its first,
 whether MMS timed it or not: MMS can stretch a word it barely hears over a silence. From there the transcript's lines
 are cut and timed by the same rules as any transcript's. The aligner's input is the existing Mandarin toneless pinyin
 of the characters (through `zh`'s romaniser on a simplified copy): on 2,732 Cantonese words of gpt-transcribe's text

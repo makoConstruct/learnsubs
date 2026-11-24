@@ -222,6 +222,33 @@ class WordsTest(unittest.TestCase):
         self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("阿John話close file")][:2],  # "John said 'close file'"
                          [("阿", "aa3", "a"), ("John", "", "")])
 
+    def test_a_character_pinyin_cannot_read_gets_letters(self):
+        from learnsubs.langs import yue, zh
+        letters = lambda text: {w.core: w.roman for w in yue.tokenize(text)}
+        # pypinyin reads 嗰 "that" ge, but not 𠮶, the simplified form the aligner's text is given: ge as written
+        self.assertEqual(letters("嗰啲人")["嗰啲"], "gedi")                 # "those people"
+        # Neither form has pinyin: its Jyutping as pinyin spells the sound, the tone off and Jyutping's aa as a
+        self.assertEqual(letters("係真㗎")["㗎"], "ga")                     # "it's true" (gaa3)
+        self.assertEqual(letters("佢話好攰𡁜")["𡁜"], "wo")                # "he says he's tired, reportedly" (wo5)
+        self.assertEqual(letters("係𠻺")["𠻺"], "a")                        # "yes, it is" (aa6)
+        # ge2, the rarer form of the particle 嘅 ge3, as 嘅 is spelt: kai
+        self.assertEqual(letters("唔同𠸏")["𠸏"], zh.roman("嘅"))            # "different, isn't it"
+        self.assertEqual(zh.roman("嘅"), "kai")
+        # Jyutping's j is pinyin's y: 𠵱 ji1 (an interjection)
+        self.assertEqual(yue._unread("𠵱"), "yi")
+        # The rest keep their letters, and a Latin word or a mark still has none
+        self.assertEqual(letters("係真㗎")["係"], "xi")
+        self.assertEqual([(w.core, w.roman) for w in yue.tokenize("OK㗎？")], [("OK", ""), ("㗎", "ga")])
+        self.assertEqual(yue._unread("！"), "")
+        # Mandarin is not given them: zh.roman reads only what pypinyin reads
+        self.assertEqual(zh.roman("係真㗎"), "xizhen")
+
+    def test_a_simplified_line_gives_the_same_letters(self):
+        from learnsubs import langs
+        hans = langs.in_script(langs.get("yue"), "Hans")
+        self.assertEqual([(w.core, w.roman) for w in hans.tokenize("𠮶啲系真㗎")],   # "those are real"
+                         [("𠮶啲", "gedi"), ("系", "xi"), ("真", "zhen"), ("㗎", "ga")])
+
     def test_spelling_variants_compare_equal(self):
         from learnsubs.langs import yue
         self.assertEqual(yue.compare_key("佢哋喺邊度？"), "keoideihaibindou")

@@ -507,8 +507,9 @@ stored as written and rendered traditional the same way as a transcript is made 
   (`docs/language-support.md`).
 - **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are
   aligned inside its span before any line is cut (`align.chunk_words`), MMS reading toneless pinyin; a word the aligner
-  has no letters for (an English word, 㗎, 嗰) is put beside its timed neighbours, and no word lasts over 1.0 s plus
-  0.3 s for each further character. The transcript's lines are then cut and timed as any transcript's.
+  has no letters for (an English word; a character pypinyin can't read, 㗎 or 嗰, is given letters in pinyin's:
+  `yue._unread`) is put beside its timed neighbours, and no word lasts over 1.0 s plus 0.3 s for each further
+  character. The transcript's lines are then cut and timed as any transcript's.
 - **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
 - **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
   verb, the particle 咯 lo3, four particles closing a clause as CantoCaptions' table reads them: 嚕 lu3), and digits
