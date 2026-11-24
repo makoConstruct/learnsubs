@@ -896,8 +896,9 @@ class StrayLineTest(unittest.TestCase):
         self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before]))
 
     def test_a_sound_with_words_or_a_call_is_kept(self):
-        lines = [(50.0, 51.0, "啊，走啊！"), (60.0, 60.5, "喂！"), (70.0, 70.5, "係。"), (80.0, 81.0, "OK，走啦。")]
-        # "ah, go!", "hey!", "yes.", "OK, let's go."
+        lines = [(50.0, 51.0, "啊，走啊！"), (60.0, 60.5, "喂！"), (70.0, 70.5, "係。"), (80.0, 81.0, "OK，走啦。"),
+                 (90.0, 90.5, "哎！"), (100.0, 100.5, "嘿，嘿。"), (110.0, 110.5, "啊？"), (120.0, 120.5, "咦？")]
+        # "ah, go!", "hey!", "yes.", "OK, let's go.", "hey!", "hey, hey.", "what?", "eh?"
         kept, dropped, printed = self.lines(lines, [])
         self.assertEqual((kept, dropped), (lines, []))
         self.assertFalse([p for p in printed if "left out:" in p])
@@ -952,13 +953,14 @@ class StrayLineTest(unittest.TestCase):
         yue, zh = langs.get("yue"), langs.get("zh")
         for text in ("嗯。", "啊！啊！", "哦，啊，啊。", "嗯。啊。呃。嗯", "哎哎哎！哈！", "哈哈！哈哈！", "嘿，嘿，啊，啊。", "咦咦。", "哇！"):
             self.assertTrue(yue.cry(text), text)
-        # "ah, go!", "hey!", "here,", "huh?", "yes.", "OK.", "right.", "not", "what?", "Oh."
-        for text in ("啊，走啊！", "喂！", "嗱，", "吓？", "係。", "好。", "對。", "唔", "咩？", "Oh.", "", "。"):
+        # "ah, go!", "hey!", "here,", "huh?", "yes.", "OK.", "right.", "not", "what?", "Oh."; calls: "hey!", "eh!"
+        for text in ("啊，走啊！", "喂！", "嗱，", "吓？", "係。", "好。", "對。", "唔", "咩？", "Oh.", "", "。",
+                     "嘿！", "欸！", "誒？", "哎！", "哎，哎！"):
             self.assertFalse(yue.cry(text), text)
-        for text in ("哎呦。", "哈哈哈。", "呃，呃。", "嗯？", "哼。", "誒。", "喲。"):
+        for text in ("哎呦。", "哈哈哈。", "呃，呃。", "嗯？", "哼。", "喲。"):
             self.assertTrue(zh.cry(text), text)
-        for text in ("喂。", "好了，走吧。", "不要", "Oh."):  # "hey.", "right, let's go.", "don't"
-            self.assertFalse(zh.cry(text), text)
+        for text in ("喂。", "好了，走吧。", "不要", "Oh.", "嘿！", "欸？", "诶。", "誒。", "哎！"):  # "hey.", "right, let's go.",
+            self.assertFalse(zh.cry(text), text)  # "don't"; calls: "hey!", "eh?", "hey."
         self.assertIsNone(langs.get("ja").cry)
 
 

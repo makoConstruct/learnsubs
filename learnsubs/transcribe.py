@@ -907,7 +907,7 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     spoken ones) overlaps, as untranslated_songs measures it, inside translated dialogue (a line of it ends within
     STRAY_GAP_S before the line starts, and one starts within it after the line is said), and that nobody would
     subtitle: each line's place in `lines` and why, as STRAYS names it. "cry": sounds a voice makes alone (lang.cry:
-    嗯 "mm", 啊！ "ah!"); "latin": all in Latin letters, in a language whose script is another, which the transcriber
+    嗯 "mm", 啊！ "ah!"), but not one that asks (啊？ "what?", ending in a question mark), which is a reply; "latin": all in Latin letters, in a language whose script is another, which the transcriber
     invents ("Yes.", "I'm not afraid to die."), where the translation's own letters are mostly not Latin either. A
     translation skips such sounds, and one in another script translates an English word said in the language, or the
     word is part of a line with the language's own letters ("OK，走啦。"); but English subtitles leave English said in
@@ -942,7 +942,7 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     for k, line in enumerate(lines):
         if translated(line) or not inside(line):
             continue
-        if cry is not None and cry(line[2]):
+        if cry is not None and cry(line[2]) and not re.search(r"[?？]\W*$", line[2]):  # 啊？ "what?" is a reply
             out.append((k, "cry"))
         elif other and _latin(line[2]):
             out.append((k, "latin"))
