@@ -388,11 +388,16 @@ def rebuilt(source: dict, lang, d: Path) -> Path:
     """d/translations, with the timed source rebuilt in it from `source`, a source layer (addition.rebuild_source):
     what every translation is made from. Rebuilt once in a job's directory `d`: by step 1 from the layer it wrote,
     before it uploads it, or else by step 2 from the stored layer. Raises ValueError for a layer the source can't be
-    rebuilt from exactly, which no translation could be made from."""
+    rebuilt from exactly, which no translation could be made from. The speakers' turns step 1 read from the source's
+    file (ingest.given_turns, which the layer doesn't keep) go with it, for the gloss: a translation added to a stored
+    layer later has none, and its gloss is given a Chinese line of two speakers as one."""
     from .addition import rebuild_source
     root = d / "translations"
     if not (root / "src_aligned.json").exists():  # the last file a rebuild writes
         root.mkdir(exist_ok=True)
+        if (turns := d / "src.turns.json").exists():
+            (root / turns.name).unlink(missing_ok=True)
+            (root / turns.name).hardlink_to(turns)
         rebuild_source(source, lang, root)
     return root
 

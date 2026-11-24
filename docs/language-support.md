@@ -592,6 +592,21 @@ written Chinese, 27 natural, 3 stiff. The check passes the detector's `neutral` 
 as `cantonese`: without it, 41 of 109 single transcript lines were asked again for nothing; the cost is that written
 Chinese with no telling word passes in short batches (41 of 123 single lines, 5 of 61 pairs, none at 6 lines or more).
 
+**Two speakers in one Chinese line** (2026-11-24, offline replays in `work/another-world-cc/p2/`). The gloss keeps two
+speakers' turns apart by their dialogue dashes (`gloss.turns`), but a supplied Chinese or Cantonese line has its speaker
+dashes taken out of the line shown (`zh.shown`), and so out of src.srt, before the gloss reads it: on Another World
+600–2400 s, made from CantoCaptions' file, each of its 10 two-speaker cues was glossed as one sentence ("I think…" /
+"Kenji" as "I think... Kenji."; "Must find Kenji…" / "Kenji!" as "Must find Kenji... Kenji, a."). The turns the dashes
+marked are now kept beside src.srt (`zh.turns`, `ingest.given_turns`) and the gloss is given each after a dash, as in
+other languages; the line shown, src.srt and the source layer are byte for byte as before (both sources of that clip,
+and Link Click S01E01 12–312 s). Lines given turns: Another World 10 of 423 supplied lines, changing 10 of its 15 gloss
+batch requests (a line is also context to the batches beside it), and none of its transcript; Bilibili's simplified
+Link Click track, whole episodes, S01E01 4 of 451 (4 of 16 batches) and S01E03 3 of 290 (2 of 10); the 12–312 s
+excerpts none. Three of Another World's changed batches, asked again: "- I think… - Kenji", "- need to find Kenji… -
+Kenji ah", and three more cues each glossed as two speakers (where the turn had been a comma or a dash inside one
+sentence before). Only the job that read the file has the turns: a gloss added later to a stored source is given
+such a line as one, as before.
+
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93
 particle tokens in two askings into Chinese, 34 and 26 of 78 into English; on 2153–2453 s, 73 of 105 and 40 of 114

@@ -33,7 +33,7 @@ Each part rests on an experiment in work/chinese-support/experiments:
   and 88.9; joins at 5 places in 4 lines of the measured texts, 3 right and 2 unsure, none wrong. Both conditions
   were chosen after seeing two wrong joins, 間房 "a room" and 下人 "servant", on these same texts); and a surname
   standing alone before a 2-character name joins it (陳|大文 to 陳大文 "Chan Tai-man").
-Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
+Cleaning is Mandarin's (zh.clean, zh.shown, zh.turns): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
 import re
@@ -45,6 +45,7 @@ from ..text import Word, _core
 
 clean = zh.clean
 shown = zh.shown
+turns = zh.turns
 HYPHENS = True  # a name in a Latin translation may join its syllables with hyphens: Chi-bun (vocab.spellings)
 
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find"): E7's 23,

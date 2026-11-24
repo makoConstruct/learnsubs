@@ -36,7 +36,8 @@ import pysubs2
 
 from . import langs, trace
 from .langs import han
-from .text import load_cues
+from .ingest import given_turns
+from .text import canon, load_cues
 from .credentials import is_offline, provider, sending
 
 # A dated snapshot, which won't change under its name. Chosen over deepseek-v4-flash on 2026-11-23 (work/gloss-model, six
@@ -85,12 +86,18 @@ Reply with JSON only: {{"lines": [...{n} strings, one {T} line per index, in ord
 TURN = re.compile(r"^[ \t]*[-–—][ \t]*|(?<=[.?!…])[ \t]+[-–—][ \t]*(?=\w)", re.M)
 
 
-def turns(clean):
+def turns(clean, given: dict[str, list[str]] | None = None):
     """A cleaner (lang.clean) that keeps a line's speakers apart: where a line holds two turns or more, each is cleaned
     on its own and written after a dash ("- 근데 하영아 - 응?"). Cleaned as one, the two read as one sentence, and its
-    gloss joined them in 6 of the 18 such lines of replay-e01-ko ("But Hayoung – Yeah?" as "But Hayoung, huh?")."""
+    gloss joined them in 6 of the 18 such lines of replay-e01-ko ("But Hayoung – Yeah?" as "But Hayoung, huh?").
+    given: the turns of lines whose dashes aren't in their text (ingest.given_turns: Chinese's, which zh.shown takes
+    out), by the line's text (text.canon of it). Without them a Chinese line of two speakers was glossed as one
+    sentence: Another World's "I think…" / "Kenji" as "I think... Kenji." (work/another-world-cc, aw30)."""
     def cleaner(text: str) -> str:
         rows = re.sub(r"{[^}]*}", "", text).replace("\\N", "\n")
+        if given and (parts := given.get(canon(rows))):
+            said = [c for part in parts if (c := clean(part))]
+            return " ".join(f"- {c}" for c in said) if len(said) > 1 else clean(text)
         said = [c for part in TURN.split(rows) if (c := clean(part))]
         return " ".join(f"- {c}" for c in said) if len(said) > 1 and TURN.search(rows) else clean(text)
     return cleaner
@@ -212,7 +219,7 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
     paid."""
     tr = langs.translation(target, region=region)
     CACHE.mkdir(parents=True, exist_ok=True)
-    cues = load_cues(d / "src.srt", turns(lang.clean))
+    cues = load_cues(d / "src.srt", turns(lang.clean, given_turns(d / "src.srt")))
     tally, done = Tally(spend), 0
     sem = asyncio.Semaphore(8)
 

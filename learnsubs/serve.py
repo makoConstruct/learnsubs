@@ -102,7 +102,9 @@ ENGINES = {
     # is the Revised Romanization as said (langs/ko_roman.py), not the aligner's uroman. prompt-2: names read as names;
     # Hebrew's transliteration in one scheme (kh, ts) and its points on the word's own letters
     "readings": "prompt-2 matres-1 stress-1 rr-1",
-    # after gloss.MODEL. turns: a supplied line of two speakers is given with a dash before each turn (gloss.turns).
+    # after gloss.MODEL. turns: a supplied line of two speakers is given with a dash before each turn (gloss.turns);
+    # 2: a Chinese or Cantonese one too, whose dashes the shown line leaves out, from the turns they marked in the
+    # file (zh.turns, kept beside src.srt by ingest.as_srt for the job that read the file: ingest.given_turns).
     # prompt-2: grammatical English in English word order, slang by its sense, names as names (a Taiwan gloss's people's
     # names in Chinese characters, never in Latin letters), a character's tics kept; 8 lines before a batch and 3 after
     # it. script-1: a Chinese batch with more characters only its other script writes (traditional for simplified) than
@@ -111,7 +113,7 @@ ENGINES = {
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
     # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety). spell-yue-1: a
     # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈)
-    "gloss": "prompt-2 turns-1 script-2 variety-1 spell-yue-1",
+    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's

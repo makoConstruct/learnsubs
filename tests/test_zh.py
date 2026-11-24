@@ -255,6 +255,29 @@ class ShownTest(unittest.TestCase):
                 self.assertEqual(ZH.shown(text), (said, ["label"] * dashes))
                 self.assertEqual(ZH.clean(text), said)
 
+    def test_the_turns_speaker_dashes_mark(self):
+        # each turn as shown shows it, for the gloss (gloss.turns): the dashes are taken out of the line shown
+        for text, turns in (
+                ("- 接下來是社會時事 - 就你廢話多", ["接下來是社會時事", "就你廢話多"]),  # Next, society news / You talk too much
+                ("-我 -聽我的", ["我", "聽我的"]),  # I— / Listen to me
+                ("接下来是社会时事 -就你废话多", ["接下来是社会时事", "就你废话多"]),  # zh-Hans
+                ("我... -听我的", ["我...", "听我的"]),  # zh-Hans
+                # Cantonese, a dash on each row: "Where did you go?" / "I've been here all along"
+                ("-你去咗邊啊？\n-我一直喺度", ["你去咗邊啊？", "我一直喺度"]),
+                # a turn of two rows, then another speaker's: "Kenji, wait / for me" / "Hurry up"
+                ("-健次，等埋\n我呀\n-快啲啦", ["健次，等埋\n我呀", "快啲啦"]),
+                # rows before the first dash are a turn: "Let's go" / "OK" / "OK"
+                ("我哋走啦\n-好\n-好", ["我哋走啦", "好", "好"])):
+            with self.subTest(text):
+                self.assertEqual(zh.turns(text), turns)
+                self.assertEqual(" ".join(map(ZH.clean, turns)), ZH.clean(text))  # the line shown, cut into turns
+
+    def test_a_line_of_one_speaker_has_no_turns(self):
+        for text in ("-你好", "你只有12小時", "林貞 你別動", "连上Wi-Fi就好", "相差 2 - 3 天", "气温 -5度", "他說 ——我不去",
+                     "陸光\n你說句話呀", "-陸光\n你說句話呀", "- ♪why ya mind overclouded♪\n林貞 你別動", "(夏林麵館)"):
+            with self.subTest(text):
+                self.assertEqual(zh.turns(text), [])
+
     def test_lyric_rows_and_notes(self):
         # a row of a song under a line said (each row is Link Click's), and a note left in a row
         self.assertEqual(ZH.shown("♪潛越時間的深海♪\n林貞 你別動"), ("林貞 你別動", ["lyric"]))
