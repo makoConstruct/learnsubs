@@ -102,7 +102,9 @@ ENGINES = {
     # one of them near a line of the translation that writes it is written so, whether or not the transcript's names
     # held it (vocab.heard_as)
     # words-8: such a stretch is never a word the splitter knows, nor cuts into one (零售 "retail" stays, though
-    # HKCanCor lacks it: yue.lexical); and (here and for supplied subtitles) a name of the translation's list that
+    # HKCanCor lacks it: yue.lexical), though it still counts as a way the name may be written near that line, so a
+    # same-sounding stretch beside it is not rewritten (零售 keeps 零收 "zero takings" as heard; HKCanCor's dictionary
+    # words alone don't count); and (here and for supplied subtitles) a name of the translation's list that
     # holds another of it is a name too where 2 characters or more remain (人鬼大神 "Human-Ghost Great God"); a term is
     # what two lines or more quote, the innermost quote, of either width, without its end's punctuation
     "align-chunks": "chunks-2 frames-1 words-8 han-1 letters-1",
@@ -123,7 +125,10 @@ ENGINES = {
     # line's cue, is looked for inside its own); words, han, letters: as for align-chunks (words-6: a supplied Cantonese
     # file that writes its particles as CantoCaptions' table does, job.source_table, has each of the table's particles
     # closing a clause read as the table reads it, langs/yue.py follows_table; words-7: a written-Chinese
-    # translation's names and terms are words of the film, but the lines are never rewritten; words-8 as there)
+    # translation's names and terms are words of the film, but the lines are never rewritten; words-8 as there).
+    # Rule 14's extension to 咁 before a verb or opening a clause before 先, 要, 可能, 可以 (han._GAM_VERB, _GAM_OPENS)
+    # reaches supplied simplified Cantonese subtitles too, their readings (yue._analysis) and traditional rendering
+    # (layers._han_rendering); not bumped, since no run of that extension is on main
     "align-subtitles": "shown-5 frames-7 words-8 han-1 letters-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute

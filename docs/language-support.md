@@ -896,8 +896,9 @@ and on HKCanCor, wrong on no word of its exceptions, keeping every line's length
 
 Both kept rules are in `han.CANTONESE` (rules 13 and 14), so they reach a transcript (`yue.heard`) and a simplified
 Cantonese line made traditional, not a Cantonese gloss (whose writing was not measured). They leave 翻 for 返 at 1 of
-57 places of the human film ("turn round", 翻轉 "flip" being kept) and 咁 for 噉 at 14 of 58 (inside a clause before a
-verb, as "sincerely believe", or before 先 "only then"). Wrong where they fire: HKCanCor's two are a broken-off 翻-
+57 places of the human film ("turn round", 翻轉 "flip" being kept) and left 咁 for 噉 at 14 of 58 (inside a clause
+before a verb, as "sincerely believe", or before 先 "only then"); with its extension ("噉 before a verb", below) 51 of
+the 58 are written 噉 and 7 are left. Wrong where they fire: HKCanCor's two are a broken-off 翻-
 before 翻版 and 推得翻 "can be overturned"; UD's one is 係咪需要咁，誒 "is it needed so, er", cut off mid-clause; Tatoeba
 and HKEval (which write 返 and 翻 both for "back") add 翻咗 "capsized" and 翻做 "translate into", which no list can tell
 from 返咗 "went back". In aw30 the rules change 9 of the 13 wrong gam3 to gam2 (the other 4, as the transcript writes
@@ -1124,7 +1125,7 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
 - CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
   character forms; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
   2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this"; a transcript's 咁 is now 噉 where its place says so
-  (14 of 58 噉 of Another World's human text were left as 咁; the rule as extended to 咁 before a verb writes 噉 at 7 more of its places).
+  (7 of 58 噉 of Another World's human text are left as 咁, 14 before the rule was extended to 咁 before a verb).
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 

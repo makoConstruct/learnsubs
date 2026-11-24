@@ -38,7 +38,8 @@ and on HKCanCor 咁 read gam3 is 咁 at only 14% of places): 返 but in the word
 what stands round it (_GAM_FOLLOWED). On text that writes the pairs apart, merged first as Qwen writes them, the
 character they give is the text's at: 返 56 of 56 places they fire in CantoCaptions' human Another World, 500 of 502 in
 HKCanCor, 56 of 56 in UD Cantonese-HK; 噉 44 of 44, 2,426 of 2,432, 137 of 138 (噉's rule was found on HKCanCor; the
-human text, not used to choose it, is the test). They leave 1 of 57 返 and 14 of 58 噉 of the human text as 翻 and 咁.
+human text, not used to choose it, is the test). They left 1 of 57 返 and 14 of 58 噉 of the human text as 翻 and
+咁; since rule 14's extension (below), 7 of the 58 噉.
 Where aw30's transcript and the human text have the same word: 26 of 26 翻 made 返, 15 of 19 咁 made 噉, none of its 6
 咁 "so" changed; 9 of the 13 咁 read gam3 where gam2 is said are read gam2 now. No line changed length, no other
 reading changed, and word splitting on the film-like lines is as before (38 and 33 lines wrong in two askings, written
