@@ -675,7 +675,7 @@ class TargetRegionTest(unittest.TestCase):
             (directory / f"influence_jev_{influence.DEFAULT_MODE}.json").write_text(json.dumps(
                 {str(u["id"]): [[0.5] * len(u["src_words"]) for _ in u["tr_words"]] for u in units}))
 
-        async def gloss_units(units, lang, tr, spend=None):
+        async def gloss_units(units, lang, tr, spend=None, directory=None):
             given.append(("word glosses", tr))
             return {}, 0.0, 0
 

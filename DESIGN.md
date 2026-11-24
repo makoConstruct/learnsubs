@@ -140,10 +140,13 @@ film's word glosses in Chinese are asked for in standard written Chinese (書面
 Cantonese writes is glossed with the written word for it, never itself (`wordgloss._prompt`): asked for "Chinese" in
 traditional, the model copied the Cantonese words in 9 of 12 batches of Another World's subtitles, and asked so in 1
 of 12 (in simplified, 0 of 11; work/another-world-cc/fix2/t1, scratch that may not last). Every other pair's request
-is as it was. They are also asked again when half or more of the words only Cantonese writes (`yue.marked`)
-come back as their own glosses, 咗 "(done)" glossed 咗, and the last answer is taken without the lines that do
-(`wordgloss._copying`; on Another World 8 rejected answers copied 63 to 100% of such words, the 103 taken at most
-32%, 1.5% in all).
+is as it was. They are also asked again when an answer with 7 or more words only Cantonese writes (`yue.marked`,
+but for those standard Chinese writes too: 關係 "relation", 嘛, 咪) glosses half or more of them as themselves, 咗
+"(done)" glossed 咗 (`wordgloss._copying`; on Another World's saved answers the 38 that copied copied 57.5 to 100%,
+with 13 or more such words, and the first run's 104 taken at most 32%, 1.4% in all; before the minimum, an answer of one
+line, "1 of 1", cost three requests and its good glosses). The last answer, whichever check it failed, is taken without
+its lines in another script and those copying 2 or more such words, half or more of theirs (one copied word, 咗
+alone, was 37 of the 50 such lines in answers taken).
 `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally

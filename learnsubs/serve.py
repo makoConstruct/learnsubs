@@ -145,11 +145,13 @@ ENGINES = {
     # (langs.translation with their lines), stored as they came, and mended as Taiwan's where traditional; until then
     # a traditional track's were asked for in simplified, and the batches the model answered in traditional dropped.
     # copies-1: a Cantonese film's answer in Chinese that glosses half or more of the words only Cantonese writes as
-    # themselves (咗 "(done)" as 咗) is asked again as one in another script is (wordgloss._copying)
+    # themselves (咗 "(done)" as 咗) is asked again as one in another script is (wordgloss._copying); copies-2: only an
+    # answer with 7 or more such words, not counting those standard Chinese writes too (關係, 嘛, 咪), and the last
+    # answer taken without its lines in another script and those copying 2 or more such words, whichever it failed
     # written-1: a Cantonese film's word glosses in Chinese are asked for in standard written Chinese (書面語), a word
     # only Cantonese writes glossed with the written word, never itself (wordgloss._prompt); other pairs' requests as
     # they were
-    "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1 copies-1 written-1",
+    "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1 copies-2 written-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

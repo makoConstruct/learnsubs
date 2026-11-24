@@ -824,7 +824,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             try:
                 units = json.loads((td / "units_merged.json").read_text())
                 made, usd, missed = await wordgloss.gloss_units(units, lang, tr,
-                                                                spend=lambda usd: rep.spend("influence", usd))
+                                                                spend=lambda usd: rep.spend("influence", usd),
+                                                                directory=td.name)
                 (td / "glosses.json").write_text(json.dumps(made, ensure_ascii=False))
                 asked = [u for u in units if u["src_words"]] if wordgloss.asked(lang, tr) else []
                 trace.note("wordgloss.written", dir=td.name, units=len(asked),

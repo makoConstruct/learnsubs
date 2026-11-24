@@ -58,14 +58,16 @@ ZH_GOOD = {1: ["ich", "aufnehmen", "[Attribut]", "Foto"], 2: ["wissen", "[neue L
 YUE = langs.in_script(langs.get("yue"), "Hant")
 YUE_UNITS = [unit(1, "我食咗飯", "我吃了飯", ["我", "食", "咗", "飯"]), unit(2, "佢喺屋企", "他在家", ["佢", "喺", "屋企"]),
              unit(3, "但係我唔去", "但是我不去", ["但係", "我", "唔", "去"])]
-YUE_GOOD = {1: ["我", "吃", "[完成]", "飯"], 2: ["他", "在", "家"], 3: ["但是", "我", "不", "去"]}
-YUE_COPIED = {1: ["我", "食", "咗", "飯"], 2: ["佢", "喺", "屋企"], 3: ["但係", "我", "唔", "去"]}
+# and "they have nothing to eat": 佢哋, 冇 and 嘢 too, 8 such words in all, enough to judge (JUDGED_COPIES)
+YUE_FOUR = YUE_UNITS + [unit(4, "佢哋冇嘢食", "他們沒有東西吃", ["佢哋", "冇", "嘢", "食"])]
+YUE_GOOD = {1: ["我", "吃", "[完成]", "飯"], 2: ["他", "在", "家"], 3: ["但是", "我", "不", "去"], 4: ["他們", "沒有", "東西", "吃"]}
+YUE_COPIED = {1: ["我", "食", "咗", "飯"], 2: ["佢", "喺", "屋企"], 3: ["但係", "我", "唔", "去"], 4: ["佢哋", "冇", "嘢", "食"]}
 
 
 def yue_ids(body) -> list[int]:
     """The Cantonese units a request asks about."""
     prompt = body["messages"][0]["content"]
-    return [u["id"] for u in YUE_UNITS if f": {u['src_text']}\n" in prompt]
+    return [u["id"] for u in YUE_FOUR if f": {u['src_text']}\n" in prompt]
 
 
 LABELS_PROMPT = """These are labels for the roles that Chinese words of grammar play, written for people learning Chinese, each with when the word plays that role. Write each label in German, in Latin script, as short as it can be (one or two words), in square brackets. None stays in English, unless German writes the word the same way. Answer in JSON: {"labels": [label, label, ...]}: 6 strings in order.
@@ -733,79 +735,150 @@ class GlossUnitsTest(unittest.TestCase):
                 self.assertIn(rule.format(E=examples), prompt)
                 self.assertNotIn(" Chinese translation", prompt.replace("written Chinese translation", ""))
 
-    def yue_replies(self, *replies, tr="zh", region=None):
-        """run_units on YUE_UNITS, each request answered with the next of `replies` (glosses by unit id)."""
+    def yue_replies(self, *replies, region=None, lines=HANT_LINES):
+        """run_units on YUE_FOUR glossed in Chinese, of a traditional track (`lines`) unless told otherwise, each
+        request answered with the next of `replies` (glosses by unit id)."""
         replies = list(replies)
 
         def respond(body, _):
             glosses = replies.pop(0)
             return answer([glosses[i] for i in yue_ids(body)])
-        return self.run_units(respond, units=YUE_UNITS, tr=tr, lang=YUE, region=region)
+        return self.run_units(respond, units=YUE_FOUR, tr="zh", lang=YUE, region=region, lines=lines)
+
+    def notes(self):
+        """The trace notes wordgloss writes, as (kind, data), while the test runs."""
+        notes = []
+        self.enterContext(patch.object(wordgloss.trace, "note", lambda kind, **data: notes.append((kind, data))))
+        return notes
 
     def test_an_answer_glossing_half_or_more_of_its_cantonese_words_as_themselves_is_asked_again(self):
-        notes = []
-        with patch.object(wordgloss.trace, "note", lambda kind, **data: notes.append((kind, data))):
-            out, sent, _ = self.yue_replies(YUE_COPIED, YUE_GOOD)
+        notes = self.notes()
+        out, sent, _ = self.yue_replies(YUE_COPIED, YUE_GOOD)
         self.assertEqual(([b.get("seed") for b in sent], out[0]), ([None, 1], {str(i): g for i, g in YUE_GOOD.items()}))
-        self.assertEqual(self.printed, ["  word glosses: asked again, 5 of 5 Cantonese words glossed as themselves"])
-        self.assertEqual(notes, [("wordgloss.again", {"t0": None, "t1": None, "units": 3, "why": "copies",
-                                                      "text": "5 of 5 Cantonese words glossed as themselves", "seed": None})])
+        self.assertEqual(self.printed, ["  word glosses: asked again, 8 of 8 Cantonese words glossed as themselves"])
+        self.assertEqual(notes, [("wordgloss.again", {
+            "dir": None, "t0": None, "t1": None, "units": 4, "why": "copies",
+            "text": "8 of 8 Cantonese words glossed as themselves", "seed": None})])
         [kept] = list(self.cache.iterdir())  # the answer taken; the copying one was never kept
         self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
-                         [YUE_GOOD[i] for i in (1, 2, 3)])
+                         [YUE_GOOD[i] for i in (1, 2, 3, 4)])
+
+    def test_the_notes_name_the_translation_s_directory_as_the_job_s_other_notes_do(self):
+        notes, sent = self.notes(), []
+
+        def respond(request):
+            sent.append(1)
+            return answer([YUE_COPIED[i] for i in yue_ids(json.loads(request.content))])
+        client = httpx.AsyncClient
+        with patch.object(wordgloss, "provider", return_value=("https://provider.invalid", "t")), \
+                patch.object(wordgloss.httpx, "AsyncClient",
+                             lambda **kw: client(transport=httpx.MockTransport(respond), **kw)):
+            asyncio.run(wordgloss.gloss_units(YUE_FOUR, YUE, langs.translation("zh", lines=self.HANT_LINES),
+                                              directory="subtitles-zh"))
+        self.assertEqual([(kind, data["dir"]) for kind, data in notes],
+                         [("wordgloss.again", "subtitles-zh")] * 2 + [("wordgloss.dropped", "subtitles-zh")])
 
     def test_an_answer_glossing_fewer_than_half_as_themselves_is_taken_as_it_came(self):
-        # 咗 "(done)" copied: 1 of 5, as the answers the film's run took had them (45 of 3,065 Cantonese words)
-        one = {**YUE_GOOD, 1: ["我", "吃", "咗", "飯"]}
-        out, sent, _ = self.yue_replies(one)
+        # 咗 "(done)" and 唔 "not" copied: 2 of 8, as the answers the film's run took had them (45 of 3,065 words)
+        two = {**YUE_GOOD, 1: ["我", "吃", "咗", "飯"], 3: ["但是", "我", "唔", "去"]}
+        out, sent, _ = self.yue_replies(two)
         self.assertEqual((len(sent), out[0]["1"], self.printed), (1, ["我", "吃", "咗", "飯"], []))
 
-    def test_three_copying_answers_keep_the_last_one_s_lines_that_do_not_copy_and_trace_the_rest(self):
-        # 佢 喺 但係 唔 copied (4 of 5), the first line glossed: it is kept, and the other two get none
-        last = {**YUE_COPIED, 1: YUE_GOOD[1]}
-        notes = []
-        with patch.object(wordgloss.trace, "note", lambda kind, **data: notes.append((kind, data))):
-            out, sent, _ = self.yue_replies(YUE_COPIED, YUE_COPIED, last)
+    def test_an_answer_with_fewer_than_seven_cantonese_words_is_not_judged_for_copies(self):
+        # The reviewer's: "I ate" with 咗 copied, 1 of 1; "he's at home" copied, 2 of 2; and "they ate something here"
+        # with 5 such words, all copied: each too few to judge (JUDGED_COPIES), so taken at the first ask
+        five = unit(5, "佢哋喺度食咗嘢", "他們在這裡吃了東西", ["佢哋", "喺度", "食", "咗", "嘢"])
+        for units, glosses in (([YUE_FOUR[0]], {1: ["我", "吃", "咗", "饭"]}), ([YUE_FOUR[1]], {2: YUE_COPIED[2]}),
+                               ([five], {5: ["佢哋", "喺度", "吃", "咗", "嘢"]})):
+            with self.subTest(units=[u["id"] for u in units]):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                self.assertLess(wordgloss._copies(YUE, langs.translation("zh"), units,
+                                                  [glosses[u["id"]] for u in units])[1], wordgloss.JUDGED_COPIES)
+                out, sent, _ = self.run_units(lambda body, _: answer([glosses[u["id"]] for u in units]), units=units,
+                                              tr="zh", lang=YUE)
+                self.assertEqual((len(sent), out[0]), (1, {str(u["id"]): glosses[u["id"]] for u in units}))
+
+    def test_words_standard_chinese_writes_too_are_not_counted_as_copies(self):
+        # 關係 "relation" and 係數 "coefficient" hold 係, and 嘛 and 咪 are Mandarin's too: glossed as themselves, they
+        # are right; the Mandarin guard's predicate, yue.marked, still counts them (its decisions don't change)
+        tr = langs.translation("zh")
+        units = [unit(1, "", "", ["關係", "重大"]), unit(2, "", "", ["係", "嘛"]), unit(3, "", "", ["咪", "係數"])]
+        self.assertEqual(wordgloss._copies(YUE, tr, units, [["关系", "重大"], ["是", "嘛"], ["咪", "系数"]]), (0, 1))
+        self.assertTrue(all(langs.yue.marked(w) for w in ("關係", "嘛", "咪", "係數")))
+
+    def test_three_copying_answers_keep_the_last_one_s_lines_that_do_not_copy_two_words_and_trace_the_rest(self):
+        # The last answer copies 7 of 8: "I ate" copies 咗 alone, 1 of 1, too little to lose its line for; the other
+        # three copy 2 or more, half or more of theirs, and get none. Asked again twice, so noted twice.
+        last = {**YUE_COPIED, 1: ["我", "吃", "咗", "飯"]}
+        notes = self.notes()
+        out, sent, _ = self.yue_replies(YUE_COPIED, YUE_COPIED, last)
         self.assertEqual(([(yue_ids(b), b.get("seed")) for b in sent], out[0], out[2]),
-                         ([([1, 2, 3], None), ([1, 2, 3], 1), ([1, 2, 3], 2)], {"1": YUE_GOOD[1]}, 2))
-        self.assertEqual(self.printed, ["  word glosses: asked again, 5 of 5 Cantonese words glossed as themselves"] * 2
-                         + ["  word glosses: none for 2 of 3 lines, glossing their Cantonese words as themselves 3 times"])
+                         ([([1, 2, 3, 4], None), ([1, 2, 3, 4], 1), ([1, 2, 3, 4], 2)], {"1": last[1]}, 3))
+        self.assertEqual(self.printed, ["  word glosses: asked again, 8 of 8 Cantonese words glossed as themselves"] * 2
+                         + ["  word glosses: none for 3 of 4 lines, glossing their Cantonese words as themselves 3 "
+                            "times"])
         self.assertEqual([(kind, data["why"], data.get("seed"), data.get("dropped")) for kind, data in notes],
                          [("wordgloss.again", "copies", None, None), ("wordgloss.again", "copies", 1, None),
-                          ("wordgloss.again", "copies", 2, None), ("wordgloss.dropped", "copies", None, 2)])
+                          ("wordgloss.dropped", "copies", None, 3)])
         [kept] = list(self.cache.iterdir())  # the last answer, under its own request, as one in another script is
         self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
-                         [last[i] for i in (1, 2, 3)])
+                         [last[i] for i in (1, 2, 3, 4)])
 
-    def test_three_answers_copying_on_every_line_leave_the_batch_without_glosses(self):
-        out, sent, _ = self.yue_replies(YUE_COPIED, YUE_COPIED, YUE_COPIED)
-        self.assertEqual((len(sent), out[0], out[2]), (3, {}, 3))
+    def test_a_last_answer_whose_lines_copy_one_word_each_but_seven_together_gets_none(self):
+        # Seven lines of 咗 "(done)" alone (made up), each glossed 咗: no line copies two, the seven together do
+        seven = [unit(20 + k, "咗" + "。" * k, "", ["咗"]) for k in range(7)]
+        out, sent, _ = self.run_units(lambda body, _: answer([["咗"]] * 7), units=seven, tr="zh", lang=YUE)
+        self.assertEqual((len(sent), out[0], out[2]), (3, {}, 7))
         self.assertEqual(self.printed[-1],
-                         "  word glosses: none for 3 of 3 lines, glossing their Cantonese words as themselves 3 times")
+                         "  word glosses: none for 7 lines, glossing their Cantonese words as themselves 3 times")
 
-    def test_copies_are_judged_in_a_taiwan_gloss_and_in_either_script_but_not_for_another_spoken_language(self):
-        simplified = {i: [langs.han.to_hans(g) for g in gs] for i, gs in YUE_COPIED.items()}  # 但係 as 但系
-        for region, copied in (("TW", YUE_COPIED), (None, simplified)):
+    def test_a_last_answer_in_another_script_loses_its_copying_lines_too(self):
+        # The reviewer's: asked in traditional, three lines answered in simplified ("this country's economy grows", 6
+        # characters only simplified writes, as every gloss), and "he's at home" copied, 佢 and 喺 (2 of 2): the
+        # answer is rejected for its script, and the copying line, in no other script, is dropped too
+        simplified = {i: ["这个国家经济发展"] * len(gs) for i, gs in YUE_GOOD.items()}
+        last = {**simplified, 2: YUE_COPIED[2]}
+        notes = self.notes()
+        out, sent, _ = self.yue_replies(simplified, simplified, last)
+        self.assertEqual((len(sent), out[0], out[2]), (3, {}, 4))
+        kind, data = notes[-1]
+        self.assertEqual((kind, data["why"], data["dropped"]), ("wordgloss.dropped", "script", 4))
+
+    def test_a_last_copying_answer_loses_its_lines_in_another_script_too(self):
+        # Asked in traditional, the copying answer's one glossed line came simplified ("this country's economy
+        # grows", 6 characters only simplified writes, as every gloss): it is dropped as well, as the last answer
+        # rejected for copies is taken (_kept)
+        tr = langs.translation("zh", region="TW")
+        lines = [["这个国家经济发展"] * 4, YUE_COPIED[2], YUE_COPIED[3], YUE_COPIED[4]]
+        self.assertEqual(wordgloss._copying(YUE, tr, YUE_FOUR, lines), "7 of 8 Cantonese words glossed as themselves")
+        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, lines), [None] * 4)
+        good = [YUE_GOOD[1], YUE_COPIED[2], YUE_COPIED[3], YUE_COPIED[4]]
+        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, good), [YUE_GOOD[1], None, None, None])
+
+    def test_copies_are_judged_in_a_taiwan_gloss_and_in_either_script(self):
+        simplified = lambda glosses: {i: [langs.han.to_hans(g) for g in gs] for i, gs in glosses.items()}  # 但係 as 但系
+        for region, copied, good, lines in (("TW", YUE_COPIED, YUE_GOOD, None),
+                                            (None, simplified(YUE_COPIED), simplified(YUE_GOOD), None)):
             with self.subTest(region=region):
                 shutil.rmtree(self.cache, ignore_errors=True)
-                _, sent, _ = self.yue_replies(copied, YUE_GOOD, region=region)
-                self.assertEqual(len(sent), 2)
-        # Japanese kanji glossed as themselves into Chinese are a word both write (天気 "weather"): not judged
-        shutil.rmtree(self.cache)
+                out, sent, _ = self.yue_replies(copied, good, region=region, lines=lines)
+                self.assertEqual((len(sent), out[0]["4"]), (2, good[4]))
+
+    def test_no_change_japanese_kanji_glossed_as_themselves_into_chinese_are_not_judged(self):
+        # A word both write (天気 "weather"); passes before and after the copy check was made
         kanji = {3: ["今日", "[主题]", "好", "天気", "是", "[吧]"], 7: ["哪里", "[方向]", "去", "[礼貌]", "[疑问]"]}
         _, sent, _ = self.run_units(lambda body, _: answer([kanji[i] for i in asked_ids(body)]), tr="zh")
         self.assertEqual(len(sent), 1)
 
     def test_an_answer_in_another_script_and_one_copying_are_told_apart(self):
-        # "this country's economy grows", 6 characters only traditional writes, as every gloss
-        traditional = {i: ["這個國家經濟發展"] * len(gs) for i, gs in YUE_GOOD.items()}
-        notes = []
-        with patch.object(wordgloss.trace, "note", lambda kind, **data: notes.append((kind, data))):
-            out, sent, _ = self.yue_replies(traditional, YUE_COPIED, YUE_GOOD)
+        # "this country's economy grows", 6 characters only simplified writes, as every gloss
+        simplified = {i: ["这个国家经济发展"] * len(gs) for i, gs in YUE_GOOD.items()}
+        notes = self.notes()
+        out, sent, _ = self.yue_replies(simplified, YUE_COPIED, YUE_GOOD)
         self.assertEqual((len(sent), out[0]), (3, {str(i): g for i, g in YUE_GOOD.items()}))
         self.assertEqual([data["why"] for _, data in notes], ["script", "copies"])
-        self.assertTrue(self.printed[0].startswith("  word glosses: asked again, the lines are mostly in traditional"))
-        self.assertEqual(self.printed[1], "  word glosses: asked again, 5 of 5 Cantonese words glossed as themselves")
+        self.assertTrue(self.printed[0].startswith("  word glosses: asked again, the lines are mostly in simplified"))
+        self.assertEqual(self.printed[1], "  word glosses: asked again, 8 of 8 Cantonese words glossed as themselves")
 
     def test_three_answers_in_another_script_are_three_requests_and_never_halved(self):
         out, sent, _ = self.run_units(lambda body, _: answer([SHORT_LATIN[i] for i in asked_ids(body)]), tr="sr")

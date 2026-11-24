@@ -358,7 +358,7 @@ class AddedTranslationTest(unittest.TestCase):
                 (directory / f"groups_jev_{influence.DEFAULT_MODE}.json").write_text(json.dumps(
                     {str(u["id"]): groups for u in units}))
 
-        async def gloss_units(units, lang, tr, spend=lambda usd: None):
+        async def gloss_units(units, lang, tr, spend=lambda usd: None, directory=None):
             self.glossing.append((units, lang.code, tr.code))
             made = {str(u["id"]): [glosses] * len(u["src_words"]) for u in units} if glosses is not None else {}
             return made, 0.0, 0
@@ -435,7 +435,7 @@ class AddedTranslationTest(unittest.TestCase):
         self.assertNotIn("glosses", uploaded["gloss"]["units"][0])
 
     def test_word_glosses_are_paid_for_as_influence_and_a_line_without_them_is_a_warning(self):
-        async def some(units, lang, tr, spend=lambda usd: None):
+        async def some(units, lang, tr, spend=lambda usd: None, directory=None):
             spend(0.003)
             return {}, 0.003, 1
         uploaded, events = self.run_job(glossing=some)
@@ -464,7 +464,7 @@ class AddedTranslationTest(unittest.TestCase):
         stamp = lambda ms: f"00:00:{ms // 1000:02},{ms % 1000:03}"
         asked = []
 
-        async def glossing(units, lang, tr, spend=lambda usd: None):
+        async def glossing(units, lang, tr, spend=lambda usd: None, directory=None):
             asked.append(tr)
             return {str(u["id"]): ["后"] * len(u["src_words"]) for u in units}, 0.0, 0
 
@@ -491,7 +491,7 @@ class AddedTranslationTest(unittest.TestCase):
         self.assertEqual(langs.han.script_of([question, door], "Hans"), "Hans")
         asked = []
 
-        async def glossing(units, lang, tr, spend=lambda usd: None):
+        async def glossing(units, lang, tr, spend=lambda usd: None, directory=None):
             asked.append(tr.script)
             return {str(u["id"]): ["后"] * len(u["src_words"]) for u in units}, 0.0, 0
 
@@ -510,7 +510,7 @@ class AddedTranslationTest(unittest.TestCase):
                 self.assertEqual((written["units"], written["words"]), (units, words))
 
     def test_a_translation_is_published_without_glosses_when_making_them_raises(self):
-        async def broken(units, lang, tr, spend=lambda usd: None):
+        async def broken(units, lang, tr, spend=lambda usd: None, directory=None):
             raise KeyError("src_words")
         uploaded, events = self.run_job(glossing=broken)
         self.assertNotIn("glosses", uploaded["gloss"]["units"][0])

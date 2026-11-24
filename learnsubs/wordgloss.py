@@ -33,10 +33,13 @@ A Cantonese film's lines glossed in Chinese have a fault of their own: the model
 Cantonese words copied as their own glosses (咗 "(done)" glossed 咗, 但係 "but" 但係), which no reader of Chinese can
 use. Asked for "Chinese" in traditional characters it did so in 9 of 12 batches of Another World's subtitles, in
 simplified in 8 of 112; asked for standard written Chinese with a rule against it (_prompt), in 1 of 12, and in
-simplified in none of 11 (2026-11-24, work/another-world-cc/fix2/t1, scratch that may not last). An answer that glosses half or more of the words only Cantonese writes as themselves (_copying) is
-asked again as one in another script is, and its last answer taken the same way, without the lines that do so on
-their own (_uncopied). Each answer asked again for either is traced (`wordgloss.again`, `why` "script" or "copies"),
-and so is each batch whose last answer is taken without some of its lines (`wordgloss.dropped`), as the log says.
+simplified in none of 11 (2026-11-24, work/another-world-cc/fix2/t1, scratch that may not last). An answer with 7 or
+more words only Cantonese writes (but those standard Chinese writes too: 關係 "relation", 嘛, 咪) that glosses half
+or more of them as themselves (_copying) is asked again as one in another script is. The last answer, rejected for
+either, is taken without the lines in another script on their own and without those that copy 2 or more such words,
+half or more of theirs (_kept), and without any when what is left fails either together. Each answer asked again for
+either is traced (`wordgloss.again`, `why` "script" or "copies"), and each batch whose last answer is taken
+(`wordgloss.dropped`), with the translation's directory (`dir`), as the log says.
 
 Now and then the model answers a batch with its labels in English whatever it is told, for a language in Latin letters
 too, which no script shows. Where a word's note was told in the translation's language, a gloss of that word that is
@@ -78,6 +81,12 @@ CACHE = Path("work/cache/wordgloss")
 BATCH = 20  # units per request
 ASKS = 3  # a batch's answers, with seeds none, 1 and 2, before it is halved or taken with what is wrong in it
 COPIED = 0.5  # the share of an answer's Cantonese-only words glossed as themselves at which it is asked again (_copying)
+JUDGED_COPIES = 7  # Cantonese-only words: with fewer, an answer's copies say nothing (_copying)
+LINE_COPIES = 2  # a last answer's line copying fewer Cantonese-only words than this keeps its glosses (_uncopied)
+# Words yue.marked counts that standard written Chinese writes too, and that may gloss as themselves: 係 in 關係
+# "relation" and 係數 "coefficient", and 嘛 and 咪, Mandarin's as well (a particle; "meow"). The Mandarin guard
+# (yue.heard) counts them still.
+_SHARED = re.compile(r"關係|係數|[嘛咪]")
 
 PROMPT = """These are lines of a {L} film with their {T} translation, each split into its {L} words. For people learning {L}, write a gloss of every word: what that word means in this line, in {T}, as short as it can be (one to three words). Write the {T} in {S}{says}.
 - A word of grammar with no meaning of its own (a particle, a marker, an auxiliary) gets the role it plays in this line, in square brackets, written in {T} like every other gloss and as short as it can be (in English such labels would be [topic], [object], [question], [completed], [possessive]). The same word can play different roles in different lines: say this line's, not its most common one.
@@ -354,38 +363,63 @@ def _mended(lang, units, lines, told, counts=None) -> list[list[str] | None]:
     return out
 
 
+def _cantonese_only(word: str) -> bool:
+    """Whether `word` is one only Cantonese writes (yue.marked) once the words standard Chinese shares (_SHARED) are
+    taken out of it."""
+    from .langs import yue
+    return yue.marked(_SHARED.sub("", word))
+
+
 def _copies(lang, tr, units, lines) -> tuple[int, int]:
-    """How many spoken words of `lines`' units that only Cantonese writes (yue.marked) are glossed as themselves, in
-    either Han script (但系 for 但係 "but"), and how many such words have glosses: both 0 but for a Cantonese film's
-    lines glossed in Chinese. A word both write (我 "I", 國王 "king", a name) is not counted: it may rightly gloss as
-    itself, as 57% of all the word glosses _copying's measure took did."""
+    """How many spoken words of `lines`' units that only Cantonese writes (_cantonese_only) are glossed as themselves,
+    in either Han script (但系 for 但係 "but"), and how many such words have glosses: both 0 but for a Cantonese film's
+    lines glossed in Chinese. A word both write (我 "I", 國王 "king", 關係 "relation", a name) is not counted: it may
+    rightly gloss as itself, as 57% of all the word glosses _copying's measure took did."""
     if lang.code != "yue" or tr.code != "zh":
         return 0, 0
-    from .langs import yue
     pairs = [(w["core"], g) for u, glosses in zip(units, lines) if glosses is not None
-             for w, g in zip(u["src_words"], glosses) if yue.marked(w["core"])]
+             for w, g in zip(u["src_words"], glosses) if _cantonese_only(w["core"])]
     return sum(han.to_hans(g) == han.to_hans(w) for w, g in pairs), len(pairs)
 
 
 def _copying(lang, tr, units, lines) -> str | None:
-    """Why `lines` gloss their Cantonese words as themselves (_copies: COPIED of them or more), or None. Measured on
-    the saved answers for Another World's Chinese subtitles, both jobs (work/another-world-cc/fix2/t1, 2026-11-24):
-    8 of the 9 answers the script check rejected copied 63 to 100% of such words (19 of 30 to 39 of 39), and the
-    ninth, a real gloss that came in traditional, none of 35; the 103 answers taken copied at most 32% (12 of 37),
-    and 45 of their 3,065 such words in all (1.5%), most of them 咗 "(done)", 唔 "not" and 嘅 "'s"."""
-    copied, marked = _copies(lang, tr, units, lines)
-    if marked and copied >= COPIED * marked:
-        return f"{copied} of {marked} Cantonese words glossed as themselves"
+    """Why `lines` gloss their Cantonese words as themselves (_copies: COPIED of them or more, of JUDGED_COPIES or
+    more), or None. Measured on the saved full-batch answers for Another World's Chinese subtitles, both jobs of two
+    runs (work/another-world-cc/fix2/t1, small.py, 2026-11-24, scratch that may not last): the 38 answers that copied
+    copied 57.5 to 100% of such words (23 of 40 the least), and had 13 or more of them; the 104 answers of the first
+    run, which no copy check chose, copied at most 32% (12 of 37), 42 of 3,038 such words in all (1.4%), most of them
+    咗 "(done)", 唔 "not" and 嘅 "'s". The second run's log shows smaller answers copying every such word they had, 3,
+    6, 7, 8 and 9 of them, and wrongly judged ones with 1 and 2. Of the 2,486 lines with such words in the answers
+    taken, one copied 3 of its 6 and another 4 of 6, and none with 7 or more copied half: so an answer with fewer than
+    7 is not judged (one with 咗 in 我食咗飯 "I ate" copied, "1 of 1", cost three requests and its good glosses)."""
+    copied, counted = _copies(lang, tr, units, lines)
+    if counted >= JUDGED_COPIES and copied >= COPIED * counted:
+        return f"{copied} of {counted} Cantonese words glossed as themselves"
     return None
 
 
 def _uncopied(lang, tr, units, lines) -> list[list[str] | None] | None:
-    """lines without the glosses of each unit whose line glosses its Cantonese words as themselves on its own
-    (_copying), a unit already without (None) staying so; None when the lines left still do, together."""
-    kept = [g if g is not None and not _copying(lang, tr, [u], [g]) else None for u, g in zip(units, lines)]
+    """lines without the glosses of each unit whose line glosses LINE_COPIES or more of its Cantonese words as
+    themselves, and half or more of them, a unit already without (None) staying so; None when the lines left still
+    copy, together (_copying). One copied word is not enough to lose a line for: of the 2,486 lines with such words in
+    the answers taken (both runs, small.py), 50 copied half or more of theirs, 37 of them one word (咗 alone, 1 of 1
+    or 1 of 2), and 13 two or more; of the 549 such lines of the answers that copied, 530 and 325."""
+    def copies(u, g):
+        copied, counted = _copies(lang, tr, [u], [g])
+        return copied >= LINE_COPIES and copied >= COPIED * counted
+
+    kept = [g if g is not None and not copies(u, g) else None for u, g in zip(units, lines)]
     if _copying(lang, tr, units, kept):
         return None
     return kept
+
+
+def _kept(lang, tr, units, lines) -> list[list[str] | None] | None:
+    """A last answer's lines as they are taken, whichever check rejected it: without those in another script
+    (_in_script) and without those that copy their Cantonese words (_uncopied); None when the lines left fail either
+    together."""
+    kept = _in_script(tr, lines)
+    return None if kept is None else _uncopied(lang, tr, units, kept)
 
 
 def _in_script(tr, lines) -> list[list[str] | None] | None:
@@ -397,9 +431,10 @@ def _in_script(tr, lines) -> list[list[str] | None] | None:
     return kept
 
 
-async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list[str] | None]:
+async def _batch(client, sem, lang, tr, units, told, tally, failed, directory=None) -> list[list[str] | None]:
     """The glosses of each unit, None for one that got none, as the module's docstring says they are taken. told: the
-    notes its requests are told (_told). failed: what stopped each request that failed."""
+    notes its requests are told (_told). failed: what stopped each request that failed. directory: the translation's
+    directory's name, which its trace notes carry as `dir` (debug/query tells the translation by it)."""
     body = {"model": MODEL, "messages": [{"role": "user", "content": _prompt(lang, tr, units, told)}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 16000, **EXTRA}
     # (where it would be kept, the answer, its glosses, "script" or "copies"): the last answer in another script or
@@ -441,9 +476,9 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
         elif off := _copying(lang, tr, units, lines):
             why = "copies"
         if off:
-            trace.note("wordgloss.again", t0=units[0].get("start"), t1=units[-1].get("end"), units=len(units), why=why,
-                       text=off, seed=body.get("seed"))
             if attempt < ASKS - 1:
+                trace.note("wordgloss.again", dir=directory, t0=units[0].get("start"), t1=units[-1].get("end"),
+                           units=len(units), why=why, text=off, seed=body.get("seed"))
                 print(f"  word glosses: asked again, {off}", flush=True)
             rejected = path, res, lines, why
             continue
@@ -455,29 +490,32 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
                 lapsed = n + han, path, res, lines, _faults(n, han)
             continue
         path.write_text(json.dumps(res))
-        return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed)
+        return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed,
+                           directory)
     if lapsed:
         _, path, res, lines, what = lapsed
         path.write_text(json.dumps(res))
         print(f"  word glosses: taken with {what}", flush=True)
-        return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed)
+        return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed,
+                           directory)
     if rejected:
         path, res, lines, why = rejected
         path.write_text(json.dumps(res))
-        kept = _in_script(tr, lines) if why == "script" else _uncopied(lang, tr, units, lines)
+        kept = _kept(lang, tr, units, lines)
         dropped = len(units) if kept is None else sum(k is None and g is not None for k, g in zip(kept, lines))
-        trace.note("wordgloss.dropped", t0=units[0].get("start"), t1=units[-1].get("end"), units=len(units), why=why,
-                   dropped=dropped)
+        trace.note("wordgloss.dropped", dir=directory, t0=units[0].get("start"), t1=units[-1].get("end"),
+                   units=len(units), why=why, dropped=dropped)
         what = "in another script" if why == "script" else "glossing their Cantonese words as themselves"
         if kept is None:
             print(f"  word glosses: none for {len(units)} lines, {what} {ASKS} times", flush=True)
             return [None] * len(units)
         print(f"  word glosses: none for {dropped} of {len(units)} lines, {what} {ASKS} times", flush=True)
-        return await _rest(client, sem, lang, tr, units, told, kept, [g is None for g in lines], tally, failed)
+        return await _rest(client, sem, lang, tr, units, told, kept, [g is None for g in lines], tally, failed,
+                           directory)
     if len(units) > 1:
         h = len(units) // 2
-        first, second = await asyncio.gather(_batch(client, sem, lang, tr, units[:h], told, tally, failed),
-                                             _batch(client, sem, lang, tr, units[h:], told, tally, failed))
+        first, second = await asyncio.gather(_batch(client, sem, lang, tr, units[:h], told, tally, failed, directory),
+                                             _batch(client, sem, lang, tr, units[h:], told, tally, failed, directory))
         return first + second
     if unkept:
         try:
@@ -487,12 +525,13 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
     return [None]
 
 
-async def _rest(client, sem, lang, tr, units, told, lines, redo, tally, failed) -> list[list[str] | None]:
+async def _rest(client, sem, lang, tr, units, told, lines, redo, tally, failed,
+                directory=None) -> list[list[str] | None]:
     """lines, a list a unit, with those of the units `redo` marks asked again, as a batch of their own (_batch)."""
     redo = [k for k, r in enumerate(redo) if r]
     if not redo:
         return lines
-    again = await _batch(client, sem, lang, tr, [units[k] for k in redo], told, tally, failed)
+    again = await _batch(client, sem, lang, tr, [units[k] for k in redo], told, tally, failed, directory)
     out = list(lines)
     for k, g in zip(redo, again, strict=True):
         out[k] = g
@@ -505,10 +544,11 @@ def asked(lang, tr) -> bool:
     return tr.code not in (langs.UNDETERMINED, lang.code)
 
 
-async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, float, int]:
+async def gloss_units(units, lang, tr, spend=lambda usd: None, directory=None) -> tuple[dict, float, int]:
     """Word glosses for merged units (units_merged.json) of a translation in `tr` (a langs.TrLang) of `lang`'s
     lines: ({unit id as str: [gloss a spoken word]} for the units that got glosses, what the requests cost, how many
-    units with spoken words got none). spend: called with each request's cost as it is paid."""
+    units with spoken words got none). spend: called with each request's cost as it is paid. directory: the
+    translation's directory's name, which the trace notes of what is asked again or dropped carry (_batch)."""
     if not asked(lang, tr):
         return {}, 0.0, 0
     todo = [u for u in units if u["src_words"]]
@@ -520,7 +560,7 @@ async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, fl
     base, token = provider()  # gloss.post asks at base
     async with httpx.AsyncClient(timeout=180, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
         told = await _told(client, sem, lang, tr, todo, tally, failed)
-        parts = await asyncio.gather(*(_batch(client, sem, lang, tr, todo[k:k + BATCH], told, tally, failed)
+        parts = await asyncio.gather(*(_batch(client, sem, lang, tr, todo[k:k + BATCH], told, tally, failed, directory)
                                        for k in range(0, len(todo), BATCH)))
     answers = _mended(lang, todo, [a for p in parts for a in p], told)  # the cache keeps each answer as it came
     # Traditional Chinese, Taiwan's or a film's traditional subtitles', mended as Taiwan's line gloss is (gloss.gloss_srt)
