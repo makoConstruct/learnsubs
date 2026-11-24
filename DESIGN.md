@@ -539,7 +539,7 @@ stored as written and rendered traditional the same way as a transcript is made 
   removed, a chunk too dense to be speech dropped), then made traditional by `s2tw` and fourteen Cantonese spelling rules
   (`han.CANTONESE`: 系 to 係 "to be" outside 系統 "system", the particles 㗎 and 呢, 隻 the measure word after 呢
   "this", 嗰 "that", 揾 "look for" and the like; and 返 "back" and 噉 "like this, then", which Qwen writes 翻 and 咁: 返
-  but in the words of 翻 "turn over, translate", 噉 by its place and neighbours, never by the reader's tone), then the
+  but in the words of 翻 "turn over, translate", 噉 by its place and neighbours (before 樣, a particle or a verb, at a clause's edges), never by the reader's tone), then the
   CantoCaptions conventions' one-for-one spellings
   (`han.SPELLINGS`, 2026-11-24: 畀 "give", 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's
   lines and word glosses get these and 揾 after their checks). 畀 is written but read as 俾 by the splitter and the

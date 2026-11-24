@@ -891,7 +891,7 @@ and on HKCanCor, wrong on no word of its exceptions, keeping every line's length
 | rule | human film text | HKCanCor | UD Cantonese-HK | aw30, same word both sides | kept |
 |---|---|---|---|---|---|
 | 翻 to 返, but in 翻譯 "translate", 推翻 "overthrow", 翻版 "pirated" and 55 more (`han._TURN`) | 56 of 56 | 500 of 502 | 56 of 56 | 26 of 26 | yes |
-| 咁 to 噉 before 樣 or a sentence-final particle, closing a clause, or opening one before a pronoun or a joining word (`han._GAM_FOLLOWED`, from HKCanCor) | 44 of 44 | 2,426 of 2,432 | 137 of 138 | 15 of 15 (and none of the 6 咁 "so") | yes |
+| 咁 to 噉 before 樣 or a sentence-final particle, closing a clause, or opening one before a pronoun or a joining word (`han._GAM_FOLLOWED`, from HKCanCor; extended later, "噉 before a verb" below) | 44 of 44 | 2,426 of 2,432 | 137 of 138 | 15 of 15 (and none of the 6 咁 "so") | yes |
 | 俾 to 畀 | 26 of 26 | writes 俾 (476, all bei2 "give, let, by") | 75 of 76 | 10 of 10 | yes, later (below) |
 
 Both kept rules are in `han.CANTONESE` (rules 13 and 14), so they reach a transcript (`yue.heard`) and a simplified
@@ -908,6 +908,33 @@ text, the audit's levels (the rules on the stored lines): 14.2% to 13.1% without
 the pairs folded and with particles as one class, unchanged. Word splitting on the film-like lines, the film's own
 words from two askings' cached answers: 38 and 33 lines wrong (leniently 22 and 19, UD F1 88.8 and 89.0) as written,
 unchanged with the rules; written as Qwen writes (返 as 翻, 噉 as 咁) 39 and 34, and 38 and 33 again with the rules.
+
+**噉 before a verb** (2026-11-24, `work/another-world-cc/fix2/t6/`, scratch that may not last). On the full film's
+transcript, where it and the human text have the same word, rule 14 left 咁 at 16 places the human text writes 噉 and
+wrote 噉 at none where it writes 咁 (14). Each extension was counted at the HKCanCor places the rule did not reach
+(merged, with HKCanCor's 𠻺 𡃉 𠸏 taken as particles, as Qwen writes them 嘅 or 啊), and built only if right at 97% of 30
+such places or more, wrong at none of the film's 14 咁 "so" and mending one of the 16:
+
+| extension | HKCanCor, new places (噉 to 咁) | UD Cantonese-HK | the film's 16 mended / 14 broken | built |
+|---|---|---|---|---|
+| 咁 before 做 "do", 講 "say", 話, 諗 "think", 問 "ask", 睇 "look", 去, 行, 寫, 叫, 玩, but after 亂 "recklessly" or 猛 "incessantly" (`han._GAM_VERB`) | 85 to 0 (85 to 3 without the guard) | 2 to 1 | 5 / 0 | yes |
+| 咁 opening a clause before 先 "only then", 要 "need", 可能 "maybe", 可以 "can" (`han._GAM_OPENS`) | 34 to 0 | none | 3 / 0 | yes |
+| 咁 after a doubled word (好好咁照顧 "look after properly") | 7 to 0 | 1 to 0 | 1 / 0 | no: too few |
+| 咁 after a sentence-final particle with no mark between | 19 to 2 | 1 to 1 | 0 / 2 | no |
+| 咁 after 因為 "because" or 原來 "it turns out" | 1 to 1 | none | 2 / 0 | no |
+| 咁 opening a clause before anything | 447 to 90 (83%) | 15 to 4 | 7 / 0 | no |
+
+Per verb: 講 39, 睇 9, 問 8, 做 7, 話 6, 諗 4, 去 4, 行 3, 寫 2, 叫 2, 玩 1; 搞 is left out (咁搞笑 "so funny", 2 to 7).
+The guards after 亂 and 猛 come from the data (HKCanCor writes 亂咁 and 猛咁 5 times each, and the human film 亂咁殺人
+"kill recklessly"); six come from meaning alone, with no place in the corpora: 咁做作 "so affected", 咁講究 or 講求 "so
+fussy", 咁行運 "so lucky", 咁睇得開 "so easy-going", 咁先進 "so advanced", 咁要緊 "so important" and 咁要好 "so close".
+可 alone is left out though HKCanCor writes 噉 before it 28 times to none, for 咁可怕 "so scary!", 咁可愛 "so cute!". The
+whole rule: HKCanCor 2,545 of 2,551 right (was 2,426 of 2,432), UD 139 of 141 (was 137 of 138; the new wrong one is
+做賊咁做 "act like a thief", 噉 by meaning, written 咁), the human film text 51 of 51 (was 44 of 44); the full film's
+transcript has 8 of the 16 mended and none of its 14 咁 "so" changed. Left: two before names (咁父王 "then Father"),
+咁鬼尖牙 (咁鬼 is also "so damn"), a stammered 咁噉, two manner words and 因為咁, 原來咁. The evidence is thin: A rests
+mostly on 講, each other verb on 9 places or fewer, and 先 and 要 on 9; Tatoeba and HKEval write 咁 for 噉 too freely to
+test it.
 
 俾 to 畀 "give, let, by" was first left out: the human film writes 畀 at only 26 places, under the 30 asked, and
 HKCanCor writes 俾 for the word throughout, so it cannot judge the pair. The bar was then judged met (2026-11-24,
@@ -1093,7 +1120,7 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
 - CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
   character forms; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
   2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this"; a transcript's 咁 is now 噉 where its place says so
-  (14 of 58 噉 of Another World's human text would still be left as 咁).
+  (14 of 58 噉 of Another World's human text were left as 咁; the rule as extended to 咁 before a verb writes 噉 at 7 more of its places).
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 

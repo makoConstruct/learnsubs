@@ -65,8 +65,9 @@ ENGINES = {
     # for" and the other CantoCaptions spellings (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵; 3:
     # with 返 "back" and 噉 "like this, then" where Qwen writes 翻 and 咁 (han.CANTONESE rules 13 and 14), which changes
     # 咁's reading from gam3 to gam2 there; 4: with 畀 "give" where Qwen writes 俾 (han.SPELLINGS), its words, readings
-    # and the aligner's letters as 俾's (langs/yue.py _analysis)
-    "heard": "guards-2 hant-yue-4",
+    # and the aligner's letters as 俾's (langs/yue.py _analysis); 5: and 噉 where Qwen writes 咁 before a verb (做 "do",
+    # 講 "say" and nine more) or opening a clause before 先, 要, 可能, 可以 (han._GAM_VERB, _GAM_OPENS), read gam2 there
+    "heard": "guards-2 hant-yue-5",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is

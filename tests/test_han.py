@@ -263,6 +263,45 @@ class CantoneseRulesTest(unittest.TestCase):
                                # careless", "so frightening!"
                                ("咁有钱！", "咁有錢！"), ("咁唔小心", "咁唔小心"), ("咁可怕！", "咁可怕！")])
 
+    def test_like_this_before_a_verb(self):
+        # 噉 directly before 做 "do", 講 "say" and nine more verbs HKCanCor writes 噉 before (85 places, none 咁), but
+        # after 亂 "recklessly" and 猛 "incessantly" (HKCanCor's 亂咁, 猛咁) and in the adjectives 做作 "affected", 講究
+        # and 講求 "fussy", 行運 "lucky", 睇得開 "easy-going"; 搞 is not one of them (咁搞笑 "so funny")
+        self.assert_cantonese([("我哋咁做", "我哋噉做"),              # "us doing it like this"
+                               ("你唔好咁讲", "你唔好噉講"),          # "don't say that"
+                               ("佢都系咁话", "佢都係噉話"),          # "he says so too"
+                               ("我都系咁谂", "我都係噉諗"),          # "I think so too"
+                               ("我咁问可能好奇怪", "我噉問可能好奇怪"),  # "if I ask like this, it may be odd"
+                               ("你要咁睇", "你要噉睇"),              # "you have to look at it like this"
+                               ("你咁去唔得", "你噉去唔得"),          # "you can't go like this"
+                               ("佢咁行", "佢噉行"),                  # "he walks like this"
+                               ("要咁写", "要噉寫"),                  # "it has to be written like this"
+                               ("你可以咁叫佢", "你可以噉叫佢"),      # "you can call him that"
+                               ("佢哋咁玩", "佢哋噉玩"),              # "they play like this"
+                               ("佢咁做作", "佢咁做作"),              # "he's so affected"
+                               ("唔好乱咁讲", "唔好亂咁講"),          # "don't talk recklessly"
+                               ("佢猛咁问", "佢猛咁問"),              # "he keeps on asking"
+                               ("你咁讲究", "你咁講究"),              # "you're so fussy"
+                               ("佢咁行运", "佢咁行運"),              # "he's so lucky"
+                               ("你咁睇得开", "你咁睇得開"),          # "you're so easy-going"
+                               ("佢咁搞笑", "佢咁搞笑")])             # "he's so funny"
+
+    def test_then_opening_a_clause_before_only_then_need_maybe(self):
+        # 噉 opening a clause before 先 "only then", 要 "need", 可能 "maybe", 可以 "can" (HKCanCor 34 places, none 咁),
+        # but in 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close", and 可 alone (咁可怕 "so scary!",
+        # 咁可愛 "so cute!"); inside a clause 咁 stays
+        self.assert_cantonese([("咁先可以逼佢哋", "噉先可以逼佢哋"),  # "only then can we force them"
+                               ("咁要点样先可以？", "噉要點樣先可以？"),  # "then how can we?"
+                               ("咁可能唔系佢。", "噉可能唔係佢。"),  # "then maybe it wasn't him"
+                               ("好，咁可以走啦", "好，噉可以走啦"),  # "right, then we can go"
+                               ("咁先进？", "咁先進？"),              # "that advanced?"
+                               ("咁要紧？", "咁要緊？"),              # "that important?"
+                               ("咁要好？", "咁要好？"),              # "that close?"
+                               ("咁可怕！", "咁可怕！"),              # "so scary!"
+                               ("咁可爱！", "咁可愛！"),              # "so cute!"
+                               # inside a clause: "he's so competitive", "he's so far-sighted", "not that likely"
+                               ("佢咁要强", "佢咁要強"), ("佢咁先知先觉", "佢咁先知先覺"), ("冇咁可能", "冇咁可能")])
+
     def test_every_rule_replaces_one_code_point_by_one(self):
         # Each rule on its own, on traditional text. OpenCC 1.4.2's s2tw already writes 嗰, so through to_hant rule 3
         # finds nothing; here 𠮶 (U+20BB6, outside the Basic Multilingual Plane) is replaced as one.

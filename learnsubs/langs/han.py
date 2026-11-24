@@ -43,6 +43,10 @@ Where aw30's transcript and the human text have the same word: 26 of 26 翻 made
 咁 "so" changed; 9 of the 13 咁 read gam3 where gam2 is said are read gam2 now. No line changed length, no other
 reading changed, and word splitting on the film-like lines is as before (38 and 33 lines wrong in two askings, written
 as people write them; 39 and 34 with 返 and 噉 written as Qwen writes them, 38 and 33 again with these rules).
+Rule 14 was extended the same day (work/another-world-cc/fix2/t6, the full film's audit) to 咁 before a verb and to
+咁 opening a clause before 先, 要, 可能, 可以 (see _GAM_VERB): right at 51 of 51 places in the human text, 2,545 of
+2,551 in HKCanCor, 139 of 141 in UD Cantonese-HK; on the full film's transcript it mends 8 of the 16 咁 the human text
+has as 噉 and changes none of its 14 咁 "so".
 Rule 4 is the experiment's turned round (搵 to 揾 "look for", as CantoCaptions writes it), and SPELLINGS follow the
 twelve: the conventions' spellings of other words (唔使 "no need", 傾偈 "chat"; see the list). A Cantonese gloss gets
 rule 4 and SPELLINGS alone (cantonese_spellings).
@@ -89,6 +93,27 @@ _FAAN = "(?!" + "|".join(f"(?<={w[:w.index('翻')]})翻{w[w.index('翻') + 1:]}"
 _EDGE = " ,.?!…~，。？！、～；;：:「」『』\"“”()（）"
 _GAM_PARTICLES = "呢嘅啊呀吖喇啦囖咯囉喎噃㗎嘛咩吓"
 _GAM_FOLLOWED = "你我佢但咪就跟所即又都嗰如其點係而另然同個"
+# Extended on 2026-11-24 from the 16 places of Another World's full transcript where the human text has 噉 and the
+# rule left 咁 (scratch in work/another-world-cc/fix2/t6/, which may not last). Counted at the places HKCanCor writes
+# either and the rule did not reach (with its 𠻺 𡃉 𠸏 taken as particles, which Qwen writes 嘅 or 啊), merged as Qwen
+# writes them; a part was built if right at 97% of 30 such places or more, wrong at none of the film's 14 咁 "so", and
+# mending one of the 16. Built:
+# - 咁 directly before a verb (_GAM_VERB): HKCanCor 85 噉 to none (講 "say" 39, 睇 "look" 9, 問 "ask" 8, 做 "do" 7,
+#   話 6, 諗 "think" 4, 去 "go" 4, 行 "walk" 3, 寫 "write" 2, 叫 "call" 2, 玩 "play" 1); 85 to 3 without the guard
+#   after 亂 "recklessly" and 猛 "incessantly", which HKCanCor writes 咁 after (亂咁講 "talk recklessly", 猛咁問 "keep on
+#   asking", 5 and 5; the film's human text too: 亂咁殺人 "kill recklessly"). Not 搞 (咁搞笑 "so funny", 7 to 2).
+# - 咁 opening a clause before 先 "only then", 要 "need", 可能 "maybe", 可以 "can": 34 to none (9 of them 先 and 要).
+#   Not 可 alone, though HKCanCor has 28 to none, for 咁可怕 "so scary!", 咁可愛 "so cute!".
+# Six guards come from meaning alone, with no place in the corpora: 咁做作 "so affected", 咁講究 and 咁講求 "so fussy",
+# 咁行運 "so lucky", 咁睇得開 "so easy-going", 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close" (the
+# last three in the opening part). The whole rule: HKCanCor 2,545 of 2,551 places right (2,426 of 2,432 before), UD
+# Cantonese-HK 139 of 141 (137 of 138; the new wrong one 做賊咁做 "act like a thief", 噉 by meaning); of the film's 16,
+# 8 mended (咁做 "do it like this" thrice, 咁講, 咁問, 咁先可以, 咁要點樣, 咁可能), none of its 14 咁 "so" changed.
+# Measured and not built: after a doubled or manner word (好好咁照顧 "look after properly"): 7 to none, too few; after
+# a particle with no mark between: 19 to 2, and it broke 2 of the film's 咁 "so" (睇到嘅咁唔同 "so different from
+# what I see"); after 因為 "because" or 原來 "it turns out": 1 to 1; opening a clause before anything: 447 to 90 (83%).
+_GAM_VERB = r"(?<![亂猛])咁(?=做(?!作)|講(?![究求])|[話諗問去寫叫玩]|睇(?!得開)|行(?!運))"
+_GAM_OPENS = r"先(?!進)|要(?![緊好])|可[能以]"
 # In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 (rule 3).
 CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept
@@ -127,9 +152,10 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     # 返 "back", which the recogniser never writes (翻 for it, 27 times in aw30), but in the words of 翻 (_TURN)
     (_FAAN, "返"),
     # 噉 "like this, then", which it never writes either (咁 for both): before 樣 or a sentence-final particle, closing
-    # a clause, and opening one before a pronoun or a joining word (_GAM_FOLLOWED); 咁 "so" stays before an
-    # adjective, 多, 耐 (咁大, 咁耐), and wherever none of these holds (真誠咁相信 "sincerely believe")
-    (rf"咁(?=樣|[{_GAM_PARTICLES}{_EDGE}]|$)|(?<![^{_EDGE}])咁(?=[{_GAM_FOLLOWED}])", "噉"),
+    # a clause, opening one before a pronoun, a joining word (_GAM_FOLLOWED) or 先, 要, 可能, 可以 (_GAM_OPENS), and
+    # before a verb (_GAM_VERB); 咁 "so" stays before an adjective, 多, 耐 (咁大, 咁耐), and wherever none of these
+    # holds (真誠咁相信 "sincerely believe")
+    (rf"咁(?=樣|[{_GAM_PARTICLES}{_EDGE}]|$)|(?<![^{_EDGE}])咁(?=[{_GAM_FOLLOWED}]|{_GAM_OPENS})|{_GAM_VERB}", "噉"),
 ))
 # Then written Cantonese as the CantoCaptions conventions spell it (github.com/notHulK11/CantoCaptions, README "Other
 # Required CantoCaptions Conventions", read 2026-11-24; its spellings followed, none of its text used): the rows that
