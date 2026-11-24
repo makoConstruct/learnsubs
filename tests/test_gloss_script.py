@@ -159,6 +159,21 @@ class WrongScriptTest(unittest.TestCase):
         self.assertEqual(langs.script_name(zh), "simplified Chinese characters")
         self.assertEqual(langs.script_name(langs.translation("sr")), "Cyrillic script")
 
+    def test_a_supplied_translation_is_in_the_script_its_lines_are_in(self):
+        # Made-up lines, "this country's economy grew fast", "learning languages makes us clever", "cars and phones are
+        # everywhere", "they say there is no door here": 27 characters only traditional writes.
+        traditional = ["這個國家的經濟發展得很快。", "學習語言讓我們變得聰明。", "車輛與電話隨處可見。", "他們說這裡沒有門。"]
+        simplified = [langs.han.to_hans(line) for line in traditional]
+        for code, lines, script in (("zh", traditional, "Hant"), ("zh", simplified, "Hans"), ("zh", ["你好"], "Hans"),
+                                    ("yue", simplified, "Hans"), ("yue", ["你好"], "Hant"), ("de", ["Guten Tag"], "Latn")):
+            with self.subTest(code=code, lines=lines[0]):
+                tr = langs.translation(code, lines=lines)
+                self.assertEqual((tr.code, tr.region, tr.script), (code, None, script))
+                if script == langs.REGISTRY[code]["script"]:  # lines in its own script: as without them
+                    self.assertEqual(tr, langs.translation(code))
+        self.assertIsNone(langs.translation("und", allow_und=True, lines=traditional).script)
+        self.assertEqual(langs.script_name(langs.translation("zh", lines=traditional)), "traditional Chinese characters")
+
     def test_a_region_a_language_does_not_have_is_refused(self):
         for code, region in (("de", "TW"), ("zh", "HK"), ("zh", ""), ("yue", "TW")):
             with self.subTest(code=code, region=region):

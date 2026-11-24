@@ -127,9 +127,9 @@ of 28; and one of two identical Georgian requests was answered in Russian, the f
 catalogue. Naming the script doesn't prevent that one, so the check is what catches it. Simplified and traditional
 Chinese are told apart a batch at a time, by the characters only one of them writes (`han_scripts.json`), so a stray
 character in a batch of the right script passes; a Taiwan gloss, the one Chinese gloss asked for in traditional, has
-each character only simplified writes made traditional after the checks, in its lines and its word glosses
-(`han.mend_simplified`: the line made simplified and back gives that character's form, and nothing else changes),
-since converting whole lines changed good ones. Otherwise the check says nothing about a wrong language in the right
+each character only simplified writes made traditional after the checks, in its lines and its word glosses, as
+traditional subtitles' word glosses have (`han.mend_simplified`: the line made simplified and back gives that
+character's form, and nothing else changes), since converting whole lines changed good ones. Otherwise the check says nothing about a wrong language in the right
 script, with one exception: a gloss into Cantonese, which the model often writes as standard written Chinese in the
 same characters, is also checked by cantonesedetect (`langs.judge_variety`), which passes the labels `cantonese` and
 `neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
@@ -469,10 +469,13 @@ positions to its 193. Cantonese in simplified characters is made traditional by 
 (below). A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
 conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
 23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
-Layers made before this record no script and are read as they always were. Word glosses are asked for in the
-language's own script (a region's for its gloss), so a layer whose lines are in the other, a film's traditional
-Chinese subtitles, stores them converted to its own (`layers._han_script`, 2026-11-24): until then it stored them
-simplified under traditional lines, which a reader of traditional was shown.
+Layers made before this record no script and are read as they always were. Supplied subtitles' word glosses are
+asked for, and checked, in the script their lines are in (`langs.translation` with their lines, as
+`layers._han_script` finds it), and stored as they came; a gloss's are asked for in its language's own script (a
+region's for its gloss), and a gloss layer whose lines came in the other stores them converted to its own. Until
+2026-11-24 a film's traditional Chinese subtitles had theirs asked for in simplified, stored simplified under
+traditional lines and then converted; and since the model mostly answered in traditional, the script check dropped
+whole batches (Another World: 140 of 1,061 lines without word glosses in one job, 40 of 1,148 in the other).
 
 **The reader's script** (2026-11-23, on the site; the same design). The assembled and drawn learnsub carry each Chinese
 layer's `script`, and every word its form in each rendering of its line (`scripts`; a spoken word's gloss in each, in

@@ -673,7 +673,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 
     The timed source is rebuilt from the layer in d/translations (rebuilt; in a job whose step 1 just wrote the layer,
     that is the rebuild step 1 made before uploading it). Then, a stage at a time for all of them, subtitles first: the
-    subtitles (d/tr.subs, fetched if step 1 didn't) are read, synced to the source's line starts
+    subtitles (d/tr.subs, fetched if step 1 didn't) are read (Chinese ones in the script their lines are in, which
+    their word glosses are asked for in: langs.translation), synced to the source's line starts
     (ingest.sync_translation) and checked against the source, and the gloss is written; each is paired with the
     source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
     its spoken lines: pair.choose_placement); their influences are scored together, and once a translation's are, its
@@ -688,6 +689,8 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     `lang` is the language's own (langs.get). The source's text is read in the script its layer records (Lang.script:
     the rules that read a line's words, Lang.host and Lang.noted, see them as the layer's words were read), never one
     found from its lines again; a layer that records none, made before scripts were, is read as it always was."""
+    import pysubs2
+
     from . import langs, wordgloss
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
@@ -701,6 +704,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     target, tr_language = job_languages(job)
     region = target_region(job)
     language, regions = {"subtitles": tr_language, "gloss": target}, {"subtitles": None, "gloss": region}
+    # The subtitles' TrLang is made again from their lines once they are read (text)
     trs = {"subtitles": langs.translation(tr_language, allow_und=True),
            "gloss": langs.translation(target, region=region)}
     name = lambda kind: f"{kind} ({language[kind]}{'' if regions[kind] is None else '-' + regions[kind]})"
@@ -747,6 +751,9 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 if not (d / "tr.subs").exists():
                     fetch(job["inputs"]["tr_subs"], d / "tr.subs", MAX_SUBS_BYTES)
                 as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt")
+                # In the script its lines are in (Chinese's two), for its word glosses and their check as for its layer
+                trs[kind] = langs.translation(tr_language, allow_und=True,
+                                              lines=[e.plaintext for e in pysubs2.load(str(root / "tr.srt"))])
                 check_chars("translation", root / "tr.srt", job.get("trChars"), free=free)
                 trace.keep(root / "tr.srt", "tr.before-sync")
                 time_map = sync_translation(root / "tr.srt", root / "src.srt")

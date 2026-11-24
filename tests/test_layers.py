@@ -436,10 +436,25 @@ class HanScripts(unittest.TestCase):
     TRADITIONAL = ["跟著我們走吧", "提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一",
                    "這裡沒有監視器嗎"]  # as above: a layer of these is traditional by its text
 
-    def test_a_traditional_translation_stores_its_word_glosses_traditional(self):
-        # A film's traditional subtitles: their word glosses are asked for in Chinese's own script, simplified
-        # (wordgloss.py), and came so, "son". The layer is traditional, so it stores them traditional, and its
-        # simplified rendering has them simplified.
+    def test_supplied_subtitles_store_their_word_glosses_as_they_came_in_either_script(self):
+        # Their word glosses are asked for in the script their lines are in (job.add_translations), as the layer
+        # finds it: 后 "queen" stays, which s2tw would make 後 "after"; simplified ones, 发, stay too.
+        for texts, script, glossed, other in ((self.TRADITIONAL, "Hant", "后", "后"),
+                                               ([han.to_hans(t) for t in self.TRADITIONAL], "Hans", "发", "發")):
+            with self.subTest(script=script):
+                learnsub = exported_zh(texts)
+                learnsub["translations"][0]["kind"] = "subtitles"
+                learnsub["translations"][0]["units"][0]["glosses"] = [glossed]
+                layer = translation_layer(self.source, learnsub)
+                self.assertEqual((layer["kind"], layer["script"], layer["units"][0]["glosses"]),
+                                 ("subtitles", script, [glossed]))
+                [rendering] = layer["scripts"].values()
+                self.assertEqual(rendering["glosses"], [[other], None])
+
+    def test_a_traditional_gloss_stores_its_word_glosses_traditional(self):
+        # Our gloss without a region whose lines came traditional: its word glosses are asked for in Chinese's own
+        # script, simplified (wordgloss.py), and came so, "son". The layer is traditional, so it stores them
+        # traditional, and its simplified rendering has them simplified.
         learnsub = exported_zh(self.TRADITIONAL)
         learnsub["translations"][0]["units"][0]["glosses"] = ["儿子"]
         layer = translation_layer(self.source, learnsub)

@@ -18,6 +18,9 @@ line. That request is asked again with seeds 1 and 2 where its answer is not one
 script; when none is, or it fails, those notes are not told either, and the lines are asked about as they were
 before there were notes.
 
+The translation's script is its TrLang's: its language's, its region's, or for supplied Chinese subtitles the one
+their lines are in (langs.translation), so traditional subtitles get theirs in traditional.
+
 An answer has a line for a unit when it has one list for each line and that unit's has one string for each of its
 spoken words. Its lines are taken when they are in the translation's script (langs.wrong_script), and the units
 whose lines aren't right are asked again, as a batch of their own. An answer with no list for each line, or none of
@@ -438,7 +441,8 @@ async def gloss_units(units, lang, tr, spend=lambda usd: None) -> tuple[dict, fl
         parts = await asyncio.gather(*(_batch(client, sem, lang, tr, todo[k:k + BATCH], told, tally, failed)
                                        for k in range(0, len(todo), BATCH)))
     answers = _mended(lang, todo, [a for p in parts for a in p], told)  # the cache keeps each answer as it came
-    if tr.region is not None and tr.script == "Hant":  # Taiwan's, mended as its line gloss is (gloss.gloss_srt)
+    # Traditional Chinese, Taiwan's or a film's traditional subtitles', mended as Taiwan's line gloss is (gloss.gloss_srt)
+    if tr.code == "zh" and tr.script == "Hant":
         answers = [None if a is None else [han.mend_simplified(g) for g in a] for a in answers]
     if tr.code == "yue":
         # Cantonese as CantoCaptions spells it, as its line gloss is (gloss.gloss_srt): last, once the labels are as

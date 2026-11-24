@@ -102,9 +102,9 @@ class GlossUnitsTest(unittest.TestCase):
         self.written = {}
         self.enterContext(patch.object(noted, "told_in", lambda spoken, code: self.written.get((spoken, code), {})))
 
-    def run_units(self, respond, units=UNITS, tr="en", lang=JA, offline=False, region=None):
-        """gloss_units with each request answered by respond(body): what it returned, the requests sent and the costs
-        spent."""
+    def run_units(self, respond, units=UNITS, tr="en", lang=JA, offline=False, region=None, lines=None):
+        """gloss_units with each request answered by respond(body), for a translation in `tr` (of these `lines`, a
+        supplied one's): what it returned, the requests sent and the costs spent."""
         sent, spent = [], []
 
         def handle(request):
@@ -120,8 +120,8 @@ class GlossUnitsTest(unittest.TestCase):
         with patch.object(wordgloss.httpx, "AsyncClient", made), \
                 patch.object(wordgloss, "provider", return_value=("https://provider.invalid", "t")) if not offline \
                 else credentials.offline() as self.unsent:
-            out = asyncio.run(wordgloss.gloss_units(units, lang, langs.translation(tr, region=region, allow_und=True),
-                                                    spend=spent.append))
+            out = asyncio.run(wordgloss.gloss_units(units, lang, langs.translation(tr, region=region, allow_und=True,
+                                                                                  lines=lines), spend=spent.append))
         return out, sent, spent
 
     def test_the_request_for_a_two_line_batch(self):
@@ -280,9 +280,9 @@ class GlossUnitsTest(unittest.TestCase):
                 self.assertEqual((again[0], again[2], sent), (paid[0], paid[2], []))
                 self.assertEqual(self.unsent, {})
 
-    def prompt(self, lang, tr, units, region=None):
+    def prompt(self, lang, tr, units, region=None, lines=None):
         """The request for a batch of `units`, with the notes told as they are when no labels are asked for."""
-        tr = langs.translation(tr, region=region)
+        tr = langs.translation(tr, region=region, lines=lines)
         told = asyncio.run(wordgloss._told(None, None, lang, tr, units, None, []))
         return wordgloss._prompt(lang, tr, units, told)
 
@@ -629,6 +629,35 @@ class GlossUnitsTest(unittest.TestCase):
                 [kept] = list(self.cache.iterdir())  # the model's own text: a replay mends it again
                 self.assertEqual(json.loads(json.loads(kept.read_text())["choices"][0]["message"]["content"])["lines"],
                                  [answered[i] for i in (3, 7, 11)])
+
+    # Supplied Chinese subtitles in traditional characters, without a region: their word glosses are asked for, judged
+    # and mended in traditional (langs.translation with their lines), and the notes told in traditional, as Taiwan's
+
+    # Made-up lines, "this country's economy grew fast", "learning languages makes us clever", "cars and phones are
+    # everywhere", "they say there is no door here".
+    HANT_LINES = ["這個國家的經濟發展得很快。", "學習語言讓我們變得聰明。", "車輛與電話隨處可見。", "他們說這裡沒有門。"]
+
+    def test_traditional_subtitles_word_glosses_are_asked_for_judged_and_mended_in_traditional(self):
+        self.assertIn(" as short as it can be (one to three words). Write the Chinese in traditional Chinese characters.\n",
+                      self.prompt(JA, "zh", UNITS, lines=self.HANT_LINES))
+        note = JA.noted(["か"])["か"]
+        self.written["ja", "zh"] = {note: "[疑问] — 结束一个疑问句 (行くか, 会うか)"}
+        self.assertIn("\n  か: [疑問] — 結束一個疑問句 (行くか, 会うか)\n", self.prompt(JA, "zh", UNITS, lines=self.HANT_LINES))
+        traditional = {3: ["今天", "[主題]", "好", "天氣", "是", "[對吧]"], 7: ["哪裡", "[方向]", "去", "[禮貌]", "[疑問]"], 11: ["謝謝"]}
+        simplified = {3: ["今天", "[主题]", "好", "天气", "是", "[对吧]"], 7: ["哪里", "[方向]", "去", "[礼貌]", "[疑问]"], 11: ["谢谢"]}
+        out, sent, _ = self.run_units(lambda body, _: answer([simplified[i] for i in asked_ids(body)]), units=THREE,
+                                      tr="zh", lines=self.HANT_LINES)
+        self.assertEqual((len(sent), out[0], out[2]), (3, {}, 3))
+        shutil.rmtree(self.cache)
+        out, sent, _ = self.run_units(lambda body, _: answer([traditional[i] for i in asked_ids(body)]), units=THREE,
+                                      tr="zh", lines=self.HANT_LINES)
+        self.assertEqual((len(sent), out[0]), (1, {str(i): g for i, g in traditional.items()}))
+        # a stray simplified character, 难 "hard", made traditional as a Taiwan gloss's is; 台 "stage" stays
+        shutil.rmtree(self.cache)
+        stray = {**traditional, 7: ["哪裡", "[方向]", "去", "台", "难"]}
+        out, sent, _ = self.run_units(lambda body, _: answer([stray[i] for i in asked_ids(body)]), units=THREE,
+                                      tr="zh", lines=self.HANT_LINES)
+        self.assertEqual((len(sent), out[0]["7"]), (1, ["哪裡", "[方向]", "去", "台", "難"]))
 
     def test_a_cantonese_word_gloss_is_spelt_as_cantocaptions_writes_it_and_cached_as_answered(self):
         # 搵 "look for", 傾計 "chat", 唔駛 "no need" as the conventions spell them (han.cantonese_spellings)

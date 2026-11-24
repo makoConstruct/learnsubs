@@ -186,12 +186,14 @@ def _han_script(layer: dict) -> dict:
     glosses, each unit's glosses converted one string at a time by han.to_hant or han.to_hans (`glosses`, None for a
     unit without). A Cantonese layer's simplified lines and glosses are made traditional with the Cantonese rules.
 
-    Word glosses are asked for in the language's own script, or its region's (wordgloss.py), whatever script the lines
-    are in. So a layer in the other one (a film's traditional Chinese subtitles, whose glosses came simplified) has its
-    units' glosses converted to its own script the same way (`units`); the rendering's are converted from what came,
-    as before. Glosses asked for in the layer's script are stored as they came: converting them again would change
-    good ones (后 "queen" to 後 "after")."""
-    asked = langs.translation(layer["language"], region=layer.get("region")).script
+    Supplied subtitles' word glosses are asked for in the script their lines are in (job.add_translations:
+    langs.translation with their lines, han.script_of as here), a gloss's in its language's own script or its
+    region's (wordgloss.py), whatever script its lines came in. So a gloss in the other one has its units' glosses
+    converted to its own script the same way (`units`); the rendering's are converted from what came, as before.
+    Glosses asked for in the layer's script are stored as they came: converting them again would change good ones
+    (后 "queen" to 後 "after")."""
+    asked = langs.translation(layer["language"], region=layer.get("region"),
+                              lines=layer["texts"] if layer["kind"] == "subtitles" else None).script
     script = han.script_of(layer["texts"], asked)
     named = layer["language"] + (f"-{layer['region']}" if layer.get("region") else "")
     cantonese = layer["language"] == "yue"

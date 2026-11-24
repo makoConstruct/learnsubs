@@ -383,10 +383,16 @@ class TrLang:
         return self.quote[0] + s + self.quote[1]
 
 
-def translation(code: str, *, region: str | None = None, allow_und: bool = False) -> TrLang:
+def translation(code: str, *, region: str | None = None, allow_und: bool = False,
+                lines: list[str] | None = None) -> TrLang:
     """The TrLang for a code from TRANSLATION_NAMES, in one of its `regions` where `region` is given. "und"
     (allow_und: supplied subtitles of unknown language) is named "translated", as in "the translated word", and has
-    no script or region. Anything else, and a region the language doesn't have, is a ValueError."""
+    no script or region. Anything else, and a region the language doesn't have, is a ValueError.
+
+    lines: a supplied translation's own lines. In a language written in either of two Han scripts (its entry's
+    `scripts`), the TrLang is in the one they are in (han.script_of), its region's or language's where they don't
+    tell: a film's traditional Chinese subtitles get their word glosses asked for and judged in traditional, as their
+    layer records (layers._han_script). Ignored for any other language."""
     if allow_und and code == UNDETERMINED and region is None:
         return TrLang(code, "translated")
     if not isinstance(code, str) or code not in TRANSLATION_NAMES:
@@ -395,4 +401,7 @@ def translation(code: str, *, region: str | None = None, allow_und: bool = False
     if region is not None and (not isinstance(region, str) or region not in regions):
         raise ValueError(f"unsupported region {region!r} of translation language {code!r} (see languages.json)")
     script = regions[region]["script"] if region is not None else REGISTRY[code]["script"]
+    if lines is not None and REGISTRY[code].get("scripts"):
+        from . import han  # which imports this module
+        script = han.script_of(lines, script)
     return TrLang(code, TRANSLATION_NAMES[code], joiner="" if code in UNSPACED else " ", region=region, script=script)

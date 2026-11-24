@@ -140,8 +140,11 @@ ENGINES = {
     # mend-1: a noted word's label the request was told, written in another form (［断定］, 断言, 的[修饰]), is taken as
     # that label (wordgloss._mended). spell-yue-1: then a Cantonese word gloss is spelt as CantoCaptions writes it,
     # as its line gloss is (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈; 2: and 畀 "give" for 俾). han-1: an answer in Latin script with a
-    # gloss of Han characters alone is asked again as one with labels in English is (wordgloss._stray)
-    "glosses": "words-3 script-1 mend-1 spell-yue-2 han-1",
+    # gloss of Han characters alone is asked again as one with labels in English is (wordgloss._stray). script-2:
+    # supplied Chinese subtitles' word glosses are asked for and checked in the script their lines are in
+    # (langs.translation with their lines), stored as they came, and mended as Taiwan's where traditional; until then
+    # a traditional track's were asked for in simplified, and the batches the model answered in traditional dropped.
+    "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

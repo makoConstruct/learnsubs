@@ -455,6 +455,30 @@ class AddedTranslationTest(unittest.TestCase):
         self.assertEqual(events[-1], {"type": "done"})
         self.assertIn(("influence", "gloss (de): 1 of 1 lines without word glosses", "warn"), self.logs)
 
+    def test_chinese_subtitles_word_glosses_are_asked_for_in_the_script_their_lines_are_in_and_stored_as_they_came(self):
+        # A made-up line, "this country's economy grew fast and learning languages makes us clever, cars and phones
+        # are everywhere": 23 characters only traditional writes. Its word gloss 后 "queen" is a traditional
+        # character too, which s2tw would make 後 "after". The same line simplified is asked for and stored as before.
+        traditional = "這個國家的經濟發展得很快，學習語言讓我們變得聰明，車輛與電話隨處可見"
+        start, end, _ = base()["cues"][0]
+        stamp = lambda ms: f"00:00:{ms // 1000:02},{ms % 1000:03}"
+        asked = []
+
+        async def glossing(units, lang, tr, spend=lambda usd: None):
+            asked.append(tr)
+            return {str(u["id"]): ["后"] * len(u["src_words"]) for u in units}, 0.0, 0
+
+        for line, script in ((traditional, "Hant"), (langs.han.to_hans(traditional), "Hans")):
+            with self.subTest(script=script):
+                asked.clear()
+                uploaded, _ = self.run_job(tr_subs=f"1\n{stamp(start)} --> {stamp(end)}\n{line}\n", target="zh",
+                                           glossing=glossing)
+                [tr] = asked
+                self.assertEqual(tr, langs.translation("zh", lines=[line]))
+                self.assertEqual((tr.code, tr.region, tr.script), ("zh", None, script))
+                layer = uploaded["subtitles"]
+                self.assertEqual((layer["script"], layer["units"][0]["glosses"]), (script, ["后"]))
+
     def test_the_trace_counts_the_units_word_glosses_were_asked_for_and_none_for_a_translation_not_glossed(self):
         for trLanguage, units, words in (("de", 1, len(base()["words"])), ("und", 0, 0)):
             with self.subTest(trLanguage=trLanguage):
