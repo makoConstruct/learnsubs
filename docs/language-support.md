@@ -1220,8 +1220,21 @@ And: the transcript's 望雲, a mishearing rewritten 亡魂 "dead soul", had the
 "dead"; a form a line was rewritten to that the splitter knows as a word, or any form that can't be a name, now gets
 no row unless the translation gave it (on the two lists that drops only 亡魂).
 
-**[WHOLE-FILM RESULT OF names-2 — to be filled in from the film check (`work/another-world-cc/fix2/t7/film_names.py`):
-name places in the table's form, Mandarin readings, romanised particles, Han characters, cost.]**
+The whole film as built (names-3; the film check, `work/another-world-cc/fix2/t7/film_names.py`, which glosses both
+jobs' lines and nothing else; scratch that may not last):
+
+| | subtitles job | transcript job |
+|---|---|---|
+| name places in the table's form, or the commonest where a name has no row | 478 of 484 (was 376) | 356 of 367 (was 308) |
+| ... of the names with a row | 416 of 417 | 313 of 315 |
+| places with a Mandarin reading | 32 (was 68) | 14 (was 52) |
+| lines with a romanised particle | 3 (was 4) | 14 (was 7) |
+| lines holding a Han character | 0 | 1 |
+
+Every Mandarin reading left is a form the table chose (Gulan, Mount Mi, Brother Duan, Ah Duan, Hedi). The transcript
+job's romanised particles were 7, 9, 7, 10 and 14 over five glossings of the same lines as the wording changed, each
+time mostly "..., ah" in two or three batches kept after four asks: the names' rows do not cause them, but they have
+not got fewer. One glossing of both jobs' lines cost about $0.03.
 
 Limits: a name is told to every batch where its characters stand, inside a longer name too (人鬼 "human-ghost" for a
 line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list holds (人鬼大神, 小鬼大神, 父王 "Father

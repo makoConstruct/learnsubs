@@ -134,7 +134,11 @@ romanised names that plainly mean something, three askings of three (花城 "Fa 
 for Heavenly Maiden, 黑天 "Hak Tin" for Black Sky, 小麥村 "Siu Mak Village" for Wheat Village), and gave 彌山 a
 Japanese reading it doesn't have ("Mount Miroku"). The table's forms are the model's choices: one way within a film,
 but not the same from one wording, or one asking, to another; the wording measured to give the better ones is kept,
-and its request is pinned. [WHOLE-FILM RESULT OF names-2: figures to come from the film check, film_names.py.]
+and its request is pinned. As built (names-3), on the whole film glossed from the supplied Cantonese subtitles and
+from the transcript: 478 of 484 and 356 of 367 name places in the table's form (or the commonest, for a name with no
+row), 416 of 417 and 313 of 315 of those with a row; 32 and 14 places with a Mandarin reading, each a form the table
+chose (Gulan, Mount Mi, Brother Duan, Hedi); and no fewer romanised particles (3 lines, and 14 where the same detector
+found 7 before, 7 to 14 over five glossings of those lines).
 
 The table is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
 decided: "spelt", "3 of 3", "2 of 3" or "first"). Limits: a name is told to a batch where its characters stand, inside
