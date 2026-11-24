@@ -1183,10 +1183,17 @@ faults, fixed in names-2:
 - The forms are model output pasted into every later prompt unchecked. Probed with a model that follows its rows, a
   form "阿明 (Ah Ming)" had every batch holding the name asked again for its Han character, and the name itself as its
   form ("小妹" on lines that are only the name) failed the gloss for its script. A form now counts for nothing for its
-  name when it holds a letter that isn't Latin, is the name, holds a line break, → or ;, is empty, or is longer than
-  40 characters (the longest real form of the two tables was 20: 小麥村 "Little Wheat Village").
+  name unless it is Latin letters (with their combining marks), digits, spaces and ' ’ ʻ ʼ - . · alone (O'Brien,
+  Jean-Luc, R2-D2, Hawaiʻi, Xiʼan, Łódź), with a letter, is no article alone ("The"), is not the name, and is at most
+  40 characters (the longest real form of the two tables was 20: 小麥村 "Little Wheat Village"); so no line break of
+  any kind, control or invisible character (U+2028, a zero-width space, U+202E), bracket or other mark ("Reply {...}",
+  "{rows}") reaches a prompt. A few plain words still can ("ignore all names"): accepted, since the film's own lines
+  are in every prompt too.
 - An asking whose answer couldn't be used was cached for good, so a 200 with an error body would have left the film
-  without it on every later paid run. Only usable answers are cached now, as the vocabulary step's are.
+  without it on every later paid run. Only usable answers are cached now, and an unusable one is asked again under
+  the asking's next seed (+10, then +20), as the vocabulary step asks its own; an offline replay walks the same seeds,
+  and an asking with nothing cached counts for nothing there as it did in the run that paid, so a job that decided
+  from two askings replays without raising.
 - The forms came as titles and were pasted in as proper names: "The Beyond" mid-line with a capital in 21 lines, "I
   come from Beyond", "Why do people have Ghost Bud?", "there is also Heavenly Maiden!", where the gloss before had
   "the world beyond" and "the ghost sprout". A leading "the" was then folded when the askings were compared and left
@@ -1219,7 +1226,12 @@ name places in the table's form, Mandarin readings, romanised particles, Han cha
 Limits: a name is told to every batch where its characters stand, inside a longer name too (人鬼 "human-ghost" for a
 line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list holds (人鬼大神, 小鬼大神, 父王 "Father
 King") has no row and still varies; and a form's article is its askings': one they gave without it (a bare place
-name) is written bare, unless the line's English supplies one. Open: forms the table itself gives in a Mandarin reading (古蘭 "Gulan", 彌山
+name) is written bare, unless the line's English supplies one; and the splitter's lexicon (`Lang.lexical`) knows
+some real names (北京 Beijing, 香港 Hong Kong, 閻王 King Yama, 嫦娥 Chang'e), so a mishearing rewritten to one of
+them gets no row, as 亡魂 "dead soul" doesn't. A form is spelt as most agreeing askings spell it (the first's on a
+tie: "human ghost" from "Human Ghost", "human ghost", "human ghost", where the first's had put capitals in 58 lines);
+with four askings or more, a tie of two groups could take the article from the other group (with three it can't).
+Open: forms the table itself gives in a Mandarin reading (古蘭 "Gulan", 彌山
 "Mount Mi", 段兄 "Brother Duan", 阿段 "Ah Duan", 赫迪 "Hedi"), now one way throughout.
 
 Who gets names: a new entry or source in Mandarin or Cantonese, glossed into a language in Latin letters, in the run

@@ -89,15 +89,24 @@ no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese su
 went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30 and 57 of 67 names, and
 where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once, "Flower City" twice), so it
 is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case, hyphens, spacing and a
-leading "the" folded), else the first's, keeping a leading "the", in lower case, when an agreeing asking gave one.
+leading "the" folded), else the first's, spelt as the agreeing askings spell it most often (the first's on a tie:
+"human ghost" from "Human Ghost", "human ghost", "human ghost", where the first's spelling had put capitals in 58
+lines), and keeping a leading "the", in lower case, when an agreeing asking gave one (with four askings or more, a
+tie of two groups could take it from the other group; with three it can't happen).
 
 The answers are model output pasted into later prompts, so a form that can't be a name's counts for nothing for that
-name (_form: a letter not Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters): given "阿明
-(Ah Ming)", a model that follows its rows had every batch holding the name asked again for its Han character, and
-given a name as its own form, failed the gloss of lines that are the name alone. A name given twice in an answer takes
-its first form, and one written in the other Han script than asked is the name asked. An asking that fails or gives no
-usable form counts for nothing and is not cached, so a later paying run asks it again and an offline one counts it as
-not sent; with none usable the gloss is asked as it was.
+name (_form): it may hold only Latin letters with their combining marks, digits, spaces and ' ’ ʻ ʼ - . · (O'Brien,
+Jean-Luc, R2-D2, Hawaiʻi, Xiʼan, Łódź), a letter at least, be no article alone ("The"), not be the name itself, and be
+at most NAMES_LONGEST characters, so no line break of any kind, control or invisible character, bracket or other mark
+can reach a prompt. Given "阿明 (Ah Ming)", a model that follows its rows had every batch holding the name asked again
+for its Han character, and given a name as its own form, failed the gloss of lines that are the name alone. A few
+plain words can still be a form ("ignore all names"); that is accepted, as the film's own lines, in every prompt too,
+are words of the same kind. A name given twice in an answer takes its first form, and one written in the other Han
+script than asked is the name asked. An asking whose answer gives no usable form is asked again under its next seed
+(NAMES_TRIES requests in all, NAMES_AGAIN apart, as vocab._ask asks), and only a usable answer is cached; an offline
+run walks the same seeds, and an asking with none cached counts for nothing there as it did in the run that paid,
+without raising. An asking with none usable, or a request that failed, counts for nothing, and with no asking usable
+the gloss is asked as it was.
 
 Each batch is then told the rows of the names in its lines and context lines, after the prompt's sentence on names,
 to be written in that form "with or without its article and in the plural as the sentence needs" (NAMES_TOLD); one
@@ -117,8 +126,9 @@ each batch told to give a form "the article and plural English needs", the place
 "World Beyond" was written "the World Beyond" 10 times of 11: the model adds an article to a common noun's phrase,
 not to what looks like a bare proper name. So a form keeps the article its agreeing askings gave it, in lower case
 ("the Beyond"), and a batch is told it may drop it where the sentence needs (an address: "Heavenly Maiden, save
-us"); nothing is put in lower case by rule but the article. A line asking the table for each form "as it stands in the middle
-of a sentence, without a leading article" (a term in lower case, a name capitalised) was tried on the whole film on
+us"); nothing is put in lower case by rule but the article. A line asking the table for each form "as it stands in
+the middle of a sentence, without a leading article" (a term in lower case, a name capitalised) was tried on the
+whole film on
 2026-11-25 and withdrawn: it mended the terms' case (man-ghost, ghost sprout) and 段兄 as "Brother Tuen", but
 romanised names that plainly mean something, three askings of three (花城 "Fa Shing" for Flower City, 天女 "Tin Nui"
 for Heavenly Maiden, 黑天 "Hak Tin" for Black Sky, 小麥村 "Siu Mak Village" for Wheat Village), and gave 彌山 a
@@ -130,7 +140,8 @@ The table is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each
 decided: "spelt", "3 of 3", "2 of 3" or "first"). Limits: a name is told to a batch where its characters stand, inside
 a longer name too (人鬼 "human-ghost" for a line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list
 holds (人鬼大神, 父王 "Father King") has no row and still varies; a form's article is its askings' (one they gave
-without it is written bare). Open: the table's own forms in a Mandarin reading (古蘭
+without it is written bare); and Lang.lexical knows some real names too (北京 Beijing, 香港 Hong Kong, 閻王 King Yama,
+嫦娥 Chang'e), so a mishearing rewritten to one of them gets no row, as 亡魂 doesn't. Open: the table's own forms in a Mandarin reading (古蘭
 "Gulan", 彌山 "Mount Mi", 段兄 "Brother Duan", 赫迪 "Hedi"), now one way throughout. Not covered: a gloss in another script
 (Chinese, Japanese, Korean, Cyrillic), and a job with no vocabulary.json, which only a job that made the source in the
 same run has (not one resumed after preemption, nor a gloss added to a stored source): their requests are as they
@@ -297,16 +308,30 @@ def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int =
 NAMES_LONGEST = 40
 
 
+# What a form may hold besides Latin letters (with their combining marks), digits and spaces: O'Brien, Jean-Luc,
+# R2-D2, Hawaiʻi, Xiʼan, St. Ming
+_FORM_MARKS = frozenset("'’ʻʼ-.·")
+
+
+def _latin(c: str) -> bool:
+    return c.isalpha() and unicodedata.name(c, "").startswith("LATIN")
+
+
 def _form(name: str, form) -> str | None:
     """A form as the table may give it, or None for one that can't be a name's: it is pasted into every later batch's
-    prompt, so only a short string in Latin letters (names_covered: a gloss in Latin letters), not the name itself,
-    on one line, with nothing that would read as another row (→, ;). A form in Han characters ("阿明 (Ah Ming)") had
-    every batch holding the name asked for again for its Han character, and one that was its name ("小妹" on lines that
-    are the name alone) failed the gloss for its script."""
-    if not isinstance(form, str) or not (form := form.strip()) or len(form) > NAMES_LONGEST or form == name:
+    prompt, so only a short string (NAMES_LONGEST) of Latin letters (names_covered: a gloss in Latin letters) with
+    their combining marks, digits, spaces and _FORM_MARKS, at least one letter and not an article alone
+    (NAMES_ARTICLES), and not the name itself. A form in Han characters ("阿明 (Ah Ming)") had every batch holding the
+    name asked for again for its Han character, and one that was its name ("小妹" on lines that are the name alone)
+    failed the gloss for its script; and no line break of any kind, control or invisible character, bracket or other
+    mark ("Reply {...}", "{rows}") can reach a prompt. A few plain words still can ("ignore all names"): accepted, as
+    the film's own lines, which are in every prompt too, are words of the same kind."""
+    if not isinstance(form, str) or not (form := form.strip(" ")) or len(form) > NAMES_LONGEST or form == name:
         return None
-    if any(c in form for c in "\n\r→;") or any(c.isalpha() and not unicodedata.name(c, "").startswith("LATIN")
-                                                 for c in form):
+    if not all(_latin(c) or c.isdigit() and c.isascii() or c == " " or c in _FORM_MARKS
+               or unicodedata.category(c) in ("Mn", "Mc") for c in form):
+        return None
+    if not any(_latin(c) for c in form) or form.casefold() in {a for arts in NAMES_ARTICLES.values() for a in arts}:
         return None
     return form
 
@@ -333,8 +358,9 @@ def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
 def names_decided(asked: list[str], askings: list[dict | None], articles: tuple[str, ...] = ()) -> list[dict]:
     """Each name's form from the table's askings (names_read's, None for one that failed or couldn't be read): the one
     two or three of them agree on, compared with case, hyphens, spacing and a leading one of `articles`
-    (NAMES_ARTICLES) folded, written as the first asking that has it ("3 of 3", "2 of 3"); where none agree, the first
-    asking's that has one ("first"). The form keeps a leading article, in lower case, when an agreeing asking gave it
+    (NAMES_ARTICLES) folded, written as the agreeing askings spell it most often, the first's on a tie ("3 of 3", "2
+    of 3": "Human Ghost", "human ghost", "human ghost" is "human ghost", where the first asking's had put capitals in
+    58 lines); where none agree, the first asking's that has one ("first"). The form keeps a leading article, in lower case, when an agreeing asking gave it
     one ("the Beyond" from "The Beyond", "the Beyond" and "Beyond"): left out, a place name stood bare in the gloss
     ("went to Beyond"). [{"name", "form", "how", "askings": each asking's form as given, or None}], for the names
     some asking gives a form."""
@@ -354,29 +380,47 @@ def names_decided(asked: list[str], askings: list[dict | None], articles: tuple[
         best = max(counts.values())
         agreeing = [f for f in given if counts[folded(f)] == best] if best > 1 else given[:1]
         said = next((a for f in agreeing if (a := article(f))), None)
-        out.append({"name": name, "form": (f"{said} " if said else "") + bare(agreeing[0]),
+        spellings = [bare(f) for f in agreeing]
+        spelt = max(spellings, key=lambda x: (spellings.count(x), -spellings.index(x)))
+        out.append({"name": name, "form": (f"{said} " if said else "") + spelt,
                     "how": f"{best} of {len(askings)}" if best > 1 else "first", "askings": forms})
     return out
 
 
-async def _asking(client, sem, body: dict, asked: list[str], tally: "Tally") -> dict[str, str] | None:
-    """One asking of the table, from the cache or the provider: what names_read makes of it, None for an answer that
-    can't be used or a request that failed. Only an answer that can be used is cached, as vocab._ask and gloss_batch
-    keep theirs: a 200 with an error in its body, or an answer cut off, is asked for again by a later paying run, and
-    an offline run counts it as a request not sent and raises (credentials.sending), as it does any not cached."""
-    path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
-    if path.exists():
-        return names_read(json.loads(path.read_text()), asked)
-    sending("gloss")
-    try:
-        res = await post(client, sem, body, "gloss names")
-    except Exception as e:
-        print(f"  gloss: an asking of the names' table failed: {e}", flush=True)
-        return None
-    tally.add(res)
-    if (got := names_read(res, asked)) is not None:
-        path.write_text(json.dumps(res))
-    return got
+NAMES_TRIES = 3  # requests an asking may make, its seed's and then NAMES_AGAIN and twice that more's, as vocab._ask
+NAMES_AGAIN = 10  # apart, so that no asking's request is another's (NAMES_SEEDS are 0, 1, 2)
+
+
+async def _asking(client, sem, request, seed: int, asked: list[str], tally: "Tally") -> dict[str, str] | None:
+    """One asking of the table (request(seed): its request at a seed), from the cache or the provider: what names_read
+    makes of it, None when no answer could be used or a request failed. An answer that can't be used (a 200 with an
+    error in its body, one cut off) is asked for again under the next seed, NAMES_TRIES requests in all, and only one
+    that can be used is cached, under the request it answered, as vocab._ask does; a run that finds a later request's
+    answer cached asks none before it, as gloss_batch does. An offline run walks the same
+    seeds and takes the first answer cached; where none is, the run that paid had none it could use, and this asking
+    counts for nothing there too, without raising (so a job that decided from two askings replays as it did)."""
+    where = lambda body: CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
+    paths = [where(request(seed + NAMES_AGAIN * attempt)) for attempt in range(NAMES_TRIES)]
+    for attempt in range(NAMES_TRIES):
+        body, path = request(seed + NAMES_AGAIN * attempt), paths[attempt]
+        if path.exists() and (got := names_read(json.loads(path.read_text()), asked)) is not None:
+            return got
+        if is_offline() or any(p.exists() for p in paths[attempt + 1:]):
+            continue  # a later request's answer is cached: the run that cached it couldn't use this one
+        sending("gloss")
+        try:
+            res = await post(client, sem, body, "gloss names")
+        except Exception as e:
+            print(f"  gloss: an asking of the names' table failed: {e}", flush=True)
+            return None
+        tally.add(res)
+        if (got := names_read(res, asked)) is not None:
+            path.write_text(json.dumps(res))
+            return got
+        print("  gloss: an asking of the names' table gave no form that could be used; asked again"
+              if attempt < NAMES_TRIES - 1 else
+              f"  gloss: an asking of the names' table gave no form that could be used, {NAMES_TRIES} times", flush=True)
+    return None
 
 
 async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict, spelt_in: str | None,
@@ -390,8 +434,8 @@ async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict,
     decided = []
     if asked:
         keys = [n["name"] for n in asked]
-        askings = await asyncio.gather(*(
-            _asking(client, sem, names_request(lang, tr, asked, spelt_in, seed), keys, tally) for seed in NAMES_SEEDS))
+        request = lambda seed: names_request(lang, tr, asked, spelt_in, seed)
+        askings = await asyncio.gather(*(_asking(client, sem, request, seed, keys, tally) for seed in NAMES_SEEDS))
         if not any(askings):
             return []
         decided = names_decided(keys, list(askings), NAMES_ARTICLES.get(tr.code, ()))

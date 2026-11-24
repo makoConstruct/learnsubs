@@ -170,7 +170,8 @@ by its own spelling, a nickname, place, title or term of ordinary words by its m
 names of the film's language are (Cantonese as Hong Kong names are spelt, never Jyutping's letters or pinyin). A name
 takes the form two of the three askings agree on (a leading "the" kept, in lower case), else the first's; one a Latin
 translation spells in the gloss's language takes that spelling. The forms are model output pasted into later prompts,
-so one that can't be a name's (a letter not Latin, the name itself, a line break, over 40 characters) counts for
+so one that can't be a name's (anything but Latin letters, digits, spaces and a few marks; the name itself; over 40
+characters) counts for
 nothing, and an ordinary word a transcript line was rewritten to gets no row. Each batch is then told the rows of the
 names in its lines and context lines, to be written in that form with or without its article and in the plural as the
 sentence needs, and a batch with none, every other source and every gloss in another script are asked as before. On

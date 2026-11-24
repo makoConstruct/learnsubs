@@ -167,7 +167,8 @@ ENGINES = {
     # usable askings are cached; an ordinary word a transcript line was rewritten to gets no row; a form's leading "the"
     # left out (the table's request is names-1's, its answers the same). names-3: the "the" is kept, in lower case
     # ("the Beyond": left out, "went to Beyond"), and a batch told to write a form "with or without its article and in
-    # the plural as the sentence needs"
+    # the plural as the sentence needs"; a form may hold only Latin letters, digits, spaces and ' ’ ʻ ʼ - . ·, and is
+    # spelt as most agreeing askings spell it; an unusable asking is asked again under its next seed (+10, +20)
     "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3 names-3",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
