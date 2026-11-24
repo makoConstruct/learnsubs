@@ -1189,9 +1189,15 @@ faults, fixed in names-2:
   without it on every later paid run. Only usable answers are cached now, as the vocabulary step's are.
 - The forms came as titles and were pasted in as proper names: "The Beyond" mid-line with a capital in 21 lines, "I
   come from Beyond", "Why do people have Ghost Bud?", "there is also Heavenly Maiden!", where the gloss before had
-  "the world beyond" and "the ghost sprout". A leading "the" is now folded when the askings are compared and left out
-  of the form, and each batch is told to give a form the article and plural its line needs; nothing is put in lower
-  case by rule.
+  "the world beyond" and "the ghost sprout". A leading "the" was then folded when the askings were compared and left
+  out of the form, and each batch told to give a form "the article and plural English needs". That left a place name
+  bare in every line: the subtitles' table had 世外 as "Beyond" (its askings "The Beyond", "the Beyond", "the
+  Beyond"), and the gloss wrote "went to Beyond", "stay in Beyond", "this place is Beyond"; where the transcript's
+  table had "World Beyond", the gloss wrote "the World Beyond" 10 times of 11 (the model adds an article to a common
+  noun's phrase, not to what looks like a bare proper name). Now (names-3) the vote still folds a leading "the", but
+  the form keeps it, in lower case, when an agreeing asking gave it ("the Beyond"), and a batch is told to write
+  each form "with or without its article and in the plural as the sentence needs", so an address may drop it
+  ("Heavenly Maiden, save us"). Nothing else is put in lower case by rule.
 
 A line in the table's request asking for each form "as it stands in the middle of a sentence in English, without a
 leading article: a coined term or a common noun in lower case (魂石 as soul stone, never "The Soul Stone"), a proper
@@ -1212,7 +1218,8 @@ name places in the table's form, Mandarin readings, romanised particles, Han cha
 
 Limits: a name is told to every batch where its characters stand, inside a longer name too (人鬼 "human-ghost" for a
 line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list holds (人鬼大神, 小鬼大神, 父王 "Father
-King") has no row and still varies. Open: forms the table itself gives in a Mandarin reading (古蘭 "Gulan", 彌山
+King") has no row and still varies; and a form's article is its askings': one they gave without it (a bare place
+name) is written bare, unless the line's English supplies one. Open: forms the table itself gives in a Mandarin reading (古蘭 "Gulan", 彌山
 "Mount Mi", 段兄 "Brother Duan", 阿段 "Ah Duan", 赫迪 "Hedi"), now one way throughout.
 
 Who gets names: a new entry or source in Mandarin or Cantonese, glossed into a language in Latin letters, in the run

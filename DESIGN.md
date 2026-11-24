@@ -168,19 +168,21 @@ Cantonese lines into a language in Latin letters first asks once, three times ov
 the film's names takes (the job's `vocabulary.json`, keyed by what the lines hold), choosing in order: a foreign name
 by its own spelling, a nickname, place, title or term of ordinary words by its meaning, any other name romanised as
 names of the film's language are (Cantonese as Hong Kong names are spelt, never Jyutping's letters or pinyin). A name
-takes the form two of the three askings agree on, a leading "the" left out, else the first's; one a Latin translation spells in the gloss's language takes that spelling. The forms are model output
-pasted into later prompts, so one that can't be a name's (a letter not Latin, the name itself, a line break, over 40
-characters) counts for nothing, and an ordinary word a transcript line was rewritten to gets no row. Each batch is then told the rows of the names in its lines and context lines, to be given the article and plural
-the line needs,
-and a batch with none, every other source and every gloss in another script are asked as before. On the experiment's
-batches every name place came out in the table's form (all 132, 50 and 12 places). A failure of the table never fails the
-gloss: it is asked as before. The table is in the job's `translations/gloss.names.json` and its trace (`decisions`:
-`gloss-name`). Only a job that made its source in the same run has `vocabulary.json`: a job resumed after preemption
-and a gloss added to a stored source get no names (open; `docs/language-support.md`, "Names in the gloss", which
-also has the limits: a name is told wherever its characters stand, inside a longer name too, and a compound or title
-no list holds has no row). The forms are the model's choices, one way within a film but not the same from one wording
-or asking to another: a line asking for each form as it stands mid-sentence was tried and withdrawn (2026-11-25),
-since it romanised names that mean something ("Fa Shing" for Flower City), so the measured request is pinned.
+takes the form two of the three askings agree on (a leading "the" kept, in lower case), else the first's; one a Latin
+translation spells in the gloss's language takes that spelling. The forms are model output pasted into later prompts,
+so one that can't be a name's (a letter not Latin, the name itself, a line break, over 40 characters) counts for
+nothing, and an ordinary word a transcript line was rewritten to gets no row. Each batch is then told the rows of the
+names in its lines and context lines, to be written in that form with or without its article and in the plural as the
+sentence needs, and a batch with none, every other source and every gloss in another script are asked as before. On
+the experiment's batches every name place came out in the table's form (all 132, 50 and 12 places). A failure of the
+table never fails the gloss: it is asked as before. The table is in the job's `translations/gloss.names.json` and its
+trace (`decisions`: `gloss-name`). Only a job that made its source in the same run has `vocabulary.json`: a job
+resumed after preemption and a gloss added to a stored source get no names (open; `docs/language-support.md`, "Names
+in the gloss", which also has the limits: a name is told wherever its characters stand, inside a longer name too, and
+a compound or title no list holds has no row). The forms are the model's choices, one way within a film but not the
+same from one wording or asking to another: a line asking for each form as it stands mid-sentence was tried and
+withdrawn (2026-11-25), since it romanised names that mean something ("Fa Shing" for Flower City), so the measured
+request is pinned.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.

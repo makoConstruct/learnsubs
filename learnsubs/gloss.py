@@ -89,7 +89,7 @@ no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese su
 went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30 and 57 of 67 names, and
 where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once, "Flower City" twice), so it
 is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case, hyphens, spacing and a
-leading "the" folded; the "the" left out of the form), else the first's.
+leading "the" folded), else the first's, keeping a leading "the", in lower case, when an agreeing asking gave one.
 
 The answers are model output pasted into later prompts, so a form that can't be a name's counts for nothing for that
 name (_form: a letter not Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters): given "阿明
@@ -100,7 +100,8 @@ usable form counts for nothing and is not cached, so a later paying run asks it 
 not sent; with none usable the gloss is asked as it was.
 
 Each batch is then told the rows of the names in its lines and context lines, after the prompt's sentence on names,
-and to give each the article and plural its line needs (NAMES_TOLD); one with none is asked as it was. On 12 batches
+to be written in that form "with or without its article and in the plural as the sentence needs" (NAMES_TOLD); one
+with none is asked as it was. On 12 batches
 of the subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's),
 every name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told
 nothing; told only the names' characters and how to write them, the Mandarin readings fell from 33 to 7 and 12 to 3,
@@ -110,9 +111,13 @@ against 62 told their own rows and 57 by a seed alone. Lines with a romanised pa
 the table's form, or the commonest where the name has no row; the Mandarin readings went from 68 to 32 and 52 to 14,
 all forms the table chose; and lines with a romanised particle were 2 and 9 (4 and 7 before). But its forms came as
 titles ("The Beyond", "Ghost Bud"), pasted in as proper names: "I come from Beyond", "Why do people have Ghost Bud?",
-where the gloss had written "the world beyond" and "the ghost sprout". So a leading "the" is folded when the askings
-are compared and left out of the form, and each batch is told to give a form the article and plural its line needs
-(NAMES_TOLD); nothing is put in lower case by rule. A line asking the table for each form "as it stands in the middle
+where the gloss had written "the world beyond" and "the ghost sprout". Its article then left out of the form, and
+each batch told to give a form "the article and plural English needs", the place name stood bare in every line
+("went to Beyond", "this place is Beyond", from the askings' "The Beyond", "the Beyond", "the Beyond"), while
+"World Beyond" was written "the World Beyond" 10 times of 11: the model adds an article to a common noun's phrase,
+not to what looks like a bare proper name. So a form keeps the article its agreeing askings gave it, in lower case
+("the Beyond"), and a batch is told it may drop it where the sentence needs (an address: "Heavenly Maiden, save
+us"); nothing is put in lower case by rule but the article. A line asking the table for each form "as it stands in the middle
 of a sentence, without a leading article" (a term in lower case, a name capitalised) was tried on the whole film on
 2026-11-25 and withdrawn: it mended the terms' case (man-ghost, ghost sprout) and 段兄 as "Brother Tuen", but
 romanised names that plainly mean something, three askings of three (花城 "Fa Shing" for Flower City, 天女 "Tin Nui"
@@ -124,7 +129,8 @@ and its request is pinned. [WHOLE-FILM RESULT OF names-2: figures to come from t
 The table is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
 decided: "spelt", "3 of 3", "2 of 3" or "first"). Limits: a name is told to a batch where its characters stand, inside
 a longer name too (人鬼 "human-ghost" for a line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list
-holds (人鬼大神, 父王 "Father King") has no row and still varies. Open: the table's own forms in a Mandarin reading (古蘭
+holds (人鬼大神, 父王 "Father King") has no row and still varies; a form's article is its askings' (one they gave
+without it is written bare). Open: the table's own forms in a Mandarin reading (古蘭
 "Gulan", 彌山 "Mount Mi", 段兄 "Brother Duan", 赫迪 "Hedi"), now one way throughout. Not covered: a gloss in another script
 (Chinese, Japanese, Korean, Cyrillic), and a job with no vocabulary.json, which only a job that made the source in the
 same run has (not one resumed after preemption, nor a gloss added to a stored source): their requests are as they
@@ -212,10 +218,10 @@ Some entries may be no name at all, but a word the program misheard or took for 
 {items}
 
 Reply with JSON only: {{"names": [[entry, form], ...one row for each entry, in order...]}}"""
-NAMES_TOLD = (" This film writes its names and terms so: {rows}. Write each of them in that form every time, with the "
-              "article and plural {T} needs.")
-# A form's leading article, folded when the askings are compared and left out of the form written: the line gives
-# it the article it needs. Not English's "a": 阿明 is romanised "A Ming".
+NAMES_TOLD = (" This film writes its names and terms so: {rows}. Write each of them in that form every time, with or "
+              "without its article and in the plural as the sentence needs.")
+# A form's leading article, folded when the askings are compared, and kept, in lower case, when an agreeing asking
+# gave it (names_decided). Not English's "a": 阿明 is romanised "A Ming".
 NAMES_ARTICLES = {"en": ("the",)}
 # The three points' examples, by the script of the film's lines; the renderings in English only for a gloss in English
 # (a German gloss isn't told to write "Big Head"). None is a name of a film the table was measured on.
@@ -326,12 +332,15 @@ def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
 
 def names_decided(asked: list[str], askings: list[dict | None], articles: tuple[str, ...] = ()) -> list[dict]:
     """Each name's form from the table's askings (names_read's, None for one that failed or couldn't be read): the one
-    two or three of them agree on, compared with case, hyphens and spacing folded and a leading one of `articles`
-    (NAMES_ARTICLES) left out, written as the first asking that has it, without that article ("3 of 3", "2 of 3");
-    where none agree, the first asking's that has one ("first"). [{"name", "form", "how", "askings": each asking's
-    form as given, or None}], for the names some asking gives a form."""
-    bare = (lambda f: re.sub(rf"^(?:{'|'.join(map(re.escape, articles))})\s+(?=\S)", "", f, flags=re.I)) if articles \
-        else (lambda f: f)
+    two or three of them agree on, compared with case, hyphens, spacing and a leading one of `articles`
+    (NAMES_ARTICLES) folded, written as the first asking that has it ("3 of 3", "2 of 3"); where none agree, the first
+    asking's that has one ("first"). The form keeps a leading article, in lower case, when an agreeing asking gave it
+    one ("the Beyond" from "The Beyond", "the Beyond" and "Beyond"): left out, a place name stood bare in the gloss
+    ("went to Beyond"). [{"name", "form", "how", "askings": each asking's form as given, or None}], for the names
+    some asking gives a form."""
+    lead = re.compile(rf"^({'|'.join(map(re.escape, articles))})\s+(?=\S)", re.I) if articles else None
+    article = lambda f: (m.group(1).lower() if lead and (m := lead.match(f)) else None)
+    bare = lambda f: lead.sub("", f) if lead else f
     folded = lambda f: re.sub(r"[\s\-‐‑–]+", "", bare(f)).casefold()
     out = []
     for name in asked:
@@ -343,9 +352,10 @@ def names_decided(asked: list[str], askings: list[dict | None], articles: tuple[
         for f in given:
             counts[folded(f)] = counts.get(folded(f), 0) + 1
         best = max(counts.values())
-        form = next(f for f in given if counts[folded(f)] == best) if best > 1 else given[0]
-        out.append({"name": name, "form": bare(form), "how": f"{best} of {len(askings)}" if best > 1 else "first",
-                    "askings": forms})
+        agreeing = [f for f in given if counts[folded(f)] == best] if best > 1 else given[:1]
+        said = next((a for f in agreeing if (a := article(f))), None)
+        out.append({"name": name, "form": (f"{said} " if said else "") + bare(agreeing[0]),
+                    "how": f"{best} of {len(askings)}" if best > 1 else "first", "askings": forms})
     return out
 
 
@@ -390,11 +400,11 @@ async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict,
     return [rows[n["name"]] for n in names if n["name"] in rows]
 
 
-def names_told(names: dict[str, str] | None, text: str, language: str) -> str:
-    """What a batch whose lines and context lines are `text` is told of the film's names (NAMES_TOLD), in a gloss in
-    `language` (its name): the rows of those it holds, in the table's order; nothing when it holds none."""
+def names_told(names: dict[str, str] | None, text: str) -> str:
+    """What a batch whose lines and context lines are `text` is told of the film's names (NAMES_TOLD): the rows of
+    those it holds, in the table's order; nothing when it holds none."""
     rows = [(n, f) for n, f in (names or {}).items() if n in text]
-    return NAMES_TOLD.format(rows="; ".join(f"{n} → {f}" for n, f in rows), T=language) if rows else ""
+    return NAMES_TOLD.format(rows="; ".join(f"{n} → {f}" for n, f in rows)) if rows else ""
 
 
 # Where a supplied line gives a speaker's turn: a dash at a row's start ("- 근데 하영아\n- 응?", replay-e01-ko), or after
@@ -472,7 +482,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
                 L=lang.name, T=tr.name, S=langs.script_name(tr), grammar=grammar(lang, tr), context=context, n=len(cues),
-                after=after_text, names=names_told(names, "\n".join(oneline(c) for c in [*before, *cues, *after]), tr.name),
+                after=after_text, names=names_told(names, "\n".join(oneline(c) for c in [*before, *cues, *after])),
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     where = lambda b: CACHE / f"{hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()}.json"

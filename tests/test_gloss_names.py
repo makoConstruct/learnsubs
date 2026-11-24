@@ -116,18 +116,25 @@ class DecidedTest(unittest.TestCase):
         self.assertEqual(self.decided({}, None, {"阿明": "Ah Ming"}), [("阿明", "Ah Ming", "first")])
         self.assertEqual(self.decided(None, None, None), [])
 
-    def test_a_leading_article_is_folded_and_dropped(self):
+    def test_a_leading_article_is_folded_in_the_vote_and_kept_in_lower_case(self):
+        # Dropped, the article left a place name bare: "went to Beyond", "stay in Beyond" (2026-11-25)
         decided = lambda *askings: [(r["form"], r["how"]) for r in gloss.names_decided(["世外"], list(askings), ("the",))]
-        self.assertEqual(decided({"世外": "the Beyond"}, {"世外": "Beyond"}, {"世外": "The Beyond"}), [("Beyond", "3 of 3")])
-        self.assertEqual(decided({"世外": "The World Beyond"}, {"世外": "Other World"}, {"世外": "the other world"}),
-                         [("Other World", "2 of 3")])
-        self.assertEqual(decided({"世外": "The Beyond"}, None, None), [("Beyond", "first")])
+        self.assertEqual(decided({"世外": "The Beyond"}, {"世外": "the Beyond"}, {"世外": "the Beyond"}),
+                         [("the Beyond", "3 of 3")])
+        self.assertEqual(decided({"世外": "Ah Ming"}, {"世外": "Ah-Ming"}, {"世外": "Little Bright"}),
+                         [("Ah Ming", "2 of 3")])  # none gave one: none
+        # the first agreeing asking's form, with the article another agreeing asking gave it
+        self.assertEqual(decided({"世外": "Beyond"}, {"世外": "The Beyond"}, {"世外": "Other World"}),
+                         [("the Beyond", "2 of 3")])
+        self.assertEqual(decided({"世外": "Beyond"}, {"世外": "Other World"}, {"世外": "The Afterworld"}),
+                         [("Beyond", "first")])  # an asking that doesn't agree gives it none
+        self.assertEqual(decided({"世外": "The Beyond"}, None, None), [("the Beyond", "first")])
         self.assertEqual(decided({"世外": "Theodore"}, None, None), [("Theodore", "first")])  # a word, not an article
-        # "A" and "An" are not taken out: 阿明 is romanised "A Ming"
+        # "A" and "An" aren't articles here: 阿明 is romanised "A Ming"
         self.assertEqual(decided({"世外": "A Ming"}, None, None), [("A Ming", "first")])
-        # in a language without articles given (a gloss not in English), nothing is
-        self.assertEqual([r["form"] for r in gloss.names_decided(["世外"], [{"世外": "the Beyond"}, None, None])],
-                         ["the Beyond"])
+        # in a language without articles given (a gloss not in English), the form is as given
+        self.assertEqual([r["form"] for r in gloss.names_decided(["世外"], [{"世外": "The Beyond"}, None, None])],
+                         ["The Beyond"])
 
     def test_an_answer_is_read_for_the_names_asked(self):
         read = lambda content: gloss.names_read({"choices": [{"message": {"content": content}}]}, ["阿明", "大頭仔"])
@@ -198,7 +205,7 @@ class NamesTest(unittest.TestCase):
         today = Run(vocabulary=None)
         self.assertEqual([len(run.asked), len(run.batches)], [3, 4])
         said = lambda rows: (f"{TOLD} This film writes its names and terms so: {rows}. Write each of them in that form "
-                             "every time, with the article and plural English needs. Write")
+                             "every time, with or without its article and in the plural as the sentence needs. Write")
         self.assertIn(said("阿明 → Ah Ming"), run.prompt(0))  # in its lines
         self.assertIn(said("大頭仔 → Big Head"), run.prompt(1))  # in the line after it
         self.assertIn(said("大頭仔 → Big Head"), run.prompt(2))  # in its lines
@@ -265,12 +272,13 @@ class NamesTest(unittest.TestCase):
 
     def test_a_form_s_leading_article_is_left_to_the_line(self):
         run = Run(tables=[{"阿明": "the Beyond", "大頭仔": "Big Head"}, {"阿明": "Beyond", "大頭仔": "Big Head"}, self.ROWS])
-        self.assertEqual([(r["form"], r["how"]) for r in run.table["names"]], [("Beyond", "2 of 3"), ("Big Head", "3 of 3")])
-        self.assertIn("so: 阿明 → Beyond. Write each of them in that form every time, with the article and plural English "
-                      "needs.", run.prompt(0))
+        self.assertEqual([(r["form"], r["how"]) for r in run.table["names"]],
+                         [("the Beyond", "2 of 3"), ("Big Head", "3 of 3")])
+        self.assertIn("so: 阿明 → the Beyond. Write each of them in that form every time, with or without its article "
+                      "and in the plural as the sentence needs. Write the English", run.prompt(0))
         german = Run(target="de", tables=[{"阿明": "Ah Ming", "大頭仔": "Großkopf"}] * 3)
-        self.assertIn("so: 阿明 → Ah Ming. Write each of them in that form every time, with the article and plural German "
-                      "needs.", german.prompt(0))
+        self.assertIn("so: 阿明 → Ah Ming. Write each of them in that form every time, with or without its article and "
+                      "in the plural as the sentence needs. Write the German", german.prompt(0))
 
     def test_a_gloss_in_another_latin_language_is_asked_without_english_renderings(self):
         text = Run(target="de", tables=[self.ROWS] * 3).asked[0]["messages"][0]["content"]
