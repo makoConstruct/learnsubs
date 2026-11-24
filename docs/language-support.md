@@ -1189,11 +1189,19 @@ faults, fixed in names-2:
   without it on every later paid run. Only usable answers are cached now, as the vocabulary step's are.
 - The forms came as titles and were pasted in as proper names: "The Beyond" mid-line with a capital in 21 lines, "I
   come from Beyond", "Why do people have Ghost Bud?", "there is also Heavenly Maiden!", where the gloss before had
-  "the world beyond" and "the ghost sprout". The table now asks for each form as it stands mid-sentence, without a
-  leading article (in English, a coined term or common noun in lower case, with the made-up 魂石 "soul stone, never
-  The Soul Stone" as its example; a name capitalised), folds a leading "the" when the askings are compared and leaves
-  it out of the form, and each batch is told to give a form the article and plural its line needs. Other Latin
-  languages are told to write it "with the capitals {language} gives it", with no English example.
+  "the world beyond" and "the ghost sprout". A leading "the" is now folded when the askings are compared and left out
+  of the form, and each batch is told to give a form the article and plural its line needs; nothing is put in lower
+  case by rule.
+
+A line in the table's request asking for each form "as it stands in the middle of a sentence in English, without a
+leading article: a coined term or a common noun in lower case (魂石 as soul stone, never "The Soul Stone"), a proper
+name capitalised" (other Latin languages: "with the capitals {language} gives it") was tried on the whole film on
+2026-11-25 and withdrawn. On the subtitles job's table it mended 段兄 (Brother Tuen) and the terms' case (man-ghost,
+ghost sprout, soul keeper), but romanised names that plainly mean something, three askings of three: 花城 "Fa Shing"
+(was Flower City), 天女 "Tin Nui" (Heavenly Maiden), 黑天 "Hak Tin" (Black Sky), 小麥村 "Siu Mak Village" (Wheat
+Village); and gave 彌山 a Japanese reading, "Mount Miroku". A table's forms are the model's choices: one way within a
+film, but not the same from one wording, or one asking, to another. The first build's request, measured to give the
+better forms, is kept, and pinned by its cache keys in the tests.
 
 And: the transcript's 望雲, a mishearing rewritten 亡魂 "dead soul", had the row "souls", and all 10 of its lines lost
 "dead"; a form a line was rewritten to that the splitter knows as a word, or any form that can't be a name, now gets

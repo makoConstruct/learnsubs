@@ -82,9 +82,8 @@ its 10 lines "dead"). A name a translation in Latin letters spells in the gloss'
 unasked ("spelt"). The request (NAMES_ASK) says in what order to choose: a foreign name by its own spelling, a
 nickname, place, title or coined term of ordinary words by its meaning, any other name romanised as the film's
 language's names are (Cantonese as Hong Kong names are spelt, never Jyutping's letters or pinyin; Mandarin in pinyin),
-with examples from no film it was measured on, their renderings in English only for a gloss in English; and it asks
-for each form as it stands mid-sentence, without a leading article (in English, a term in lower case and a name
-capitalised). Asked without that order, it wrote the transcript's names in Jyutping (31 forms with its letters: 賢叔叔
+with examples from no film it was measured on, their renderings in English only for a gloss in English. Asked without
+that order, it wrote the transcript's names in Jyutping (31 forms with its letters: 賢叔叔
 "Uncle Jin", 姜山 "Goeng Saan") and gave 7 of the 22 names both jobs hold the same form in both jobs' tables; with it,
 no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese subtitles beside each line as well, it
 went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30 and 57 of 67 names, and
@@ -111,8 +110,16 @@ against 62 told their own rows and 57 by a seed alone. Lines with a romanised pa
 the table's form, or the commonest where the name has no row; the Mandarin readings went from 68 to 32 and 52 to 14,
 all forms the table chose; and lines with a romanised particle were 2 and 9 (4 and 7 before). But its forms came as
 titles ("The Beyond", "Ghost Bud"), pasted in as proper names: "I come from Beyond", "Why do people have Ghost Bud?",
-where the gloss had written "the world beyond" and "the ghost sprout"; hence the mid-sentence form and the article and
-plural. [WHOLE-FILM RESULT OF names-2: figures to come from the film check, film_names.py.]
+where the gloss had written "the world beyond" and "the ghost sprout". So a leading "the" is folded when the askings
+are compared and left out of the form, and each batch is told to give a form the article and plural its line needs
+(NAMES_TOLD); nothing is put in lower case by rule. A line asking the table for each form "as it stands in the middle
+of a sentence, without a leading article" (a term in lower case, a name capitalised) was tried on the whole film on
+2026-11-25 and withdrawn: it mended the terms' case (man-ghost, ghost sprout) and 段兄 as "Brother Tuen", but
+romanised names that plainly mean something, three askings of three (花城 "Fa Shing" for Flower City, 天女 "Tin Nui"
+for Heavenly Maiden, 黑天 "Hak Tin" for Black Sky, 小麥村 "Siu Mak Village" for Wheat Village), and gave 彌山 a
+Japanese reading it doesn't have ("Mount Miroku"). The table's forms are the model's choices: one way within a film,
+but not the same from one wording, or one asking, to another; the wording measured to give the better ones is kept,
+and its request is pinned. [WHOLE-FILM RESULT OF names-2: figures to come from the film check, film_names.py.]
 
 The table is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
 decided: "spelt", "3 of 3", "2 of 3" or "first"). Limits: a name is told to a batch where its characters stand, inside
@@ -200,7 +207,6 @@ NAMES_ASK = """These are names and terms of a {L} film, listed by a program from
 1. A foreign name by its own spelling: {foreign}.
 2. A nickname, place, title or coined term made of ordinary words, by its meaning{meant}.
 3. Any other name, such as a person's given name or surname, {roman}.{spelt_rule}
-Give each form as it stands in the middle of a sentence in {T}, without a leading article{case}.
 Some entries may be no name at all, but a word the program misheard or took for one: give such an entry the {T} for what it is in its lines, never a romanisation of it.
 
 {items}
@@ -208,11 +214,6 @@ Some entries may be no name at all, but a word the program misheard or took for 
 Reply with JSON only: {{"names": [[entry, form], ...one row for each entry, in order...]}}"""
 NAMES_TOLD = (" This film writes its names and terms so: {rows}. Write each of them in that form every time, with the "
               "article and plural {T} needs.")
-# How a form is written in a sentence: for a gloss in English, a term in lower case and a name capitalised (told
-# nothing, the table gave forms as titles, "The Beyond", "Ghost Bud", and the gloss lost its articles: "I come from
-# Beyond", "Why do people have Ghost Bud?"); in another language, its own capitals (German's nouns), with no English
-_CASE = (': a coined term or a common noun in lower case (魂石 as soul stone, never "The Soul Stone"), a proper name '
-         'capitalised')
 # A form's leading article, folded when the askings are compared and left out of the form written: the line gives
 # it the article it needs. Not English's "a": 阿明 is romanised "A Ming".
 NAMES_ARTICLES = {"en": ("the",)}
@@ -277,7 +278,6 @@ def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int =
         L=lang.name, T=tr.name, items="\n".join(items), roman=roman,
         foreign=_FOREIGN + (_JOHN.get(script, _JOHN["Hant"]) if english else ""),
         meant=_MEANT.get(script, _MEANT["Hant"]) if english else "",
-        case=_CASE if english else f", with the capitals {tr.name} gives it",
         spelt_note=f" and, where the film's {trn} subtitles spell it, their spelling" if spelt else "",
         spelt_rule=(f" Where the subtitles' spelling is given, keep it unless it is wrong in {tr.name}."
                     if spelt else ""))

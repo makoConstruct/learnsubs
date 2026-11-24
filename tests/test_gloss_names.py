@@ -237,15 +237,31 @@ class NamesTest(unittest.TestCase):
                      "2. A nickname, place, title or coined term made of ordinary words, by its meaning: 大頭 as Big Head, "
                      "白雲鎮 as White Cloud Town, 三叔 as Third Uncle.",
                      "romanised as Hong Kong names are spelt in English", "never Mandarin pinyin",
-                     "\nGive each form as it stands in the middle of a sentence in English, without a leading article: a "
-                     "coined term or a common noun in lower case (魂石 as soul stone, never \"The Soul Stone\"), a proper "
-                     "name capitalised.\nSome entries"):
+                     "never a romanisation of it.\n\n阿明: "):
             self.assertIn(said, text)
+        self.assertNotIn("Give each form as it stands", text)  # tried on 2026-11-25, and withdrawn
         mandarin = Run(lines=["老周头来了"], vocabulary={"names": [{"name": "老周头", "by": "model"}]}, source="zh",
                        tables=[{"老周头": "Old Zhou"}] * 3).asked[0]["messages"][0]["content"]
         self.assertIn("3. Any other name, such as a person's given name or surname, in pinyin without tone marks", mandarin)
         self.assertIn("(约翰 as John)", mandarin)
         self.assertNotIn("Hong Kong", mandarin)
+
+    def test_the_table_s_request_is_the_one_measured(self):
+        # The first build's (cce61c68), whose answers gave the better forms: a line more ("Give each form as it stands
+        # in the middle of a sentence...") had names with a meaning romanised (花城 "Fa Shing" for Flower City). Its
+        # cache keys at seeds 0, 1 and 2, for a Cantonese and a Mandarin gloss into English and a Cantonese one into
+        # German, made with cce61c68's gloss.names_request.
+        yue, zh = langs.in_script(langs.get("yue"), "Hant"), langs.get("zh")
+        asked = [{"name": "阿明", "spelt": None, "lines": ["阿明嚟咗", "阿明呢"]}, {"name": "大頭仔", "spelt": None, "lines": ["大頭仔呢"]}]
+        zasked = [{"name": "老周头", "spelt": None, "lines": ["老周头来了"]},
+                  {"name": "程大文", "spelt": "Cheng Dawen", "lines": ["程大文来了"]}]
+        for lang, target, names, spelt_in, keys in (
+                (yue, "en", asked, "zh", ["7f4ef3a06ee3ef06", "4e7c7068efbc4574", "22cc9711ef056349"]),
+                (zh, "en", zasked, "fr", ["c59ef9c6172d4c38", "caae78d02d87217b", "0b0a0d65399a10db"]),
+                (yue, "de", asked, "zh", ["d597783665e87c92", "b60f73fbcf0d9aa6", "1d00854ca1532fda"])):
+            with self.subTest(lang=lang.code, target=target):
+                self.assertEqual([key(gloss.names_request(lang, langs.translation(target), names, spelt_in, seed))[:16]
+                                  for seed in gloss.NAMES_SEEDS], keys)
 
     def test_a_form_s_leading_article_is_left_to_the_line(self):
         run = Run(tables=[{"阿明": "the Beyond", "大頭仔": "Big Head"}, {"阿明": "Beyond", "大頭仔": "Big Head"}, self.ROWS])
@@ -258,11 +274,9 @@ class NamesTest(unittest.TestCase):
 
     def test_a_gloss_in_another_latin_language_is_asked_without_english_renderings(self):
         text = Run(target="de", tables=[self.ROWS] * 3).asked[0]["messages"][0]["content"]
-        for english in ("Big Head", "White Cloud Town", "Third Uncle", "John", "Beautiful Bell", "in English", "soul stone",
-                        "lower case"):
+        for english in ("Big Head", "White Cloud Town", "Third Uncle", "John", "Beautiful Bell", "in English",
+                        "Give each form as it stands"):
             self.assertNotIn(english, text)
-        self.assertIn("\nGive each form as it stands in the middle of a sentence in German, without a leading article, "
-                      "with the capitals German gives it.\n", text)
         self.assertIn("1. A foreign name by its own spelling: a Japanese name written in Chinese characters by its "
                       "Japanese reading (田中 as Tanaka), a Western one as its own language spells it.", text)
         self.assertIn("2. A nickname, place, title or coined term made of ordinary words, by its meaning.", text)
