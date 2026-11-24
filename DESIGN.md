@@ -554,10 +554,11 @@ stored as written and rendered traditional the same way as a transcript is made 
   has no letters for (an English word; a character pypinyin can't read, 㗎 or 嗰, is given letters in pinyin's:
   `yue._unread`) is put beside its timed neighbours, and no word lasts over 1.0 s plus 0.3 s for each further
   character. The transcript's lines are then cut and timed as any transcript's; one that no line of the translation
-  overlaps is left out when it is sounds alone (`yue.cry`: 嗯 "mm", 啊 "ah", repeated or mixed; not 喂 "hey") or all
-  in Latin letters ("Yes.", which Qwen invents): `transcribe.stray_lines`, 2026-11-24, 118 of the 1,251 lines of
-  Another World's transcript. Mandarin leaves out its sounds alone too (`zh.cry`), and every language not written in
-  Latin letters its lines all in them.
+  overlaps, inside translated dialogue, is left out when it is sounds alone (`yue.cry`: 嗯 "mm", 啊 "ah", repeated or
+  mixed; not a call, 喂 or 嘿 "hey", nor a sound that asks, 啊？) or all in Latin letters ("Yes.", which Qwen invents)
+  where the translation is not: `transcribe.stray_lines`, 2026-11-24, 104 of the 1,251 lines of Another World's
+  transcript. Mandarin leaves out its sounds alone too (`zh.cry`), and every language not written in Latin letters its
+  lines all in them.
 - **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
 - **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
   verb, the particle 咯 lo3, four particles closing a clause as CantoCaptions' table reads them: 嚕 lu3; and in a

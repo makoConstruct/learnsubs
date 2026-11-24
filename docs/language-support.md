@@ -990,25 +990,37 @@ one class (the invented text's substitutions are deletions now). The Last Dance 
 
 **Lines nobody would subtitle** (2026-11-24; `transcribe.stray_lines`, `yue.cry`, `zh.cry`). A transcript line that
 no line of the translation overlaps (by the song rule's measure, once fragments are joined) is left out when it is
-sounds alone, or all in Latin letters in a language not written in them. On Another World's whole-film transcript,
-replayed offline from its kept chunks against its Chinese translation: 118 of 1,251 lines go, 115 of sounds alone (嗯
-"mm" alone 58, 啊 "ah" alone 35, the rest repeated or mixed: 嗯。啊。呃。嗯, 哎哎哎！哈！) and 3 of English the recogniser
-invented ("Yes." shown 5 s, "I'm not afraid to die.", "Oh, oh, oh"); every other line keeps its text and time. Lines
-under 0.5 s: 199 to 96; units with no translation line: 163 to 45, as the run paired them. "Okay." (53:02, 0.18 s)
-stays: the end of the line before's translation overlaps it by 0.12 s. Against CantoCaptions' human file: of its 12
-lines of a sound alone, one loses the transcript's line (where the transcript wrote 嗯 for another sound); it has a
-line with words over 8 of the 118, 4 of them words the transcript has in the line beside and 4 words it has nowhere,
-where it wrote a sound instead (啊！ "ah!" under a crowd's two cheers and under a name called, 嗯 "mm" under another
-name called). The
-sounds are `yue._CRIED`: the conventions' interjections, 啊 呀 哇, 呃 "uh" and 哈 "ha"; not 喂 "hey", a call human
-subtitles keep as a line of its own, nor 嗱 "here, look" or 吓 "huh?". The conventions' list alone would take 65 of the
-115. Other saved transcripts: Link Click S01E01–S01E03 (Mandarin) lose 8, 12 and 7 lines of sounds alone, none where
-the episodes' Chinese subtitles have words the transcript heard nowhere else; Another World's first 30 minutes 35 and
-"Oh."; The Last Dance's first excerpt 2 (嗯 "mm", 哇 "wow"; no human Cantonese text of it to check); Chainsmoker Cat
-S01E01 (Japanese) "No.", where its Japanese subtitles have a breath let out. No line all in Latin letters with no
-translation over it is in the Mandarin, Korean or Russian transcripts; those with one ("OK", "APP", "But.", an English
-lyric) stay. Not seen in any of them, and left out if it happens: an English line really said, all in English, that a
-translation leaves without a line of its own.
+sounds alone, or all in Latin letters in a language not written in them, but only inside translated dialogue (a line
+of the translation ends within 60 s before it and one starts within 60 s after it, `STRAY_GAP_S`), and Latin letters
+only where the translation's own lines are mostly in other letters. Kept as well: a call alone (嘿, 哎, 欸, 誒 "hey,
+eh", as 喂 "hey" is), and a sound that ends in a question mark (啊？ "what?", a reply).
+
+On Another World's whole-film transcript, replayed offline from its kept chunks against its Chinese translation: 104
+of 1,251 lines go, 101 of sounds alone (most of them 嗯 "mm" or 啊 "ah" alone, the rest repeated or mixed: 嗯。啊。呃。嗯,
+哎哎哎！哈！) and the 3 lines of English the recogniser invented ("Yes." shown 5 s, "I'm not afraid to die.", "Oh, oh,
+oh"); every other line keeps its text and time. Lines under 0.5 s: 199 to 109; units with no translation line: 163 to
+59, as the run paired them. "Okay." (53:02, 0.18 s) stays: the end of the line before's translation overlaps it by
+0.12 s. The first build, without the three conditions above, left out 118: the window keeps 12 sounds alone far from
+any line of the translation (4 before its first line, 8 in gaps of 70 s or more); calls keep 2 (哎！, 嘿。); none of
+the film's lines that went ends in a question mark. The window was chosen from the film: of those 118, 30 go at 10 s,
+55 at 20 s, 82 at 30 s, 106 at 60 s and 114 at 120 s; "Yes." needs 20 s, "I'm not afraid to die." (49 s after the
+last line of the translation) 60 s; a forced track with a line every 400 s would need about 200 s. Against
+CantoCaptions' human file: of its 12 lines of a sound alone, one loses the transcript's line (where the transcript
+wrote 嗯 for another sound); it has a line with words over 8 of the 104. In 4 the transcript has those words in the
+line beside; in the other 4 the line left out was the only transcript line there, a sound written where the words were
+missed (啊！ "ah!" under a crowd's two cheers and under a name called, 嗯 "mm" under another name called). The scorecard
+now fails a run on such a line (a line of the subtitles over a stray line left out that no kept line is heard under).
+
+The sounds are `yue._CRIED`: the conventions' interjections, 啊 呀 哇, 呃 "uh" and 哈 "ha"; not 喂 "hey", a call human
+subtitles keep as a line of its own, nor 嗱 "here, look" or 吓 "huh?". Other saved transcripts: Link Click S01E01–S01E03
+(Mandarin) lose 7, 9 and 6 lines of sounds alone (from 8, 12 and 7: three that ask, 啊？ and 嗯？, a call, 哎, and one
+near an episode's end are kept), none of them where the episodes' Chinese subtitles have words the transcript heard
+nowhere else; the Another World runs with a Chinese translation of its first 30 minutes 26, The Last Dance's first
+excerpt 2 (嗯 "mm", 哇 "wow"; no human Cantonese text of it to check). No saved transcript but Another World's loses a
+line all in Latin letters. Not covered: with English subtitles, the Latin rule never applies, so an invented English
+line stays, as "Oh." does in the Another World run with an English translation and "No." in Chainsmoker Cat S01E01
+(Japanese), which its Japanese subtitles say is a breath let out; and with a translation in other letters, an English
+line really said that the translation leaves without a line of its own would go, though none was seen.
 
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
@@ -1048,7 +1060,7 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
 - Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`); invented Cantonese, and
   Mandarin with a Cantonese word in it, pass the Mandarin guard too, which rests on one film's five chunks and one
   more found afterwards, with a margin of one word. Invented English is left out only where no line of the
-  translation overlaps it (above: "Okay." stays).
+  translation overlaps it (above: "Okay." stays), and never with a translation in Latin letters.
 - The vocabulary step is asked in the text as written, measured on traditional text only on the Link Click excerpt
   (`work/chinese-varieties-5/linkclick/report.md`, "A question for the owner").
 - Rolling Convex back fails once stored works carry `originalLanguages` (`work/chinese-varieties-4c/stage-report.md`,

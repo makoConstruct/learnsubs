@@ -907,26 +907,27 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     spoken ones) overlaps, as untranslated_songs measures it, inside translated dialogue (a line of it ends within
     STRAY_GAP_S before the line starts, and one starts within it after the line is said), and that nobody would
     subtitle: each line's place in `lines` and why, as STRAYS names it. "cry": sounds a voice makes alone (lang.cry:
-    嗯 "mm", 啊！ "ah!"), but not one that asks (啊？ "what?", ending in a question mark), which is a reply; "latin": all in Latin letters, in a language whose script is another, which the transcriber
-    invents ("Yes.", "I'm not afraid to die."), where the translation's own letters are mostly not Latin either. A
-    translation skips such sounds, and one in another script translates an English word said in the language, or the
-    word is part of a line with the language's own letters ("OK，走啦。"); but English subtitles leave English said in
-    the film without a line ("Sorry.", "Thank you." in a Hong Kong film), so with a translation in Latin letters such
-    a line stays: Chainsmoker Cat S01E01's "No." over a breath, against its English, is one. The translation is judged
-    by its lines, which are here whoever runs this (the job's own `trLanguage` can be "und", and the section runner
-    knows none). Far from any line of
-    the translation, it says nothing of what it leaves out: a part of the film it doesn't translate, or a forced track.
-    The words of a line left out stay in transcript.json, as a song's do.
+    嗯 "mm", 啊！ "ah!"), but not one that asks (啊？ "what?", ending in a question mark), which is a reply. "latin": all
+    in Latin letters, in a language whose script is another, which the transcriber invents ("Yes.", "I'm not afraid
+    to die."), where the translation's own letters are mostly not Latin either. A translation skips such sounds, and
+    one in another script translates an English word said in the language, or the word is part of a line with the
+    language's own letters ("OK，走啦。"); but English subtitles leave English said in the film without a line
+    ("Sorry.", "Thank you." in a Hong Kong film), so with a translation in Latin letters such a line stays:
+    Chainsmoker Cat S01E01's "No." over a breath, against its English, is one. The translation is judged by its lines,
+    which are here whoever runs this (the job's `trLanguage` can be "und", and the section runner knows none). Far
+    from any line of the translation, it says nothing of what it leaves out: a part of the film it doesn't translate,
+    or a forced track.
 
-    In Another World's transcript of the whole film (Cantonese, 2026-11-24, against the Chinese translation), 115 of
-    its 1,251 lines are sounds alone with no line of the translation over them, 92 of them shown for 0.02 s, and 3
-    all in Latin letters ("Yes." 5 s, "I'm not afraid to die.", "Oh, oh, oh"). The human Cantonese subtitles have a
-    line with words over 8 of the 115: 4 the transcript has in the line beside, and 4 it has nowhere, a sound (啊！
-    "ah!", 嗯。 "mm.") written where the words were missed. "Okay.", 0.18 s, stays: the end of the line
-    before's translation overlaps it by 0.12 s. Of every other saved transcript with a translation, the lines all in
-    Latin letters with no line of it over them are "Oh." in Another World's first 30 minutes and "No." in Chainsmoker
-    Cat S01E01 (Japanese), where its Japanese subtitles say a breath is let out; those with one over them, kept, are
-    "OK", "HA3", "APP", "But." and an English lyric."""
+    In Another World's transcript of the whole film (Cantonese, 2026-11-24, against the Chinese translation), 104 of
+    its 1,251 lines go: 101 sounds alone, 80 of them shown for 0.02 s, and 3 all in Latin letters ("Yes." 5 s, "I'm
+    not afraid to die.", "Oh, oh, oh"); 12 more sounds alone are far from any line of the translation and 2 are calls
+    (哎！ "hey!", 嘿。 "hey."). The human Cantonese subtitles have a line with words over 8 of the 101: 4 the
+    transcript has in the line beside, and 4 it has nowhere, a sound (啊！ "ah!", 嗯。 "mm.") written where the words
+    were missed. "Okay.", 0.18 s, stays: the end of the line before's translation overlaps it by 0.12 s. No other
+    saved transcript loses a line all in Latin letters: "Oh." in Another World's first 30 minutes and "No." stay, their
+    translations English; in all of them, those with a line of the translation over them ("OK", "HA3", "APP", "But.",
+    an English lyric) stay too. A line the rule leaves out keeps
+    its words in transcript.json, as a song's do; on the film no kept line's word times changed."""
     if not cues or not lines:
         return []
     said, translated = _overlaps(words, cues)
