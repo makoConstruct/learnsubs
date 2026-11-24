@@ -723,6 +723,12 @@ class FilmTest(unittest.TestCase):
         self.assertEqual([n["name"] for n in self.record()["names"]], ["人鬼", "人鬼大神"])
         self.assertEqual(cut(lang.tokenize, "求人鬼大神幫我。")[:7], "求|人鬼大神|")
 
+    def test_a_term_quoted_once_that_the_model_lists_is_declined_only_as_the_list_has_it(self):
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
+        self.film(GHOST, [*GHOST_WRITTEN, (30000, 31000, "「健次」來了。")], lang=YUE, tr_language="zh")  # Kenji's here
+        self.assertEqual([d for d in self.record()["declined"] if d["name"] == "健次"],
+                         [{"name": "健次", "by": "translation", "how": ["model", "quotes"], "why": "not in the film's lines"}])
+
     def test_what_the_model_is_asked_of_a_chinese_translation(self):
         """The names in its lines, as the film's lines are asked about, with Chinese's name; and the words still
         guessed once its names are words."""

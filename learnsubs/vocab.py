@@ -689,6 +689,7 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
         by_model, (terms, once) = [n for a in answers for n in a or ()], quoted(written)
         from_tr, unfit = accepted(reader, by_model + terms, "\n".join(lines), {}, titles_only=True)
         marked = terms + [n["name"] for n in once]
+        once = [n for n in once if n["name"] not in by_model]  # the model's list has it: declined, if at all, as listed
         how = {n["name"]: [h for h, of in (("model", by_model), ("quotes", marked)) if n["name"] in of]
                for n in [*once, *unfit, *({"name": name} for name in from_tr)]}
         declined += [{"name": n["name"], "by": "translation", "how": how[n["name"]], "why": n["why"]}
