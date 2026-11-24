@@ -721,7 +721,10 @@ def text(c: dict) -> str:
         limit_text = f"{ch.get('op')} {number(ch.get('threshold'))}" if ch.get("threshold") is not None else "(no limit)"
         out.append(f"  {'pass' if ch.get('pass') else 'FAIL'}  {scope:<22} {ch['name']:<22} {number(ch.get('value')):>9} "
                    f"{limit_text}" + ("" if ch.get("applies", True) else "  (reported only)"))
-        out += [f"        {line}" for line in ch.get("detail") or []]  # stray.unheard's lines
+        detail = ch.get("detail") or []  # stray.unheard's lines, as an invariant's are listed
+        out += [f"        {line}" for line in detail[:8]]
+        if len(detail) > 8:
+            out.append(f"        ... and {len(detail) - 8} more (--json has them all)")
     out.append("")
     cmp = c["compare"]
     if not cmp:

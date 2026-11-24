@@ -990,21 +990,26 @@ one class (the invented text's substitutions are deletions now). The Last Dance 
 
 **Lines nobody would subtitle** (2026-11-24; `transcribe.stray_lines`, `yue.cry`, `zh.cry`). A transcript line that
 no line of the translation overlaps (by the song rule's measure, once fragments are joined) is left out when it is
-sounds alone, or all in Latin letters in a language not written in them, but only inside translated dialogue (a line
-of the translation ends within 60 s before it and one starts within 60 s after it, `STRAY_GAP_S`), and Latin letters
-only where the translation's own lines are mostly in other letters. Kept as well: a call alone (嘿, 哎, 欸, 誒 "hey,
-eh", as 喂 "hey" is), and a sound that ends in a question mark (啊？ "what?", a reply).
+sounds alone, or all in Latin letters in a language not written in them, but only where the song rule finds the
+translation a whole one and inside translated dialogue (from the end of its line before to the start of its line
+after is 90 s at most, `STRAY_GAP_S`), and Latin letters only where the translation's own lines are mostly in other
+letters. Kept as well: a call, one to a clause (嘿！, 嘿，嘿。, 哎, 欸, 誒 "hey, eh", as 喂 "hey" is; 嘿嘿 "heh heh" is a
+laugh), and a sound that ends in a question mark (啊？ "what?", a reply).
 
 On Another World's whole-film transcript, replayed offline from its kept chunks against its Chinese translation: 104
 of 1,251 lines go, 101 of sounds alone (most of them 嗯 "mm" or 啊 "ah" alone, the rest repeated or mixed: 嗯。啊。呃。嗯,
 哎哎哎！哈！) and the 3 lines of English the recogniser invented ("Yes." shown 5 s, "I'm not afraid to die.", "Oh, oh,
 oh"); every other line keeps its text and time. Lines under 0.5 s: 199 to 109; units with no translation line: 163 to
 59, as the run paired them. "Okay." (53:02, 0.18 s) stays: the end of the line before's translation overlaps it by
-0.12 s. The first build, without the three conditions above, left out 118: the window keeps 12 sounds alone far from
-any line of the translation (4 before its first line, 8 in gaps of 70 s or more); calls keep 2 (哎！, 嘿。); none of
-the film's lines that went ends in a question mark. The window was chosen from the film: of those 118, 30 go at 10 s,
-55 at 20 s, 82 at 30 s, 106 at 60 s and 114 at 120 s; "Yes." needs 20 s, "I'm not afraid to die." (49 s after the
-last line of the translation) 60 s; a forced track with a line every 400 s would need about 200 s. Against
+0.12 s. The first build, without the conditions above, left out 118: the window keeps 12 sounds alone (4 before the
+translation's first line, 8 in gaps of 93.0 and 102.6 s); calls keep 2 (哎！, 嘿。); none of the film's lines that went
+ends in a question mark. The window was chosen from the film, by the gap each of those 118 lies in: at 20 s 35 go, at
+30 s 49, at 60 s 89, at 90 s 106, at 120 s and 180 s 114. "Oh, oh, oh" is in a gap of 5.4 s, "Yes." 13.6 s, "I'm not
+afraid to die." 60.1 s. Each side of 90 s: the widest gap in, 74.2 s, and the narrowest out, 93.0 s. A part the
+translation skips (393 s) and a forced track's lines 400 s apart are far outside it; a sparse track with lines 60 to
+90 s apart or closer is inside it, and the song rule finds it no whole translation (a made-up film of 20 minutes, a
+sound every 40 s and "Sorry." every 100 s: with the window alone, a track every 90 s would lose 35 lines, 10 of them
+"Sorry.", and every 60 s 38, 11; with both, none). Against
 CantoCaptions' human file: of its 12 lines of a sound alone, one loses the transcript's line (where the transcript
 wrote 嗯 for another sound); it has a line with words over 8 of the 104. In 4 the transcript has those words in the
 line beside; in the other 4 the line left out was the only transcript line there, a sound written where the words were

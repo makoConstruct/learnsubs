@@ -341,6 +341,17 @@ class InvariantTest(Temp):
         self.assertTrue(lines[at].endswith("1 (no limit)  (reported only)"), lines[at])
         self.assertEqual(lines[at + 1], "        0:06.0 啊！  |  the subtitles' line 0:06.0: はい")
 
+    def test_a_long_list_of_stray_lines_is_cut_as_an_invariant_s_is(self):
+        job = film(self.run)
+        dropped = job.put("transcribe", "transcript")["tracks"][0]["items"]
+        dropped += [item(9 + k, 6000 + 20 * k, 6020 + 20 * k, "啊！",
+                         {"why": "cry: sounds alone that no line of the translation overlaps"}) for k in range(10)]
+        job.write()
+        lines = score.text(self.scored()).splitlines()
+        at = next(k for k, l in enumerate(lines) if "stray.unheard" in l)
+        self.assertEqual(lines[at + 8:at + 10], ["        0:06.1 啊！  |  the subtitles' line 0:06.0: はい",
+                                                 "        ... and 2 more (--json has them all)"])
+
     def test_a_song_line_dropped_over_a_subtitle_s_lyric_is_no_lost_dialogue(self):
         # Alice and Steve S01E01 27:33.6-28:00.0: the transcript's lines of the final song, left out as a song, over
         # the subtitles' lyrics of it, which aren't dialogue; and 27:19.7, the transcriber's "Um…" swept into the

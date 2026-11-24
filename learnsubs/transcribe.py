@@ -67,7 +67,8 @@ SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stret
 # oh" (87:33) is in a gap of 5.4 s, "Yes." (7:44) of 13.6 s, "I'm not afraid to die." (78:09) of 60.1 s. Each side of
 # 90 s: the widest gap in, 74.2 s (4 sounds at 50:04-50:47), and the narrowest out, 93.0 s (4 at 105:02-106:17), then
 # 102.6 s (4 at 33:31-34:19). A part the translation skips (393 s in the tests) and a forced track's lines 400 s apart
-# are far outside; a sparse track whose lines are closer is no whole translation, and nothing is left out by it.
+# are far outside; a sparse track whose lines are 90 s apart or closer is inside, but no whole translation, and
+# nothing is left out by it (transcript_lines).
 STRAY_GAP_S = 90.0
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
 # A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no

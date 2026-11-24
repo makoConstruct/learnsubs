@@ -68,10 +68,11 @@ say a song plays is not sent, and a stretch of five or more transcript lines ove
 lines are in such stretches: the translation isn't a whole one). So is a line no translation line
 overlaps that is sounds alone (嗯 "mm", 啊 "ah": the language's `cry`, Chinese's; not a call, 嘿 "hey",
 nor a sound that asks, 啊？) or, in a language not written in Latin letters, all in them ("Yes." in a
-Cantonese film), once fragments are joined (`transcribe.stray_lines`). It is skipped without a
-translation, far from one (no translation line within 60 s either side: a part it doesn't translate, a
-forced track), and, for Latin letters, when the translation's own lines are mostly Latin (English
-subtitles leave English said in the film without a line). Nor is text on the screen:
+Cantonese film), once fragments are joined (`transcribe.stray_lines`). It is skipped without a whole
+translation (as songs are), for a line in a gap of more than 90 s between the translation's lines either
+side of it (a part it doesn't translate, the film's opening), and, for Latin letters, when the
+translation's own lines are mostly Latin (English subtitles leave English said in the film without a
+line). Nor is text on the screen:
 a translation line all in capitals ("THE PREVIOUS DAY"; two different words or more, in a file
 not written in capitals throughout: `text.on_screen`) makes no cut, supports nothing heard and
 is no translation of what is said under it, though it is shown and paired as any line. This is separate from the full-audio,
