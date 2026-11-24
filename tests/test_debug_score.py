@@ -120,7 +120,10 @@ class CardTest(Temp):
     def test_the_job_s_checks_the_comparison_and_the_spend_are_reported(self):
         film(self.run).write()
         c = self.scored()
-        self.assertEqual(c["checks"], [{"stage": "align", "variant": "subtitles", "translation": None, **FIT}])
+        self.assertEqual(c["checks"], [{"stage": "align", "variant": "subtitles", "translation": None, **FIT},
+                                       {"stage": "transcribe", "variant": "transcript", "translation": None,
+                                        "name": "stray.unheard", "value": 0, "op": "", "threshold": None,
+                                        "applies": False, "pass": True, "detail": []}])
         cmp = c["compare"]
         self.assertEqual({k: cmp[k] for k in ("disagreements", "different", "only-written", "only-heard", "equal",
                                               "homophones", "heard_frac", "dt_abs_p90_ms")},
@@ -141,8 +144,7 @@ class CardTest(Temp):
         self.assertEqual([i["name"] for i in c["invariants"]], [
             "the bundle is valid", "no stage failed", "no source line over 7 s",
             "nothing unsaid in shown text or words", "no overlap alignment made",
-            "no song line dropped over a subtitle's dialogue line",
-            "no stray line dropped over a subtitle's dialogue line nothing kept is heard under"])
+            "no song line dropped over a subtitle's dialogue line"])
         self.assertEqual((c["status"], c["against"]), (0, None))
 
     def test_a_job_recorded_before_a_number_was_there_reads_as_not_having_it(self):
@@ -213,11 +215,9 @@ class CardTest(Temp):
         job.write()
         c = self.scored()
         self.assertIsNone(c["compare"])
-        self.assertEqual(c["invariants"][-2:], [
-            {"name": "no song line dropped over a subtitle's dialogue line", "pass": True,
-             "detail": ["not told: the run isn't of both sources"]},
-            {"name": "no stray line dropped over a subtitle's dialogue line nothing kept is heard under", "pass": True,
-             "detail": ["not told: the run isn't of both sources"]}])
+        self.assertEqual(c["invariants"][-1], {"name": "no song line dropped over a subtitle's dialogue line",
+                                               "pass": True, "detail": ["not told: the run isn't of both sources"]})
+        self.assertNotIn("stray.unheard", [ch["name"] for ch in c["checks"]])
         self.assertIn("SOURCES COMPARED: not compared", score.text(c))
 
 
@@ -322,7 +322,7 @@ class InvariantTest(Temp):
         self.assertEqual(self.failed(self.scored()), {"no song line dropped over a subtitle's dialogue line": [
             "0:04.0 どこへ  |  the subtitles' line 0:03.5: どこへ行きますか"]})
 
-    def test_a_stray_line_dropped_where_nothing_kept_is_heard_under_a_subtitle_s_line_fails(self):
+    def test_a_stray_line_dropped_where_nothing_kept_is_heard_under_a_subtitle_s_line_is_counted(self):
         # Another World 55:46: the transcript's 啊！ "ah!" left out as sounds alone, where the human subtitles have a
         # line with words the transcript heard nowhere; 25:14, its 嗯。 "mm." under a line the line before it has
         job = film(self.run)
@@ -330,9 +330,16 @@ class InvariantTest(Temp):
         dropped.append(item(9, 6000, 6020, "啊！", {"why": "cry: sounds alone that no line of the translation overlaps"}))
         dropped.append(item(10, 3500, 3520, "嗯。", {"why": "cry: sounds alone that no line of the translation overlaps"}))
         job.write()
-        self.assertEqual(self.failed(self.scored()), {
-            "no stray line dropped over a subtitle's dialogue line nothing kept is heard under": [
-                "0:06.0 啊！  |  the subtitles' line 0:06.0: はい"]})
+        c = self.scored()
+        self.assertEqual(self.failed(c), {})  # reported, not an invariant: the recogniser's miss, not the rule's
+        (ch,) = [ch for ch in c["checks"] if ch["name"] == "stray.unheard"]
+        self.assertEqual((ch["value"], ch["pass"], ch["detail"]), (1, True, ["0:06.0 啊！  |  the subtitles' line 0:06.0: はい"]))
+        self.assertEqual((score.numbers(c)["check.transcript.stray.unheard"],
+                          score.measure("check.transcript.stray.unheard")), (1, (None, 0, 0)))
+        lines = score.text(c).splitlines()
+        at = next(k for k, l in enumerate(lines) if "stray.unheard" in l)
+        self.assertTrue(lines[at].endswith("1 (no limit)  (reported only)"), lines[at])
+        self.assertEqual(lines[at + 1], "        0:06.0 啊！  |  the subtitles' line 0:06.0: はい")
 
     def test_a_song_line_dropped_over_a_subtitle_s_lyric_is_no_lost_dialogue(self):
         # Alice and Steve S01E01 27:33.6-28:00.0: the transcript's lines of the final song, left out as a song, over
@@ -391,7 +398,7 @@ class InvariantTest(Temp):
         self.assertEqual(code, 1)
         lines = out.splitlines()
         self.assertEqual(lines[1], "SCORE: 1 INVARIANT FAILED")
-        at = lines.index("INVARIANTS: 6 pass, 1 fail")
+        at = lines.index("INVARIANTS: 5 pass, 1 fail")
         self.assertEqual(lines[at + 1:at + 4], ["  FAIL  nothing unsaid in shown text or words (2)",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'"])
@@ -566,9 +573,9 @@ class CommandTest(Temp):
         lines = out.splitlines()
         self.assertEqual(lines[0], "film job 2 (2026-11-16 10:02 UTC, done), against job 1")
         self.assertEqual(lines[1], "SCORE: ok")
-        for heading in ("INVARIANTS: 7 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
+        for heading in ("INVARIANTS: 6 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
                         "are only reported", "RULES (what each decided; `decisions RUN --rule=NAME` lists them)",
-                        "CHECKS: 1 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
+                        "CHECKS: 2 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
             self.assertIn(heading, lines)
         self.assertEqual([line for line in lines if len(line) > 120], [])
         self.assertIn("  subtitles        5      5     0       1    2.00s     1            1            0       0      0",

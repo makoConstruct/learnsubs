@@ -1009,7 +1009,8 @@ CantoCaptions' human file: of its 12 lines of a sound alone, one loses the trans
 wrote 嗯 for another sound); it has a line with words over 8 of the 104. In 4 the transcript has those words in the
 line beside; in the other 4 the line left out was the only transcript line there, a sound written where the words were
 missed (啊！ "ah!" under a crowd's two cheers and under a name called, 嗯 "mm" under another name called). The scorecard
-now fails a run on such a line (a line of the subtitles over a stray line left out that no kept line is heard under).
+reports such lines as `stray.unheard`, a check with no limit that lists them (a line of the subtitles over a stray
+line left out that no kept line is heard under): a recogniser's miss the rule can't repair, so it fails nothing.
 
 The sounds are `yue._CRIED`: the conventions' interjections, 啊 呀 哇, 呃 "uh" and 哈 "ha"; not 喂 "hey", a call human
 subtitles keep as a line of its own, nor 嗱 "here, look" or 吓 "huh?". Other saved transcripts: Link Click S01E01–S01E03

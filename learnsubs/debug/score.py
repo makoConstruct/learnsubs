@@ -221,12 +221,35 @@ def rules(r: Reading, decided: list[dict]) -> dict:
 
 def checks(r: Reading) -> list[dict]:
     """The checks the job noted, in order, each with its stage; a transcript's untimed.words, where the aligner timed
-    its words, as aligner_untimed counts them."""
+    its words, as aligner_untimed counts them; and in a run of both sources, stray.unheard (unheard_strays)."""
     out = [{"stage": s["id"], "variant": s["variant"], "translation": s["translation"], **c}
            for s in r.stages for c in s.get("checks") or []]
     for c in out:
         if c["name"] == "untimed.words" and (n := aligner_untimed(r, c["variant"])) is not None:
             c.update({"value": n, "pass": n <= c["threshold"]})
+    if all(v in r.variants for v in ("subtitles", "transcript")):
+        lost = unheard_strays(r)
+        out.append({"stage": "transcribe", "variant": "transcript", "translation": None, "name": "stray.unheard",
+                    "value": len(lost), "op": "", "threshold": None, "applies": False, "pass": True, "detail": lost})
+    return out
+
+
+def unheard_strays(r: Reading) -> list[str]:
+    """The transcript's lines left out as sounds alone or Latin letters (transcribe.stray_lines) over a line of the
+    supplied subtitles that no kept transcript line is heard under, each as text: where what was said is heard nowhere
+    in the transcript, which wrote a sound for it, a recogniser's miss the rule can't repair (Another World, 2026-11-24:
+    4 such sounds under words, and one under a sound the subtitles write otherwise). Reported, not a limit: a line
+    beside the one that has the words (嗯。 "mm." at 25:14) is not one."""
+    said = [i for i in r.items("subtitles.src.lines") if not sung(i["text"])]
+    heard = r.items("transcript.src.lines")
+    meet = lambda a, b: min(a["t1"], b["t1"]) - max(a["t0"], b["t0"]) > 0
+    out = []
+    for d in r.items("transcript.dropped"):
+        if (d["attrs"].get("why") or "").split(":")[0] not in ("cry", "latin"):
+            continue
+        if over := [i for i in said if meet(i, d) and not any(meet(i, h) for h in heard)]:
+            out.append(f"{clock(d['t0'])} {query.flat(d['text'])}  |  the subtitles' line {clock(over[0]['t0'])}: "
+                       f"{query.flat(over[0]['text'])}")
     return out
 
 
@@ -335,27 +358,19 @@ def invariants(r: Reading, c: dict) -> list[dict]:
     say("no overlap alignment made",
         [f"{v} {clock(x['t0'])} over the next by {x['by_ms']} ms: {x['text']}  |  {x['next']}"
          for v, s in c["sources"].items() for x in s["detail"]["overlaps_made"]])
-    stray = "no stray line dropped over a subtitle's dialogue line nothing kept is heard under"
     if all(v in c["sources"] for v in ("subtitles", "transcript")):
         said = [i for i in r.items("subtitles.src.lines") if not sung(i["text"])]  # a lyric line is no dialogue
-        heard = r.items("transcript.src.lines")
-        meet = lambda a, b: min(a["t1"], b["t1"]) - max(a["t0"], b["t0"]) > 0
-        lost = {"song": [], "cry": [], "latin": []}
+        lost = []
         for d in r.items("transcript.dropped"):
-            why = (d["attrs"].get("why") or "").split(":")[0]
-            if why not in lost:
+            if not (d["attrs"].get("why") or "").startswith("song"):
                 continue
-            # A line of sounds or Latin letters left out (transcribe.stray_lines) loses something only where no line
-            # kept is heard under the subtitle's line either: Another World's 嗯。 at 25:14 is beside the line that has it
-            over = [i for i in said if meet(i, d) and (why == "song" or not any(meet(i, h) for h in heard))]
+            over = [i for i in said if min(i["t1"], d["t1"]) - max(i["t0"], d["t0"]) > 0]
             if over:
-                lost[why].append(f"{clock(d['t0'])} {query.flat(d['text'])}  |  the subtitles' line "
-                                 f"{clock(over[0]['t0'])}: {query.flat(over[0]['text'])}")
-        say("no song line dropped over a subtitle's dialogue line", lost["song"])
-        say(stray, lost["cry"] + lost["latin"])
+                lost.append(f"{clock(d['t0'])} {query.flat(d['text'])}  |  the subtitles' line {clock(over[0]['t0'])}: "
+                            f"{query.flat(over[0]['text'])}")
+        say("no song line dropped over a subtitle's dialogue line", lost)
     else:
         say("no song line dropped over a subtitle's dialogue line", [], "not told: the run isn't of both sources")
-        say(stray, [], "not told: the run isn't of both sources")
     return out
 
 
@@ -428,6 +443,7 @@ MEASURES = {
     "check.alignment.fit": ("higher", 0.05, 0),  # the share of lines whose shift agrees with their neighbours'
     "check.alignment.confidence": (None, 0, 0),  # whether the aligner's model would have written it: not timing
     "check.alignment.unwritten": (None, 0, 0),
+    "check.stray.unheard": (None, 0, 0),  # a sound left out where the transcript missed what was said: reported
     "check.alignment.local_fit": ("higher", 0.05, 0),  # the least share of 40 lines in a row that fit their shift
     "check.alignment.before_cue": ("lower", 0.02, 0),  # lines first found before their cue: mostly wrong when checked
     "check.coverage": ("higher", 0.02, 0),  # the translation's lines over the source's
@@ -705,6 +721,7 @@ def text(c: dict) -> str:
         limit_text = f"{ch.get('op')} {number(ch.get('threshold'))}" if ch.get("threshold") is not None else "(no limit)"
         out.append(f"  {'pass' if ch.get('pass') else 'FAIL'}  {scope:<22} {ch['name']:<22} {number(ch.get('value')):>9} "
                    f"{limit_text}" + ("" if ch.get("applies", True) else "  (reported only)"))
+        out += [f"        {line}" for line in ch.get("detail") or []]  # stray.unheard's lines
     out.append("")
     cmp = c["compare"]
     if not cmp:
