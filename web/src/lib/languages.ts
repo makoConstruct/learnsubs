@@ -3,6 +3,7 @@
  * pipeline can transcribe and align (learnsubs/langs/). Translation languages are the ones a viewer can read
  * glosses in. */
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
+import spokenNamesTable from './spoken-names.json' with { type: 'json' };
 import type { HanScript } from './learnsub/v3';
 
 /** A reading aid of a spoken language, as its record has it: `id` names its label in the catalogue (site.reading.<id>),
@@ -207,11 +208,43 @@ export function scriptLabel(script: string, locales: string | readonly string[] 
 	try { return first.toLocaleUpperCase(locales) + rest.join(''); } catch { return first.toUpperCase() + rest.join(''); }
 }
 
-/** Languages' names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
-export function languageList(codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') {
-	const names = codes.map((code) => languageName(code)).sort((a, b) => a.localeCompare(b, displayLocales()));
+/** Names in alphabetical order as a list in the site's language: 'French, Japanese and Russian' (or 'or'). */
+function nameList(names: string[], type: 'conjunction' | 'disjunction') {
+	names.sort((a, b) => a.localeCompare(b, displayLocales()));
 	try { return new Intl.ListFormat(displayLocales(), { type }).format(names); } catch { return names.join(', '); }
 }
+/** Languages' names (languageName) in alphabetical order as a list in the site's language: 'French, Japanese and
+ * Russian' (or 'or'). */
+export const languageList = (codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
+	nameList(codes.map((code) => languageName(code)), type);
+
+/** A spoken language's name as one: 'long' where it stands alone as a choice or a label ("Chinese (Mandarin)", which
+ * sorts beside "Chinese"), 'short' inside a sentence or a joined list ("Mandarin"). */
+export type NameForm = 'long' | 'short';
+/** spoken-names.json: for a spoken language Intl names wrongly as one (Mandarin, which it calls only "Chinese"), its
+ * names in each language the site is shown in, keyed by catalogue code, plus 'en' and 'sr-Latn'. */
+const SPOKEN_NAMES: Record<string, Record<string, Record<NameForm, string>>> = spokenNamesTable.names;
+/** The table's name of spoken `code` in the language of `tag` ('zh-Hant', 'yue-Hant', 'sr-Latn'): `tag`'s entry, else
+ * that of `tag` without its last subtag, repeatedly ('zh-Hans' → 'zh', 'yue-Hant' → 'yue'). Undefined where the table
+ * has no entry for either: no English fallback, which spokenName adds. */
+export function spokenNameIn(code: string, tag: string, form: NameForm): string | undefined {
+	const names = Object.hasOwn(SPOKEN_NAMES, code) ? SPOKEN_NAMES[code] : undefined;
+	if (!names) return undefined;
+	for (let subtags = tag.split('-'); subtags.length; subtags = subtags.slice(0, -1)) {
+		const key = subtags.join('-');
+		if (Object.hasOwn(names, key)) return names[key][form];
+	}
+	return undefined;
+}
+/** A spoken language's name in the site's language, as the language a film's speech is in (design part 6): the table's
+ * (spokenNameIn, for the site's tag, else English's) for a language Intl names wrongly as one ('Chinese (Mandarin)',
+ * short 'Mandarin'), languageName for any other. languageName stays for a language text is written in. */
+export const spokenName = (code: string, form: NameForm = 'long'): string =>
+	spokenNameIn(code, displayLocale, form) ?? spokenNameIn(code, 'en', form) ?? languageName(code);
+/** Spoken languages' short names (spokenName) in alphabetical order as a list in the site's language, as languageList:
+ * 'Cantonese, Japanese, or Mandarin'. */
+export const spokenList = (codes: readonly string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
+	nameList(codes.map((code) => spokenName(code, 'short')), type);
 
 /** Without diacritics: 'Māori' and 'Français' are often typed 'Maori' and 'Francais'. */
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');

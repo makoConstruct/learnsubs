@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
 import registry from '../../../learnsubs/langs/languages.json' with { type: 'json' };
+import table from './spoken-names.json' with { type: 'json' };
 import site from './i18n/messages/en/site.json' with { type: 'json' };
 import { LANGUAGES, READING_AIDS, SPOKEN, catalogueOf, isChinese, isRegion, isRtl, hasLlmAids, fitsAsTranslation, isTranslationLanguage, langTag, languageFromName, languageName, languageNames, normalizeLanguage, parseTranslationTag, readerScriptOf,
-	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, timedByAligner, transcriberOf, translationKey, translationTag } from './languages';
+	regionOfTag, sameTranslation, scriptFont, scriptLabel, scriptOfTag, setDisplayLocale, spokenList, spokenName, timedByAligner, transcriberOf, translationKey, translationTag } from './languages';
 
 const english: Record<string, string> = site;
 
@@ -211,5 +213,41 @@ describe('what a track may call Cantonese', () => {
 		expect(languageFromName('广东话')).toBe('yue');
 		expect(languageFromName('中文(粤语)')).toBe('yue'); // "Chinese (Cantonese)": yue's names are tried before zh's
 		expect(languageFromName('国语')).toBe('zh'); // "Mandarin"
+	});
+});
+
+describe('a spoken language\'s name (spoken-names.json)', () => {
+	const names: Record<string, { long: string; short: string }> = table.names.zh;
+	/** The site's catalogues: the files of i18n/messages (en is a directory of files, not one). */
+	const catalogueCodes = readdirSync(new URL('./i18n/messages/', import.meta.url), { withFileTypes: true })
+		.filter((f) => f.isFile() && f.name.endsWith('.json')).map((f) => f.name.slice(0, -'.json'.length));
+	afterEach(() => setDisplayLocale('en'));
+
+	it('names Mandarin as a spoken language in the site\'s language', () => {
+		expect(spokenName('zh')).toBe('Chinese (Mandarin)');
+		expect(spokenName('zh', 'short')).toBe('Mandarin');
+		// Chinesisch "Chinese"; 中文（普通话）"Chinese (Putonghua)" simplified, then traditional; mandarinski kineski
+		// "Mandarin Chinese" in Latin, then Cyrillic; 'xx', a tag the table has no entry for, falls back to English.
+		for (const [tag, long, short] of [['de', 'Chinesisch (Mandarin)', 'Mandarin'], ['zh-Hans', '中文（普通话）', '普通话'],
+			['zh-Hant', '中文（普通話）', '普通話'], ['yue-Hant', '中文 (普通話)', '普通話'], ['sr-Latn', 'mandarinski kineski', 'mandarinski kineski'],
+			['sr', 'мандарински кинески', 'мандарински кинески'], ['xx', 'Chinese (Mandarin)', 'Mandarin']] as const) {
+			setDisplayLocale(tag);
+			expect(spokenName('zh'), tag).toBe(long);
+			expect(spokenName('zh', 'short'), tag).toBe(short);
+		}
+	});
+	it('names every other spoken language as languageName does', () => {
+		for (const code of SPOKEN.filter((c) => c !== 'zh')) expect(spokenName(code)).toBe(languageName(code));
+	});
+	it('has both forms for every catalogue, and no comma in a name', () => {
+		expect(catalogueCodes.length).toBeGreaterThan(70);
+		for (const code of [...catalogueCodes, 'en', 'sr-Latn']) {
+			const entry = names[code];
+			expect(entry?.long, code).toBeTruthy(); expect(entry?.short, code).toBeTruthy();
+			expect(/[,،，]/.test(entry.long + entry.short), code).toBe(false);
+		}
+	});
+	it('lists spoken languages by their short names', () => {
+		expect(spokenList(['zh', 'yue', 'ja'], 'disjunction')).toBe('Cantonese, Japanese, or Mandarin');
 	});
 });

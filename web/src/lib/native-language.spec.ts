@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { languageNames } from './native-language.svelte.ts';
+import { languageNames, spokenNames } from './native-language.svelte.ts';
 import { setLatinScript } from './picked.svelte.ts';
 
 describe('a language\'s own name', () => {
@@ -29,6 +29,14 @@ describe('a language\'s own name', () => {
 		expect(hongKong).toMatch(/^\p{Script=Han}+$/u);
 		expect(languageNames('yue')).toEqual({ own: hongKong, english: 'Cantonese' });
 		expect(languageNames('de').own).toBe('Deutsch');
+	});
+});
+
+describe('a spoken language\'s own name', () => {
+	it('is the table\'s for Mandarin, and languageNames\' for the rest', () => {
+		// 普通话 "Putonghua", Mandarin's name in simplified Chinese; the site is in English.
+		expect(spokenNames('zh')).toEqual({ own: '普通话', english: 'Mandarin', site: 'Mandarin' });
+		expect(spokenNames('ja')).toEqual({ ...languageNames('ja'), site: 'Japanese' });
 	});
 });
 
