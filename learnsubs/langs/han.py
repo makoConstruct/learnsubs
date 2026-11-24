@@ -32,7 +32,7 @@ proposed and did not apply. Where they differ from its code:
   characters right and 14 wrong; narrowing 大 changed neither count (no 嚇大 or 吓大 occurs in them), and rule 12's
   five characters, guarded after wider text (see the rule), made 35 more right and none wrong.
 With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
-Rules 13 and 14 (2026-11-24, work/p3/c1 of the Another World audit) write 返 "back" and 噉 "like this, then", which
+Rules 13 and 14 (2026-11-24, work/another-world-cc/p3/c1 of the Another World audit) write 返 "back" and 噉 "like this, then", which
 Qwen never writes (翻 and 咁 for them), without the reader's tone (ToJyutping reads 翻 faan1 in 翻譯 "translate" too,
 and on HKCanCor 咁 read gam3 is 咁 at only 14% of places): 返 but in the words of 翻 "turn over" (_TURN), and 噉 by
 what stands round it (_GAM_FOLLOWED). On text that writes the pairs apart, merged first as Qwen writes them, the

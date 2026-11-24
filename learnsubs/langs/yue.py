@@ -172,7 +172,7 @@ def follows_table(lines: list[str]) -> bool:
     """Whether `lines` write their sentence-final particles as CantoCaptions' table does, so that the character tells
     the tone: they write a particle only the table has (_TABLE_ONLY: 𠸏 ge2, 𠻺 aa6, 𡁜 wo5...), both 喇 laa3 and 啦
     laa1 with the rarer at least a tenth of the two, and 啊 aa3 more often than 呀, the table's aa4. Measured 2026-11-24
-    (work/p3/c2): CantoCaptions' Another World (the film: 𠸏 14, 喇 71 and 啦 58, 啊 278 and 呀 11) does, and so does its
+    (work/another-world-cc/p3/c2): CantoCaptions' Another World (the film: 𠸏 14, 喇 71 and 啦 58, 啊 278 and 呀 11) does, and so does its
     30-minute clip; none of four Qwen transcripts (no 喇, nor any of those characters); nor HKCanCor (𠸏 383, but 喇
     1,669 and 啦 7: its 喇 is both), UD Cantonese-HK (𠿪 2 and 喇 and 啦, but 呀 282 and 啊 none), Tatoeba, HKEval,
     WSYue-eval or rime-cantonese's lists, each failing one or more."""
@@ -872,7 +872,7 @@ _OTHER = re.compile(r"[\u0e00-\u0e7f\u0400-\u04ff\u3040-\u30ff\uac00-\ud7af\u060
 # G3's tokens: a Latin word, a digit, a Han character
 _SAID = re.compile(r"[A-Za-z][A-Za-z']*|\d|[\u3400-\u9fff\U00020000-\U0003ffff々〇]")
 MAX_SAID_PER_S = 9.0  # G3: Cantonese dialogue runs at about 4 to 7 syllables a second
-# G4 (2026-11-24, work/p3/c3): a chunk in Mandarin, which Qwen wrote over crying and shouting in Another World where
+# G4 (2026-11-24, work/another-world-cc/p3/c3): a chunk in Mandarin, which Qwen wrote over crying and shouting in Another World where
 # Cantonese of other words was said (太恐怖了！奶奶，你別過來！ "so scary! Grandma, don't come here!"): a word only Mandarin
 # writes (_MANDARIN) and none only Cantonese writes (_CANTONESE). Mandarin's: 了 closing a clause, 別 "don't", 不
 # negating as Mandarin does (不！, 不要, 不是, 離不開), 的, 是, 在, 這, 那, 沒, 們, each outside the words Cantonese writes

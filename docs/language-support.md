@@ -779,7 +779,7 @@ made after mixes the measure's change with the pipeline's; re-run the older job'
 (`run.compare_sources` on its job directory, then `bundle.build`: `work/another-world-cc/p4/scripts/rerun_compare.py`). The
 readings of which pairs are interjections, particles or homophones are a non-fluent reader's, Claude's.
 
-**Three spellings against a human text** (2026-11-24, `work/p3/c1/` of the Another World fix round). CantoCaptions'
+**Three spellings against a human text** (2026-11-24, `work/another-world-cc/p3/c1/` of the Another World fix round). CantoCaptions'
 written-Cantonese subtitles of Another World are the first human text of a film we transcribed (aw30: film 10:00 to
 40:00, 3,634 characters). Qwen never writes 返 "back", 噉 "like this, then" or 畀 "give": it writes 翻 27 times (26 are
 返 in the human text, the 27th 推翻 "overthrow"), 咁 26 times (19 are 噉, 13 of them read gam3 where gam2 is said) and
@@ -814,7 +814,7 @@ throughout, so it cannot be right there by the measure (UD writes 畀 at 75 of 7
 waives that: 畀 shown and stored, while the copy the splitter and reader see keeps 俾 (yue's analysis copy), which needs
 a transcript's lines read as a transcript's, a decision carried with the source as its script is; not built.
 
-**Particles read by the table, in a file that follows it** (2026-11-24, `work/p3/c2/`). In CantoCaptions' files a
+**Particles read by the table, in a file that follows it** (2026-11-24, `work/another-world-cc/p3/c2/`). In CantoCaptions' files a
 particle's character tells its tone (喇 laa3, 啦 laa1, 呀 aa4), so where a supplied Cantonese file writes as they do,
 each particle of their table closing a clause is read as the table reads it (`yue._TABLE_READ`; not 下 or 罷, which are
 words too, nor where the two differ only in n and l, 呢 ne1; 嘅 before 呢 ga3, as their pairs table reads it). A file
@@ -837,7 +837,7 @@ Why the test matters: read by the table, HKCanCor's own gold Jyutping would lose
 嗎 maa3) for 542 gained. The counts compare a reading with the table's (the audit's check, with n and l, laa and la
 taken as one); whether a speaker says the table's tone was not checked by ear.
 
-**A chunk that drifts into Mandarin** (2026-11-24, `work/p3/c3/`). In crying and shouting stretches of aw30 Qwen wrote
+**A chunk that drifts into Mandarin** (2026-11-24, `work/another-world-cc/p3/c3/`). In crying and shouting stretches of aw30 Qwen wrote
 Mandarin no one said (the human text has other Cantonese words there): 32 characters of error in 5 places. Every chunk
 of four transcripts (aw30, The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s: 267 chunks) was
 measured three ways: Mandarin-only function words against Cantonese ones, the site's text-language check on the chunk
