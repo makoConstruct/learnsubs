@@ -157,7 +157,8 @@ uv run python -m learnsubs.debug corpus decisions [NAMES...] [--rule=NAME] [--ag
 words); each translation's units and pages; what every rule decided, counted; the job's checks; the two sources
 compared; the spend. Its invariants fail it outright: a valid bundle, no failed stage, no line over
 `transcribe.MAX_CUE_S`, nothing unsaid in shown text (brackets of either width, a speaker label, an invisible format
-character), no overlap alignment made, no transcript line dropped as a song over a dialogue line of the subtitles.
+character), no overlap alignment made, no transcript line dropped as a song over a dialogue line of the subtitles,
+and none dropped as sounds alone or Latin letters (`transcribe.stray_lines`) over one that no kept line is heard under.
 Every other number is compared with the job before it in the same run directory, unless the two were made from
 different inputs: `MEASURES` in `score.py` is the one table of which way is better for each and how far it may move
 the wrong way before the score says so. One of them is the debugger's own: the lines the bundle found no reason for

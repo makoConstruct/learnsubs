@@ -335,19 +335,27 @@ def invariants(r: Reading, c: dict) -> list[dict]:
     say("no overlap alignment made",
         [f"{v} {clock(x['t0'])} over the next by {x['by_ms']} ms: {x['text']}  |  {x['next']}"
          for v, s in c["sources"].items() for x in s["detail"]["overlaps_made"]])
+    stray = "no stray line dropped over a subtitle's dialogue line nothing kept is heard under"
     if all(v in c["sources"] for v in ("subtitles", "transcript")):
         said = [i for i in r.items("subtitles.src.lines") if not sung(i["text"])]  # a lyric line is no dialogue
-        lost = []
+        heard = r.items("transcript.src.lines")
+        meet = lambda a, b: min(a["t1"], b["t1"]) - max(a["t0"], b["t0"]) > 0
+        lost = {"song": [], "cry": [], "latin": []}
         for d in r.items("transcript.dropped"):
-            if not (d["attrs"].get("why") or "").startswith("song"):
+            why = (d["attrs"].get("why") or "").split(":")[0]
+            if why not in lost:
                 continue
-            over = [i for i in said if min(i["t1"], d["t1"]) - max(i["t0"], d["t0"]) > 0]
+            # A line of sounds or Latin letters left out (transcribe.stray_lines) loses something only where no line
+            # kept is heard under the subtitle's line either: Another World's 嗯。 at 25:14 is beside the line that has it
+            over = [i for i in said if meet(i, d) and (why == "song" or not any(meet(i, h) for h in heard))]
             if over:
-                lost.append(f"{clock(d['t0'])} {query.flat(d['text'])}  |  the subtitles' line {clock(over[0]['t0'])}: "
-                            f"{query.flat(over[0]['text'])}")
-        say("no song line dropped over a subtitle's dialogue line", lost)
+                lost[why].append(f"{clock(d['t0'])} {query.flat(d['text'])}  |  the subtitles' line "
+                                 f"{clock(over[0]['t0'])}: {query.flat(over[0]['text'])}")
+        say("no song line dropped over a subtitle's dialogue line", lost["song"])
+        say(stray, lost["cry"] + lost["latin"])
     else:
         say("no song line dropped over a subtitle's dialogue line", [], "not told: the run isn't of both sources")
+        say(stray, [], "not told: the run isn't of both sources")
     return out
 
 
