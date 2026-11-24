@@ -78,8 +78,11 @@ ENGINES = {
     # a word so cut out of a word the aligner timed takes its characters' share of that word's time
     # (source_timing.by_character); Mandarin's and every other language's words are as they were. 5: a word lying
     # across two guesses side by side that are each cut in parts is one (正|仆 and 街|嚟|㗎: 仆街 "bastard"), where
-    # the rarer character at the join is seldom a word alone and the word starts with no measure word (yue._across)
-    "align-chunks": "chunks-2 frames-1 words-5 han-1",
+    # the rarer character at the join is seldom a word alone and the word starts with no measure word (yue._across).
+    # letters-1 (here and for supplied subtitles): a Cantonese character pypinyin has no reading for is given letters
+    # in pinyin's (langs/yue.py _unread: 嗰 "that" ge, as pypinyin reads it before t2s makes it 𠮶; 㗎 gaa3 ga, its
+    # Jyutping as pinyin spells it; 𠸏 as 嘅 kai), and is timed by the aligner, not put beside its neighbours
+    "align-chunks": "chunks-2 frames-1 words-5 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
@@ -94,8 +97,8 @@ ENGINES = {
     # apart don't overlap as found, the one outside its own cue held; 6: a line the model didn't hear at the shift that
     # fits it best, or a sung one, votes in the shifts' running median as the heard lines around it do, not for its own
     # shift: ctc/engine.py estimate_offsets; 7: a last word the model didn't hear, found past its cue and into the next
-    # line's cue, is looked for inside its own); words, han: as for align-chunks
-    "align-subtitles": "shown-5 frames-7 words-5 han-1",
+    # line's cue, is looked for inside its own); words, han, letters: as for align-chunks
+    "align-subtitles": "shown-5 frames-7 words-5 han-1 letters-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under

@@ -174,7 +174,7 @@ class CardTest(Temp):
         """A transcript job in `lang` that noted untimed.words 0, its lines' words all matched (align.offsets), and
         (transcript) a transcript.json of three words, one with no score; returns the check as the scorecard has it."""
         job = FakeJob(self.run, n, variants=["transcript"], options={"lang": lang})
-        job.source("transcript", [(1000, 2000, "我哋走啦㗎。")])
+        job.source("transcript", [(1000, 2000, "我哋走啦，OK。")])
         noted = {"name": "untimed.words", "value": 0, "op": "<=", "threshold": 0, "pass": True}
         job.set("align", "transcript", checks=[noted])
         job.note("transcript", "align.offsets", stats={"timed_words": 3, "untimed_words": 0, "unmatched_cues": 0,
@@ -184,7 +184,7 @@ class CardTest(Temp):
             (self.run / f"job.{n}" / "transcript" / "transcript.json").write_text(json.dumps({"words": [
                 {"word": "我哋", "start": 1.0, "end": 1.3, "score": 0.6},
                 {"word": "走啦", "start": 1.3, "end": 1.6, "score": 0.0},
-                {"word": "㗎。", "start": 1.6, "end": 1.9, "score": None}]}, ensure_ascii=False), encoding="utf-8")
+                {"word": "OK。", "start": 1.6, "end": 1.9, "score": None}]}, ensure_ascii=False), encoding="utf-8")
         [check] = [c for c in self.scored(n, "none")["checks"] if c["name"] == "untimed.words"]
         return {k: check[k] for k in ("value", "pass")}
 
@@ -194,7 +194,7 @@ class CardTest(Temp):
         source_timing.asr_section counted such words noted 0 (The Last Dance, 2153 s to 2453 s: 0 where 22 of its 615
         words had no time of their own). The scorecard counts them in the job's transcript.json. Other languages, and
         a job whose directory is gone, are as noted."""
-        self.assertEqual(self.untimed_job(1, "yue"), {"value": 1, "pass": False})  # 㗎 "(particle)"; 走啦 scored 0.0
+        self.assertEqual(self.untimed_job(1, "yue"), {"value": 1, "pass": False})  # OK, a Latin word; 走啦 scored 0.0
         self.assertEqual(self.untimed_job(2, "zh"), {"value": 0, "pass": True})
         self.assertEqual(self.untimed_job(3, "yue", transcript=False), {"value": 0, "pass": True})
         self.assertEqual(self.untimed_job(4, "xx"), {"value": 0, "pass": True})  # a code with no language: as noted

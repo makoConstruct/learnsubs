@@ -218,23 +218,23 @@ class ChunkWordsTest(unittest.TestCase):
         self.assert_in_order(chunks, out)
 
     def test_a_word_the_aligner_cannot_time_is_put_between_its_neighbours(self):
-        # "Is it you? OK, let's go.": the particle 㗎 and "OK" have no letters for MMS's pinyin. Each lasts as long as a
-        # word of its characters may (1.0 s: 㗎 one character, OK's two letters one), straight after 咪; the rest of the
-        # time to 走 stays a pause.
-        out, _ = self.words([(0.0, 10.0, "你係咪㗎？OK，走啦。")], [(1.0, "niximi"), (5.0, "zoula")])
+        # "Is it Joe? OK, let's go.": "Joe" and "OK" have no letters for MMS's pinyin (Latin words). Each lasts as long
+        # as a word of its characters may (1.0 s: a character for each three letters), straight after 咪; the rest of
+        # the time to 走 stays a pause.
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？OK，走啦。")], [(1.0, "niximi"), (5.0, "zoula")])
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out[2:6]],
-                         [("咪", 1.24, 1.32, False), ("㗎？", 1.32, 2.32, True), ("OK，", 2.32, 3.32, True),
+                         [("咪", 1.24, 1.32, False), ("Joe？", 1.32, 2.32, True), ("OK，", 2.32, 3.32, True),
                           ("走啦。", 5.0, 5.26, False)])
         # Where the time between them is shorter than that (1.18 s for 2.0 s), they share it in order, by their
-        # letters (1 and 2)
-        out, _ = self.words([(0.0, 10.0, "你係咪㗎？OK，走啦。")], [(1.0, "niximi"), (2.5, "zoula")])
+        # letters (3 and 2)
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？OK，走啦。")], [(1.0, "niximi"), (2.5, "zoula")])
         self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:5]],
-                         [("咪", 1.24, 1.32), ("㗎？", 1.32, 1.714), ("OK，", 1.714, 2.5)])
+                         [("咪", 1.24, 1.32), ("Joe？", 1.32, 2.028), ("OK，", 2.028, 2.5)])
         # Where the words either side touch (咪 ends at 1.32 s as 走 starts), the word before gives up its second half
-        out, _ = self.words([(0.0, 10.0, "你係咪㗎？走啦。")], [(1.0, "niximi"), (1.32, "zoula")])
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？走啦。")], [(1.0, "niximi"), (1.32, "zoula")])
         self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:5]],
-                         [("咪", 1.24, 1.28), ("㗎？", 1.28, 1.32), ("走啦。", 1.32, 1.58)])
-        self.assert_in_order([(0.0, 10.0, "你係咪㗎？走啦。")], out)
+                         [("咪", 1.24, 1.28), ("Joe？", 1.28, 1.32), ("走啦。", 1.32, 1.58)])
+        self.assert_in_order([(0.0, 10.0, "你係咪Joe？走啦。")], out)
 
     def test_a_chunk_with_no_word_timed_has_its_words_spread_over_it(self):
         # "OK, go." (Latin, no letters for the aligner) alone in its chunk, beside "Hello." heard in the one before
@@ -275,17 +275,17 @@ class ChunkWordsTest(unittest.TestCase):
         self.assertEqual(said_characters(w), 2)
 
     def test_a_word_without_a_time_after_a_capped_one_is_put_after_its_capped_end(self):
-        # "Collect... let's go.": 收 (one character, 1.0 s at most) heard from 1.0 s, its last letter at 5.0 s; the
-        # particle 㗎 has no letters, and is put straight after 收's capped end, for 1.0 s at most: the rest of the
-        # time to 走 stays a pause
-        out, _ = self.words([(0.0, 9.0, "收㗎，走啦。")], [(1.0, "sho"), (5.0, "u"), (5.5, "zoula")])
+        # "Collect... OK, let's go.": 收 (one character, 1.0 s at most) heard from 1.0 s, its last letter at 5.0 s;
+        # "OK" has no letters, and is put straight after 收's capped end, for 1.0 s at most: the rest of the time to 走
+        # stays a pause
+        out, _ = self.words([(0.0, 9.0, "收OK，走啦。")], [(1.0, "sho"), (5.0, "u"), (5.5, "zoula")])
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out],
-                         [("收", 1.0, 2.0, False), ("㗎，", 2.0, 3.0, True), ("走啦。", 5.5, 5.76, False)])
+                         [("收", 1.0, 2.0, False), ("OK，", 2.0, 3.0, True), ("走啦。", 5.5, 5.76, False)])
 
     def test_a_word_without_a_time_at_a_chunk_s_end_or_start_keeps_to_its_timed_neighbour(self):
-        # "Is it you?" with nothing heard after 咪: the particle 㗎 lasts 1.0 s after it, not to the chunk's end (10 s)
-        out, _ = self.words([(0.0, 10.0, "你係咪㗎？")], [(1.0, "niximi")])
-        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:]], [("咪", 1.24, 1.32), ("㗎？", 1.32, 2.32)])
+        # "Is it Joe?" with nothing heard after 咪: "Joe" lasts 1.0 s after it, not to the chunk's end (10 s)
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？")], [(1.0, "niximi")])
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:]], [("咪", 1.24, 1.32), ("Joe？", 1.32, 2.32)])
         # "Sorry, let's go." with nothing heard before 走: "Sorry" (five letters, two characters: 1.3 s at most) ends
         # where 走 starts, not from the chunk's start (0 s)
         out, _ = self.words([(0.0, 10.0, "Sorry，走啦。")], [(5.0, "zoula")])
@@ -386,15 +386,15 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         self.assertTrue(all(line["end"] - line["start"] <= 7.0 for line in lines))
 
     def test_a_word_without_a_time_does_not_hold_its_line_over_a_pause(self):
-        # "Is it him? Let's go.": 你係咪佢 heard from 1.0 s and 走啦 at 17.0 s in a chunk of 0.5 to 20 s. The particle
-        # 㗎 has no letters: it lasts 1.0 s at most after 佢, so the line ends there and the next starts at 17.0 s.
-        words, result = self.source((0.5, 20.0), "你係咪佢㗎？走啦。", [(1.0, "niximiqu"), (17.0, "zoula")])
+        # "Is it Joe? Let's go.": 你係咪 heard from 1.0 s and 走啦 at 17.0 s in a chunk of 0.5 to 20 s. "Joe" has no
+        # letters (a Latin word): it lasts 1.0 s at most after 咪, so the line ends there and the next starts at 17.0 s.
+        words, result = self.source((0.5, 20.0), "你係咪Joe？走啦。", [(1.0, "niximi"), (17.0, "zoula")])
         lines = result["cues"]
-        self.assertEqual([line["text"] for line in lines], ["你係咪佢㗎？", "走啦。"])
-        qu, gaa = words[3], words[4]
-        self.assertEqual((qu["word"], gaa["word"], gaa["start"], gaa["score"]), ("佢", "㗎？", qu["end"], None))
-        self.assertEqual((lines[0]["end"], lines[1]["start"]), (round(qu["end"] + 1.0, 3), 17.0))
-        self.assertLessEqual(lines[0]["end"] - gaa["start"], 1.0)
+        self.assertEqual([line["text"] for line in lines], ["你係咪Joe？", "走啦。"])
+        mi, joe = words[2], words[3]
+        self.assertEqual((mi["word"], joe["word"], joe["start"], joe["score"]), ("咪", "Joe？", mi["end"], None))
+        self.assertEqual((lines[0]["end"], lines[1]["start"]), (round(mi["end"] + 1.0, 3), 17.0))
+        self.assertLessEqual(lines[0]["end"] - joe["start"], 1.0)
 
     def test_a_stock_phrase_in_a_chunk_leaves_the_rest_of_it_with_its_times(self):
         # "Hello. Thanks for watching! Let's go.": 多謝大家收看 "thanks for watching" is never aligned; 你好 heard at 1.0 s
@@ -405,24 +405,25 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
 
     def test_a_word_keeps_the_time_the_aligner_gave_it_through_the_whole_path(self):
         # "He gave me $20, see you at 3:15, OK? That guy is handsome.": numbers said as words (二十蚊 "twenty dollars",
-        # 三點三 "three fifteen"), a Latin word and the particle 㗎 with no letters, words of two characters
+        # 三點三 "three fifteen"), a Latin word with no letters, the particle 㗎 (ga) and 嗰 "that" (ge), words of two
+        # characters
         from learnsubs.addition import rebuild_source
         from learnsubs.layers import source_layer
         text = "佢俾咗$20我，3:15見，OK㗎？嗰個人好靚仔。"
         words, result = self.source((0.5, 9.0), text, [(1.0, "qubizuoershiwenwo"), (3.0, "sandiansanjian"),
-                                                       (6.0, "gerenhaoliangzai")])
+                                                       (5.5, "ga"), (6.0, "gegerenhaoliangzai")])
         got = [(w["surface"], w["start"], w["end"]) for line in result["cues"] for w in line["words"]]
         self.assertEqual(got, [(w["word"], w["start"], w["end"]) for w in words])
         given = {w["word"]: (w["start"], w["score"] is not None) for w in words}
-        # $20 after 佢俾咗's 7 letters; OK after 見's last letter (3.78 s), sharing the time to 嗰個 with 㗎
-        self.assertEqual({k: given[k] for k in ("$20", "3:15", "OK", "嗰個", "靚仔。")},
-                         {"$20": (1.42, True), "3:15": (3.0, True), "OK": (3.8, False), "嗰個": (6.0, True),
-                          "靚仔。": (6.48, True)})
+        # $20 after 佢俾咗's 7 letters; OK after 見's last letter (3.78 s), before 㗎, heard at 5.5 s
+        self.assertEqual({k: given[k] for k in ("$20", "3:15", "OK", "㗎？", "嗰個", "靚仔。")},
+                         {"$20": (1.42, True), "3:15": (3.0, True), "OK": (3.8, False), "㗎？": (5.5, True),
+                          "嗰個": (6.0, True), "靚仔。": (6.6, True)})
         # The layer this source makes records its script and its lines in simplified (嗰 kept), and is rebuilt as it was
         yue = langs.in_script(langs.get("yue"), "Hant")
         layer = source_layer(self.d, yue, result)
         self.assertEqual(layer["script"], "Hant")
-        # one line: its chunk is 8.5 s long, its words 1.0 to 6.98 s
+        # one line: its chunk is 8.5 s long, its words 1.0 to 7.04 s
         self.assertEqual([line["text"] for line in result["cues"]], [text])
         self.assertEqual(layer["scripts"]["Hans"]["texts"], ["佢俾咗$20我，3:15见，OK㗎？嗰个人好靓仔。"])
         rebuilt = self.d / "rebuilt"

@@ -517,8 +517,14 @@ lines, but the within-100 ms and within-300 ms figures were not measured again a
 - The first excerpt is worse than the experiment. The third is about equal within 100 ms (94.0% of 414 against 94.2%:
   one word; 94.2% of 413 without one pairing artefact) and worse on words with no time. No timing change was judged on
   the third, and it is what the registry's `align: film` rests on.
-- Words with no time of their own are the particle 㗎, 嗰 "that" and English words, which the aligner has no letters
-  for; each is put beside its timed neighbours.
+- Words with no time of their own are English words, which the aligner has no letters for; each is put beside its
+  timed neighbours. Until 2026-11-24 so were the particle 㗎 and 嗰 "that", which pypinyin can't read; they now get
+  pinyin's letters (`yue._unread`: 嗰 ge, 㗎 ga, 𠸏 as 嘅 kai). On Another World 10:00–40:00 re-aligned offline from
+  both sources (CantoCaptions' hand-timed subtitles and Qwen's transcript), untimed words fell from 58 of 2,587 to 0
+  and from 36 of 2,418 to 1 ("Oh."), both lines that ran into the next (526 and 115 ms) were gone, and transcript
+  line starts against the hand-timed cues stayed at a median +57 ms, 96.6% to 97.2% within 200 ms; on The Last Dance
+  2153–2453 s, 22 untimed words became 10, all English, and the 39 of 615 words that moved were all in the 10 of 30
+  chunks holding 㗎 or 嗰.
 - As first built (lines cut before alignment, by character share), one line spanned a 7.6 s silence. Timed inside the
   chunk first, no line of the first two excerpts holds a step over 2.5 s between its words (a free replay). A word
   lasts at most 1.0 s plus 0.3 s for each further character: three words in Another World it shortened may really be

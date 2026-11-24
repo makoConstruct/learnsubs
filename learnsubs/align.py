@@ -294,10 +294,11 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
     of their own, where the engine's padding (as experiment E2 measured it), the words it found outside the chunk
     losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%. A word still found outside its chunk (the engine looks
     past its bounds when they hold too few frames for the words) has no time of its own, nor has one the model has no
-    letters for (Latin words, and 㗎 and 嗰 for MMS's pinyin: a chunk of only those isn't aligned at all). A word the
-    aligner timed ends no later than its characters take to say (capped); then the words without a time are put
-    beside their timed neighbours, each no longer than its characters take to say (spread), and each word's end runs
-    on to the next's start where that is under 0.25 s away (CtcAligner.finish).
+    letters for (Latin words, for MMS's pinyin; Cantonese's 㗎 and 嗰 have letters since 2026-11-24, yue._unread: a
+    chunk of only such words isn't aligned at all). A word the aligner timed ends no later than its characters take to
+    say (capped); then the words without a time are put beside their timed neighbours, each no longer than its
+    characters take to say (spread), and each word's end runs on to the next's start where that is under 0.25 s away
+    (CtcAligner.finish).
     Raises ValueError, before anything is paid for, when no chunk has a word the model has letters for: as asr_section
     does for a transcript none of whose words have times, nothing would be heard to time it."""
     audio_path = d / "src_mono16k.wav"

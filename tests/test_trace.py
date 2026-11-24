@@ -289,13 +289,13 @@ class CheckTest(unittest.TestCase):
         neighbours with no score, so every line's words find times, and it is counted as untimed here (as the aligner's
         own note align.chunks counts it). The longest line is the published one, framed by its words, not its cut."""
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        # 我哋走啦。 "Let's go.", its cut 1 s to 6 s; 㗎 a particle MMS has no letters for
-        (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\n我哋走啦㗎。\n\n", encoding="utf-8")
+        # 我哋走啦，OK。 "Let's go, OK.", its cut 1 s to 6 s; OK a Latin word MMS has no letters for
+        (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\n我哋走啦，OK。\n\n", encoding="utf-8")
         (d / "transcript.json").write_text(json.dumps({"words": [
             {"word": "我哋", "start": 1.5, "end": 1.9, "score": 0.6},
             {"word": "走啦", "start": 1.9, "end": 2.3, "score": 0.4},
-            {"word": "㗎。", "start": 2.3, "end": 2.6, "score": None}],
-            "segments": [{"text": "我哋走啦㗎。", "start": 1, "end": 6}]}, ensure_ascii=False), encoding="utf-8")
+            {"word": "OK。", "start": 2.3, "end": 2.6, "score": None}],
+            "segments": [{"text": "我哋走啦，OK。", "start": 1, "end": 6}]}, ensure_ascii=False), encoding="utf-8")
         with contextlib.redirect_stdout(io.StringIO()), trace.recording(d):
             source_timing.asr_section(d, langs.in_script(langs.get("yue"), "Hant"))
         untimed, longest = records(d, "check")
