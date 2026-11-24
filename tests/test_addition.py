@@ -83,7 +83,8 @@ class RebuildSourceTest(unittest.TestCase):
         out, misses = export(self.d, self.fr, units, infl, with_text=True, kind="gloss", language="de")
         self.assertEqual(misses, [])
         self.assertEqual([out["source"]["cues"], out["source"]["texts"]], [source["cues"], source["texts"]])
-        self.assertEqual(translation_layer(source, out)["units"][0]["src"], list(range(len(source["words"]))))
+        self.assertEqual(translation_layer(source, out, asked=None)["units"][0]["src"],
+                         list(range(len(source["words"]))))
 
     def test_a_real_film_can_have_a_gloss_added(self):
         # The site's fixture, whose shifts are 0, as a transcript's are.
@@ -92,7 +93,7 @@ class RebuildSourceTest(unittest.TestCase):
         (self.d / "tr.srt").write_text((RENDER / "B_kaworu.en.srt").read_text())
         units = pair_section(self.d, ja)
         out, _ = export(self.d, ja, units, {}, with_text=True, kind="gloss", language="de")
-        used = {i for unit in translation_layer(source, out)["units"] for i in unit["src"]}
+        used = {i for unit in translation_layer(source, out, asked=None)["units"] for i in unit["src"]}
         self.assertEqual(used, {i for i, w in enumerate(source["words"]) if w["runs"]})
 
     def test_a_line_is_at_its_own_time_plus_its_shift_not_widened_to_its_words_and_readings_carry_over(self):
@@ -147,7 +148,7 @@ class RebuildSourceTest(unittest.TestCase):
         (self.d / "tr.srt").write_text(SRT.format("Guten Tag"))
         units = pair_section(self.d, self.fr, tr=langs.translation("de"))
         out, _ = export(self.d, self.fr, units, {}, with_text=True, kind="gloss", language="de")
-        layer = translation_layer(source, out)
+        layer = translation_layer(source, out, asked=None)
         self.assertEqual(layer["units"][0]["src"], [0, 1])
         self.assertNotIn("read", layer["units"][0])
 
@@ -185,7 +186,7 @@ class RebuildSourceTest(unittest.TestCase):
             f"{i + 1}\n00:00:{1 + i * 3:02},000 --> 00:00:{3 + i * 3:02},000\ngute {i}\n" for i in range(n)))
         units = pair_section(self.d, lang, tr=langs.translation("de"))
         out, _ = export(self.d, lang, units, {}, with_text=True, kind="gloss", language="de")
-        return [i for unit in translation_layer(source, out)["units"] for i in unit["src"]]
+        return [i for unit in translation_layer(source, out, asked=None)["units"] for i in unit["src"]]
 
     def made(self, lang, lines):
         """The source layer a job would store for these cues, with the real tokenizer and evenly spread word times, the

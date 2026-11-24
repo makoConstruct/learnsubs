@@ -33,13 +33,14 @@ A Cantonese film's lines glossed in Chinese have a fault of their own: the model
 Cantonese words copied as their own glosses (咗 "(done)" glossed 咗, 但係 "but" 但係), which no reader of Chinese can
 use. Asked for "Chinese" in traditional characters it did so in 9 of 12 batches of Another World's subtitles, in
 simplified in 8 of 112; asked for standard written Chinese with a rule against it (_prompt), in 1 of 12, and in
-simplified in none of 11 (2026-11-24, work/another-world-cc/fix2/t1, scratch that may not last). An answer with 7 or
+simplified in none of 11 (2026-11-24, work/another-world-cc/fix2/t1, scratch that may not last). An answer with 3 or
 more words only Cantonese writes (but those standard Chinese writes too: 關係 "relation", 嘛, 咪) that glosses half
 or more of them as themselves (_copying) is asked again as one in another script is. The last answer, rejected for
 either, is taken without the lines in another script on their own and without those that copy 2 or more such words,
 half or more of theirs (_kept), and without any when what is left fails either together. Each answer asked again for
 either is traced (`wordgloss.again`, `why` "script" or "copies"), and each batch whose last answer is taken
-(`wordgloss.dropped`), with the translation's directory (`dir`), as the log says.
+(`wordgloss.dropped`, with `lines`: what it lost lines for, both where it lost them for both), with the translation's
+directory (`dir`), as the log says.
 
 Now and then the model answers a batch with its labels in English whatever it is told, for a language in Latin letters
 too, which no script shows. Where a word's note was told in the translation's language, a gloss of that word that is
@@ -81,11 +82,13 @@ CACHE = Path("work/cache/wordgloss")
 BATCH = 20  # units per request
 ASKS = 3  # a batch's answers, with seeds none, 1 and 2, before it is halved or taken with what is wrong in it
 COPIED = 0.5  # the share of an answer's Cantonese-only words glossed as themselves at which it is asked again (_copying)
-JUDGED_COPIES = 7  # Cantonese-only words: with fewer, an answer's copies say nothing (_copying)
+JUDGED_COPIES = 3  # Cantonese-only words: with fewer, an answer's copies say nothing (_copying)
 LINE_COPIES = 2  # a last answer's line copying fewer Cantonese-only words than this keeps its glosses (_uncopied)
 # Words yue.marked counts that standard written Chinese writes too, and that may gloss as themselves: 係 in 關係
 # "relation" and 係數 "coefficient", and 嘛 and 咪, Mandarin's as well (a particle; "meow"). The Mandarin guard
-# (yue.heard) counts them still.
+# (yue.heard) counts them still. A known blind spot: in Another World 咪 was Cantonese's every time ("don't", "isn't
+# it": 34 places in one job and 32 in the other, every one glossed properly in the third run), and the first run
+# copied it 3 times, which this check doesn't see.
 _SHARED = re.compile(r"關係|係數|[嘛咪]")
 
 PROMPT = """These are lines of a {L} film with their {T} translation, each split into its {L} words. For people learning {L}, write a gloss of every word: what that word means in this line, in {T}, as short as it can be (one to three words). Write the {T} in {S}{says}.
@@ -388,10 +391,12 @@ def _copying(lang, tr, units, lines) -> str | None:
     runs (work/another-world-cc/fix2/t1, small.py, 2026-11-24, scratch that may not last): the 38 answers that copied
     copied 57.5 to 100% of such words (23 of 40 the least), and had 13 or more of them; the 104 answers of the first
     run, which no copy check chose, copied at most 32% (12 of 37), 42 of 3,038 such words in all (1.4%), most of them
-    咗 "(done)", 唔 "not" and 嘅 "'s". The second run's log shows smaller answers copying every such word they had, 3,
-    6, 7, 8 and 9 of them, and wrongly judged ones with 1 and 2. Of the 2,486 lines with such words in the answers
-    taken, one copied 3 of its 6 and another 4 of 6, and none with 7 or more copied half: so an answer with fewer than
-    7 is not judged (one with 咗 in 我食咗飯 "I ate" copied, "1 of 1", cost three requests and its good glosses)."""
+    咗 "(done)", 唔 "not" and 嘅 "'s". The minimum is set by whole answers, each side of it: the second run's log shows
+    small answers copying every such word they had, 3, 6, 7, 8 and 9 of them ("3 of 3", "6 of 6", and a batch of 6
+    lines that got none after 3 asks), and wrongly judged ones with 1 and 2 (咗 in 我食咗飯 "I ate" copied, "1 of 1",
+    cost three requests and its good glosses). So an answer with fewer than 3 is not judged; one with 3, 佢哋/冇/嘢
+    "they have nothing to eat" glossed as themselves, is asked again. A wrong judgement costs a cheap request or two
+    for a small batch; a last answer's line is lost only for 2 or more copies (_uncopied)."""
     copied, counted = _copies(lang, tr, units, lines)
     if counted >= JUDGED_COPIES and copied >= COPIED * counted:
         return f"{copied} of {counted} Cantonese words glossed as themselves"
@@ -414,12 +419,17 @@ def _uncopied(lang, tr, units, lines) -> list[list[str] | None] | None:
     return kept
 
 
-def _kept(lang, tr, units, lines) -> list[list[str] | None] | None:
+def _kept(lang, tr, units, lines) -> tuple[list[list[str] | None] | None, list[str]]:
     """A last answer's lines as they are taken, whichever check rejected it: without those in another script
-    (_in_script) and without those that copy their Cantonese words (_uncopied); None when the lines left fail either
-    together."""
-    kept = _in_script(tr, lines)
-    return None if kept is None else _uncopied(lang, tr, units, kept)
+    (_in_script) and without those that copy their Cantonese words (_uncopied), None when the lines left fail either
+    together; and what lines were dropped for, "script" and "copies", in that order."""
+    in_script = _in_script(tr, lines)
+    if in_script is None:
+        return None, ["script"]
+    lost = lambda kept, was: any(k is None and w is not None for k, w in zip(kept, was))
+    why = ["script"] * lost(in_script, lines)
+    kept = _uncopied(lang, tr, units, in_script)
+    return kept, why + ["copies"] * (kept is None or lost(kept, in_script))
 
 
 def _in_script(tr, lines) -> list[list[str] | None] | None:
@@ -501,11 +511,13 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed, directory=No
     if rejected:
         path, res, lines, why = rejected
         path.write_text(json.dumps(res))
-        kept = _kept(lang, tr, units, lines)
+        kept, lost = _kept(lang, tr, units, lines)
         dropped = len(units) if kept is None else sum(k is None and g is not None for k, g in zip(kept, lines))
         trace.note("wordgloss.dropped", dir=directory, t0=units[0].get("start"), t1=units[-1].get("end"),
-                   units=len(units), why=why, dropped=dropped)
-        what = "in another script" if why == "script" else "glossing their Cantonese words as themselves"
+                   units=len(units), why=why, dropped=dropped, lines=lost)
+        # what the log says the lines were dropped for: both, where the answer lost lines for both
+        what = " and ".join({"script": "in another script", "copies": "glossing their Cantonese words as themselves"}[r]
+                            for r in lost or [why])
         if kept is None:
             print(f"  word glosses: none for {len(units)} lines, {what} {ASKS} times", flush=True)
             return [None] * len(units)

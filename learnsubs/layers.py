@@ -84,14 +84,15 @@ def source_layer(d: Path, lang, aligned: dict) -> dict:
             **({"scripts": {rendered[0]: {"texts": rendered[1]}}} if rendered else {})}
 
 
-def translation_layer(source: dict, exported: dict, asked: str | None = None) -> dict:
+def translation_layer(source: dict, exported: dict, *, asked: str | None) -> dict:
     """The one translation of `exported` (timings.export) as a layer on `source`, a source layer, which doesn't
     change: its units refer to the source's words by index, each found by its line, runs and times (one without runs,
     by its reading too). A word the source doesn't have raises: exported from that very source, it should have them
     all. A word's reading stays with the source. A gloss in a region's words keeps its `region`. In a language with a
     second script, or with two Han scripts, the layer has its lines in the other too (_second_script). asked: the
-    script its word glosses were asked for in (its TrLang's, job.add_translations), where it isn't its language's or
-    its region's (supplied Chinese subtitles in traditional)."""
+    script its word glosses were asked for in (its TrLang's, job.add_translations), or None for its language's or its
+    region's. It is required: a caller that left it out on supplied traditional Chinese subtitles would have their
+    glosses, asked for in traditional, converted to traditional again (不准 "not allowed" made 不準)."""
     validate_v3(exported)
     if exported["source"]["cues"] != source["cues"] or exported["source"].get("texts") != source["texts"]:
         _invalid("the translation was made from another source")

@@ -779,17 +779,15 @@ class GlossUnitsTest(unittest.TestCase):
                          [("wordgloss.again", "subtitles-zh")] * 2 + [("wordgloss.dropped", "subtitles-zh")])
 
     def test_an_answer_glossing_fewer_than_half_as_themselves_is_taken_as_it_came(self):
-        # 咗 "(done)" and 唔 "not" copied: 2 of 8, as the answers the film's run took had them (45 of 3,065 words)
+        # 咗 "(done)" and 唔 "not" copied: 2 of 8, as the answers the film's run took had them (42 of 3,038 words)
         two = {**YUE_GOOD, 1: ["我", "吃", "咗", "飯"], 3: ["但是", "我", "唔", "去"]}
         out, sent, _ = self.yue_replies(two)
         self.assertEqual((len(sent), out[0]["1"], self.printed), (1, ["我", "吃", "咗", "飯"], []))
 
-    def test_an_answer_with_fewer_than_seven_cantonese_words_is_not_judged_for_copies(self):
-        # The reviewer's: "I ate" with 咗 copied, 1 of 1; "he's at home" copied, 2 of 2; and "they ate something here"
-        # with 5 such words, all copied: each too few to judge (JUDGED_COPIES), so taken at the first ask
-        five = unit(5, "佢哋喺度食咗嘢", "他們在這裡吃了東西", ["佢哋", "喺度", "食", "咗", "嘢"])
-        for units, glosses in (([YUE_FOUR[0]], {1: ["我", "吃", "咗", "饭"]}), ([YUE_FOUR[1]], {2: YUE_COPIED[2]}),
-                               ([five], {5: ["佢哋", "喺度", "吃", "咗", "嘢"]})):
+    def test_an_answer_with_one_or_two_cantonese_words_is_not_judged_for_copies(self):
+        # The reviewer's: "I ate" with 咗 copied, 1 of 1, and "he's at home" copied, 2 of 2: too few to judge
+        # (JUDGED_COPIES), so taken at the first ask
+        for units, glosses in (([YUE_FOUR[0]], {1: ["我", "吃", "咗", "饭"]}), ([YUE_FOUR[1]], {2: YUE_COPIED[2]})):
             with self.subTest(units=[u["id"] for u in units]):
                 shutil.rmtree(self.cache, ignore_errors=True)
                 self.assertLess(wordgloss._copies(YUE, langs.translation("zh"), units,
@@ -797,6 +795,20 @@ class GlossUnitsTest(unittest.TestCase):
                 out, sent, _ = self.run_units(lambda body, _: answer([glosses[u["id"]] for u in units]), units=units,
                                               tr="zh", lang=YUE)
                 self.assertEqual((len(sent), out[0]), (1, {str(u["id"]): glosses[u["id"]] for u in units}))
+
+    def test_a_small_answer_copying_three_or_more_of_its_cantonese_words_is_asked_again(self):
+        # "they have nothing to eat" with 佢哋, 冇 and 嘢 copied, 3 of 3, and "they ate something here" with all 5
+        # copied: as small answers copying every such word did in the film's second run (3, 6, 7, 8 and 9 words)
+        five = unit(5, "佢哋喺度食咗嘢", "他們在這裡吃了東西", ["佢哋", "喺度", "食", "咗", "嘢"])
+        for units, copied, good in (([YUE_FOUR[3]], {4: ["佢哋", "冇", "嘢", "吃"]}, {4: YUE_GOOD[4]}),
+                                    ([five], {5: ["佢哋", "喺度", "吃", "咗", "嘢"]},
+                                     {5: ["他們", "在這裡", "吃", "[完成]", "東西"]})):
+            with self.subTest(units=[u["id"] for u in units]):
+                shutil.rmtree(self.cache, ignore_errors=True)
+                replies = [copied, good]
+                out, sent, _ = self.run_units(lambda body, _: answer([replies.pop(0)[u["id"]] for u in units]),
+                                              units=units, tr="zh", lang=YUE, lines=self.HANT_LINES)
+                self.assertEqual((len(sent), out[0]), (2, {str(u["id"]): good[u["id"]] for u in units}))
 
     def test_words_standard_chinese_writes_too_are_not_counted_as_copies(self):
         # 關係 "relation" and 係數 "coefficient" hold 係, and 嘛 and 咪 are Mandarin's too: glossed as themselves, they
@@ -842,7 +854,10 @@ class GlossUnitsTest(unittest.TestCase):
         out, sent, _ = self.yue_replies(simplified, simplified, last)
         self.assertEqual((len(sent), out[0], out[2]), (3, {}, 4))
         kind, data = notes[-1]
-        self.assertEqual((kind, data["why"], data["dropped"]), ("wordgloss.dropped", "script", 4))
+        self.assertEqual((kind, data["why"], data["dropped"], data["lines"]),
+                         ("wordgloss.dropped", "script", 4, ["script", "copies"]))
+        self.assertEqual(self.printed[-1], "  word glosses: none for 4 of 4 lines, in another script and glossing "
+                                           "their Cantonese words as themselves 3 times")
 
     def test_a_last_copying_answer_loses_its_lines_in_another_script_too(self):
         # Asked in traditional, the copying answer's one glossed line came simplified ("this country's economy
@@ -851,9 +866,9 @@ class GlossUnitsTest(unittest.TestCase):
         tr = langs.translation("zh", region="TW")
         lines = [["这个国家经济发展"] * 4, YUE_COPIED[2], YUE_COPIED[3], YUE_COPIED[4]]
         self.assertEqual(wordgloss._copying(YUE, tr, YUE_FOUR, lines), "7 of 8 Cantonese words glossed as themselves")
-        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, lines), [None] * 4)
+        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, lines), ([None] * 4, ["script", "copies"]))
         good = [YUE_GOOD[1], YUE_COPIED[2], YUE_COPIED[3], YUE_COPIED[4]]
-        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, good), [YUE_GOOD[1], None, None, None])
+        self.assertEqual(wordgloss._kept(YUE, tr, YUE_FOUR, good), ([YUE_GOOD[1], None, None, None], ["copies"]))
 
     def test_copies_are_judged_in_a_taiwan_gloss_and_in_either_script(self):
         simplified = lambda glosses: {i: [langs.han.to_hans(g) for g in gs] for i, gs in glosses.items()}  # 但係 as 但系

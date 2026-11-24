@@ -148,14 +148,14 @@ class SourceLayerTest(unittest.TestCase):
         exported, misses = export(self.d, LANG, units, {}, with_text=True, kind="gloss", language="en")
         self.assertEqual(misses, [("src", 0, "ah")])
         source = source_layer(self.d, LANG, aligned)
-        self.assertEqual(translation_layer(source, exported)["units"][0]["src"], [0, 1, 2, 3, 4])
+        self.assertEqual(translation_layer(source, exported, asked=None)["units"][0]["src"], [0, 1, 2, 3, 4])
 
 
 class TranslationLayerTest(unittest.TestCase):
     def layer(self, units, source=None, **more):
         source = source or stored(placed(CAT, ["ねこ", "neko"]), placed(DESU))
         return translation_layer(source, timings(translation(units, kind="gloss", language="de", provenance="generated"),
-                                                 **more))
+                                                 **more), asked=None)
 
     def test_refers_to_the_stored_words_by_index_leaving_readings_with_them(self):
         layer = self.layer([unit([DESU, CAT], read=[["", ""], ["ねこ", "neko"]], influence=[[1, 0]])])
@@ -191,7 +191,7 @@ class TranslationLayerTest(unittest.TestCase):
     def test_a_translation_layer_has_no_provenance(self):
         for provenance in ("generated", "provided"):
             exported = timings(translation([unit([CAT], read=[["ねこ", "neko"]])], provenance=provenance))
-            self.assertNotIn("provenance", translation_layer(stored(placed(CAT, ["ねこ", "neko"])), exported))
+            self.assertNotIn("provenance", translation_layer(stored(placed(CAT, ["ねこ", "neko"])), exported, asked=None))
 
     def test_the_stored_source_is_left_as_it_is(self):
         source = stored(placed(CAT, ["ねこ", "neko"]), placed(DESU))
@@ -228,7 +228,7 @@ class TranslationLayerTest(unittest.TestCase):
     def test_one_translation_at_a_time(self):
         with self.assertRaises(ValueError):
             translation_layer(stored(placed(CAT)),
-                              timings(translation([unit([CAT])]), translation([unit([CAT])], kind="gloss")))
+                              timings(translation([unit([CAT])]), translation([unit([CAT])], kind="gloss")), asked=None)
 
 
 def shared(name):
@@ -263,7 +263,7 @@ class SecondScriptTest(unittest.TestCase):
     SOURCE = stored(placed(CAT), placed(DESU))
 
     def test_a_serbian_translation_has_its_lines_and_every_word_s_place_in_latin(self):
-        layer = translation_layer(self.SOURCE, serbian())
+        layer = translation_layer(self.SOURCE, serbian(), asked=None)
         latin = layer["scripts"]["Latn"]
         self.assertEqual(list(layer["scripts"]), ["Latn"])
         self.assertEqual(latin["texts"], ["Ljubav je ovde.", "Batou i Džon\nidu kući."])
@@ -282,10 +282,12 @@ class SecondScriptTest(unittest.TestCase):
         learnsub = serbian()
         learnsub["translations"][0]["units"][0]["tr"] = [[0, [0, 1, 4, 5]]]  # Љ and в
         learnsub["translations"][0]["units"][0]["influence"] = [[1]]
-        self.assertEqual(translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]["tr"][0], [[0, [0, 2, 5, 6]]])
+        self.assertEqual(translation_layer(self.SOURCE, learnsub, asked=None)["scripts"]["Latn"]["tr"][0],
+                         [[0, [0, 2, 5, 6]]])
 
     def test_everything_else_is_stored_once_as_it_is_without_a_second_script(self):
-        layer, plain = translation_layer(self.SOURCE, serbian()), translation_layer(self.SOURCE, serbian(language="ru"))
+        layer = translation_layer(self.SOURCE, serbian(), asked=None)
+        plain = translation_layer(self.SOURCE, serbian(language="ru"), asked=None)
         self.assertNotIn("scripts", plain)
         self.assertEqual({k: v for k, v in layer.items() if k != "scripts"}, {**plain, "language": "sr"})
         self.assertEqual(layer["texts"], SERBIAN)
@@ -293,24 +295,26 @@ class SecondScriptTest(unittest.TestCase):
     def test_a_unit_s_glosses_are_converted_as_its_lines_are_and_a_unit_without_any_has_none(self):
         learnsub = serbian()
         learnsub["translations"][0]["units"][0]["glosses"] = ["Љубав је"]
-        latin = translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]
+        latin = translation_layer(self.SOURCE, learnsub, asked=None)["scripts"]["Latn"]
         self.assertEqual(list(latin), ["texts", "tr", "glosses"])
         self.assertEqual(latin["glosses"], [["Ljubav je"], None])
         learnsub["translations"][0]["units"][1]["glosses"] = ["Џон"]
-        self.assertEqual(translation_layer(self.SOURCE, learnsub)["scripts"]["Latn"]["glosses"],
+        self.assertEqual(translation_layer(self.SOURCE, learnsub, asked=None)["scripts"]["Latn"]["glosses"],
                          [["Ljubav je"], ["Džon"]])
 
     def test_a_second_script_without_glosses_has_its_lines_and_places_alone(self):
-        self.assertEqual(list(translation_layer(self.SOURCE, serbian())["scripts"]["Latn"]), ["texts", "tr"])
+        self.assertEqual(list(translation_layer(self.SOURCE, serbian(), asked=None)["scripts"]["Latn"]),
+                         ["texts", "tr"])
 
     def test_serbian_already_in_latin_letters_has_one_rendering(self):
-        self.assertNotIn("scripts", translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou i Džon"])))
+        self.assertNotIn("scripts", translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou i Džon"]),
+                                                      asked=None))
         glossed = serbian(["Ljubav je ovde.", "Batou i Džon"])
         glossed["translations"][0]["units"][0]["glosses"] = ["Љубав"]
-        self.assertNotIn("scripts", translation_layer(self.SOURCE, glossed))
+        self.assertNotIn("scripts", translation_layer(self.SOURCE, glossed, asked=None))
 
     def test_one_cyrillic_line_among_latin_ones_is_enough(self):
-        layer = translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou и Џон"]))
+        layer = translation_layer(self.SOURCE, serbian(["Ljubav je ovde.", "Batou и Џон"]), asked=None)
         self.assertEqual(layer["scripts"]["Latn"]["texts"], ["Ljubav je ovde.", "Batou i Džon"])
 
 
@@ -390,7 +394,7 @@ class HanScripts(unittest.TestCase):
         for more, named in (({"region": "TW"}, "zh-TW"), ({}, "zh")):
             with self.subTest(named=named), tempfile.TemporaryDirectory() as kept:
                 with trace.recording(Path(kept)), patch.object(han, "rendering", fails):
-                    translation_layer(self.source, serbian(["這個世界最令人難受的是窮"], language="zh", **more))
+                    translation_layer(self.source, serbian(["這個世界最令人難受的是窮"], language="zh", **more), asked=None)
                 notes = [json.loads(line) for line in (Path(kept) / "trace.jsonl").read_text().splitlines()]
                 [note] = [n for n in notes if n["kind"] == "script.rendering"]
                 self.assertEqual((note["layer"], note["kept"]), (named, False))
@@ -406,7 +410,8 @@ class HanScripts(unittest.TestCase):
         self.assertEqual((note["kept"], note["why"]), (False, "converting changes the length of 1 of 1 lines"))
 
     def test_a_chinese_translation(self):
-        layer = translation_layer(self.source, exported_zh(["这个世界最令人难受的是穷", "我们走吧"]))   # a ja source, zh gloss
+        # a ja source, zh gloss
+        layer = translation_layer(self.source, exported_zh(["这个世界最令人难受的是穷", "我们走吧"]), asked=None)
         self.assertEqual(layer["script"], "Hans")
         self.assertEqual(layer["scripts"]["Hant"]["texts"], ["這個世界最令人難受的是窮", "我們走吧"])
         self.assertEqual(layer["scripts"]["Hant"]["tr"], [u["tr"] for u in layer["units"]])
@@ -416,7 +421,7 @@ class HanScripts(unittest.TestCase):
         # "I eat noodles", "let's go": the line's 面 is 麵 by s2tw's phrase tables, the gloss's alone stays 面 "face"
         learnsub = exported_zh(["我吃面", "我们走吧"])
         learnsub["translations"][0]["units"][0]["glosses"] = ["面"]
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual(layer["scripts"], {"Hant": {"texts": ["我吃麵", "我們走吧"], "tr": [u["tr"] for u in layer["units"]],
                                                      "glosses": [["面"], None]}})
 
@@ -427,7 +432,7 @@ class HanScripts(unittest.TestCase):
                  "這裡沒有監視器嗎"]
         learnsub = exported_zh(texts)
         learnsub["translations"][0]["units"][0]["glosses"] = ["跟著我們走吧"]
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual(layer["script"], "Hant")
         self.assertEqual(layer["scripts"]["Hans"]["texts"][:2], ["跟着我们走吧", "提早拿到他们的核心财务数据"])
         self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["跟着我们走吧"], None])
@@ -442,7 +447,7 @@ class HanScripts(unittest.TestCase):
         learnsub = exported_zh(self.TRADITIONAL)
         learnsub["translations"][0]["kind"] = "subtitles"
         learnsub["translations"][0]["units"][0]["glosses"] = ["后"]
-        layer = translation_layer(self.source, learnsub, "Hant")
+        layer = translation_layer(self.source, learnsub, asked="Hant")
         self.assertEqual((layer["kind"], layer["script"], layer["units"][0]["glosses"]), ("subtitles", "Hant", ["后"]))
         self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["后"], None])
 
@@ -454,17 +459,27 @@ class HanScripts(unittest.TestCase):
         learnsub["translations"][0]["units"][0]["glosses"] = ["发"]
         for asked in ("Hans", None):
             with self.subTest(asked=asked):
-                layer = translation_layer(self.source, learnsub, asked)
+                layer = translation_layer(self.source, learnsub, asked=asked)
                 self.assertEqual((layer["script"], layer["units"][0]["glosses"]), ("Hans", ["发"]))
                 self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["發"], None])
+
+    def test_a_caller_says_which_script_the_glosses_were_asked_for_in(self):
+        # 不准 "not allowed", asked for in traditional: converted again, as if asked for in simplified, it is 不準
+        learnsub = exported_zh(self.TRADITIONAL)
+        learnsub["translations"][0]["kind"] = "subtitles"
+        learnsub["translations"][0]["units"][0]["glosses"] = ["不准"]
+        with self.assertRaises(TypeError):
+            translation_layer(self.source, learnsub)
+        self.assertEqual(translation_layer(self.source, learnsub, asked="Hant")["units"][0]["glosses"], ["不准"])
+        self.assertEqual(translation_layer(self.source, learnsub, asked=None)["units"][0]["glosses"], ["不準"])
 
     def test_a_layer_is_in_the_script_its_glosses_were_asked_for_in_where_its_lines_don_t_tell(self):
         # A line with 4 characters only traditional writes, "there is no door here": too few to judge (JUDGED_ONLY)
         learnsub = exported_zh(["這裡沒有門", "我們走吧"])
         learnsub["translations"][0]["kind"] = "subtitles"
         learnsub["translations"][0]["units"][0]["glosses"] = ["后"]
-        self.assertEqual(translation_layer(self.source, learnsub, "Hant")["script"], "Hant")
-        self.assertEqual(translation_layer(self.source, learnsub)["script"], "Hans")
+        self.assertEqual(translation_layer(self.source, learnsub, asked="Hant")["script"], "Hant")
+        self.assertEqual(translation_layer(self.source, learnsub, asked=None)["script"], "Hans")
 
     def test_a_traditional_gloss_stores_its_word_glosses_traditional(self):
         # Our gloss without a region whose lines came traditional: its word glosses are asked for in Chinese's own
@@ -472,7 +487,7 @@ class HanScripts(unittest.TestCase):
         # traditional, and its simplified rendering has them simplified.
         learnsub = exported_zh(self.TRADITIONAL)
         learnsub["translations"][0]["units"][0]["glosses"] = ["儿子"]
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual(layer["script"], "Hant")
         self.assertEqual(layer["units"][0]["glosses"], ["兒子"])
         self.assertNotIn("glosses", layer["units"][1])
@@ -486,7 +501,7 @@ class HanScripts(unittest.TestCase):
         learnsub = exported_zh(self.TRADITIONAL)
         learnsub["translations"][0]["units"][0]["glosses"] = ["儿子"]
         with patch.object(han, "rendering", fails):
-            layer = translation_layer(self.source, learnsub)
+            layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual((layer["script"], "scripts" in layer), ("Hant", False))
         self.assertEqual(layer["units"][0]["glosses"], ["兒子"])
 
@@ -495,23 +510,23 @@ class HanScripts(unittest.TestCase):
         # are asked for in traditional, so they aren't converted; nor are a simplified gloss's, 面 "face".
         taiwan = serbian(self.TRADITIONAL, language="zh", region="TW")
         taiwan["translations"][0]["units"][0]["glosses"] = ["后"]
-        self.assertEqual(translation_layer(self.source, taiwan)["units"][0]["glosses"], ["后"])
+        self.assertEqual(translation_layer(self.source, taiwan, asked=None)["units"][0]["glosses"], ["后"])
         simplified = exported_zh(["这个世界最令人难受的是穷", "我们走吧"])
         simplified["translations"][0]["units"][0]["glosses"] = ["发"]
-        self.assertEqual(translation_layer(self.source, simplified)["units"][0]["glosses"], ["发"])
+        self.assertEqual(translation_layer(self.source, simplified, asked=None)["units"][0]["glosses"], ["发"])
 
     def test_a_simplified_cantonese_translation_stores_its_word_glosses_simplified(self):
         # The other way round: Cantonese's glosses are asked for in traditional, 學生 "student"; supplied simplified
         # Cantonese subtitles store them simplified, and the traditional rendering has them as they came.
         learnsub = exported("yue", ["佢系学生，佢哋喺边度？"] * 12)
         learnsub["translations"][0]["units"][0]["glosses"] = ["學生"]
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual((layer["script"], layer["units"][0]["glosses"]), ("Hans", ["学生"]))
         self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["學生"], None])
 
     def test_a_taiwan_gloss_records_its_region_and_traditional_and_carries_simplified(self):
         layer = translation_layer(self.source,
-                                  serbian(["這個世界最令人難受的是窮", "我們走吧"], language="zh", region="TW"))
+                                  serbian(["這個世界最令人難受的是窮", "我們走吧"], language="zh", region="TW"), asked=None)
         self.assertEqual(list(layer)[:5], ["format", "version", "kind", "language", "region"])
         self.assertEqual((layer["language"], layer["region"], layer["script"]), ("zh", "TW", "Hant"))
         self.assertEqual(layer["scripts"]["Hans"]["texts"], ["这个世界最令人难受的是穷", "我们走吧"])
@@ -521,13 +536,13 @@ class HanScripts(unittest.TestCase):
         # "Hello", "good": no character of them only one script writes
         for more, script in (({"region": "TW"}, "Hant"), ({}, "Hans")):
             with self.subTest(more=more):
-                layer = translation_layer(self.source, serbian(["你好", "好"], language="zh", **more))
+                layer = translation_layer(self.source, serbian(["你好", "好"], language="zh", **more), asked=None)
                 self.assertEqual(layer["script"], script)
                 self.assertNotIn("scripts", layer)
                 self.assertEqual("region" in layer, bool(more))
 
     def test_a_cantonese_translation_defaults_to_traditional(self):
-        layer = translation_layer(self.source, exported("yue", ["好"]))
+        layer = translation_layer(self.source, exported("yue", ["好"]), asked=None)
         self.assertEqual(layer["script"], "Hant"); self.assertNotIn("scripts", layer)
 
     def test_a_simplified_cantonese_translation_is_rendered_with_the_cantonese_rules(self):
@@ -537,13 +552,13 @@ class HanScripts(unittest.TestCase):
         line = "佢系学生，佢哋喺边度？"
         learnsub = exported("yue", [line] * 12)
         learnsub["translations"][0]["units"][0]["glosses"] = ["佢系学生"]
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual(layer["script"], "Hans")
         self.assertEqual(layer["scripts"]["Hant"]["texts"], ["佢係學生，佢哋喺邊度？"] * 12)
         self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["佢係學生"], None])
         self.assertEqual([len(t) for t in layer["scripts"]["Hant"]["texts"]], [len(t) for t in layer["texts"]])
         check_scripts(layer)
-        mandarin = translation_layer(self.source, exported_zh([line] * 12))
+        mandarin = translation_layer(self.source, exported_zh([line] * 12), asked=None)
         self.assertEqual((mandarin["script"], mandarin["scripts"]["Hant"]["texts"]),
                          ("Hans", ["佢系學生，佢哋喺邊度？"] * 12))
         check_scripts(mandarin)
@@ -567,14 +582,14 @@ class HanScripts(unittest.TestCase):
         # As the Cantonese translation above, in `zh`: its lines and its gloss keep s2tw's 系.
         learnsub = exported_zh(["佢系学生，佢哋喺边度？"] * 12)  # "He's a student; where are they?"
         learnsub["translations"][0]["units"][0]["glosses"] = ["佢系学生"]  # "he is a student"
-        layer = translation_layer(self.source, learnsub)
+        layer = translation_layer(self.source, learnsub, asked=None)
         self.assertEqual(layer["script"], "Hans")
         self.assertEqual(layer["scripts"]["Hant"]["texts"], ["佢系學生，佢哋喺邊度？"] * 12)
         self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["佢系學生"], None])
         check_scripts(layer)
 
     def test_serbian_is_untouched(self):
-        layer = translation_layer(self.source, exported("sr", ["Љубав"]))
+        layer = translation_layer(self.source, exported("sr", ["Љубав"]), asked=None)
         self.assertNotIn("script", layer); self.assertIn("Latn", layer["scripts"])
 
     def test_check_scripts_refuses_a_line_of_another_length(self):
@@ -602,14 +617,14 @@ class SharedFixtureTest(unittest.TestCase):
                 provenance = "generated" if tr["kind"] == "gloss" else "provided"
                 exported = {**data, "translations": [{**tr, "provenance": provenance}]}
                 with self.subTest(kind=tr["kind"], language=tr["language"]):
-                    self.assertEqual(translation_layer(layers["source"], exported), want)
+                    self.assertEqual(translation_layer(layers["source"], exported, asked=None), want)
 
     def test_a_serbian_translation_is_the_layer_the_site_reads_in_both_scripts(self):
         # layers-second-script.json: what the pipeline writes for SecondScriptTest's gloss, which the site assembles
         # and draws in either script (web/src/lib/render/script.spec.ts).
         fixture = shared("layers-second-script.json")
         self.assertEqual(fixture["exported"], serbian())
-        self.assertEqual(translation_layer(fixture["layers"]["source"], fixture["exported"]),
+        self.assertEqual(translation_layer(fixture["layers"]["source"], fixture["exported"], asked=None),
                          fixture["layers"]["translations"][0])
         self.assertEqual(fixture["layers"]["source"], SecondScriptTest.SOURCE)
         self.assertIn("Latn", fixture["layers"]["translations"][0]["scripts"])
@@ -654,7 +669,7 @@ class WithSignsTest(unittest.TestCase):
 class DoesNotFitTest(unittest.TestCase):
     def fails(self, pattern, data):
         with self.assertRaisesRegex(ValueError, pattern):
-            translation_layer(stored(placed(CAT, ["ねこ", "neko"]), placed(DESU)), data)
+            translation_layer(stored(placed(CAT, ["ねこ", "neko"]), placed(DESU)), data, asked=None)
 
     def test_validation_comes_first(self):
         self.fails("Invalid learnsub", timings(translation([unit([CAT], read=None)])))

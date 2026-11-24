@@ -140,13 +140,17 @@ film's word glosses in Chinese are asked for in standard written Chinese (書面
 Cantonese writes is glossed with the written word for it, never itself (`wordgloss._prompt`): asked for "Chinese" in
 traditional, the model copied the Cantonese words in 9 of 12 batches of Another World's subtitles, and asked so in 1
 of 12 (in simplified, 0 of 11; work/another-world-cc/fix2/t1, scratch that may not last). Every other pair's request
-is as it was. They are also asked again when an answer with 7 or more words only Cantonese writes (`yue.marked`,
-but for those standard Chinese writes too: 關係 "relation", 嘛, 咪) glosses half or more of them as themselves, 咗
-"(done)" glossed 咗 (`wordgloss._copying`; on Another World's saved answers the 38 that copied copied 57.5 to 100%,
-with 13 or more such words, and the first run's 104 taken at most 32%, 1.4% in all; before the minimum, an answer of one
-line, "1 of 1", cost three requests and its good glosses). The last answer, whichever check it failed, is taken without
-its lines in another script and those copying 2 or more such words, half or more of theirs (one copied word, 咗
-alone, was 37 of the 50 such lines in answers taken).
+is as it was. They are also asked again when an answer with 3 or more words only Cantonese writes (`yue.marked`,
+but for those standard Chinese writes too: 關係 "relation", 嘛, 咪; 咪 is a known blind spot, Cantonese's every time
+in Another World) glosses half or more of them as themselves, 咗 "(done)" glossed 咗 (`wordgloss._copying`). On
+Another World's saved answers the 38 full batches that copied copied 57.5 to 100% of such words, and the first run's
+104 taken at most 32%, 1.4% in all. The minimum comes from whole answers either side of it: small answers copying
+every such word had 3, 6, 7, 8 and 9 of them, and the wrongly judged ones 1 and 2 (an answer of one line, "1 of 1",
+cost three requests and its good glosses). The last answer, whichever check it failed, is taken without its lines in
+another script and those copying 2 or more such words, half or more of theirs (one copied word, 咗 alone, was 37 of
+the 50 such lines in answers taken), and the log says which it lost lines for. In the third paid run of the film,
+with all of this, 0 of 1,061 and 1 of 1,148 lines were left without word glosses, nothing was asked again, and 3 of
+1,736 and 8 of 1,610 such words were copied.
 `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
