@@ -729,6 +729,19 @@ class FilmTest(unittest.TestCase):
         self.assertEqual([d for d in self.record()["declined"] if d["name"] == "健次"],
                          [{"name": "健次", "by": "translation", "how": ["model", "quotes"], "why": "not in the film's lines"}])
 
+    def test_a_term_quoted_twice_must_still_be_able_to_be_a_name(self):
+        """As Chinese reads a name (accepted): 肚子餓 "hungry" is a dictionary word; 累 "tired" is 1 character, and a
+        line of a made-up song 5."""
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, []
+        quotes = [(30000 + k * 2000, 31000 + k * 2000, f"他說「{term}」。") for term in ("肚子餓", "累", "織布又織布")
+                  for k in (0, 1)]
+        self.film(GHOST, [*GHOST_WRITTEN, *quotes], lang=YUE, tr_language="zh")
+        self.assertEqual({d["name"]: d["why"] for d in self.record()["declined"]}, {
+            "好餓": "quoted once", "累": "a dictionary word, or not 2 to 4 characters",
+            "肚子餓": "a dictionary word, or not 2 to 4 characters",
+            "織布又織布": "a dictionary word, or not 2 to 4 characters"})
+        self.assertEqual([n["name"] for n in self.record()["names"]], ["人鬼"])
+
     def test_what_the_model_is_asked_of_a_chinese_translation(self):
         """The names in its lines, as the film's lines are asked about, with Chinese's name; and the words still
         guessed once its names are words."""
