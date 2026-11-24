@@ -162,8 +162,11 @@ ENGINES = {
     # a table of their forms, asked three times and taken by two agreeing (gloss.names_table, of the job's
     # vocabulary.json), and each batch told the rows of the names in its lines and context; every other gloss's
     # requests, and a batch with no such name, are as they were. The gloss layer's word glosses follow its lines, so
-    # their output changes with them, but their own request ("glosses") does not
-    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3 names-1",
+    # their output changes with them, but their own request ("glosses") does not. names-2: a form is asked for as it
+    # stands mid-sentence, without a leading article (a term in lower case), and the batch told to give it the article
+    # and plural the line needs ("I come from Beyond" before); a form that can't be a name's (a letter not Latin, the
+    # name itself, a line break, → or ;, over 40 characters) counts for nothing; only usable askings are cached
+    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3 names-2",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's

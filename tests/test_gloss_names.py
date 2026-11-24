@@ -116,6 +116,19 @@ class DecidedTest(unittest.TestCase):
         self.assertEqual(self.decided({}, None, {"阿明": "Ah Ming"}), [("阿明", "Ah Ming", "first")])
         self.assertEqual(self.decided(None, None, None), [])
 
+    def test_a_leading_article_is_folded_and_dropped(self):
+        decided = lambda *askings: [(r["form"], r["how"]) for r in gloss.names_decided(["世外"], list(askings), ("the",))]
+        self.assertEqual(decided({"世外": "the Beyond"}, {"世外": "Beyond"}, {"世外": "The Beyond"}), [("Beyond", "3 of 3")])
+        self.assertEqual(decided({"世外": "The World Beyond"}, {"世外": "Other World"}, {"世外": "the other world"}),
+                         [("Other World", "2 of 3")])
+        self.assertEqual(decided({"世外": "The Beyond"}, None, None), [("Beyond", "first")])
+        self.assertEqual(decided({"世外": "Theodore"}, None, None), [("Theodore", "first")])  # a word, not an article
+        # "A" and "An" are not taken out: 阿明 is romanised "A Ming"
+        self.assertEqual(decided({"世外": "A Ming"}, None, None), [("A Ming", "first")])
+        # in a language without articles given (a gloss not in English), nothing is
+        self.assertEqual([r["form"] for r in gloss.names_decided(["世外"], [{"世外": "the Beyond"}, None, None])],
+                         ["the Beyond"])
+
     def test_an_answer_is_read_for_the_names_asked(self):
         read = lambda content: gloss.names_read({"choices": [{"message": {"content": content}}]}, ["阿明", "大頭"])
         self.assertEqual(read('{"names": [["阿明", "Ah Ming"], ["大頭", "Big Head"], ["別人", "Someone"]]}'),
@@ -146,7 +159,8 @@ class NamesTest(unittest.TestCase):
         run = Run(tables=[self.ROWS] * 3)
         today = Run(vocabulary=None)
         self.assertEqual([len(run.asked), len(run.batches)], [3, 4])
-        said = lambda rows: f"{TOLD} This film writes its names and terms so: {rows}. Write each of them in that form every time. Write"
+        said = lambda rows: (f"{TOLD} This film writes its names and terms so: {rows}. Write each of them in that form "
+                             "every time, with the article and plural English needs. Write")
         self.assertIn(said("阿明 → Ah Ming"), run.prompt(0))  # in its lines
         self.assertIn(said("大頭 → Big Head"), run.prompt(1))  # in the line after it
         self.assertIn(said("大頭 → Big Head"), run.prompt(2))  # in its lines
@@ -184,7 +198,10 @@ class NamesTest(unittest.TestCase):
                      "Japanese reading (田中 as Tanaka), a Western one as its own language spells it (約翰 as John).",
                      "2. A nickname, place, title or coined term made of ordinary words, by its meaning: 大頭 as Big Head, "
                      "白雲鎮 as White Cloud Town, 三叔 as Third Uncle.",
-                     "romanised as Hong Kong names are spelt in English", "never Mandarin pinyin"):
+                     "romanised as Hong Kong names are spelt in English", "never Mandarin pinyin",
+                     "\nGive each form as it stands in the middle of a sentence in English, without a leading article: a "
+                     "coined term or a common noun in lower case (魂石 as soul stone, never \"The Soul Stone\"), a proper "
+                     "name capitalised.\nSome entries"):
             self.assertIn(said, text)
         mandarin = Run(lines=["老王来了"], vocabulary={"names": [{"name": "老王", "by": "model"}]}, source="zh",
                        tables=[{"老王": "Old Wang"}] * 3).asked[0]["messages"][0]["content"]
@@ -192,10 +209,22 @@ class NamesTest(unittest.TestCase):
         self.assertIn("(约翰 as John)", mandarin)
         self.assertNotIn("Hong Kong", mandarin)
 
+    def test_a_form_s_leading_article_is_left_to_the_line(self):
+        run = Run(tables=[{"阿明": "the Beyond", "大頭": "Big Head"}, {"阿明": "Beyond", "大頭": "Big Head"}, self.ROWS])
+        self.assertEqual([(r["form"], r["how"]) for r in run.table["names"]], [("Beyond", "2 of 3"), ("Big Head", "3 of 3")])
+        self.assertIn("so: 阿明 → Beyond. Write each of them in that form every time, with the article and plural English "
+                      "needs.", run.prompt(0))
+        german = Run(target="de", tables=[{"阿明": "Ah Ming", "大頭": "Großkopf"}] * 3)
+        self.assertIn("so: 阿明 → Ah Ming. Write each of them in that form every time, with the article and plural German "
+                      "needs.", german.prompt(0))
+
     def test_a_gloss_in_another_latin_language_is_asked_without_english_renderings(self):
         text = Run(target="de", tables=[self.ROWS] * 3).asked[0]["messages"][0]["content"]
-        for english in ("Big Head", "White Cloud Town", "Third Uncle", "John", "Beautiful Bell", "in English"):
+        for english in ("Big Head", "White Cloud Town", "Third Uncle", "John", "Beautiful Bell", "in English", "soul stone",
+                        "lower case"):
             self.assertNotIn(english, text)
+        self.assertIn("\nGive each form as it stands in the middle of a sentence in German, without a leading article, "
+                      "with the capitals German gives it.\n", text)
         self.assertIn("1. A foreign name by its own spelling: a Japanese name written in Chinese characters by its "
                       "Japanese reading (田中 as Tanaka), a Western one as its own language spells it.", text)
         self.assertIn("2. A nickname, place, title or coined term made of ordinary words, by its meaning.", text)

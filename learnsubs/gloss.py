@@ -89,7 +89,11 @@ cached, so a later run asks it again), and with none usable the gloss is asked a
 Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters), since it is pasted into later
 prompts: given "阿明 (Ah Ming)", a model that follows its rows had every batch holding the name asked again for its
 Han character, and given a name as its own form, failed the gloss of lines that are the name alone (2026-11-25). Each batch is then told the rows of the names in its lines and context
-lines, after the prompt's sentence on names (NAMES_TOLD); one with none is asked as it was. On 12 batches of the
+lines, after the prompt's sentence on names (NAMES_TOLD), and to give each the article and plural its line needs;
+one with none is asked as it was. A form is asked for as it stands mid-sentence, without a leading article (in
+English, a term in lower case and a name capitalised), and a leading "the" is folded in the vote and left out: given
+forms as titles ("The Beyond", "Ghost Bud") and told nothing of articles, the film's gloss wrote "I come from Beyond"
+and "Why do people have Ghost Bud?" where it had written "the world beyond" and "the ghost sprout". On 12 batches of the
 subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's), every
 name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told nothing;
 told only the names' characters and how to write them, the Mandarin readings fell from 33 to 7 and 12 to 3, but the
@@ -179,12 +183,22 @@ NAMES_ASK = """These are names and terms of a {L} film, listed by a program from
 1. A foreign name by its own spelling: {foreign}.
 2. A nickname, place, title or coined term made of ordinary words, by its meaning{meant}.
 3. Any other name, such as a person's given name or surname, {roman}.{spelt_rule}
+Give each form as it stands in the middle of a sentence in {T}, without a leading article{case}.
 Some entries may be no name at all, but a word the program misheard or took for one: give such an entry the {T} for what it is in its lines, never a romanisation of it.
 
 {items}
 
 Reply with JSON only: {{"names": [[entry, form], ...one row for each entry, in order...]}}"""
-NAMES_TOLD = " This film writes its names and terms so: {rows}. Write each of them in that form every time."
+NAMES_TOLD = (" This film writes its names and terms so: {rows}. Write each of them in that form every time, with the "
+              "article and plural {T} needs.")
+# How a form is written in a sentence: for a gloss in English, a term in lower case and a name capitalised (told
+# nothing, the table gave forms as titles, "The Beyond", "Ghost Bud", and the gloss lost its articles: "I come from
+# Beyond", "Why do people have Ghost Bud?"); in another language, its own capitals (German's nouns), with no English
+_CASE = (': a coined term or a common noun in lower case (魂石 as soul stone, never "The Soul Stone"), a proper name '
+         'capitalised')
+# A form's leading article, folded when the askings are compared and left out of the form written: the line gives
+# it the article it needs. Not English's "a": 阿明 is romanised "A Ming".
+NAMES_ARTICLES = {"en": ("the",)}
 # The three points' examples, by the script of the film's lines; the renderings in English only for a gloss in English
 # (a German gloss isn't told to write "Big Head"). None is a name of a film the table was measured on.
 _FOREIGN = ("a Japanese name written in Chinese characters by its Japanese reading (田中 as Tanaka), a Western one as "
@@ -238,6 +252,7 @@ def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int =
         L=lang.name, T=tr.name, items="\n".join(items), roman=roman,
         foreign=_FOREIGN + (_JOHN.get(script, _JOHN["Hant"]) if english else ""),
         meant=_MEANT.get(script, _MEANT["Hant"]) if english else "",
+        case=_CASE if english else f", with the capitals {tr.name} gives it",
         spelt_note=f" and, where the film's {trn} subtitles spell it, their spelling" if spelt else "",
         spelt_rule=f" Where the subtitles' spelling is given, keep it unless it is wrong in {tr.name}." if spelt else "")
     return {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "response_format": {"type": "json_object"},
@@ -275,15 +290,15 @@ def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
     return got or None
 
 
-def _folded(form: str) -> str:
-    return re.sub(r"[\s\-‐‑–]+", "", form).casefold()
-
-
-def names_decided(asked: list[str], askings: list[dict | None]) -> list[dict]:
+def names_decided(asked: list[str], askings: list[dict | None], articles: tuple[str, ...] = ()) -> list[dict]:
     """Each name's form from the table's askings (names_read's, None for one that failed or couldn't be read): the one
-    two or three of them agree on, compared with case, hyphens and spacing folded, written as the first asking that
-    has it ("3 of 3", "2 of 3"); where none agree, the first asking's that has one ("first"). [{"name", "form", "how",
-    "askings": each asking's form, or None}], for the names some asking gives a form."""
+    two or three of them agree on, compared with case, hyphens and spacing folded and a leading one of `articles`
+    (NAMES_ARTICLES) left out, written as the first asking that has it, without that article ("3 of 3", "2 of 3");
+    where none agree, the first asking's that has one ("first"). [{"name", "form", "how", "askings": each asking's
+    form as given, or None}], for the names some asking gives a form."""
+    bare = (lambda f: re.sub(rf"^(?:{'|'.join(map(re.escape, articles))})\s+(?=\S)", "", f, flags=re.I)) if articles \
+        else (lambda f: f)
+    folded = lambda f: re.sub(r"[\s\-‐‑–]+", "", bare(f)).casefold()
     out = []
     for name in asked:
         forms = [(a or {}).get(name) for a in askings]
@@ -292,10 +307,10 @@ def names_decided(asked: list[str], askings: list[dict | None]) -> list[dict]:
             continue
         counts = {}
         for f in given:
-            counts[_folded(f)] = counts.get(_folded(f), 0) + 1
+            counts[folded(f)] = counts.get(folded(f), 0) + 1
         best = max(counts.values())
-        form = next(f for f in given if counts[_folded(f)] == best) if best > 1 else given[0]
-        out.append({"name": name, "form": form, "how": f"{best} of {len(askings)}" if best > 1 else "first",
+        form = next(f for f in given if counts[folded(f)] == best) if best > 1 else given[0]
+        out.append({"name": name, "form": bare(form), "how": f"{best} of {len(askings)}" if best > 1 else "first",
                     "askings": forms})
     return out
 
@@ -335,17 +350,17 @@ async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict,
                                          for seed in NAMES_SEEDS))
         if not any(askings):
             return []
-        decided = names_decided(keys, list(askings))
+        decided = names_decided(keys, list(askings), NAMES_ARTICLES.get(tr.code, ()))
     rows = {r["name"]: r for r in decided} | {n["name"]: {"name": n["name"], "form": n["spelt"], "how": "spelt"}
                                               for n in given}
     return [rows[n["name"]] for n in names if n["name"] in rows]
 
 
-def names_told(names: dict[str, str] | None, text: str) -> str:
-    """What a batch whose lines and context lines are `text` is told of the film's names (NAMES_TOLD): the rows of
-    those it holds, in the table's order; nothing when it holds none."""
+def names_told(names: dict[str, str] | None, text: str, language: str) -> str:
+    """What a batch whose lines and context lines are `text` is told of the film's names (NAMES_TOLD), in a gloss in
+    `language` (its name): the rows of those it holds, in the table's order; nothing when it holds none."""
     rows = [(n, f) for n, f in (names or {}).items() if n in text]
-    return NAMES_TOLD.format(rows="; ".join(f"{n} → {f}" for n, f in rows)) if rows else ""
+    return NAMES_TOLD.format(rows="; ".join(f"{n} → {f}" for n, f in rows), T=language) if rows else ""
 
 
 # Where a supplied line gives a speaker's turn: a dash at a row's start ("- 근데 하영아\n- 응?", replay-e01-ko), or after
@@ -423,7 +438,7 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
                 L=lang.name, T=tr.name, S=langs.script_name(tr), grammar=grammar(lang, tr), context=context, n=len(cues),
-                after=after_text, names=names_told(names, "\n".join(oneline(c) for c in [*before, *cues, *after])),
+                after=after_text, names=names_told(names, "\n".join(oneline(c) for c in [*before, *cues, *after]), tr.name),
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     where = lambda b: CACHE / f"{hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()}.json"
