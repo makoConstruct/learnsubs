@@ -104,16 +104,20 @@ _GAM_FOLLOWED = "你我佢但咪就跟所即又都嗰如其點係而另然同個
 #   asking", 5 and 5; the film's human text too: 亂咁殺人 "kill recklessly"). Not 搞 (咁搞笑 "so funny", 7 to 2).
 # - 咁 opening a clause before 先 "only then", 要 "need", 可能 "maybe", 可以 "can": 34 to none (9 of them 先 and 要).
 #   Not 可 alone, though HKCanCor has 28 to none, for 咁可怕 "so scary!", 咁可愛 "so cute!".
-# Six guards come from meaning alone, with no place in the corpora: 咁做作 "so affected", 咁講究 and 咁講求 "so fussy",
-# 咁行運 "so lucky", 咁睇得開 "so easy-going", 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close" (the
-# last three in the opening part). The whole rule: HKCanCor 2,545 of 2,551 places right (2,426 of 2,432 before), UD
-# Cantonese-HK 139 of 141 (137 of 138; the new wrong one 做賊咁做 "act like a thief", 噉 by meaning); of the film's 16,
-# 8 mended (咁做 "do it like this" thrice, 咁講, 咁問, 咁先可以, 咁要點樣, 咁可能), none of its 14 咁 "so" changed.
+# Eighteen guards come from meaning alone, adjectives and set phrases that start with the verb, none of them after
+# 噉 or 咁 in HKCanCor or UD where the rule would reach (only 咁先進 once, inside a clause): 咁做作 "so affected", 咁講究
+# and 咁講求 "so fussy", 咁講義氣 "so loyal", 咁講道理 and 咁講理 "so reasonable", 咁寫意 "so carefree", 咁寫實 "so
+# realistic", 咁睇得開 "so easy-going", 咁睇得起 "think so highly of", 咁睇唔開 "can't let it go so", 咁睇重 "value so",
+# 咁行運 "so lucky"; and in the opening part 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close", 咁要命 "that
+# bad", 咁要強 "so competitive". Ten were added on review on 2026-11-25, changing no count: 講義氣, 講道理, 講理, 寫意,
+# 寫實, 睇得起, 睇唔開, 睇重, 要命, 要強. The whole rule: HKCanCor 2,545 of 2,551 places right (2,426 of 2,432 before),
+# UD Cantonese-HK 139 of 141 (137 of 138; the new wrong one 做賊咁做 "act like a thief", 噉 by meaning); of the film's
+# 16, 8 mended (咁做 "do it like this" thrice, 咁講, 咁問, 咁先可以, 咁要點樣, 咁可能), none of its 14 咁 "so" changed.
 # Measured and not built: after a doubled or manner word (好好咁照顧 "look after properly"): 7 to none, too few; after
 # a particle with no mark between: 19 to 2, and it broke 2 of the film's 咁 "so" (睇到嘅咁唔同 "so different from
 # what I see"); after 因為 "because" or 原來 "it turns out": 1 to 1; opening a clause before anything: 447 to 90 (83%).
-_GAM_VERB = r"(?<![亂猛])咁(?=做(?!作)|講(?![究求])|[話諗問去寫叫玩]|睇(?!得開)|行(?!運))"
-_GAM_OPENS = r"先(?!進)|要(?![緊好])|可[能以]"
+_GAM_VERB = r"(?<![亂猛])咁(?=做(?!作)|講(?![究求義道理])|寫(?![意實])|[話諗問去叫玩]|睇(?!得[開起]|唔開|重)|行(?!運))"
+_GAM_OPENS = r"先(?!進)|要(?![緊好命強])|可[能以]"
 # In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 (rule 3).
 CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept

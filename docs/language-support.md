@@ -926,8 +926,12 @@ such places or more, wrong at none of the film's 14 咁 "so" and mending one of 
 
 Per verb: 講 39, 睇 9, 問 8, 做 7, 話 6, 諗 4, 去 4, 行 3, 寫 2, 叫 2, 玩 1; 搞 is left out (咁搞笑 "so funny", 2 to 7).
 The guards after 亂 and 猛 come from the data (HKCanCor writes 亂咁 and 猛咁 5 times each, and the human film 亂咁殺人
-"kill recklessly"); six come from meaning alone, with no place in the corpora: 咁做作 "so affected", 咁講究 or 講求 "so
-fussy", 咁行運 "so lucky", 咁睇得開 "so easy-going", 咁先進 "so advanced", 咁要緊 "so important" and 咁要好 "so close".
+"kill recklessly"); eighteen come from meaning alone, adjectives and set phrases that start with the verb, with no
+place in the corpora the rule would reach: 咁做作 "so affected", 咁講究 or 講求 "so fussy", 咁講義氣 "so loyal", 咁講道理
+or 講理 "so reasonable", 咁寫意 "so carefree", 咁寫實 "so realistic", 咁睇得開 "so easy-going", 咁睇得起 "think so highly
+of", 咁睇唔開 "can't let it go so", 咁睇重 "value so", 咁行運 "so lucky", and opening a clause 咁先進 "so advanced",
+咁要緊 "so important", 咁要好 "so close", 咁要命 "that bad", 咁要強 "so competitive" (ten of them added on review,
+2026-11-25, changing no count).
 可 alone is left out though HKCanCor writes 噉 before it 28 times to none, for 咁可怕 "so scary!", 咁可愛 "so cute!". The
 whole rule: HKCanCor 2,545 of 2,551 right (was 2,426 of 2,432), UD 139 of 141 (was 137 of 138; the new wrong one is
 做賊咁做 "act like a thief", 噉 by meaning, written 咁), the human film text 51 of 51 (was 44 of 44); the full film's

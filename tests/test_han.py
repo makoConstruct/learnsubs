@@ -266,7 +266,9 @@ class CantoneseRulesTest(unittest.TestCase):
     def test_like_this_before_a_verb(self):
         # 噉 directly before 做 "do", 講 "say" and nine more verbs HKCanCor writes 噉 before (85 places, none 咁), but
         # after 亂 "recklessly" and 猛 "incessantly" (HKCanCor's 亂咁, 猛咁) and in the adjectives 做作 "affected", 講究
-        # and 講求 "fussy", 行運 "lucky", 睇得開 "easy-going"; 搞 is not one of them (咁搞笑 "so funny")
+        # and 講求 "fussy", 講義氣 "loyal", 講道理 and 講理 "reasonable", 寫意 "carefree", 寫實 "realistic", 行運 "lucky",
+        # 睇得開 "easy-going", 睇得起 "think highly of", 睇唔開 "can't let go", 睇重 "value"; 搞 is not one of them (咁搞笑
+        # "so funny")
         self.assert_cantonese([("我哋咁做", "我哋噉做"),              # "us doing it like this"
                                ("你唔好咁讲", "你唔好噉講"),          # "don't say that"
                                ("佢都系咁话", "佢都係噉話"),          # "he says so too"
@@ -282,13 +284,23 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("唔好乱咁讲", "唔好亂咁講"),          # "don't talk recklessly"
                                ("佢猛咁问", "佢猛咁問"),              # "he keeps on asking"
                                ("你咁讲究", "你咁講究"),              # "you're so fussy"
+                               ("你咁讲求", "你咁講求"),              # "you're so fussy"
+                               ("你咁讲义气", "你咁講義氣"),          # "you're so loyal"
+                               ("佢咁讲道理", "佢咁講道理"),          # "he's so reasonable"
+                               ("佢咁讲理", "佢咁講理"),              # "he's so reasonable"
+                               ("佢咁写意", "佢咁寫意"),              # "he's so carefree"
+                               ("咁写实", "咁寫實"),                  # "so realistic"
+                               ("佢咁睇得起我", "佢咁睇得起我"),      # "he thinks so highly of me"
+                               ("你点解咁睇唔开", "你點解咁睇唔開"),  # "why can't you let it go"
+                               ("佢咁睇重钱", "佢咁睇重錢"),          # "he values money so much"
                                ("佢咁行运", "佢咁行運"),              # "he's so lucky"
                                ("你咁睇得开", "你咁睇得開"),          # "you're so easy-going"
                                ("佢咁搞笑", "佢咁搞笑")])             # "he's so funny"
 
     def test_then_opening_a_clause_before_only_then_need_maybe(self):
         # 噉 opening a clause before 先 "only then", 要 "need", 可能 "maybe", 可以 "can" (HKCanCor 34 places, none 咁),
-        # but in 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close", and 可 alone (咁可怕 "so scary!",
+        # but in 咁先進 "so advanced", 咁要緊 "so important", 咁要好 "so close", 咁要命 "that bad", 咁要強 "so
+        # competitive", and 可 alone (咁可怕 "so scary!",
         # 咁可愛 "so cute!"); inside a clause 咁 stays
         self.assert_cantonese([("咁先可以逼佢哋", "噉先可以逼佢哋"),  # "only then can we force them"
                                ("咁要点样先可以？", "噉要點樣先可以？"),  # "then how can we?"
@@ -297,6 +309,8 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("咁先进？", "咁先進？"),              # "that advanced?"
                                ("咁要紧？", "咁要緊？"),              # "that important?"
                                ("咁要好？", "咁要好？"),              # "that close?"
+                               ("咁要命？", "咁要命？"),              # "that bad?"
+                               ("咁要强？", "咁要強？"),              # "that competitive?"
                                ("咁可怕！", "咁可怕！"),              # "so scary!"
                                ("咁可爱！", "咁可愛！"),              # "so cute!"
                                # inside a clause: "he's so competitive", "he's so far-sighted", "not that likely"
