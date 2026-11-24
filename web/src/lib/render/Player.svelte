@@ -270,7 +270,7 @@
 	// film's width or height (a phone, a small window), it is drawn over the film instead, at the film's size, and the
 	// time alone stays at the pointer.
 	const PREVIEW_WIDTH = 352; // CSS pixels
-	let slider: HTMLElement, filmBox: HTMLElement, playButton: HTMLElement;
+	let slider: HTMLElement, filmBox: HTMLElement, playButton: HTMLElement, sideBox = $state<HTMLElement>();
 	let previewCanvas = $state<HTMLCanvasElement>(), pictureCanvas = $state<HTMLCanvasElement>();
 	let scrubbing = $state(false), pictured = $state(false), inPicture = $state(false);
 	$effect(() => {
@@ -522,12 +522,27 @@
 		return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing && e.keyCode !== 229
 			&& (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'k' : e.code === 'KeyK');
 	}
-	// Like the Space/K hotkeys, F works anywhere on the page, not only while the player has focus.
+	// In fullscreen, Escape first leaves the chat (Chat.svelte takes the key) and only a second one ends fullscreen.
+	// Browsers end it themselves on Escape unless the key is locked (Chromium); elsewhere one Escape still does both.
+	$effect(() => {
+		if (!isFullscreen) return;
+		const keyboard = (navigator as Navigator & { keyboard?: { lock(keys: string[]): Promise<void>; unlock(): void } }).keyboard;
+		keyboard?.lock(['Escape']).catch(() => {});
+		return () => keyboard?.unlock();
+	});
+	// Like the Space/K hotkeys, F and C work anywhere on the page, not only while the player has focus.
 	function pageKeydown(e: KeyboardEvent) {
 		if (e.defaultPrevented || subtitleMenuOpen) return;
+		if (e.key === 'Escape' && isFullscreen) { e.preventDefault(); void player.store.exitFullscreen().catch(() => {}); return; }
 		if (altK(e)) { e.preventDefault(); if (!locked && !e.repeat) playButton.click(); return; }
 		if (!plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
+		if (e.key.toLowerCase() === 'c' && !e.repeat && side) { e.preventDefault(); void openChat(); }
+	}
+	async function openChat() {
+		chatOn = true;
+		await tick();
+		sideBox?.querySelector('textarea')?.focus();
 	}
 
 	let saveError = $state('');
@@ -635,7 +650,7 @@
 		</div>
 		</div>
 		{#if side && chatOn}
-			<div class="side" class:over={chatOverlay} style:--chat-w="{chatWidth}px">
+			<div class="side" bind:this={sideBox} class:over={chatOverlay} style:--chat-w="{chatWidth}px">
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
 				<div class="grip" role="separator" aria-orientation="vertical" aria-label={t('watch.player.chatWidth')} aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
 				{@render side(chatOverlay)}

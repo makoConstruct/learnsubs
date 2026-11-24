@@ -320,7 +320,7 @@
 			inputs whatever autocomplete says, and leave textareas alone. Enter still sends. -->
 		<textarea bind:value={text} rows="1" maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')}
 			autocomplete="off" enterkeyhint="send" oninput={() => (text = text.replace(/\n/g, ' '))} onkeydown={(e) => {
-				if (e.key === 'Escape') (e.currentTarget as HTMLElement).blur();
+				if (e.key === 'Escape') { e.preventDefault(); (e.currentTarget as HTMLElement).blur(); }
 				else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); }
 			}}></textarea>
 	</form>
