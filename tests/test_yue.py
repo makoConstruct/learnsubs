@@ -288,10 +288,12 @@ class WordsTest(unittest.TestCase):
 
 class HeardTest(unittest.TestCase):
     """What a Cantonese transcript keeps of Qwen3-ASR's answer for a chunk (yue.heard): the three guards of E1b, then
-    traditional characters with the Cantonese rules."""
+    traditional characters with the Cantonese rules, then a fourth guard, for a chunk in Mandarin."""
     def test_a_loop_is_cut_to_two(self):
         from learnsubs.langs import yue
-        self.assertEqual(yue.heard("不要！" * 129, 20.0), ("不要！不要！", ["repeat"]))  # "don't!", 387 characters (aw3)
+        self.assertEqual(yue.heard("唔好！" * 129, 20.0), ("唔好！唔好！", ["repeat"]))  # "don't!", 387 characters
+        # aw3's own loop, in Mandarin (不要！ "don't!"): cut, then dropped whole as Mandarin (G4)
+        self.assertEqual(yue.heard("不要！" * 129, 20.0), ("", ["repeat", "mandarin"]))
         self.assertEqual(yue.heard("哈哈哈哈哈", 2.0)[0], "哈哈")                          # "haha"
 
     def test_other_scripts_are_removed_and_latin_kept(self):
@@ -316,6 +318,25 @@ class HeardTest(unittest.TestCase):
         # again", read gam2 now
         self.assertEqual(yue.heard("咁我哋一定可以揾翻细佬啫。", 4.0)[0], "噉我哋一定可以揾返細佬啫。")
         self.assertEqual(yue.jyutping(yue.heard("咁你嚟呢度做咩啊？", 3.0)[0])[0], "gam2")  # "then why are you here?"
+
+    def test_a_chunk_in_mandarin_is_dropped(self):
+        # What Qwen wrote over crying and shouting in Another World (aw30): Mandarin no one said, a word only Mandarin
+        # writes and none only Cantonese does
+        from learnsubs.langs import yue
+        for text, seconds in (("太恐怖了！奶奶，你別過來！", 11.9),   # "so scary! Grandma, don't come here!"
+                              ("不！不！", 2.9),                     # "no! no!"
+                              ("我離不開你，古蘭。", 17.8),           # "I can't leave you, Gulan."
+                              ("哎呀！打過來，小馬！", 5.2),          # "ouch! hit over here, pony!"
+                              ("你别过来！", 3.0)):                   # simplified, as Qwen may write it
+            with self.subTest(text):
+                self.assertEqual(yue.heard(text, seconds), ("", ["mandarin"]))
+        # Cantonese is kept, a word Cantonese writes too among it: "you just let him come over", "I didn't mean that,
+        # but...", "take a taxi back", "what time is it now?", "tell right from wrong", "OK."
+        for text in ("小鬼，你咪由佢過嚟咯。", "我唔係咁嘅意思，不過算啦。", "坐的士返去。", "現在幾點？", "明辨是非", "好。"):
+            with self.subTest(text):
+                self.assertEqual(yue.heard(text, 5.0)[1], [])
+        # after the other guards: "haha" cut to two, then the chunk dropped
+        self.assertEqual(yue.heard("哈哈哈哈哈你別過來！", 5.0), ("", ["repeat", "mandarin"]))
 
     def test_every_guard_that_changed_a_chunk_is_named_in_order(self):
         from learnsubs.langs import yue

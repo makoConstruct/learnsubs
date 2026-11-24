@@ -766,6 +766,44 @@ Why the test matters: read by the table, HKCanCor's own gold Jyutping would lose
 嗎 maa3) for 542 gained. The counts compare a reading with the table's (the audit's check, with n and l, laa and la
 taken as one); whether a speaker says the table's tone was not checked by ear.
 
+**A chunk that drifts into Mandarin** (2026-11-24, `work/p3/c3/`). In crying and shouting stretches of aw30 Qwen wrote
+Mandarin no one said (the human text has other Cantonese words there): 32 characters of error in 5 places. Every chunk
+of four transcripts (aw30, The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s: 267 chunks) was
+measured three ways: Mandarin-only function words against Cantonese ones, the site's text-language check on the chunk
+alone (`text-language.ts`: 40 letters or more and fewer than 2 of its Cantonese characters reads as Chinese), and
+cantonesedetect. Every chunk any of them, or the guard built, calls Mandarin (glosses and judgements mine):
+
+| run, time | the transcript | gloss | there | counts | site's check | cantonesedetect | guard |
+|---|---|---|---|---|---|---|---|
+| aw30 19:42 | 太恐怖了！奶奶，你別過來！ | "so scary! Grandma, don't come here!" | other words: invented | 2 to 0 | (short) | swc | dropped |
+| aw30 36:50 | 我一定會護送陛下翻去花城… | "I will escort Your Majesty back to Flower City…" | the same words | 0 to 3 | Chinese | cantonese | kept |
+| aw30 37:00 | 哎呀！打過來，小馬！ | "ouch! hit over here, pony!" | other words: invented | 0 to 0 | (short) | neutral | dropped (過來) |
+| aw30 37:22 | 不！不！ | "no! no!" | "Father!": invented | 2 to 0 | (short) | neutral | dropped |
+| aw30 37:25 | 我離不開你，古蘭。 | "I can't leave you, Gulan." | other words but the name: invented | 1 to 0 | (short) | neutral | dropped |
+| aw30 37:50 | 大哥，哥，過來。 | "big brother, brother, come over." | a stammered name: invented | 0 to 0 | (short) | neutral | dropped (過來) |
+| ld1 11:56 | 呢邊都有白金啊…都係show嚟嘅啫嘛… | "there's platinum here too… it's all a show anyway…" | real speech (my reading) | 0 to 7 | Cantonese | mixed | kept |
+
+The guard (`yue.heard` G4, after the text is made traditional): a chunk with a word only Mandarin writes and none
+only Cantonese writes is dropped whole, as a too dense one is. Mandarin's words: 了 closing a clause, 別 "don't", 不 as
+Mandarin negates (不！, 不要, 離不開), 的, 是, 在, 這, 那, 沒, 們, each outside the words Cantonese writes it in too (不過
+"but", 的士 "taxi", 現在 "now", 是非 "right and wrong"), and 來 after a verb of direction (過來 "come over", where Cantonese
+writes 嚟). With the brief's words alone it catches 2 of the 3 stretches named (19:50 and 37:29), under the 3 asked;
+來 was added after seeing it miss 37:04, and then it catches all 3 and a fourth (37:50), 5 chunks, and no other chunk
+of the 267. It misses 37:04's second chunk (陛下，快點，快點傳旨啊！父王，父王，你加油！ "Your Majesty, quick, quick, pass
+the edict! Father, Father, keep going!"), half of it right. The margin is one word: each chunk dropped has 1 to 3
+Mandarin words and no Cantonese one; no chunk kept has any Mandarin word, so on these runs the Cantonese side never
+decided. On other text: HKCanCor's utterances 27 of 16,162 (18 of them its own 出來 for Cantonese's 出嚟, which Qwen
+doesn't write), UD 6 of 1,004 (song titles with 的), CantoCaptions' Another World 3 of 1,248 cues (on-screen standard
+Chinese in brackets, which `clean` drops) and none of its 307 chunk-sized runs; of their standard-Chinese file of the
+same film, 56% of cues and 73% of chunk-sized runs. Once built, it also drops the answer E1b's aw3 excerpt looped
+(不要！ "don't!", 129 times, at film 1:26:39), where the human text has Cantonese for "don't, don't hit big sister": a
+fifth invented stretch, from a run not used to choose it. What a viewer sees there: no line of the Cantonese source for
+that speech, as for a too dense chunk, and nothing to gloss; a supplied translation's lines still show, unpaired. In
+aw30, re-made offline as far as the transcript's lines (the vocabulary step then needs a request not in the cache):
+9 of its 436 lines are gone, every other line cut as before. Characters wrong against the human text, with this and
+the spellings above: 14.2% to 13.0% without punctuation, 12.7% to 12.6% folded and 11.2% to 11.0% with particles as
+one class (the invented text's substitutions are deletions now). The Last Dance 2153–2453 s loses no chunk.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as
@@ -801,7 +839,9 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   unmeasured (`work/chinese-varieties-4c/stage-report.md`, item 4).
 - Recordings made before this as Chinese from a Cantonese-titled track are mislabelled; whether production holds any
   is unchecked (`work/chinese-varieties-4c/stage-report.md`, item 3).
-- Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`).
+- Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`); invented Cantonese, and
+  Mandarin with a Cantonese word in it, pass the Mandarin guard too, which rests on one film's five chunks and one
+  more found afterwards, with a margin of one word.
 - The vocabulary step is asked in the text as written, measured on traditional text only on the Link Click excerpt
   (`work/chinese-varieties-5/linkclick/report.md`, "A question for the owner").
 - Rolling Convex back fails once stored works carry `originalLanguages` (`work/chinese-varieties-4c/stage-report.md`,

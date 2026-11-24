@@ -17,7 +17,9 @@ Each part rests on an experiment in work/chinese-support/experiments:
   94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A word with no letters (Latin, the particle
   㗎, 嗰 "that") is timed between its neighbours.
 - A transcript (E1b): Qwen3-ASR's text for each chunk, through three guards (a loop cut to two, a run of another
-  script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard).
+  script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard),
+  and a fourth (2026-11-24): a chunk with a word only Mandarin writes and none only Cantonese does dropped (Qwen
+  drifts into Mandarin over crying and shouting).
 - Names a Latin translation spells (spelt, for vocab.translation_names): a run of 2 to 4 characters whose syllables a
   capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
   志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
@@ -715,14 +717,34 @@ _OTHER = re.compile(r"[\u0e00-\u0e7f\u0400-\u04ff\u3040-\u30ff\uac00-\ud7af\u060
 # G3's tokens: a Latin word, a digit, a Han character
 _SAID = re.compile(r"[A-Za-z][A-Za-z']*|\d|[\u3400-\u9fff\U00020000-\U0003ffff々〇]")
 MAX_SAID_PER_S = 9.0  # G3: Cantonese dialogue runs at about 4 to 7 syllables a second
+# G4 (2026-11-24, work/p3/c3): a chunk in Mandarin, which Qwen wrote over crying and shouting in Another World where
+# Cantonese of other words was said (太恐怖了！奶奶，你別過來！ "so scary! Grandma, don't come here!"): a word only Mandarin
+# writes (_MANDARIN) and none only Cantonese writes (_CANTONESE). Mandarin's: 了 closing a clause, 別 "don't", 不
+# negating as Mandarin does (不！, 不要, 不是, 離不開), 的, 是, 在, 這, 那, 沒, 們, each outside the words Cantonese writes
+# it in too (特別, 不過 "but", 的士 "taxi", 是非, 現在 "now", 沒收), and 來 after a verb of direction (過來 "come over",
+# where Cantonese writes 嚟; added after the rest missed 打過來 in the runs measured). Checked on the traditional text;
+# the simplified forms are left in as measured.
+_MANDARIN = re.compile("|".join((
+    r"了(?=[，。？！、；：…,.?!~～\s]|$)",
+    r"(?<![特分個告區差識離派性類級鑑辨道送惜永臨判甄有])[別别](?![人墅名處处針緻离離])",
+    r"不(?=[，。？！、；：…,.?!~～\s]|$|[要是能行用會会開开了起到知想去來来])|(?<=[離离對对])不",
+    r"(?<!目)的(?![士確确式])",
+    r"(?<![於于凡求和])是(?![非否但])",
+    r"(?<![現现實实存自所內内外潛潜健好])在(?![乎意場场於于職职世])",
+    r"[這这那]",
+    r"(?<![淹沉埋出])[沒没](?![收落])",
+    r"(?<!人)[們们]",
+    r"(?<=[過过出回進进起上下])[來来]")))
+_CANTONESE = re.compile(r"[嘅唔佢哋咗喺嘢啲冇係嚟㗎咁噉乜嗰啱咩喎囉嘛咪揾搵俾畀睇晒啫唧咋嗱]|而家|點解")
 
 
 def heard(text: str, seconds: float) -> tuple[str, list[str]]:
     """A transcriber's answer for a chunk of `seconds` as the transcript keeps it, and the guards that changed it, by
     name, in the order they apply: "repeat", a unit 4 or more times in a row cut to two copies (哈哈哈哈哈 "hahaha" to
     哈哈); "script", a run of another script's letters removed (_OTHER); "dense", more than MAX_SAID_PER_S tokens a
-    second left, and the chunk dropped whole (""). What is kept is in traditional characters with the Cantonese rules
-    (han.to_hant): Qwen often writes simplified ones."""
+    second left, and the chunk dropped whole (""); "mandarin", a word only Mandarin writes and none only Cantonese
+    does (_MANDARIN, _CANTONESE: 你別過來！ "don't come here!"), and the chunk dropped whole. What is kept is in
+    traditional characters with the Cantonese rules (han.to_hant): Qwen often writes simplified ones."""
     guards = []
     for name, pattern, by in (("repeat", _LOOP, lambda m: m.group(1) * 2), ("script", _OTHER, "")):
         guarded = pattern.sub(by, text)
@@ -731,4 +753,7 @@ def heard(text: str, seconds: float) -> tuple[str, list[str]]:
         text = guarded
     if len(_SAID.findall(text)) > MAX_SAID_PER_S * seconds:
         return "", [*guards, "dense"]
-    return han.to_hant(text, cantonese=True), guards
+    kept = han.to_hant(text, cantonese=True)
+    if _MANDARIN.search(kept) and not _CANTONESE.search(kept):
+        return "", [*guards, "mandarin"]
+    return kept, guards

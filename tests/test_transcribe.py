@@ -315,16 +315,16 @@ class HeardTranscriptTest(unittest.TestCase):
             # nonsense, how could you die?"
             {"start": 0.0, "end": 15.3585, "text": "好難，公主，你冇事啊？公主，你點啊？乜我仲未死嘅咩？公主咪亂講嘢咯，你點會死？"},
             # "So the rich man isn't dead yet, huh? Ah! Go, all of you, get out of here!"
-            {"start": 15.3585, "end": 22.25, "text": "咁富翁都未死㗎，嗬？啊！你哋走啊，全部同我走啊！"},
-            {"start": 236.35, "end": 245.725, "text": "不要！不要！不要"}])  # "don't! don't! don't"
+            {"start": 15.3585, "end": 22.25, "text": "咁富翁都未死㗎，嗬？啊！你哋走啊，全部同我走啊！"}])
         # The words are the aligner's, for those segments, timed by the aligner it was given
-        self.assertEqual([(aligner, len(segments)) for aligner, segments in aligned], [("mms", 3)])
+        self.assertEqual([(aligner, len(segments)) for aligner, segments in aligned], [("mms", 2)])
         self.assertEqual(aligned[0][1], result["segments"])
         self.assertEqual(result["words"], [{"word": s["text"], "start": s["start"], "end": s["end"], "score": 0.5}
                                            for s in result["segments"]])
         self.assertEqual(result["raw_words"], result["words"])  # kept as a transcriber's are, should it be refiltered
         self.assertEqual([(n["t0"], n["t1"], n["guards"], n["before"], n["after"]) for n in notes], [
-            (236350, 245725, ["repeat"], QWEN["aw3-26"]["answer"]["text"], "不要！不要！不要"),
+            # 不要！ "don't!" looped, cut to two, then dropped whole as Mandarin (where Cantonese was said)
+            (236350, 245725, ["repeat", "mandarin"], QWEN["aw3-26"]["answer"]["text"], ""),
             (144050, 150542, ["script"], "ไอ้สร้างอะ", ""),  # Thai alone: nothing left, no segment
             (250000, 252000, ["dense"], line, "")])           # dropped whole, no segment
 
