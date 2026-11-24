@@ -31,6 +31,8 @@ too, which no script shows. Where a word's note was told in the translation's la
 one of the note's labels in English, and not one the language writes the same, is such a label (_english): an answer
 with any is asked again with the seeds, and when each has some, the one with the fewest is taken as it is. A label
 on a word without a note, and a word in English, are not judged: nothing says what the language would have written.
+A gloss in Latin script of Han characters alone, the word copied as its own gloss (_stray: Another World's particles
+𡁜 and 𠸏), counts with those labels: asked again, its batch came back with both as labels.
 
 A noted word's label is also written in other forms now and then, a batch at a time: in other brackets (［断定］),
 without its brackets (断言), or with a word glued or spaced before or after it (的[修饰], 吧 [suggestion], 의 [소유]).
@@ -251,6 +253,23 @@ def _lapses(english, units, lines) -> int:
                for w, g in zip(u["src_words"], glosses))
 
 
+def _stray(lang, tr, units, lines, told) -> int:
+    """How many glosses of `lines`, as _mended leaves them, hold a Han character and not a Latin letter, in a
+    translation whose script writes no Han (langs.stray_han): nothing its reader can read, the word copied as its own
+    gloss (Another World's particles 𡁜 and 𠸏, glossed as themselves: 2 of 9,133 saved Cantonese word glosses into
+    English, 2026-11-24, work/another-world-cc/p2). A word written beside its label is not one: a noted word's is
+    mended to the label (吧 [suggestion]), and another's (着 [continuous], 3 of Link Click's 1,092 Mandarin ones) has
+    the label to read; asked again, that batch came back with 2 of the 3 as bare labels and the third as 着 alone."""
+    return sum(langs.stray_han(tr.script, [g]) and not re.search(r"[A-Za-zÀ-ɏ]", g)
+               for glosses in _mended(lang, units, lines, told) if glosses is not None for g in glosses)
+
+
+def _faults(n: int, han: int) -> str:
+    """What is wrong with an answer of `n` labels in English and `han` glosses of a Han character alone, for the log."""
+    return " and ".join([f"{n} label{'s' if n != 1 else ''} in English"] * bool(n)
+                        + [f"{han} gloss{'es' if han != 1 else ''} in Han characters alone"] * bool(han))
+
+
 _OTHER_BRACKETS = str.maketrans("［］【】（）", "[][]()")
 
 
@@ -312,7 +331,9 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 16000, **EXTRA}
     rejected = None  # (where it would be kept, the answer, its glosses): the last answer in another script
     english = _english(lang, tr, units, told)
-    lapsed = None  # (how many, where it would be kept, the answer, its glosses): the answer with fewest labels in English
+    # (how many, where it would be kept, the answer, its glosses, what): the answer with the fewest labels in English
+    # and glosses holding a Han character (_stray), together
+    lapsed = None
     unkept = False  # in an offline run (the debugger's): a request of this batch's wasn't in the cache
     for attempt in range(ASKS):
         if attempt:
@@ -345,18 +366,19 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
                 print(f"  word glosses: asked again, {off}", flush=True)
             rejected = path, res, lines
             continue
-        if n := _lapses(english, units, lines):
+        n, han = _lapses(english, units, lines), _stray(lang, tr, units, lines, told)
+        if n or han:
             if attempt < ASKS - 1:
-                print(f"  word glosses: asked again, {n} label{'s' if n != 1 else ''} in English", flush=True)
-            if lapsed is None or n < lapsed[0]:
-                lapsed = n, path, res, lines
+                print(f"  word glosses: asked again, {_faults(n, han)}", flush=True)
+            if lapsed is None or n + han < lapsed[0]:
+                lapsed = n + han, path, res, lines, _faults(n, han)
             continue
         path.write_text(json.dumps(res))
         return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed)
     if lapsed:
-        n, path, res, lines = lapsed
+        _, path, res, lines, what = lapsed
         path.write_text(json.dumps(res))
-        print(f"  word glosses: taken with {n} label{'s' if n != 1 else ''} in English", flush=True)
+        print(f"  word glosses: taken with {what}", flush=True)
         return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed)
     if rejected:
         path, res, lines = rejected

@@ -186,7 +186,7 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         if lang.code == "ja":
             from .langs.ja import normalize_sdh
             normalize_sdh(subs)
-        tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {}, kept)
+        tally += spoken_source(subs, lang, other_subs, dropped, changed, readings := {}, kept, turns := {})
     if traced:
         dropped += [_dropped(e, "no-words") for e in no_words(subs, lang)]
     dialogue =sum(not e.is_comment and bool(e.plaintext.strip()) for e in subs)
@@ -201,10 +201,11 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
                       f"{summary}")
     subs.save(str(out), format_="srt")
     if lang is not None:
-        if readings:
-            _readings_file(out).write_text(json.dumps(readings, ensure_ascii=False, indent=1), encoding="utf-8")
-        else:
-            _readings_file(out).unlink(missing_ok=True)
+        for kept_beside, found in ((_readings_file(out), readings), (_turns_file(out), turns)):
+            if found:
+                kept_beside.write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
+            else:
+                kept_beside.unlink(missing_ok=True)
     return songs
 
 
@@ -229,6 +230,20 @@ def given_readings(srt: Path) -> dict[str, list[list]]:
     time, so they stay with their lines when the subtitles are moved onto the audio and lines are dropped (coarse_sync).
     Empty for a file that gave none."""
     path = _readings_file(srt)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _turns_file(srt: Path) -> Path:
+    return srt.with_suffix(".turns.json")
+
+
+def given_turns(srt: Path) -> dict[str, list[str]]:
+    """The speakers' turns of the source's lines whose dashes `Lang.shown` took out of src.srt's text (`srt`), as
+    Lang.turns gives them: by a line's shown text (text.canon of it), as given_readings keeps readings (src.turns.json,
+    beside it), for the gloss (gloss.turns), which asks for each turn on its own. Only the job that read the file has
+    them: job.rebuilt takes them to the source it rebuilds from the layer, which doesn't keep them. Empty for a file
+    with none, or a language whose dashes stay in src.srt."""
+    path = _turns_file(srt)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
@@ -257,7 +272,7 @@ def _dropped(e, why: str) -> dict:
 
 
 def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dict,
-                  kept: list | None = None) -> list[str]:
+                  kept: list | None = None, turns: dict | None = None) -> list[str]:
     """The spoken language's own subtitles as the source is shown and aligned from them: a line's rows shown again
     are kept once (shown_on); what the language's rules say SDH adds that isn't said is taken out of the text (Lang.shown:
     speaker labels, readings); and lines of sounds alone (Lang.noise) with no translation of their own are taken out
@@ -266,10 +281,13 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
     and text, `now`, as src.srt has them), the readings taken out of the lines that stay to `readings` (by the line's
     shown text: given_readings), and returns the log's tally. `kept`, when a list (a recording is open), is given the
     lines of sounds alone that stay, as the trace has them: sounds_alone's, and with "by": "not lined up" those kept
-    because the translation covers less than LINED_UP of the source's dialogue (its share, and that limit)."""
+    because the translation covers less than LINED_UP of the source's dialogue (its share, and that limit). `turns`,
+    when a dict, is given the speakers' turns of each line that stays whose speaker dashes `shown` took out
+    (Lang.turns), by the line's shown text: given_turns."""
     from .text import canon
     originals, why, tally = {id(e): e.plaintext for e in subs}, {}, []
     given, found = getattr(lang, "given", None), {}
+    turned, parted = getattr(lang, "turns", None), {}  # the turns of the lines whose dashes `shown` took out
     lines = lambda n: f"{n} line{'s' * (n != 1)}"
     repeats = shown_on(subs, originals, why)
     for e in repeats:
@@ -285,6 +303,8 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
             if what:
                 if given and "reading" in what and (said := given(e.plaintext)):
                     found[id(e)] = said
+                if turned and "label" in what and (parts := turned(e.plaintext)):
+                    parted[id(e)] = parts
                 e.plaintext = text
                 why.setdefault(id(e), set()).update(what)
                 for w in what:
@@ -309,6 +329,8 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
     for e in subs:
         if id(e) in found:
             readings.setdefault(canon(e.plaintext), found[id(e)])
+        if turns is not None and id(e) in parted:
+            turns.setdefault(canon(e.plaintext), parted[id(e)])
     return tally
 
 

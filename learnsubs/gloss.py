@@ -18,6 +18,13 @@ but when the tries run out the last answer in the right script is kept: the chec
 shouldn't fail on it. A Cantonese batch's answer is cached under the request it answered, or, kept, under the last; a
 run that finds it there, paying or not, asks for none before it.
 
+A gloss in Latin script with a Han character in a line (langs.stray_han), which the script check lets through as the
+rest of the line is Latin, is asked for again the same way, and when the tries run out the answer with the fewest such
+lines is kept, cached as a kept Cantonese one is: a line is never dropped for it. On 2026-11-24, 10 of 7,921 saved
+glosses into Latin script of Japanese, Mandarin and Cantonese lines held one (work/another-world-cc/p2): Another World's
+rare particles copied ("She said this means hungry𡁜"), and words left untranslated by older models (腐海 "sea of
+decay"). Asked again, Another World's batch held both particles at seed 1 and neither at seed 2.
+
 The prompt asks for grammatical English in English word order: asked for a translation "as literal as readable
 English allows", keeping "the order of ideas", the model sometimes wrote a whole batch word for word ("I young was",
 "He to war went and died": tedx-federmesser-ru lines 60-89, 0 of 30 long lines with an article; Kan, Link Click), and
@@ -36,7 +43,8 @@ import pysubs2
 
 from . import langs, trace
 from .langs import han
-from .text import load_cues
+from .ingest import given_turns
+from .text import canon, load_cues
 from .credentials import is_offline, provider, sending
 
 # A dated snapshot, which won't change under its name. Chosen over deepseek-v4-flash on 2026-11-23 (work/gloss-model, six
@@ -85,12 +93,18 @@ Reply with JSON only: {{"lines": [...{n} strings, one {T} line per index, in ord
 TURN = re.compile(r"^[ \t]*[-–—][ \t]*|(?<=[.?!…])[ \t]+[-–—][ \t]*(?=\w)", re.M)
 
 
-def turns(clean):
+def turns(clean, given: dict[str, list[str]] | None = None):
     """A cleaner (lang.clean) that keeps a line's speakers apart: where a line holds two turns or more, each is cleaned
     on its own and written after a dash ("- 근데 하영아 - 응?"). Cleaned as one, the two read as one sentence, and its
-    gloss joined them in 6 of the 18 such lines of replay-e01-ko ("But Hayoung – Yeah?" as "But Hayoung, huh?")."""
+    gloss joined them in 6 of the 18 such lines of replay-e01-ko ("But Hayoung – Yeah?" as "But Hayoung, huh?").
+    given: the turns of lines whose dashes aren't in their text (ingest.given_turns: Chinese's, which zh.shown takes
+    out), by the line's text (text.canon of it). Without them a Chinese line of two speakers was glossed as one
+    sentence: Another World's "I think…" / "Kenji" as "I think... Kenji." (work/another-world-cc, aw30)."""
     def cleaner(text: str) -> str:
         rows = re.sub(r"{[^}]*}", "", text).replace("\\N", "\n")
+        if given and (parts := given.get(canon(rows))):
+            said = [c for part in parts if (c := clean(part))]
+            return " ".join(f"- {c}" for c in said) if len(said) > 1 else clean(text)
         said = [c for part in TURN.split(rows) if (c := clean(part))]
         return " ".join(f"- {c}" for c in said) if len(said) > 1 and TURN.search(rows) else clean(text)
     return cleaner
@@ -143,10 +157,12 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     # sit beside one this code cached under a later request after reading the first and finding it not Cantonese: each
     # is read in turn. Either way, an answer under a later request means the run that cached it couldn't use those
     # before it: a run that pays isn't charged for them again, as an offline one isn't.
+    # A batch in Latin script, whose lines are checked for Han characters (langs.stray_han), likewise.
     ahead = (([where(body)] + [where({**body, "seed": a}) for a in range(1, ANSWERS)])
-             if langs.checks_variety(tr.code) else ())
+             if langs.checks_variety(tr.code) or tr.script == "Latn" else ())
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
     kept = None  # (lines, answer, attempt, why, label) of the last answer in the right script but not its variety
+    fewest = None  # (lines with a Han character, lines, answer, attempt, why) of the answer with the fewest of them
     unkept = False  # in an offline run (the debugger's): a request of this batch's wasn't in the cache
     for attempt in range(ANSWERS):
         path = where(body)
@@ -175,11 +191,16 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
         if lines is not None:
             off = langs.wrong_script(tr.code, lines, tr.script)
             label, why = (None, None) if off else langs.judge_variety(tr.code, lines)
-            if not off and not why:
+            stray = 0 if off or why else langs.stray_han(tr.script, lines)
+            if not off and not why and not stray:
                 path.write_text(json.dumps(res))
                 return lines
             if why:
                 kept = (lines, res, attempt, why, label)
+            if stray:
+                why = f"{stray} of {len(lines)} lines hold a Han character, not {langs.SCRIPTS[tr.script]['name']}"
+                if fewest is None or stray < fewest[0]:
+                    fewest = (stray, lines, res, attempt, why)
             print(f"  gloss: asked again, {off or why}", flush=True)
         body["seed"] = attempt + 1  # vary the request so the retry isn't identical
     if kept:  # the variety check errs on short lines: the last answer in the right script is better than none
@@ -190,6 +211,14 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
             sending("gloss")
         path.write_text(json.dumps(res))  # under the batch's last request (the loop's last path), where a replay finds it
         trace.note("gloss.variety", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), label=label, tries=ANSWERS)
+        print(f"  gloss: kept, {why}, {ANSWERS} times", flush=True)
+        return lines
+    if fewest:  # a gloss with a copied character in a line is better than none, and no line is dropped
+        stray, lines, res, attempt, why = fewest
+        if attempt < ANSWERS - 1 and is_offline():
+            sending("gloss")  # found under an earlier request, cached by code without the check: as above
+        path.write_text(json.dumps(res))  # under the batch's last request, where a replay finds it
+        trace.note("gloss.han", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), han=stray, tries=ANSWERS)
         print(f"  gloss: kept, {why}, {ANSWERS} times", flush=True)
         return lines
     if off:  # smaller batches wouldn't change the script, and a wrong one is no gloss
@@ -212,7 +241,7 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
     paid."""
     tr = langs.translation(target, region=region)
     CACHE.mkdir(parents=True, exist_ok=True)
-    cues = load_cues(d / "src.srt", turns(lang.clean))
+    cues = load_cues(d / "src.srt", turns(lang.clean, given_turns(d / "src.srt")))
     tally, done = Tally(spend), 0
     sem = asyncio.Semaphore(8)
 

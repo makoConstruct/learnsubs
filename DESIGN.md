@@ -133,8 +133,10 @@ since converting whole lines changed good ones. Otherwise the check says nothing
 script, with one exception: a gloss into Cantonese, which the model often writes as standard written Chinese in the
 same characters, is also checked by cantonesedetect (`langs.judge_variety`), which passes the labels `cantonese` and
 `neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
-since the check errs on short lines. `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the
-figures for both.
+since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
+the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
+the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24).
+`docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
@@ -231,7 +233,11 @@ in a new job, in a new source's job, or from the Watch page.
 
 A gloss is written on the source's own lines, so it always moves with them, and it is paired a line for each source
 line: two source lines glossed alike stay two lines, and a line glossed without a letter or digit is shown and never
-asked about (supplied subtitles lose such a line, and lines alike that overlap are one). The rebuilt source has each line at its
+asked about (supplied subtitles lose such a line, and lines alike that overlap are one). A supplied line of two speakers
+is given to the gloss model with a dash before each turn, which it is told to translate on its own (`gloss.turns`):
+glossed as one, the turns ran into one sentence. Chinese takes its speaker dashes out of the line shown, so the turns
+they marked are kept beside the source's text for the gloss (2026-11-24, `ingest.given_turns`); they aren't in the
+layer, so a gloss added to a stored source later gives such a line as one. The rebuilt source has each line at its
 own times plus its shift, which is where the job that wrote the layer had it.
 
 **A source line is framed by its words** (decided 2026-11-15; `learnsubs/frames.py`), the same whether the source is a

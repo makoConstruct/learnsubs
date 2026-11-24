@@ -256,13 +256,15 @@ _BRACKETS = re.compile(r"[\[【［][^\]】］]*[\]】］]|[(（][^)）]*[)）]")
 _MID_DASH = re.compile(r"(?<=(\S))\s+[-–—－](?![-–—－\d])\s*(?=(\S))")
 
 
-def _rows(text: str) -> tuple[list[str], list[str]]:
+def _rows(text: str) -> tuple[list[str], list[str], list[list[str]]]:
     """The rows of `text` (split by "\\n") that are said, and what was taken out, one name a piece: "bracket" (a note in
     brackets of either width: a sign's translation, a sound, a speaker), "lyric" (a row ♪…♪, also behind a speaker
     dash), "note" (a music note left in a row), "label" (a speaker's dash, at a row's start or a single one after a
-    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus)."""
+    space inside it: 女屍 - 陸光呢; Wi-Fi keeps its hyphen, 他說 ——我 its dash, 气温 -5度 and 2 - 3 their minus).
+    And the turns those dashes mark: each a list of the pieces of rows said in it (a row's pieces, joined by spaces,
+    are the row)."""
     text, n = _BRACKETS.subn("", text)  # a note may go on over the next row
-    rows, names = [], ["bracket"] * n
+    rows, names, turns = [], ["bracket"] * n, []
     for row in text.split("\n"):
         row = row.strip()
         if re.fullmatch(r"[♪♫].*[♪♫]|[♪♫]", re.sub(_START_DASH, "", row)):
@@ -270,15 +272,21 @@ def _rows(text: str) -> tuple[list[str], list[str]]:
             continue
         row, n = re.subn(r"[♪♫]", "", row)
         names += ["note"] * n
-        row, n = re.subn(_START_DASH, "", row)
-        names += ["label"] * n
+        row, dashed = re.subn(_START_DASH, "", row)
+        names += ["label"] * dashed
         mid = [m for m in _MID_DASH.finditer(row) if not (m[1].isdigit() and m[2].isdigit())]  # 相差 2 - 3 天: a range
         names += ["label"] * len(mid)
+        pieces = [row[a:b].strip(" 　") for a, b in zip([0] + [m.end() for m in mid], [m.start() for m in mid] + [None])]
+        for k, piece in enumerate(pieces):
+            if piece:
+                if not turns or k or (dashed and turns[-1]):
+                    turns.append([])
+                turns[-1].append(piece)
         for m in reversed(mid):
             row = row[:m.start()] + " " + row[m.end():]
         if row := row.strip(" 　"):
             rows.append(row)
-    return rows, names
+    return rows, names, turns
 
 
 def clean(text: str) -> str:
@@ -293,8 +301,18 @@ def shown(text: str) -> tuple[str, list[str]]:
     brackets above the line said under it ((連續3季全球遊戲線上人數第一)\\n提早拿到他們的核心財務數據) and two speakers on
     one row behind dashes (- 接下來是社會時事 - 就你廢話多), which a learner would read as said. A line of nothing but
     those is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
-    rows, names = _rows(text)
+    rows, names, _ = _rows(text)
     return ("\n".join(rows), names) if rows else (text, [])
+
+
+def turns(text: str) -> list[str]:
+    """The speakers' turns of a source line (rows split by "\\n") that shown's speaker dashes mark, each as shown shows
+    it, its rows split by "\\n": [] for a line of one turn. A turn starts at a dash at a row's start, unless nothing is
+    said before it, and at each dash inside a row (-我 -聽我的: 我 / 聽我的; -健次，等埋\\n我呀\\n-快啲啦 "Kenji, wait / for
+    me" "Hurry up": 健次，等埋\\n我呀 / 快啲啦). shown takes the dashes out of the line a learner sees and reads, and
+    with them the turns, which the gloss is told (gloss.turns): ingest.spoken_source keeps them beside src.srt."""
+    found = _rows(text)[2]
+    return ["\n".join(turn) for turn in found] if len(found) > 1 else []
 
 
 def _words(text: str, cut, said: dict | None = None) -> list[Word]:

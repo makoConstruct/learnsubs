@@ -598,6 +598,39 @@ written Chinese, 27 natural, 3 stiff. The check passes the detector's `neutral` 
 as `cantonese`: without it, 41 of 109 single transcript lines were asked again for nothing; the cost is that written
 Chinese with no telling word passes in short batches (41 of 123 single lines, 5 of 61 pairs, none at 6 lines or more).
 
+**Two speakers in one Chinese line** (2026-11-24, offline replays in `work/another-world-cc/p2/`). The gloss keeps two
+speakers' turns apart by their dialogue dashes (`gloss.turns`), but a supplied Chinese or Cantonese line has its speaker
+dashes taken out of the line shown (`zh.shown`), and so out of src.srt, before the gloss reads it: on Another World
+600–2400 s, made from CantoCaptions' file, each of its 10 two-speaker cues was glossed as one sentence ("I think…" /
+"Kenji" as "I think... Kenji."; "Must find Kenji…" / "Kenji!" as "Must find Kenji... Kenji, a."). The turns the dashes
+marked are now kept beside src.srt (`zh.turns`, `ingest.given_turns`) and the gloss is given each after a dash, as in
+other languages; the line shown, src.srt and the source layer are byte for byte as before (both sources of that clip,
+and Link Click S01E01 12–312 s). Lines given turns: Another World 10 of 423 supplied lines, changing 10 of its 15 gloss
+batch requests (a line is also context to the batches beside it), and none of its transcript; Bilibili's simplified
+Link Click track, whole episodes, S01E01 4 of 451 (4 of 16 batches) and S01E03 3 of 290 (2 of 10); the 12–312 s
+excerpts none. Three of Another World's changed batches, asked again: "- I think… - Kenji", "- need to find Kenji… -
+Kenji ah", and three more cues each glossed as two speakers (where the turn had been a comma or a dash inside one
+sentence before). Only the job that read the file has the turns: a gloss added later to a stored source is given
+such a line as one, as before.
+
+**Han characters in a gloss in Latin letters** (2026-11-24, `work/another-world-cc/p2/`, every saved gloss of
+`work/debug/`, `work/chinese-varieties-*/`, `work/cantonese-followups/` and the Another World clip above, each distinct
+line or word gloss once). Two English lines of Another World's ended in a particle copied from CantoCaptions' file
+("She said this means hungry𡁜"): the script check passes a line mostly in Latin letters. Of 7,921 line glosses into
+English of Japanese, Mandarin and Cantonese lines, 10 held a Han character, every one a fault: those 2 particles, and
+8 words left untranslated by older models in 3 Japanese and Mandarin films (腐海 "sea of decay", 审议会 "council",
+written in simplified Chinese for a Japanese 審議会, 默契 "tacit understanding"); no name and no title. Of 5,096 of Korean, Russian and Hebrew
+lines, none held its source's letters but one rightly naming a letter (Ш). So a line gloss in Latin script with a Han
+character is asked for again, and when every answer has one, the one with the fewest such lines is kept; never a
+Chinese, Japanese or Korean gloss. Another World's batch held both particles again at seed 1 and neither at seed 2.
+Expected cost: at most 10 of about 264 batches of those lines fire (3.8%), 1 to 3 more
+requests each; on the Another World clip under today's model, 1 batch of 30 (both sources), 2 more requests; none on
+films whose lines aren't in Han characters. Word glosses into English: 40 of 15,227 held a Han character, 37 of them
+beside a label or a meaning (着 [continuous], 部屋 [room]: a noted word's is mended to its label), readable; 3 were the
+word alone (𡁜, 𠸏, 腐海). Those are asked for again with the labels in English: Another World's batch, asked again,
+gave both particles labels; 1 of its 22 batches fires. Asking again whenever a gloss beside its label held one would
+have made Link Click's 着 [continuous] 着 alone.
+
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93
 particle tokens in two askings into Chinese, 34 and 26 of 78 into English; on 2153–2453 s, 73 of 105 and 40 of 114

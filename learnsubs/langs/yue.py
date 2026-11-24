@@ -39,7 +39,7 @@ Each part rests on an experiment in work/chinese-support/experiments:
   from both sources, against its audit, 2026-11-24: docs/language-support.md): interjections are sounds, one word's
   spellings and scripts are one word, sentence-final particles are told apart from words, and words alike only
   without tone are homophones. It changes only the debugger's measures, never a layer.
-Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
+Cleaning is Mandarin's (zh.clean, zh.shown, zh.turns): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
 import re
@@ -51,6 +51,7 @@ from ..text import Word, _core
 
 clean = zh.clean
 shown = zh.shown
+turns = zh.turns
 HYPHENS = True  # a name in a Latin translation may join its syllables with hyphens: Chi-bun (vocab.spellings)
 
 # The overrides (E7, engines.py), and the verbs 下 "a bit" follows as haa5 (揾 is another form of 搵 "find"): E7's 23,
