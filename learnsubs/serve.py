@@ -89,8 +89,11 @@ ENGINES = {
     # words-6 (here only): with a translation into written Chinese, a name of the transcript is written as a line of
     # the translation near it writes a stretch as long that sounds the same, toneless with n and l and codas by manner
     # one (鬼之牙 as 鬼之芽: vocab.as_translated, yue.sounds); for supplied subtitles words-6 is the particle table
-    # (below), and their names are as they were
-    "align-chunks": "chunks-2 frames-1 words-6 han-1 letters-1",
+    # (below), and their names are as they were. words-7: with a translation into written Chinese, a stretch that
+    # sounds like a name or term it writes (the names the model lists from its lines and the terms it quotes twice or
+    # more: vocab.quoted, accepted) near a line of it that writes it is written so, whether or not the transcript's
+    # names held it (vocab.heard_as)
+    "align-chunks": "chunks-2 frames-1 words-7 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,

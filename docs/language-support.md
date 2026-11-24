@@ -613,6 +613,19 @@ measured on real lines and removed:
   (its names as the earlier run's vocabulary step decided them: the names request for this commit's lines isn't
   cached) it writes 殷小姐 as the track's 甄小姐 "Miss Yan" twice (jan1 both: right by the track, unconfirmed by a
   speaker); its other spelling 欣小姐 stays, where the track names no one.
+  On the whole of Another World the rule did little, because it starts from the names the model lists from the
+  transcript: 62 of its 79 were mishearings, and it no longer listed 鬼之牙, so the film's second commonest term was
+  right at 0 of its 33 places; names right at 308 of the answer key's 483 places, from 286. Every rewrite it made was
+  right (24). So the rewrites now start from the translation too, which writes the names and terms right
+  (`vocab.quoted`, `vocab.heard_as`, 2026-11-24): the names the model lists from its lines (a second names request)
+  and what it quotes in 「」 or 『』 twice or more (人鬼 "human-ghost" 60 times, 鬼之芽 32, 鬼公主 6, 靈守 5, 大地之母
+  2; quoted once each, and never a name: 累 "tired", 掛念 "miss", 捨不得 "can't bear to part", 肚子餓 "hungry", a line
+  of a poem), each taken as Chinese takes a name. In a transcript, at each line of the translation that writes one,
+  the one stretch within 3 s that sounds the same and could be a name is written as the line writes it, listed or
+  not. Estimated offline with the audit's hand-made list of the translation's names standing in for the model's
+  answer: 53 places rewritten, 52 right and 1 the translation's own word (父皇 "Father Emperor" where the speaker said
+  父王 "Father King"); names right at 334 of 483. Left as heard, as dictionary words: 堅持 "persist" for 健次 3 times
+  and 阿姨 "auntie" for 雅兒 twice, all five the name.
 
 **Readings and numbers.** 30 lines of the first two excerpts read: 1 sure and 1 doubtful wrong Jyutping in 244 Han
 characters (0.4 per 100, 0.8 with the doubtful one), where the experiment expected about 1.3; a small sample, one

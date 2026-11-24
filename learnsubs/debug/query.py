@@ -357,7 +357,8 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
                                 values={k: n.get(k) for k in ("spelt", "places", "read")},
                                 english=[n["spelt"]] if n.get("spelt") else None))
         for n in note.get("declined") or []:
-            out.append(decision("name", v, reason="declined", text=n.get("name", ""), why=n.get("why")))
+            out.append(decision("name", v, reason="declined", text=n.get("name", ""), why=n.get("why"),
+                                values={k: n[k] for k in ("by", "how") if n.get(k)}))
     for note in r.notes(v, "vocab.respelt"):
         for reason, lines in ((None, note.get("lines")), ("left", note.get("left"))):
             for x in lines or []:

@@ -355,7 +355,11 @@ neighbouring guesses that are each cut in parts are one word where together they
 character or a measure word is at the join (正|仆 and 街|嚟|㗎 give 仆街 "bastard"; measured 2026-11-24: no line got
 worse, joins at 5 places in 4 lines, 3 right and 2 unsure; both conditions were chosen after seeing two wrong joins on
 these same texts); and a name a Latin translation spells is matched by Hong Kong's spellings (陳 Chan, 志 Chi:
-`langs/yue_names.py`, a table Claude wrote) and each character's usual Jyutping reading, not by pinyin. A word the film's own tokenizer cuts out of a word the aligner timed takes its
+`langs/yue_names.py`, a table Claude wrote) and each character's usual Jyutping reading, not by pinyin. A translation
+in written Chinese (a Hong Kong film's standard-Chinese subtitles) writes the film's names and terms right (those the
+model lists from its lines and those it quotes twice or more in 「」), so in a transcript a stretch near a line of it
+that sounds like one of them (toneless Jyutping, n and l one, codas by manner) and is no dictionary word is written
+as the line writes it (鬼之牙 "ghost's fang" as 鬼之芽 "ghost's sprout"). A word the film's own tokenizer cuts out of a word the aligner timed takes its
 characters' share of that word's time.
 
 **The two reading aids are named for where they are drawn**: `above` is attached to each word, over it (furigana,

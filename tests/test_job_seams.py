@@ -564,7 +564,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "transcript")
         self.assertNotIn("check", source)
-        self.assertEqual(source["engine"]["align"], "mms chunks-2 frames-1 words-6 han-1 letters-1")
+        self.assertEqual(source["engine"]["align"], "mms chunks-2 frames-1 words-7 han-1 letters-1")
         layer = made.layer
         self.assertEqual((layer["script"], layer["texts"]), ("Hant", CANTONESE))
         self.assertEqual(layer["scripts"]["Hans"]["texts"], ["嗰个人好靓仔。", "我哋走啦。"])  # 嗰 kept

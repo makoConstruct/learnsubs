@@ -26,9 +26,10 @@ Each part rests on an experiment in work/chinese-support/experiments:
   capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
   志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
   syllables with a hyphen (Chi-bun, Au-Yeung), and the translation's hyphenated words are read as one (HYPHENS).
-- Names a Chinese translation writes (sounds, for vocab.as_translated): a transcript's name and a stretch of a line of
-  the film's standard-Chinese subtitles near it sound alike by toneless Jyutping, with n and l, ng and no initial, and
-  codas by manner each one (鬼之牙 heard for 鬼之芽, 劍翅 for 健次; measured on Another World, 2026-11-24, see sounds).
+- Names a Chinese translation writes (sounds, for vocab.as_translated and heard_as): a transcript's name and a stretch
+  of a line of the film's standard-Chinese subtitles near it sound alike by toneless Jyutping, with n and l, ng and no
+  initial, and codas by manner each one (鬼之牙 heard for 鬼之芽, 劍翅 for 健次; measured on Another World,
+  2026-11-24, see sounds).
 - A film's own words (nameable, guessed, unglued, knowing, for vocab.film; E8's simulation of that step, none of whose
   four changes it measured): the film's names are words wherever they stand, unless one would cut inside a word of the
   lexicon (PyCantonese's: rime-cantonese's table and HKCanCor's words); each word PyCantonese guessed is asked about
@@ -505,7 +506,7 @@ def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
     return _spelt(texts, keys, None)
 
 
-# ---------- names a Chinese translation writes (vocab.as_translated) ----------
+# ---------- names a Chinese translation writes (vocab.as_translated, heard_as) ----------
 # What a recogniser may hear as one sound, measured on Another World 10:00-40:00 (2026-11-24, work/another-world-cc/p5 in that round:
 # our transcript against CantoCaptions' human Cantonese text and their standard-Chinese subtitles): of the 67 places the
 # film's 24 names and terms were written otherwise, 18 were the name's syllables without tones (鬼之牙 for 鬼之芽, 11

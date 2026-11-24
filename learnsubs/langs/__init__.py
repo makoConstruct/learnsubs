@@ -253,7 +253,7 @@ class Lang:
     # hyphens: a name its Latin translation spells may join its syllables with hyphens, as Hong Kong writes Tai-man
     # (the module's HYPHENS; vocab.spellings). sounds: a line -> one sound for each of its characters, as a recogniser
     # may hear it ("" for one with none), so that a name a transcript heard can be found in its Chinese translation
-    # written with other characters of the same sounds (vocab.as_translated).
+    # written with other characters of the same sounds (vocab.as_translated, heard_as).
     spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
     sounds: Callable[[str], list[str]] | None = None
     nameable: Callable[[str], bool] | None = None

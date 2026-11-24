@@ -21,10 +21,14 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
    about $0.001): one word as used in its line, or else its parts in order (judged).
 4. Where the two askings differ or only one judged a word, Lang.unglued, the free rule, decides; and it alone for
    a guess with no verdict (the model failed, or left it out).
-5. In a transcript whose translation is in written Chinese (a Hong Kong film's standard-Chinese subtitles), a name
-   of 1 or 2 is written, at each of its places, as a line of the translation near it writes what sounds the same
-   (as_translated, rewrite; for a language with Lang.sounds: Cantonese), once the model has answered about the lines
-   as they were heard: 鬼之牙 "ghost's fang" as 鬼之芽 "ghost's sprout".
+5. With a translation in written Chinese (a Hong Kong film's standard-Chinese subtitles; for a language with
+   Lang.sounds: Cantonese), the names and terms it writes, which it writes right: the names the model lists from its
+   lines (NAMES again, told nothing; about as much as 2) and the terms it quotes twice or more (quoted: 人鬼
+   "human-ghost"), each taken as Chinese takes a name (accepted). In a transcript, once the model has answered about
+   the lines as they were heard, the one stretch near a line of the translation that sounds like a name the line
+   writes, and could be a name, is written as it writes it (heard_as), and so is a name of 1 or 2 at its places
+   (as_translated; rewrite): 鬼之牙 "ghost's fang" as 鬼之芽 "ghost's sprout". On the whole of Another World (heard_as)
+   that put 27 more of 483 places of its names right, and 1 wrong.
 
 A guess is asked about alone, in Cantonese as in Mandarin: shown between the words either side of it, for the model
 to re-cut a confident cut beside it (司|機嚟 for 司機 "driver" and a particle), it was no better beyond noise on E8's
@@ -250,6 +254,103 @@ def as_translated(lang, src, tr, names) -> list[dict]:
                 if len(offered) == 1 and (to := next(iter(offered))) != name:
                     out.append({"line": i, "start": a, "end": b, "from": name, "to": to, "as": offered[to]})
     return out
+
+
+# A translation into written Chinese writes a film's own terms in corner quotes, and quotes speech, a word someone said
+# or a line of a poem, in them too. A term is quoted again and again: in Another World's standard-Chinese subtitles
+# (2026-11-24, work/another-world-cc/fix2/t2/quotes.txt) 人鬼 "human-ghost" 60 times, 鬼之芽 "ghost's sprout" 32,
+# 鬼公主 "ghost princess" 6, 靈守 "spirit guardian" 5 and 大地之母 "Mother Earth" 2; and once each 累 "tired", 掛念
+# "miss (someone)", 捨不得 "can't bear to part", 肚子餓 "hungry" and a 5-character line of a poem. A term is quoted
+# twice or more, and can be a name as Chinese reads it (accepted: 2 to 4 characters, no word of jieba's). Either keeps
+# out all five on this film; each alone is thin: the count's margin is 大地之母 at 2, and Cantonese's nameable, which
+# reads only HKCanCor's words, would let 掛念, 捨不得 and 肚子餓 through.
+QUOTED = 2
+_QUOTE = re.compile(r"「([^「」]*)」|『([^『』]*)』")
+
+
+def quoted(tr) -> tuple[list[str], list[dict]]:
+    """The terms a translation into written Chinese (Cues) marks as the film's own, in the order it first quotes
+    them: what it writes between corner quotes (「」 or 『』) QUOTED times or more; and what it quotes fewer times,
+    {"name", "why"} each. Whether a term can be a name is accepted's to say."""
+    times = Counter(m.group(1) if m.group(1) is not None else m.group(2) for c in tr for m in _QUOTE.finditer(c.text))
+    return ([term for term, n in times.items() if n >= QUOTED],
+            [{"name": term, "why": "quoted once"} for term, n in times.items() if n < QUOTED])
+
+
+def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
+    """The places where a transcript writes, with other characters, what a name of its translation into written
+    Chinese sounds like (`names`: the names and terms the translation writes) near a line of the translation that
+    writes it: {"line", "start", "end", "from", "to", "as": the translation's line} each, as as_translated gives
+    them; and the places left as they are, each with its "why". src, tr: the transcript's lines and the
+    translation's (Cues), on one timeline.
+
+    as_translated starts from the names the model listed from the transcript, and that list is poor: on the whole of
+    Another World (2026-11-24) 62 of its 79 names were mishearings, and it left out 鬼之牙 "ghost's fang", the
+    mishearing of the film's second commonest term 鬼之芽 "ghost's sprout", which it had listed from 30 minutes of the
+    same transcript. This starts from the translation, which writes every name right: at each line of it that writes
+    a name, the one stretch of the transcript within NEAR_MS that is as long, gives the same sounds (Lang.sounds) and
+    could be a name (Lang.nameable) is written as the translation writes it, whether or not anyone listed it. Left:
+    a stretch that is a dictionary word (堅持 "persist" heard for 健次 Kenji: it may be what was said), and every
+    stretch where more than one could be a name, the name itself as written among them; and a place that sounds like
+    more than one name near it, or overlaps another's.
+
+    Measured on the whole of Another World (2026-11-24, offline, work/another-world-cc/fix2/t2: the audit's hand-made
+    list of the 39 names the standard-Chinese file writes standing in for the model's, job.3's verdicts, judged
+    against CantoCaptions' human Cantonese text): with as_translated, 53 places rewritten (29 by this alone: 鬼之牙 19
+    times, 靈手 and 靈獸 for 靈守 5, 見次 for 健次 2, 姜生 for 姜山 2, 父王 1), 52 right and 1 the translation's own word
+    (父王 "Father King" written 父皇 "Father Emperor", as its line there has it); the places of the answer key's names
+    right 334 of 483, from 308 with as_translated alone. Left as dictionary words: 堅持 for 健次 3 times and 阿姨
+    "auntie" for 雅兒 (Nga-yi) twice, all five the name by the human text: 4 of them are a line alone, a rule not
+    built on one film's cases."""
+    if getattr(lang, "sounds", None) is None or not tr or not names:
+        return [], []
+    heard = [lang.sounds(c.text) for c in src]
+    forms = sorted({n for n in names if n}, key=lambda n: (-len(n), n))
+    found: dict[tuple[int, int], list[dict]] = {}
+    left = []
+    for cue in tr:
+        said, taken = lang.sounds(cue.text), set()
+        near = [i for i, c in enumerate(src) if c.start < cue.end + NEAR_MS and c.end > cue.start - NEAR_MS]
+        for name in forms:
+            for m in re.finditer(re.escape(name), cue.text):
+                a, b = m.start(), m.end()
+                if taken.intersection(range(a, b)):
+                    continue
+                taken.update(range(a, b))
+                key, n = said[a:b], b - a
+                if not all(key):
+                    continue
+                offered: dict[str, list[tuple[int, int]]] = {}
+                for i in near:
+                    for k in range(len(src[i].text) - n + 1):
+                        if heard[i][k:k + n] == key:
+                            offered.setdefault(src[i].text[k:k + n], []).append((i, k))
+                ways = sorted(s for s in offered if s == name or lang.nameable(s))
+                for s, places in offered.items():
+                    if s == name:
+                        continue
+                    why = ("a dictionary word" if s not in ways else
+                           f"written {len(ways)} ways near it: {', '.join(ways)}" if len(ways) > 1 else None)
+                    for i, k in places:
+                        change = {"line": i, "start": k, "end": k + n, "from": s, "to": name, "as": cue.text}
+                        (left.append({**change, "why": why}) if why else found.setdefault((i, k), []).append(change))
+    made = []
+    for (i, k), changes in sorted(found.items()):
+        end = changes[0]["end"]
+        over = [c for (j, s), others in found.items() if j == i and s != k and s < end and others[0]["end"] > k
+                for c in others]
+        if len({c["to"] for c in changes}) > 1 or over:
+            heard_like = sorted({c["to"] for c in changes + over})
+            left.append({**changes[0], "why": f"sounds like more than one name near it: {', '.join(heard_like)}"})
+        else:
+            made.append(changes[0])
+    at = {(c["line"], c["start"]) for c in made}
+    seen, unmade = set(), []
+    for c in left:
+        if (c["line"], c["start"]) not in at and (place := (c["line"], c["start"], c["from"], c["to"])) not in seen:
+            seen.add(place)
+            unmade.append(c)
+    return made, sorted(unmade, key=lambda c: (c["line"], c["start"]))
 
 
 def rewrite(d: Path, lang, src, changes: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -491,18 +592,19 @@ def judged(lang, word: str, verdicts: list, names) -> dict:
 def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
-    language with no such rules. transcribed: the lines are a transcript's (with d/transcript.json), whose names are
-    first written one way (respellings, rewrite), and, with a translation in written Chinese, once the model has
-    answered, as the translation writes them (written_as, as_translated, rewrite); supplied subtitles are never
-    rewritten. spend: called with each request's cost as it is paid.
+    language with no such rules. transcribed: the lines are a transcript's (with d/transcript.json), whose names are first written one way (respellings, rewrite), and,
+    with a translation in written Chinese, once the model has answered, as the translation writes them (heard_as,
+    as_translated, rewrite); supplied subtitles are never rewritten. spend: called with each request's cost as it is
+    paid.
 
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
-    "names": [{"name", "by": "translation" or "model", "spelt": as the translation writes it, "places": how many
-    lines spell it, or write it, "read": its pinyin, where the spelling makes it another than usual, "written": as the
-    Chinese translation writes it, where some line was rewritten so}], "declined": [{"name", "why"}] (accepted's),
+    "names": [{"name", "by": "translation" or "model", "spelt": as a Latin translation writes it, "places": how many lines spell it, or write it, "read": its pinyin, where the
+    spelling makes it another than usual, "written": as the Chinese translation writes it, where some line was
+    rewritten so}], "declined": [{"name", "why"}] (accepted's; a Chinese translation's with its "by" and "how"),
     "respelt" and "left" (rewrite's; a line written as the Chinese translation writes it with "by": "translation" and
-    "as": the translation's lines it follows), "words": [{"word", "places", "line", "t0", "t1":
-    the first line it is in, and judged's "parts", "by", "said" and "edge"}]}."""
+    "as": the translation's lines it follows, and a place heard_as left as heard so, with its "why"), "words":
+    [{"word", "places", "line", "t0", "t1": the first line it is in, and judged's "parts", "by", "said" and
+    "edge"}]}."""
     if getattr(lang, "knowing", None) is None:
         return lang
     src = load_cues(d / "src.srt", lang.clean)
@@ -532,6 +634,24 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     for name in listed:
         names[name] = ""
         record["names"].append({"name": name, "by": "model", "places": sum(name in text for text in texts)})
+
+    # The names and terms its translation into written Chinese writes: those the model lists from the translation's
+    # lines, told nothing, and those it quotes (quoted), each taken as its reader takes a name (accepted)
+    written, from_tr, how = written_as(lang, d, tr_language), [], {}
+    if written:
+        reader = langs.in_script(langs.get(tr_language), lang.script or langs.REGISTRY[lang.code]["script"])
+        lines = [c.text for c in written]
+        answers, why = ask([(NAMES.format(L=reader.name, hint="", lines="\n".join(lines[k:k + LINES])), 3000, _listed)
+                            for k in range(0, len(lines), LINES)], tally)
+        if why or None in answers:
+            failed.append(f"the names in its translation ({why or 'no answer could be read'})")
+        by_model, (terms, once) = [n for a in answers for n in a or ()], quoted(written)
+        from_tr, unfit = accepted(reader, by_model + terms, "\n".join(lines), {})
+        marked = terms + [n["name"] for n in once]
+        how = {n["name"]: [h for h, of in (("model", by_model), ("quotes", marked)) if n["name"] in of]
+               for n in [*once, *unfit, *({"name": name} for name in from_tr)]}
+        declined += [{"name": n["name"], "by": "translation", "how": how[n["name"]], "why": n["why"]}
+                     for n in [*once, *unfit]]
     record.update(declined=declined, respelt=respelt, left=left)
 
     # The model's verdict on each word the tokenizer still guesses, with the first line it is in
@@ -560,11 +680,22 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     # A transcript's names written as its translation into written Chinese writes them, once the model has answered
     # about the lines as they were heard
     translated = []
-    if transcribed and (changes := as_translated(lang, src, written_as(lang, d, tr_language), names)):
-        made, not_made = rewrite(d, lang, src, changes)
+    if transcribed and written:
+        # led by the translation's names (heard_as), and by the film's names where it led to no rewrite (as_translated)
+        changes, unmade = heard_as(lang, src, written, from_tr)
+        ours = {(c["line"], p) for c in changes for p in range(c["start"], c["end"])}
+        changes += [c for c in as_translated(lang, src, written, names)
+                    if not ours.intersection((c["line"], p) for p in range(c["start"], c["end"]))]
+        unmade = [c for c in unmade if not any(c["line"] == x["line"] and c["start"] == x["start"] for x in changes)]
+        made, not_made = rewrite(d, lang, src, changes) if changes else ([], [])
         for line in made + not_made:
             line.update(by="translation", **{"as": list(dict.fromkeys(c["as"] for c in changes
                                                                       if c["line"] == line["line"]))})
+        for c in unmade:
+            cue = src[c["line"]]
+            left.append({"line": c["line"], "t0": cue.start, "t1": cue.end, "text": cue.text,
+                         "now": cue.text[:c["start"]] + c["to"] + cue.text[c["end"]:], "names": [[c["from"], c["to"]]],
+                         "by": "translation", "as": [c["as"]], "why": c["why"]})
         respelt, left, translated = respelt + made, left + not_made, made
         src = load_cues(d / "src.srt", lang.clean)
         texts = [c.text for c in src]
@@ -573,9 +704,10 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
             if name["name"] in now:
                 name["written"] = now[name["name"]]
         for old, new in now.items():
-            names.setdefault(new, names[old])
-            if not any(old in text for text in texts):
-                del names[old]
+            if old in names:
+                names.setdefault(new, names[old])
+                if not any(old in text for text in texts):
+                    del names[old]
         record.update(respelt=respelt, left=left)
 
     # A name the translation spells is read as it spells it (单 as shàn in a name spelt "Shan"): said where that
@@ -597,8 +729,9 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     one_way = (f", written one way in {_n(len(respelt) - len(translated), 'line')}"
                if len(respelt) > len(translated) else "")
     as_written = f"; written as the translation writes them in {_n(len(translated), 'line')}" if translated else ""
+    its = f", {len(from_tr)} more its {reader.name} translation writes" if written else ""
     print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells{one_way}, {len(listed)} "
-          f"more the model lists{as_written}; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}",
+          f"more the model lists{its}{as_written}; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}",
           flush=True)
     if failed:
         print(f"  the film's own words: the model wasn't asked about {' or '.join(failed)}: the free rules "

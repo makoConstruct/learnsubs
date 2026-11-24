@@ -247,6 +247,66 @@ class AsTranslatedTest(unittest.TestCase):
         self.assertEqual(self.changes([(1000, 3000, "去林震家")], [(1000, 3000, "去林真家")], names=["林震"], lang=ZH), [])
 
 
+# Another made-up Cantonese film, with three terms of Another World's: 鬼之芽 "ghost's sprout" (gwai2 zi1 ngaa4) heard as
+# 鬼之牙 "ghost's fang", which nobody listed from the transcript; 人鬼 "human-ghost", which the translation writes in
+# corner quotes; and 健次 (Kenji, gin6 ci3) heard as 堅持 "persist" (gin1 ci4), a dictionary word.
+GHOST = [(1000, 3000, "鬼之牙已經生咗出嚟。"),  # the ghost's sprout has grown out
+         (5000, 7000, "佢係人鬼嚟㗎。"),  # he is a human-ghost
+         (9000, 11000, "堅持，你喺邊度？"),  # Kenji, where are you?
+         (13000, 15000, "人鬼都會喊。"),  # human-ghosts cry too
+         (17000, 19000, "我好肚餓。")]  # I'm very hungry
+GHOST_WRITTEN = [(1100, 2900, "鬼之芽已經長出來了。"), (5100, 6900, "他是「人鬼」。"), (9100, 10900, "健次，你在哪裡？"),
+                 (13100, 14900, "「人鬼」也會哭。"), (17100, 18900, "我說「好餓」。")]  # I said "so hungry": quoted once
+GHOST_LISTED = ["鬼之芽", "健次", "人鬼"]  # what the model lists from the translation's lines
+GHOST_VERDICTS = {"鬼之牙": True, "人鬼嚟㗎": ["人鬼", "嚟", "㗎"], "人鬼": True}  # on the words PyCantonese guesses
+
+
+class QuotedTest(unittest.TestCase):
+    """The terms a translation into written Chinese marks as the film's own (vocab.quoted)."""
+
+    def test_what_it_quotes_twice_or_more_is_a_term_and_what_it_quotes_once_is_not(self):
+        terms, declined = vocab.quoted(cues(GHOST_WRITTEN + [(30000, 31000, "『鬼之芽』出現了"), (32000, 33000, "又是『鬼之芽』")]))
+        self.assertEqual(terms, ["人鬼", "鬼之芽"])
+        self.assertEqual(declined, [{"name": "好餓", "why": "quoted once"}])
+
+    def test_a_quote_left_open_is_none(self):
+        self.assertEqual(vocab.quoted(cues([(1000, 2000, "他說「人鬼"), (3000, 4000, "人鬼」也會哭")])), ([], []))
+
+
+class HeardAsTest(unittest.TestCase):
+    """The places a transcript writes what a name of its Chinese translation sounds like (vocab.heard_as)."""
+
+    def changes(self, src, tr, names=("鬼之芽", "健次", "人鬼"), lang=YUE):
+        src = cues(src)
+        made, declined = vocab.heard_as(lang, src, cues(tr), list(names))
+        return ([(src[c["line"]].text, c["from"], c["to"], c["as"]) for c in made],
+                [(src[c["line"]].text, c["from"], c["to"], c["why"]) for c in declined])
+
+    def test_a_stretch_that_sounds_like_a_name_near_a_line_that_writes_it_is_written_so(self):
+        """Whether or not anyone listed it: nobody listed 鬼之牙 here. 人鬼 is written as the translation writes it."""
+        self.assertEqual(self.changes(GHOST, GHOST_WRITTEN)[0],
+                         [("鬼之牙已經生咗出嚟。", "鬼之牙", "鬼之芽", "鬼之芽已經長出來了。")])
+
+    def test_a_dictionary_word_stays_and_is_said_to(self):
+        self.assertEqual(self.changes(GHOST, GHOST_WRITTEN)[1],
+                         [("堅持，你喺邊度？", "堅持", "健次", "a dictionary word")])
+
+    def test_two_ways_near_it_are_left(self):
+        """Another stretch near it that could be a name, or the name itself written right beside the one misheard."""
+        for other in ("劍次", "健次"):  # gim3 ci3: the coda by manner
+            src = [(9000, 11000, "見次，你喺邊度？"), (11000, 12000, f"{other}！")]  # 見次: no dictionary word
+            made, declined = self.changes(src, GHOST_WRITTEN)
+            self.assertEqual(made, [])
+            self.assertIn(("見次，你喺邊度？", "見次", "健次", f"written 2 ways near it: {', '.join(sorted({'見次', other}))}"),
+                          declined)
+
+    def test_only_near_a_line_that_writes_it(self):
+        self.assertEqual(self.changes([(9000, 11000, "鬼之牙已經生咗出嚟。")], GHOST_WRITTEN[:1]), ([], []))
+
+    def test_only_a_language_whose_sounds_are_known(self):
+        self.assertEqual(self.changes([(1000, 3000, "鬼之牙")], GHOST_WRITTEN, lang=ZH), ([], []))
+
+
 class AnswersTest(unittest.TestCase):
     """What is made of the model's answers, as it gave them for these films on 2026-11-16."""
 
@@ -322,7 +382,8 @@ class FilmTest(unittest.TestCase):
     """vocab.film on a job's directory: src.srt, and tr.srt when the supplied translation was read. The model is
     answered here: `listed`, the names it lists, and `verdicts`, by word (one it has none for is left out of its
     answer), `second` those of its second asking where they aren't the same; None for either of the first two: its
-    request fails. `asked`: the requests it was sent."""
+    request fails. `written`: the names it lists from the lines of a translation into written Chinese, where they
+    aren't `listed` (False: that request fails). `asked`: the requests it was sent."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -330,6 +391,7 @@ class FilmTest(unittest.TestCase):
         self.d = Path(tmp.name) / "job"
         self.d.mkdir()
         self.listed, self.verdicts, self.second, self.asked, self.unusable = None, None, None, [], 0
+        self.written = None
         test = self
 
         async def post(client, sem, body, what):
@@ -339,9 +401,11 @@ class FilmTest(unittest.TestCase):
                 test.unusable -= 1
                 content = "Sorry, what?"
             elif '{"names"' in prompt:
-                if test.listed is None:
+                chinese = test.written is not None and "lines of a Chinese film" in prompt
+                listed = test.written if chinese else test.listed
+                if listed is None or listed is False:
                     raise RuntimeError("vocab: 503 busy, 5 times")
-                content = json.dumps({"names": test.listed}, ensure_ascii=False)
+                content = json.dumps({"names": listed}, ensure_ascii=False)
             else:
                 if test.verdicts is None:
                     raise RuntimeError("vocab: 503 busy, 5 times")
@@ -593,6 +657,68 @@ class FilmTest(unittest.TestCase):
             "0336bd58cf472ff0f7c9aed8ca371356e74249c7512ebd8ae1af3821c09c1a7c",
             "0b671bb35fd95ffbdc75ebae3f7fa15ea8e5a7d769e4e1d1072f5f36926b24f2",
             "b0fc8287dd27c138716741df3581f89af8dc212361d84e62be913e1498344d6c"])
+
+    def test_what_the_model_is_asked_of_a_chinese_translation(self):
+        """The names in its lines, as the film's lines are asked about, with Chinese's name."""
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
+        self.film(GHOST, GHOST_WRITTEN, lang=YUE, tr_language="zh")
+        prompts = self.prompts()
+        self.assertEqual(len(prompts), 4)  # the film's names, the translation's, and the words asked twice
+        self.assertIn("\nLines:\n鬼之牙已經生咗出嚟。\n", prompts[0])
+        self.assertTrue(prompts[1].startswith("These are lines of a Chinese film, in order."))
+        self.assertIn("\nLines:\n鬼之芽已經長出來了。\n他是「人鬼」。\n", prompts[1])
+        self.assertNotIn("translation writes these names", prompts[1])
+        self.assertEqual([b["max_tokens"] for b in self.asked], [3000, 3000, 8000, 8000])
+
+    def test_a_cantonese_transcript_is_written_as_its_chinese_translation_writes_what_sounds_the_same(self):
+        """Where a line of the translation near it writes a name, the one stretch of the transcript that sounds the
+        same and could be a name is written so, though nobody listed it; a dictionary word stays as heard."""
+        self.transcript(GHOST)
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
+        self.film(GHOST, GHOST_WRITTEN, lang=YUE, transcribed=True, tr_language="zh")
+        lines = [c.text for c in load_cues(self.d / "src.srt", YUE.clean)]
+        self.assertEqual(lines, ["鬼之芽已經生咗出嚟。", *[t for _, _, t in GHOST[1:]]])
+        record = self.record()
+        self.assertEqual(record["respelt"], [{"line": 0, "t0": 1000, "t1": 3000, "text": "鬼之牙已經生咗出嚟。",
+                                              "now": "鬼之芽已經生咗出嚟。", "names": [["鬼之牙", "鬼之芽"]],
+                                              "by": "translation", "as": ["鬼之芽已經長出來了。"]}])
+        self.assertEqual(record["left"], [{"line": 2, "t0": 9000, "t1": 11000, "text": "堅持，你喺邊度？",
+                                           "now": "健次，你喺邊度？", "names": [["堅持", "健次"]], "by": "translation",
+                                           "as": ["健次，你在哪裡？"], "why": "a dictionary word"}])
+        self.assertEqual(record["declined"], [{"name": "好餓", "by": "translation", "how": ["quotes"], "why": "quoted once"}])
+        self.assertIn("0 more the model lists, 3 more its Chinese translation writes; written as the translation writes "
+                      "them in 1 line", self.printed.getvalue())
+
+    def test_a_chinese_translation_the_model_cant_be_asked_about_still_gives_its_quoted_terms(self):
+        heard = [*GHOST, (21000, 23000, "人貴都會喊。")]  # 人貴 "people dear" (jan4 gwai3): made up as heard for 人鬼
+        self.transcript(heard)
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, False
+        self.film(heard, [*GHOST_WRITTEN, (21100, 22900, "「人鬼」也會哭。")], lang=YUE, transcribed=True, tr_language="zh")
+        self.assertEqual(load_cues(self.d / "src.srt", YUE.clean)[-1].text, "人鬼都會喊。")
+        self.assertIn("the model wasn't asked about the names in its translation (RuntimeError: vocab: 503 busy, "
+                      "5 times)", self.printed.getvalue())
+
+    def test_a_cantonese_film_with_an_english_translation_is_asked_and_split_as_before(self):
+        """Only a translation into written Chinese gives a Cantonese film names and terms of its own: with an English
+        one, the requests are the same, and so is all that is made of the answers."""
+        heard = [*HEARD, (25000, 27000, "佢係咪的士司機嚟㗎")]  # is he a taxi driver? (機嚟 a guess)
+        self.transcript(heard)
+        self.listed, self.verdicts = LISTED_YUE, {"機嚟": ["機", "嚟"]}
+        english = [(a, b, f"line {k}") for k, (a, b, _) in enumerate(WRITTEN)]
+        lang = self.film(heard, english, lang=YUE, transcribed=True, tr_language="en")
+        # The SHA-256 of each request's body, as _ask keys the cache: printed by this test's requests before names
+        # and terms were taken from a translation into written Chinese (base 7307ea08), and pasted here
+        self.assertEqual([hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest() for b in self.asked], [
+            "52b0cf38af78f7be3a8a7e5481a6186fd3821d9be2d191cef56cd03a432000c0",
+            "4407b780fa87d5d3bb83f0d949460091e83882d87563dfc6736e22972b7b0e8f",
+            "b0b8a916c8a940f08aab679ea5160c61263f9d930324155f33a903652bac5c0c"])
+        record = self.record()
+        self.assertEqual([(n["name"], n["by"]) for n in record["names"]],
+                         [(n, "model") for n in sorted(LISTED_YUE, key=len)])
+        self.assertEqual((record["declined"], record["respelt"], record["left"]), ([], [], []))
+        self.assertEqual([cut(lang.tokenize, text) for _, _, text in heard], [
+            "我哋|要|去|雲牙村。", "劍祥，|你|等陣。", "零山|係|邊個？", "雲牙村|好|遠|㗎。", "鳳凰|去|咗|邊？", "師間|到|啦。",
+            "佢|係|咪|的士|司|機|嚟|㗎"])
 
     def test_a_cantonese_film_s_words(self):
         """Cantonese's own rules (learnsubs/langs/yue.py): PyCantonese cuts 李嘉誠同梁振英都係香港人 "Li Ka-shing and Leung
