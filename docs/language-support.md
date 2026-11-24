@@ -687,6 +687,23 @@ word alone (𡁜, 𠸏, 腐海). Those are asked for again with the labels in En
 gave both particles labels; 1 of its 22 batches fires. Asking again whenever a gloss beside its label held one would
 have made Link Click's 着 [continuous] 着 alone.
 
+**Romanised particles in a gloss** (2026-11-24, `work/another-world-cc/fix2/t3/`, scratch that may not last). The
+line gloss's prompt asks it to keep a speaker's fillers and tics, romanised where the gloss's language has no word for
+them, and the model took Chinese sentence particles for fillers: "I already said it, aa, there's more than one human
+ghost here, gaa", "We made a promise, gaa maa". Counted on every saved English gloss (each distinct line once; a line
+counts when its gloss holds the Jyutping or Pinyin of a particle its own source line ends a clause with, an English
+word such as "a" or "me" only standing alone between commas, an interjection such as "ah" only at a clause's end and
+never first): Cantonese 2.4% to 16% of a run's lines (Another World's subtitles 108 of 1,241, its transcript 32 of
+1,251, The Last Dance's transcript up to 19 of 118), Mandarin 0.7% to 2.4% (Link Click, nearly all "ah" for 啊),
+Japanese 4 of 7,925 (ねえ as "nee", よー as "yoo"), Korean 0 of 4,627. A gloss of Cantonese or Mandarin lines is now
+told that a particle closing a sentence or clause is grammar, to be put into the wording or left out, never romanised
+(`gloss.GRAMMAR`); not one into Chinese, whose own particles are right there. Every other source's requests are byte
+for byte as before. Asked once each on 20 fixed batches (12 of Another World's subtitles, 4 of its transcript, 4 of
+Link Click S01E01's): lines with one went from 85, 12 and 6 to 5, 1 and 1 (the 5 one batch, in Jyutping with tone
+digits); the same sentence with three examples gave 10, 0 and 0 (one other batch), and as a paragraph of its own 5, 6
+and 0, so the one sentence was kept. The 24 lines that are an interjection alone (嗯, 喂, 哎吔) were kept as
+interjections in every wording; about half the clean batches' lines were reworded, as any change to the prompt does.
+
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93
 particle tokens in two askings into Chinese, 34 and 26 of 78 into English; on 2153–2453 s, 73 of 105 and 40 of 114

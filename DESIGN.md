@@ -135,7 +135,10 @@ same characters, is also checked by cantonesedetect (`langs.judge_variety`), whi
 `neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
 since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
 the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
-the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24). A Cantonese
+the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24). A gloss of
+Cantonese or Mandarin lines, but into Chinese, is told that a sentence particle is grammar, never a filler to keep
+romanised (`gloss.GRAMMAR`): told only to keep fillers, the model wrote "We made a promise, gaa maa" for 8.7% of
+Another World's subtitle lines; every other source's request is as it was. A Cantonese
 film's word glosses in Chinese are asked for in standard written Chinese (書面語), with the rule that a word only
 Cantonese writes is glossed with the written word for it, never itself (`wordgloss._prompt`): asked for "Chinese" in
 traditional, the model copied the Cantonese words in 9 of 12 batches of Another World's subtitles, and asked so in 1

@@ -129,7 +129,8 @@ ENGINES = {
     # file (zh.turns, kept beside src.srt by ingest.as_srt for the job that read the file: ingest.given_turns).
     # prompt-2: grammatical English in English word order, slang by its sense, names as names (a Taiwan gloss's people's
     # names in Chinese characters, never in Latin letters), a character's tics kept; 8 lines before a batch and 3 after
-    # it. script-1: a Chinese batch with more characters only its other script writes (traditional for simplified) than
+    # it. prompt-3: a gloss of Cantonese or Mandarin lines, but into Chinese, is told a sentence particle is grammar,
+    # never to be romanised (gloss.GRAMMAR); every other source's requests are as they were. script-1: a Chinese batch with more characters only its other script writes (traditional for simplified) than
     # only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
@@ -138,7 +139,7 @@ ENGINES = {
     # and 畀 "give" for 俾.
     # han-1: a batch in Latin script with a Han character in a line is asked again, and the answer with the fewest
     # such lines is kept (langs.stray_han)
-    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1",
+    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's

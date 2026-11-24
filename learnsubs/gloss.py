@@ -31,6 +31,19 @@ English allows", keeping "the order of ideas", the model sometimes wrote a whole
 did again when the new prompt still said "literally". In round 2026-11-18, batches where fewer than a quarter of the
 long lines had an article went from 15 to 9 on the 13 corpus films; a character's verbal tic (Chainsmoker Cat's にゃ,
 "nya") is kept as often as before only because the prompt names it.
+
+Told to keep fillers, the model took Chinese sentence particles for them and romanised them: "I already said it, aa,
+there's more than one human ghost here, gaa", "We made a promise, gaa maa" (Another World, 2026-11-24). Counted on
+every saved English gloss, a line whose gloss holds the romanisation of a particle its own source line ends a clause
+with: Cantonese 2.4% to 16% of a run's lines (Another World's CantoCaptions subtitles 108 of 1,241, its transcript 32
+of 1,251; The Last Dance's transcript up to 19 of 118), Mandarin 0.7% to 2.4% (Link Click, almost all "ah" for 啊:
+"Daughter, ah"), Japanese 4 lines of 7,925 and Korean none of 4,627. So a gloss of Cantonese or Mandarin lines is told
+a particle is grammar, not a filler (GRAMMAR), unless it is into Chinese, whose own particles are a gloss's right
+words; every other source's request is as it was. On 12 batches of Another World's subtitles, 4 of its transcript and
+4 of Link Click's, asked once each: lines holding one went from 85 of 360, 12 of 120 and 6 of 120 to 5, 1 and 1, the
+5 all one batch's, in Jyutping with tone digits ("zaa3 maa3"); with three examples added, 10, 0 and 0, the 10 another
+single batch's; the 24 lines that are an interjection alone (嗯, 喂, 哎吔) kept as one in every wording. Scratch:
+work/another-world-cc/fix2/t3/, which may not last.
 """
 import asyncio
 import hashlib
@@ -71,7 +84,7 @@ beside it.
 
 Stay close to the {L}: give each word the sense it has in its line, keep a word's own meaning rather than a looser
 idiom, and don't add, drop or smooth over anything that is said: keep a speaker's interjections, fillers and verbal
-tics (an ending a character puts on every line), romanised where {T} has no word for them. But write every line as
+tics (an ending a character puts on every line), romanised where {T} has no word for them.{grammar} But write every line as
 grammatical {T}, in {T} word order, with the articles, linking verbs and pronouns {T} needs where {L} leaves them out:
 "I was young", never "I young was". Translate greetings, slang and set phrases by what they mean where they are said,
 not word by word. Keep the names of people and places as names, as {T} writes them. Write the {T} in {S}.
@@ -84,6 +97,18 @@ a dash ("- ... - ..."), each turn is a different speaker's: translate each turn 
 {lines}
 {after}
 Reply with JSON only: {{"lines": [...{n} strings, one {T} line per index, in order...]}}"""
+# Said after the verbal-tics sentence for a gloss of Chinese lines (Cantonese or Mandarin) into a language not written
+# in Chinese characters (GRAMMAR_FROM, grammar): told only to keep fillers, the model took sentence particles for them
+# and romanised them ("We made a promise, gaa maa"; the module docstring has the figures). Not into Chinese, whose own
+# particles (啊, 吧, 呢) are a gloss's right words, and which has no romanised syllable to forbid.
+GRAMMAR = (" A particle that closes a sentence or a clause is grammar, not a filler: put its sense into the {T} wording, "
+           "or leave it out where {T} has no way to say it, but never write it as a romanised syllable.")
+GRAMMAR_FROM = frozenset({"yue", "zh"})
+
+
+def grammar(lang, tr) -> str:
+    """The sentence on particles for a gloss of `lang`'s lines into `tr` (GRAMMAR), or nothing."""
+    return GRAMMAR.format(T=tr.name) if lang.code in GRAMMAR_FROM and tr.script not in ("Hans", "Hant") else ""
 
 
 # Where a supplied line gives a speaker's turn: a dash at a row's start ("- 근데 하영아\n- 응?", replay-e01-ko), or after
@@ -148,7 +173,8 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
     after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
-                L=lang.name, T=tr.name, S=langs.script_name(tr), context=context, n=len(cues), after=after_text,
+                L=lang.name, T=tr.name, S=langs.script_name(tr), grammar=grammar(lang, tr), context=context, n=len(cues),
+                after=after_text,
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     where = lambda b: CACHE / f"{hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()}.json"

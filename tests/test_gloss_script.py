@@ -227,10 +227,11 @@ def answer(lines, cost=0.001):
 
 
 class GlossScriptTest(unittest.TestCase):
-    def batch(self, target, *answers, cues=3, region=None, cache=None):
-        """gloss_batch into `target` (of `region`) with the provider giving `answers` in turn: what it returned or
-        raised, each cost reported, the requests sent, what was cached, and what it printed. The cache is a new one,
-        or the directory `cache`; self.keys is what the cached answers are named."""
+    def batch(self, target, *answers, cues=3, region=None, cache=None, source=LANG, texts=None):
+        """gloss_batch of `source` lines (`texts`, or "line 0", "line 1"...) into `target` (of `region`) with the
+        provider giving `answers` in turn: what it returned or raised, each cost reported, the requests sent, what was
+        cached, and what it printed. The cache is a new one, or the directory `cache`; self.keys is what the cached
+        answers are named."""
         spent, calls, printed = [], [], []
 
         class Client:
@@ -242,8 +243,9 @@ class GlossScriptTest(unittest.TestCase):
                 patch("asyncio.sleep", AsyncMock()), patch("builtins.print", lambda *a, **k: printed.append(" ".join(map(str, a)))):
             try:
                 tr = langs.translation(target, region=region)
-                out = asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), LANG, tr, [],
-                                                    [Cue(i, i + 1, f"line {i}") for i in range(cues)], gloss.Tally(spent.append)))
+                lines = texts or [f"line {i}" for i in range(cues)]
+                out = asyncio.run(gloss.gloss_batch(Client(), asyncio.Semaphore(1), source, tr, [],
+                                                    [Cue(i, i + 1, t) for i, t in enumerate(lines)], gloss.Tally(spent.append)))
             except RuntimeError as e:
                 out = e
             files = sorted(Path(cache or temp).iterdir())
@@ -508,6 +510,42 @@ class StrayHanTest(unittest.TestCase):
             with self.subTest(target):
                 out, _, calls, _, printed = self.batch(target, answer(lines))
                 self.assertEqual((out, len(calls), printed), (lines, 1, []))
+
+
+class ParticlePromptTest(unittest.TestCase):
+    """A gloss of Chinese (Cantonese or Mandarin) lines is told that a sentence particle is grammar, not a filler to keep
+    romanised: told only to keep fillers, the model wrote "We made a promise, gaa maa" for 8.7% of a Cantonese film's
+    lines and "Daughter, ah" for 1-2% of a Mandarin series'. Not into Chinese, whose own particles are a gloss's right
+    words; and every other source's request is as it was."""
+
+    batch = GlossScriptTest.batch
+    SAID = ("romanised where {T} has no word for them. A particle that closes a sentence or a clause is grammar, not a "
+            "filler: put its sense into the {T} wording, or leave it out where {T} has no way to say it, but never write "
+            "it as a romanised syllable. But write every line as")
+
+    def prompt(self, source, target, region=None):
+        return self.batch(target, *[answer(["x", "y", "z"])] * 4, source=langs.get(source), region=region)[2][0]["messages"][0]["content"]
+
+    def test_a_chinese_source_s_gloss_is_told_a_particle_is_grammar(self):
+        for source, target in (("yue", "en"), ("zh", "en"), ("yue", "ru"), ("zh", "ja"), ("yue", "ko")):
+            with self.subTest(source=source, target=target):
+                self.assertIn(self.SAID.replace("{T}", langs.translation(target).name), self.prompt(source, target))
+
+    def test_not_a_gloss_into_chinese(self):
+        for source, target, region in (("yue", "zh", None), ("zh", "zh", "TW"), ("zh", "yue", None)):
+            with self.subTest(source=source, target=target, region=region):
+                self.assertNotIn("grammar, not a filler", self.prompt(source, target, region))
+
+    def test_other_sources_send_what_they_did_before(self):
+        # The first request of each, as at 10cf2811, before the sentence: the same, so their caches still answer.
+        # (gloss_batch of "line 0", "line 1", "line 2", key(calls[0])[:16].)
+        for source, target, region, sent in (("ja", "en", None, "314f75e708d92646"), ("ko", "en", None, "f7c092a715f3a5ef"),
+                                             ("es", "en", None, "292a9f2bc725b719"), ("ja", "ru", None, "9b60930f8170cafa"),
+                                             ("en", "zh", None, "2a1d3ef6933ead31"), ("yue", "zh", None, "bdd96c32e60c847d"),
+                                             ("zh", "zh", "TW", "5e38422c13ad18a0")):
+            with self.subTest(source=source, target=target, region=region):
+                calls = self.batch(target, *[answer(["x", "y", "z"])] * 4, source=langs.get(source), region=region)[2]
+                self.assertEqual(key(calls[0])[:16], sent)
 
 
 class MendedTest(unittest.TestCase):
