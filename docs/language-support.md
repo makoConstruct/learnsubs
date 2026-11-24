@@ -703,6 +703,17 @@ Link Click S01E01's): lines with one went from 85, 12 and 6 to 5, 1 and 1 (the 5
 digits); the same sentence with three examples gave 10, 0 and 0 (one other batch), and as a paragraph of its own 5, 6
 and 0, so the one sentence was kept. The 24 lines that are an interjection alone (嗯, 喂, 哎吔) were kept as
 interjections in every wording; about half the clean batches' lines were reworded, as any change to the prompt does.
+What is left clustered in one batch each time, so an English gloss of Cantonese lines is also checked, as for Han
+characters: a line that writes a particle as a syllable of the table with a tone digit, or as one of gaa, ga, aa, laa,
+zaa, maa, wo, wor, ge, gwa, gwaa, lok, zek, je (and ze, gaak, laak) at a clause's end, never a line's, turn's or
+sentence's first word nor capitalised, in a line whose source has a particle, makes the batch asked again, and the
+answer with the fewest such lines is kept (`gloss.particles`, noted `gloss.particles`). Those spellings were chosen
+from the tokens of the 4,046 saved English glosses of Cantonese lines: none stood at a clause's end in a line without
+a particle, and none appeared in 26,838 English glosses of other languages; "ah", "a", "ha", "la", "lo", "me" and
+"ne" are English words or sounds, left to the prompt, and so is all of Mandarin, whose Pinyin particles all are. On
+every saved English gloss of Cantonese lines it fired on no line without a romanised particle; on the 20 experiment
+batches, on none of the 8 clean ones in any wording, and under the committed sentence on one batch (9 lines in
+Jyutping with tone digits). One line asks again: none of the cases fired wrongly, and a batch costs about $0.0003.
 
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93

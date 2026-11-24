@@ -44,6 +44,17 @@ words; every other source's request is as it was. On 12 batches of Another World
 5 all one batch's, in Jyutping with tone digits ("zaa3 maa3"); with three examples added, 10, 0 and 0, the 10 another
 single batch's; the 24 lines that are an interjection alone (嗯, 喂, 哎吔) kept as one in every wording. Scratch:
 work/another-world-cc/fix2/t3/, which may not last.
+
+What the sentence leaves, a batch at a time, is caught as a Han character is: an English gloss of Cantonese lines with
+a line that writes a particle in a spelling no English word has (langs.yue.romanised: a syllable of the particle table
+with a tone digit, "zaa3", or gaa, laa, aa, wo, ge... at a clause's end, in a line whose source has a particle) is
+asked for again, and when every answer has one, the answer with the fewest such lines is kept, after the fewest with a
+Han character (`particles`). The words English has (ah, a, ha, la, lo, me, ne) are left to the prompt, and Mandarin's
+particles with them, as their Pinyin (ba, ne, a, ma, la) are all such words. One line is enough to ask again: on every
+saved English gloss of Cantonese lines the check fired on no line that held no romanised particle (each of the 8
+lines the line-by-line count missed was another particle's syllable, 𠸏 as "gwa", 咯 as "lok"), and none on the
+experiment's 8 clean batches in any wording; under the sentence it fired on one batch of 20 (9 lines, tone digits),
+which its cost of up to 3 more requests is worth.
 """
 import asyncio
 import hashlib
@@ -167,6 +178,16 @@ async def post(client, sem, body, what: str) -> dict:
     raise RuntimeError(f"{what}: {error}, {ATTEMPTS} times")
 
 
+def particles(lang, tr, cues, lines) -> int:
+    """How many of `lines`, an English gloss of the Cantonese `cues`, write a sentence particle as a romanised syllable
+    (langs.yue.romanised: only spellings that are no English word, "We made a promise, gaa maa"); 0 for any other
+    gloss. Mandarin's are left to the prompt: its particles' Pinyin (ba, ne, a, ma, la) are English words or sounds."""
+    if lang.code != "yue" or tr.code != "en":
+        return 0
+    from .langs import yue
+    return sum(bool(yue.romanised(c.text.replace("\n", " "), line)) for c, line in zip(cues, lines))
+
+
 async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=()):
     """tr: the langs.TrLang to translate into. before, after: the cues around them, shown as context."""
     oneline = lambda c: c.text.replace("\n", " ")
@@ -183,12 +204,15 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
     # sit beside one this code cached under a later request after reading the first and finding it not Cantonese: each
     # is read in turn. Either way, an answer under a later request means the run that cached it couldn't use those
     # before it: a run that pays isn't charged for them again, as an offline one isn't.
-    # A batch in Latin script, whose lines are checked for Han characters (langs.stray_han), likewise.
+    # A batch in Latin script, whose lines are checked for Han characters (langs.stray_han), likewise, and so is one
+    # in English of Cantonese lines, checked for romanised particles (particles) as well.
     ahead = (([where(body)] + [where({**body, "seed": a}) for a in range(1, ANSWERS)])
              if langs.checks_variety(tr.code) or tr.script == "Latn" else ())
     off = None  # why the last answer was in the wrong script, if that is what was wrong with it
     kept = None  # (lines, answer, attempt, why, label) of the last answer in the right script but not its variety
-    fewest = None  # (lines with a Han character, lines, answer, attempt, why) of the answer with the fewest of them
+    # ((lines with a Han character, lines with a romanised particle), lines, answer, attempt, why) of the answer with
+    # the fewest of them, Han characters first
+    fewest = None
     unkept = False  # in an offline run (the debugger's): a request of this batch's wasn't in the cache
     for attempt in range(ANSWERS):
         path = where(body)
@@ -218,15 +242,18 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
             off = langs.wrong_script(tr.code, lines, tr.script)
             label, why = (None, None) if off else langs.judge_variety(tr.code, lines)
             stray = 0 if off or why else langs.stray_han(tr.script, lines)
-            if not off and not why and not stray:
+            roman = 0 if off or why else particles(lang, tr, cues, lines)
+            if not off and not why and not stray and not roman:
                 path.write_text(json.dumps(res))
                 return lines
             if why:
                 kept = (lines, res, attempt, why, label)
-            if stray:
-                why = f"{stray} of {len(lines)} lines hold a Han character, not {langs.SCRIPTS[tr.script]['name']}"
-                if fewest is None or stray < fewest[0]:
-                    fewest = (stray, lines, res, attempt, why)
+            if stray or roman:
+                why = "; ".join(
+                    ([f"{stray} of {len(lines)} lines hold a Han character, not {langs.SCRIPTS[tr.script]['name']}"]
+                     if stray else []) + ([f"{roman} of {len(lines)} lines hold a romanised particle"] if roman else []))
+                if fewest is None or (stray, roman) < fewest[0]:
+                    fewest = ((stray, roman), lines, res, attempt, why)
             print(f"  gloss: asked again, {off or why}", flush=True)
         body["seed"] = attempt + 1  # vary the request so the retry isn't identical
     if kept:  # the variety check errs on short lines: the last answer in the right script is better than none
@@ -239,12 +266,17 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
         trace.note("gloss.variety", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), label=label, tries=ANSWERS)
         print(f"  gloss: kept, {why}, {ANSWERS} times", flush=True)
         return lines
-    if fewest:  # a gloss with a copied character in a line is better than none, and no line is dropped
-        stray, lines, res, attempt, why = fewest
+    if fewest:  # a gloss with a copied character or a romanised particle in a line is better than none, and no line
+        # is dropped
+        (stray, roman), lines, res, attempt, why = fewest
         if attempt < ANSWERS - 1 and is_offline():
             sending("gloss")  # found under an earlier request, cached by code without the check: as above
         path.write_text(json.dumps(res))  # under the batch's last request, where a replay finds it
-        trace.note("gloss.han", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), han=stray, tries=ANSWERS)
+        if stray:
+            trace.note("gloss.han", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), han=stray, tries=ANSWERS)
+        if roman:
+            trace.note("gloss.particles", t0=cues[0].start, t1=cues[-1].end, lines=len(cues), particles=roman,
+                       tries=ANSWERS)
         print(f"  gloss: kept, {why}, {ANSWERS} times", flush=True)
         return lines
     if off:  # smaller batches wouldn't change the script, and a wrong one is no gloss

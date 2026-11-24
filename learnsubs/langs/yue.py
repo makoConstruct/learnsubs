@@ -371,6 +371,61 @@ _SYLLABLE = {c: s for s, chars in _PARTICLE_SYLLABLES.items() for c in chars}
 if set(_SYLLABLE) != _TABLE:
     raise ValueError("_PARTICLE_SYLLABLES must name each character of _TABLE once")
 
+# A sentence particle written in an English gloss as a romanised syllable ("We made a promise, gaa maa": gloss.py's
+# particle check, `romanised`): spellings that are no English word or interjection, from the tokens of every saved
+# English gloss of Cantonese lines (2026-11-24, 4,046 distinct lines; work/another-world-cc/fix2/t3/unamb.out, scratch
+# that may not last), each at a clause's end where its line had that particle / another particle / none: aa 45/2/0,
+# ga 21/3/0, gaa 18/0/0, laa 12/0/0, wo 4/0/0, ge 3/0/0, zaa 2/0/0, maa 2/0/0, zek 2/0/0, je 2/0/0, lok 0/2/0, gwa and
+# gwaa 0/1/0, wor 1/0/0 (and ze, gaak and laak, the table's other such syllables, unseen); in 26,838 English glosses
+# of Japanese, Mandarin, Korean, Russian, Hebrew and other lines, none of them anywhere. Left to the prompt, as English words or sounds a good gloss may end a clause with:
+# a, ah, aah, ha, hah, heh, la, lo, me, meh, ne, na, naa, nah, wa, waa, wah, gah, haa, ho, hoh, le, ja, ba, bo, tim.
+# Spelt with a tone digit, as the model did a whole batch once ("zaa3 maa3"), any syllable of the table is one.
+_ROMANISED = frozenset({"aa", "ga", "gaa", "laa", "zaa", "maa", "wo", "wor", "ge", "gwa", "gwaa", "lok", "zek", "je",
+                        "ze", "gaak", "laak"})
+_TONED = re.compile(f"(?:{'|'.join(sorted(_PARTICLE_SYLLABLES, key=len, reverse=True))})[1-6]")
+_TOKEN_IN_GLOSS = re.compile(r"[A-Za-z]+[0-9]?")
+
+
+def _has_particle(text: str) -> bool:
+    """Whether a line has a sentence particle: a character of the table closing a clause (the line's end, a mark or
+    another particle after it) after a word, not a cry (啊！啊啊！ a scream, 嗱，"look,", 吓？ "huh?" alone)."""
+    for i, c in enumerate(text):
+        if c not in _TABLE:
+            continue
+        after = text[i + 1:i + 2]
+        if after and not (after in _CLAUSE_END or after in _TABLE - {"下", "罷"}):
+            continue
+        j = i - 1
+        while j >= 0 and text[j] in _TABLE:
+            j -= 1
+        if j >= 0 and text[j].isalnum() and text[j] not in _CRIES:
+            return True
+    return False
+
+
+def romanised(source: str, gloss: str) -> list[str]:
+    """The tokens of an English gloss line that write a Cantonese sentence particle as a romanised syllable, where its
+    source line has a particle (_has_particle; any, as the model also wrote 𠸏 as "gwa" and 咯 as "lok"): a syllable of
+    the table with a tone digit (gaa3), anywhere; or one of _ROMANISED in lower case at a clause's end (before a mark,
+    a turn's dash or the line's end), never the first word of the line, a turn or a sentence. So "Gaa, ..." and a name
+    (Ah Gaa) are not, nor an English word or sound ("..., ah", "..., la"), which the prompt alone is left to keep out."""
+    if not _has_particle(source):
+        return []
+    out = []
+    for m in _TOKEN_IN_GLOSS.finditer(gloss):
+        word = m.group()
+        if _TONED.fullmatch(word.lower()):
+            out.append(word.lower())
+            continue
+        if word not in _ROMANISED:
+            continue
+        before, after = gloss[:m.start()].rstrip(), gloss[m.end():].lstrip()
+        first = not re.search(r"[A-Za-z0-9]", before) or before[-1] in "-–—!?" or (before[-1] == "." and before[-2:] != "..")
+        end = not after or after[0] in ",.?!…;:)\"”’~" or (after[0] in "-–—" and not after[1:2].isalnum())
+        if end and not first:
+            out.append(word)
+    return out
+
 
 def _bench_written(core: str) -> str:
     """A word's written form as the bench compares it: full width as half, Latin in lower case, its marks taken out,

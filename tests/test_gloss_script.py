@@ -548,6 +548,94 @@ class ParticlePromptTest(unittest.TestCase):
                 self.assertEqual(key(calls[0])[:16], sent)
 
 
+# Made-up Cantonese lines ("it's really expensive here", "let's go together", "he says he isn't coming"), their English
+# gloss with each particle romanised as the model wrote Another World's, with one of them, and with none.
+PARTICLE_LINES = ["呢度好貴㗎", "一齊去啦", "佢話唔嚟喎"]
+ROMANISED = ["It's expensive here, gaa", "Let's go together, laa", "He says he isn't coming, wo"]
+ONE_ROMANISED = ["It's really expensive here", "Let's go together, laa", "He says he isn't coming"]
+UNROMANISED = ["It's really expensive here", "Let's go together", "He says he isn't coming"]
+
+
+class RomanisedParticleTest(unittest.TestCase):
+    """An English gloss of Cantonese lines that writes a sentence particle as a romanised syllable ("We made a promise,
+    gaa maa") is asked for again, as one with a Han character is, by spellings that are no English word: a particle's
+    Jyutping with a tone digit, or one of a short list at a clause's end, in a line whose source has a particle."""
+
+    batch = GlossScriptTest.batch
+    YUE = langs.get("yue")
+
+    def test_which_lines_hold_one(self):
+        from learnsubs.langs import yue
+        for source, gloss_line, found in (
+                *zip(PARTICLE_LINES, ROMANISED, (["gaa"], ["laa"], ["wo"])),
+                *zip(PARTICLE_LINES, UNROMANISED, ([], [], [])),
+                ("佢係老闆嘛", "He's the boss, maa3", ["maa3"]),     # a tone digit: anywhere in the line
+                ("佢係老闆嘛", "He's the boss gaa3 maa3", ["gaa3", "maa3"]),
+                ("佢係老闆嘛", "He's the boss, gaa", ["gaa"]),       # another particle's syllable: the line has one
+                ("我係阿嘉啊", "- It's me, Ah Gaa - Yes, aa", ["aa"]),  # a turn's end
+                ("一齊去啦", "Let's go together, la", []),          # English words and interjections stay to the prompt
+                ("你去邊啊", "Where are you going, ah?", []), ("係啊", "Yes, a", []), ("點算呢", "What now, ne?", []),
+                ("呢度好貴㗎", "Gaa, it's expensive here", []),      # never a clause's first word
+                ("呢度好貴㗎", "the gaa thing is expensive", []),    # nor inside one
+                ("我係阿嘉啊", "I'm Ah Gaa", []),                   # nor a name
+                ("我哋走", "We go, gaa", []),                       # nor where the line has no particle
+                ("啊！", "Aa!", [])):                               # a cry is no particle
+            with self.subTest(source=source, gloss=gloss_line):
+                self.assertEqual(yue.romanised(source, gloss_line), found)
+
+    def test_an_answer_with_one_is_asked_for_again(self):
+        out, spent, calls, cached, printed = self.batch("en", answer(ROMANISED, 0.002), answer(UNROMANISED, 0.003),
+                                                        source=self.YUE, texts=PARTICLE_LINES)
+        self.assertEqual(out, UNROMANISED)
+        self.assertEqual((spent, [c.get("seed") for c in calls]), ([0.002, 0.003], [None, 1]))
+        self.assertEqual(self.keys, [key(calls[1])])  # the answer taken, under its own request
+        self.assertEqual(printed, ["  gloss: asked again, 3 of 3 lines hold a romanised particle"])
+
+    def test_when_every_answer_has_one_the_one_with_fewest_is_kept(self):
+        with tempfile.TemporaryDirectory() as where, trace.recording(Path(where)):
+            out, spent, calls, cached, printed = self.batch("en", answer(ROMANISED), answer(ONE_ROMANISED),
+                                                            answer(ROMANISED), answer(ROMANISED), source=self.YUE,
+                                                            texts=PARTICLE_LINES)
+            notes = [json.loads(line) for line in (Path(where) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(out, ONE_ROMANISED)  # every line kept: not a RuntimeError, not split
+        self.assertEqual((len(calls), len(spent), calls[3]["seed"]), (4, 4, 3))
+        self.assertEqual(self.keys, [key(calls[3])])  # under the batch's last request, so an offline replay finds it
+        self.assertEqual([{k: v for k, v in n.items() if k != "at"} for n in notes],
+                         [{"kind": "gloss.particles", "t0": 0, "t1": 3, "lines": 3, "particles": 1, "tries": 4}])
+        self.assertEqual(printed[-1], "  gloss: kept, 1 of 3 lines hold a romanised particle, 4 times")
+        self.assertFalse(set("".join(printed) + json.dumps(notes, ensure_ascii=False)) & set("".join(PARTICLE_LINES)))
+
+    def test_a_han_character_counts_before_a_particle(self):
+        # Both in one answer: the reasons said together; the answer with the fewest Han lines kept, then particles.
+        with_both = ["It's expensive here𠸏, gaa", "Let's go together", "He says he isn't coming"]
+        with tempfile.TemporaryDirectory() as where, trace.recording(Path(where)):
+            out, _, calls, _, printed = self.batch("en", answer(with_both), answer(ROMANISED), answer(with_both),
+                                                   answer(with_both), source=self.YUE, texts=PARTICLE_LINES)
+            kinds = [json.loads(line)["kind"] for line in (Path(where) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual((out, kinds), (ROMANISED, ["gloss.particles"]))
+        self.assertEqual(printed[0], "  gloss: asked again, 1 of 3 lines hold a Han character, not Latin script; 1 of 3 "
+                                     "lines hold a romanised particle")
+
+    def test_offline_the_kept_answer_is_found_and_nothing_is_counted(self):
+        for answers, kept in (([ROMANISED, ONE_ROMANISED, ROMANISED, ROMANISED], ONE_ROMANISED),
+                              ([ROMANISED, UNROMANISED], UNROMANISED)):
+            with self.subTest(kept), tempfile.TemporaryDirectory() as cache:
+                paid = self.batch("en", *map(answer, answers), cache=cache, source=self.YUE, texts=PARTICLE_LINES)[0]
+                again = self.batch("en", *[answer(UNROMANISED)] * 4, cache=cache, source=self.YUE, texts=PARTICLE_LINES)
+                with credentials.offline() as unsent:
+                    out, spent, calls, _, _ = self.batch("en", cache=cache, source=self.YUE, texts=PARTICLE_LINES)
+                self.assertEqual((paid, again[0], again[2], out), (kept, kept, [], kept))
+                self.assertEqual((unsent, spent, calls), ({}, [], []))
+
+    def test_only_an_english_gloss_of_cantonese_is_checked(self):
+        # Mandarin's romanised particles (ba, ne, a, ma, la) are English words or too like them; German has "wo".
+        for source, target in (("zh", "en"), ("en", "en"), ("ja", "en"), ("yue", "de"), ("yue", "fr")):
+            with self.subTest(source=source, target=target):
+                out, _, calls, _, printed = self.batch(target, answer(ROMANISED), source=langs.get(source),
+                                                       texts=PARTICLE_LINES)
+                self.assertEqual((out, len(calls), printed), (ROMANISED, 1, []))
+
+
 class MendedTest(unittest.TestCase):
     """A Taiwan gloss's lines with a simplified character the batch's check let through made traditional
     (han.mend_simplified), after the checks and outside the cache; no other gloss's lines pass through it."""
