@@ -492,7 +492,7 @@ def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
 
 
 # ---------- names a Chinese translation writes (vocab.as_translated) ----------
-# What a recogniser may hear as one sound, measured on Another World 10:00-40:00 (2026-11-24, work/p5 in that round:
+# What a recogniser may hear as one sound, measured on Another World 10:00-40:00 (2026-11-24, work/another-world-cc/p5 in that round:
 # our transcript against CantoCaptions' human Cantonese text and their standard-Chinese subtitles): of the 67 places the
 # film's 24 names and terms were written otherwise, 18 were the name's syllables without tones (鬼之牙 for 鬼之芽, 11
 # times), 1 more with n and l one (獵耳國 for 涅爾國, lip6 and nip6), and 4 more with codas by manner (劍翅 for 健次,
