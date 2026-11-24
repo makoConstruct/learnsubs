@@ -380,6 +380,20 @@ class AcceptedTest(unittest.TestCase):
                                     {"name": "缺德游戏", "why": "holds the name 缺德"}])
 
 
+class AcceptedFromATranslationTest(unittest.TestCase):
+    """The names a translation into written Chinese writes (made-up lines with Another World's terms): a name that
+    holds another of its list is a name of its own where 2 characters or more remain, a title glued on where 1 does."""
+
+    def test_a_title_of_two_characters_or_more_makes_a_name_of_its_own(self):
+        text = "求「人鬼」大神\n人鬼大神\n小鬼大神\n人鬼姐"
+        listed = ["人鬼", "人鬼大神", "小鬼大神", "人鬼姐"]
+        names, declined = vocab.accepted(ZH, listed, text, {}, titles_only=True)
+        self.assertEqual(names, ["人鬼", "人鬼大神", "小鬼大神"])  # "human-ghost", and two gods' titles
+        self.assertEqual(declined, [{"name": "人鬼姐", "why": "holds the name 人鬼"}])  # "sister human-ghost"
+        # as the film's own names are taken, a name that holds another is never one
+        self.assertEqual(vocab.accepted(ZH, listed, text, {})[0], ["人鬼", "小鬼大神"])
+
+
 # Lines of S01E01 with a word jieba guesses, and the model's verdict on each (True: one word; else its parts)
 GUESSED = [(300_000, 301_000, "你说的有戏不会指的是床戏吧"),  # You don't mean a bed scene, do you
            (310_000, 311_000, "这张是EMMA前天晚上十点"),  # This one is Emma, 10 pm two days ago
@@ -689,6 +703,14 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(cut(lang.tokenize, "佢係人鬼嚟㗎。"), "佢|係|人鬼|嚟㗎。")
         self.assertEqual(self.notes[[n["kind"] for n in self.notes].index("vocab.names")]["names"], record["names"])
         self.assertIn("0 more the model lists, 1 more its Chinese translation writes;", self.printed.getvalue())
+
+    def test_a_title_the_translation_writes_with_a_term_of_its_own_is_a_name_too(self):
+        """人鬼大神 "Human-Ghost Great God" holds the term 人鬼, and is a name of its own all the same."""
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, [*GHOST_LISTED, "人鬼大神"]
+        lines = [*GHOST, (21000, 23000, "求人鬼大神幫我。")]  # beg the Human-Ghost Great God to help me
+        lang = self.film(lines, [*GHOST_WRITTEN, (21100, 22900, "求人鬼大神幫我。")], lang=YUE, tr_language="zh")
+        self.assertEqual([n["name"] for n in self.record()["names"]], ["人鬼", "人鬼大神"])
+        self.assertEqual(cut(lang.tokenize, "求人鬼大神幫我。")[:7], "求|人鬼大神|")
 
     def test_what_the_model_is_asked_of_a_chinese_translation(self):
         """The names in its lines, as the film's lines are asked about, with Chinese's name; and the words still

@@ -540,17 +540,20 @@ def ask(prompts, tally: Tally) -> tuple[list, str | None]:
         return [None] * len(prompts), f"{type(e).__name__}: {e}"
 
 
-def accepted(lang, listed: list[str], text: str, known) -> tuple[list[str], list[dict]]:
+def accepted(lang, listed: list[str], text: str, known, titles_only: bool = False) -> tuple[list[str], list[dict]]:
     """Of the names the model listed, those taken as names, shortest first, and those declined, each {"name",
     "why"}. Taken: written in the lines (`text`), able to be a name (Lang.nameable: 2 to 4 characters, no dictionary
     word), and holding no name already known: 乔苓姐 "sister Qiao Ling", 雀德游戏 "Quede Games" and 夏林面馆 "Xia Lin
     Noodles" are the names 乔苓, 雀德 and 夏林 and a word. Nothing is cut off a listed string to make it fit: taking
-    the dictionary words off its ends made 女寝那 of 女寝那一碗 ("the girls' dorm bowl", a dish)."""
+    the dictionary words off its ends made 女寝那 of 女寝那一碗 ("the girls' dorm bowl", a dish). titles_only (the
+    names of a translation into written Chinese, which writes them right): a name that holds another is declined
+    only where one character remains, a title or particle glued on (人鬼姐 "sister human-ghost"); 人鬼大神
+    "Human-Ghost Great God" is a name of its own, as 小鬼大神 is."""
     names, declined = [], []
     for name in sorted(dict.fromkeys(listed), key=len):
         if name in known:
             continue
-        inside = next((k for k in [*known, *names] if k in name), None)
+        inside = next((k for k in [*known, *names] if k in name and not (titles_only and len(name) - len(k) > 1)), None)
         why = ("not in the lines" if name not in text else
                "a dictionary word, or not 2 to 4 characters" if not lang.nameable(name) else
                f"holds the name {inside}" if inside else None)
@@ -678,7 +681,7 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
         if why or None in answers:
             failed.append(f"the names in its translation ({why or 'no answer could be read'})")
         by_model, (terms, once) = [n for a in answers for n in a or ()], quoted(written)
-        from_tr, unfit = accepted(reader, by_model + terms, "\n".join(lines), {})
+        from_tr, unfit = accepted(reader, by_model + terms, "\n".join(lines), {}, titles_only=True)
         marked = terms + [n["name"] for n in once]
         how = {n["name"]: [h for h, of in (("model", by_model), ("quotes", marked)) if n["name"] in of]
                for n in [*once, *unfit, *({"name": name} for name in from_tr)]}

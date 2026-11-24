@@ -95,7 +95,8 @@ ENGINES = {
     # one of them near a line of the translation that writes it is written so, whether or not the transcript's names
     # held it (vocab.heard_as)
     # words-8: such a stretch is never a word the splitter knows, nor cuts into one (零售 "retail" stays, though
-    # HKCanCor lacks it: yue.lexical)
+    # HKCanCor lacks it: yue.lexical); and (here and for supplied subtitles) a name of the translation's list that
+    # holds another of it is a name too where 2 characters or more remain (人鬼大神 "Human-Ghost Great God")
     "align-chunks": "chunks-2 frames-1 words-8 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
@@ -114,8 +115,8 @@ ENGINES = {
     # line's cue, is looked for inside its own); words, han, letters: as for align-chunks (words-6: a supplied Cantonese
     # file that writes its particles as CantoCaptions' table does, job.source_table, has each of the table's particles
     # closing a clause read as the table reads it, langs/yue.py follows_table; words-7: a written-Chinese
-    # translation's names and terms are words of the film, but the lines are never rewritten)
-    "align-subtitles": "shown-5 frames-7 words-7 han-1 letters-1",
+    # translation's names and terms are words of the film, but the lines are never rewritten; words-8 as there)
+    "align-subtitles": "shown-5 frames-7 words-8 han-1 letters-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
