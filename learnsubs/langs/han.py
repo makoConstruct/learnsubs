@@ -140,12 +140,18 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
 # word splitting is measured on. The aligner's letters change for some (剩 sheng to 淨 jing, 地 di to 哋 die, 搞 gao to 攪
 # jiao): not measured. Each only in its word, and guarded, with no real case seen, against 過剩係 "surplus is", 思惟有
 # "thinking has", 打搞笑牌 "play the comedy card", 傾計策. None occurs in the three transcripts either: Qwen writes the
-# conventions' form already, or neither. Left out: 俾 to 畀 "give" (PyCantonese glued 畀 to its neighbours, 2 more
-# film-like lines cut wrong in each of two askings), 宜家 to 而家 "now" (宜家 is also IKEA), 依家 to 而家 and 姐係, 啫係, 唧係 to 即係
+# conventions' form already, or neither. 俾 to 畀 "give, let, by" since 2026-11-24 (work/another-world-cc/p3/c4): first
+# left out, since PyCantonese glues 畀 to its neighbours (2 more film-like lines cut wrong in each of two askings); now
+# written, and read as 俾 by Cantonese's splitter and reader where we wrote it (langs/yue.py _analysis), on 101 of 102
+# places right in two human texts (CantoCaptions' Another World 26 of 26, UD Cantonese-HK 75 of 76; HKCanCor writes 俾
+# for the word); not in 俾斯麥 "Bismarck", 俾格米 "pygmy", Macau's street names (俾利喇街, 俾若翰街, 意那素俾蘇亞街,
+# 聖嘉俾厄爾), the literary 俾使, 俾能, 俾倪, 俾夜作晝, or 俾路支 "Baluchistan". Left out: 宜家 to 而家 "now" (宜家 is also
+# IKEA), 依家 to 而家 and 姐係, 啫係, 唧係 to 即係
 # "that is" (read ji1 and ze1 or zek1, as said, where the conventions' forms read ji4 and zik1; 家姐係 "elder sister is",
 # 啫係嘛 the particle then "right?"), 她 to 他 and 妳, 您 to 你 (in names: 宜妳內衣, 您好地中海餐廳), 渠 to 佢 (渠道 "channel"), and the rows
 # that depend on the word (搞 or 攪: 攪拌 "stir"; 抖 or 唞: 發抖 "tremble"; 便 or 邊, 督 or 篤, 只不過 or 之不過).
 SPELLINGS = tuple((re.compile(pattern), replacement) for pattern, replacement in (
+    (r"俾(?!斯麥|格米|路支|倪|夜作|晝作|利喇|若翰|蘇亞|厄爾|使|能)", "畀"),  # "give, let, by" (Qwen writes 俾 11 times in aw30)
     (r"(?<=唔)駛", "使"),  # 唔使 "no need" (HKCanCor 120 to none; Tatoeba, HKEval, rime 36 hits)
     (r"(?<!過)剩(?=係)", "淨"),  # 淨係 "only" (HKCanCor 63 to 2); 過剩係 "surplus is" kept
     (r"(?<=傾)計(?![劃畫策])", "偈"),  # 傾偈 "chat" (HKCanCor 13 to 4); 傾計劃 "discuss the plan", 傾計策 kept

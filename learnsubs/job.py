@@ -605,7 +605,9 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         # And with it, for a supplied Cantonese file that writes its particles as CantoCaptions' table does, whether each
         # is read by the table (source_table).
         from . import langs, vocab
-        lang = langs.in_script(lang, source_script(lang, d), table=source_table(lang, d, transcribed))
+        # A transcript's lines are read as the pipeline spelt them (Cantonese: its 畀 "give" as Qwen's 俾).
+        lang = langs.in_script(lang, source_script(lang, d), table=source_table(lang, d, transcribed),
+                               transcribed=transcribed)
         # The film's own words (names, slang), found once from its lines, for a language whose tokenizer knows only a
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).

@@ -423,9 +423,10 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         yue = langs.in_script(langs.get("yue"), "Hant")
         layer = source_layer(self.d, yue, result)
         self.assertEqual(layer["script"], "Hant")
-        # one line: its chunk is 8.5 s long, its words 1.0 to 7.04 s
-        self.assertEqual([line["text"] for line in result["cues"]], [text])
-        self.assertEqual(layer["scripts"]["Hans"]["texts"], ["佢俾咗$20我，3:15见，OK㗎？嗰个人好靓仔。"])
+        # one line: its chunk is 8.5 s long, its words 1.0 to 7.04 s; 俾 "give" written 畀 (han.SPELLINGS), its words,
+        # letters and times those of 俾 (the 7 letters above)
+        self.assertEqual([line["text"] for line in result["cues"]], [text.replace("俾", "畀")])
+        self.assertEqual(layer["scripts"]["Hans"]["texts"], ["佢畀咗$20我，3:15见，OK㗎？嗰个人好靓仔。"])
         rebuilt = self.d / "rebuilt"
         rebuilt.mkdir()
         rebuild_source(layer, yue, rebuilt)

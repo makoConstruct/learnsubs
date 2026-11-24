@@ -509,10 +509,11 @@ stored as written and rendered traditional the same way as a transcript is made 
   "this", 嗰 "that", 揾 "look for" and the like; and 返 "back" and 噉 "like this, then", which Qwen writes 翻 and 咁: 返
   but in the words of 翻 "turn over, translate", 噉 by its place and neighbours, never by the reader's tone), then the
   CantoCaptions conventions' one-for-one spellings
-  (`han.SPELLINGS`, 2026-11-24: 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's lines and word
-  glosses get these and 揾 after their checks). Measured and left out: 俾 to 畀 "give" (PyCantonese cut 畀's lines worse;
-  and the human text of one film has too few places to decide it),
-  Hong Kong's character forms (説 裏 着, the owner's to decide) and the conventions' punctuation
+  (`han.SPELLINGS`, 2026-11-24: 畀 "give", 唔使 "no need", 傾偈 "chat", 淨係 "only" and nine more; a Cantonese gloss's
+  lines and word glosses get these and 揾 after their checks). 畀 is written but read as 俾 by the splitter and the
+  reader in a transcript (`yue._analysis`; PyCantonese glues 畀 to its neighbours), so no word, reading or aligner's
+  letter moves; it was right at 101 of 102 places in two human texts (CantoCaptions' Another World, UD Cantonese-HK),
+  which was judged enough though one film has only 26. Measured and left out: Hong Kong's character forms (説 裏 着, the owner's to decide) and the conventions' punctuation
   (`docs/language-support.md`). Then a fourth guard: a chunk with a word only Mandarin writes (了 closing a clause, 別 "don't",
   過來 "come over"...) and none only Cantonese writes is dropped whole, as a too dense one is (Qwen wrote invented
   Mandarin over crying and shouting: `yue._MANDARIN`).

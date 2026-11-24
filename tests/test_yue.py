@@ -346,6 +346,31 @@ class HeardTest(unittest.TestCase):
         self.assertEqual(yue.heard("咁我哋一定可以揾翻细佬啫。", 4.0)[0], "噉我哋一定可以揾返細佬啫。")
         self.assertEqual(yue.jyutping(yue.heard("咁你嚟呢度做咩啊？", 3.0)[0])[0], "gam2")  # "then why are you here?"
 
+    def test_give_is_written_畀_and_read_as_俾_was(self):
+        # A transcript writes 畀 "give" where Qwen writes 俾 (han.SPELLINGS); its words, readings and the aligner's
+        # letters are those of the line with 俾, as the splitter and reader see it (PyCantonese glues 畀 to its
+        # neighbours). Lines made up, but the first, The Last Dance as Qwen heard it.
+        from learnsubs import langs
+        from learnsubs.langs import yue
+        self.assertEqual(yue.heard("咁你话俾我知系边个做啊？", 4.0)[0], "噉你話畀我知係邊個做啊？")
+        said = lambda words: [(w.surface, w.core, w.above, w.roman) for w in words]
+        yue_lang = langs.get("yue")
+        transcript = langs.in_script(yue_lang, "Hant", transcribed=True)
+        for given, written in (("我都會拆返一份俾你嘅。", "我都會拆返一份畀你嘅。"),
+                               ("借本書俾我", "借本書畀我"), ("俾張紙巾佢", "畀張紙巾佢")):
+            with self.subTest(given):
+                before = said(yue_lang.tokenize(given))
+                for tokenize in (yue_lang.tokenize, transcript.tokenize):  # as transcribed, and as its source
+                    after = said(tokenize(written))
+                    self.assertEqual([(s.replace("畀", "俾"), c.replace("畀", "俾"), r, m) for s, c, r, m in after], before)
+                    self.assertEqual("".join(s for s, _, _, _ in after), written)  # the words keep the text as written
+        # a supplied file's own 畀 is read as written, as before; a simplified one's 俾 keeps its words too
+        self.assertEqual(yue._analysis("畀張紙巾佢", "Hant"), "畀張紙巾佢")
+        self.assertEqual(yue._analysis("我俾你", "Hans"), "我俾你")
+        self.assertEqual(yue._analysis("我畀你", "Hans"), "我畀你")
+        with self.assertRaises(ValueError):  # a transcript is traditional
+            langs.in_script(yue_lang, "Hans", transcribed=True)
+
     def test_a_chunk_in_mandarin_is_dropped(self):
         # What Qwen wrote over crying and shouting in Another World (aw30): Mandarin no one said, a word only Mandarin
         # writes and none only Cantonese does

@@ -23,6 +23,7 @@ region's own words (its entry's `regions`: Chinese in Taiwan's), from translatio
 """
 import functools
 import importlib
+import inspect
 import importlib.util
 import json
 import re
@@ -325,7 +326,7 @@ def get(code: str) -> Lang:
                    for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted", "heard")})
 
 
-def in_script(lang: Lang, script: str | None, table: bool = False) -> Lang:
+def in_script(lang: Lang, script: str | None, table: bool = False, transcribed: bool = False) -> Lang:
     """`lang` reading text written in `script`, one of its entry's `scripts` (Lang.script): with `script` set and,
     where its module has `in_script(script)`, the functions that gives in place of its own (Chinese: zh.in_script).
     `lang` itself for script None (a layer that records none), for a language with one script, and for a Lang already
@@ -333,7 +334,8 @@ def in_script(lang: Lang, script: str | None, table: bool = False) -> Lang:
     functions replace the Lang's. ValueError for a script the language isn't written in, or a Lang in another script.
     table: the text writes its sentence-final particles as CantoCaptions' table does, so its readings give them the
     table's (job.source_table; Cantonese: yue.in_script); ValueError for a language without the table, or where no
-    functions are made."""
+    functions are made. transcribed: the text is a transcript's, which the pipeline spelt, for a module whose
+    in_script reads such text otherwise (Cantonese: its 畀 "give" read as the 俾 Qwen wrote); ignored for others."""
     scripts = REGISTRY.get(lang.code, {}).get("scripts")
     name = f"{__name__}.{lang.code}"  # a language split by spaces has none
     module = importlib.import_module(name) if importlib.util.find_spec(name) is not None else None
@@ -348,7 +350,9 @@ def in_script(lang: Lang, script: str | None, table: bool = False) -> Lang:
     if lang.script is not None:
         raise ValueError(f"this {lang.code} Lang reads {lang.script} already, not {script}")
     if hasattr(module, "in_script"):
-        return replace(lang, script=script, **module.in_script(script, **({"table": True} if table else {})))
+        own = inspect.signature(module.in_script).parameters
+        how = {**({"table": True} if table else {}), **({"transcribed": True} if transcribed and "transcribed" in own else {})}
+        return replace(lang, script=script, **module.in_script(script, **how))
     return replace(lang, script=script)
 
 
