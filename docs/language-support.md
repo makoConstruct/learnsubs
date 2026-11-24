@@ -747,7 +747,7 @@ cut at sentence marks, so 。 can't be dropped before them.
 The judgements of which hits were wrong are Claude's, a non-fluent reader's; no fluent speaker checked them.
 
 **The debugger's comparison of two Cantonese sources** (2026-11-24, `yue.compare_words`, `debug/compare.py`; figures
-and scripts in `work/p4/`, from aw30: Another World 10:00–40:00 made from both sources, the
+and scripts in `work/another-world-cc/p4/`, from aw30: Another World 10:00–40:00 made from both sources, the
 transcript and CantoCaptions' hand-made subtitles, against the audit of that run, `work/another-world-cc/audit/
 report.md` section 2). Cantonese had no comparison of its own, so its words were compared by toneless Jyutping alone:
 no interjection was a sound, particles in another tone were equal and other particles disagreements, and different
@@ -775,7 +775,7 @@ Japanese's too (Link Click S01E01 158 to 146, S01E02 144 to 136; Ghost in the Sh
 S01E01 134 to 127), so it was only measured. Mandarin's, Japanese's, English's and Korean's comparisons are byte for
 byte as they were. **Counts from before and after this change are not comparable**: a job made before it against one
 made after mixes the measure's change with the pipeline's; re-run the older job's compare step first
-(`run.compare_sources` on its job directory, then `bundle.build`: `work/p4/scripts/rerun_compare.py`). The
+(`run.compare_sources` on its job directory, then `bundle.build`: `work/another-world-cc/p4/scripts/rerun_compare.py`). The
 readings of which pairs are interjections, particles or homophones are a non-fluent reader's, Claude's.
 
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
