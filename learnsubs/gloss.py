@@ -68,43 +68,60 @@ in each source kept after 4 asks; the transcript's 7 are all "..., ah".
 A gloss of Chinese or Cantonese lines into a language in Latin letters writes the film's names one way (names_covered,
 names_table, names_told). Told nothing of them, the model wrote each a batch at a time: on Another World's English
 gloss (job.5, 2026-11-25), 77.7% of the places of its names in the human subtitles' lines, and 83.9% in the
-transcript's, were in that name's commonest form, and 68 and 52 places in a Mandarin reading (古蘭 as "Gulan", 姜山
-"Keung Shan" as "Jiang Shan", 莫將軍 "General Mok" as "General Mo"); 健次 (Kenji) was also "Kinji" and "Jianci", 人鬼
-"human-ghost" also "people and ghosts". Link Click's names its English subtitles spell were written so at all 14
-places, and the one they don't, 朱总 (Boss Zhu), three ways. So a table of the form each name takes is asked for once a
-gloss, from the names of the job's vocabulary.json (vocab.film) its lines hold, keyed by what they hold (a transcript's
-name rewritten, by the form written), each shown with one or two of its lines; a name a translation in Latin letters
-spells in the gloss's own language takes that spelling unasked ("spelt"). The request (NAMES_ASK) says in what order
-to choose: a foreign name by its own spelling, a nickname, place, title or coined term of ordinary words by its
-meaning, any other name romanised as the film's language's names are (Cantonese as Hong Kong names are spelt, never
-Jyutping's letters or pinyin; Mandarin in pinyin), with examples from no film it was measured on, their renderings in
-English only for a gloss in English. Asked without that order, it wrote the transcript's names in Jyutping (31 forms
-with its letters: 賢叔叔 "Uncle Jin", 姜山 "Goeng Saan") and gave 7 of the 22 names both jobs hold the same form in both
-jobs' tables; with it, no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese subtitles beside
-each line as well, it went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30
-and 57 of 67 names, and where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once,
-"Flower City" twice), so it is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case,
-hyphens and spacing folded), else the first's. An asking that fails or can't be read counts for nothing (and is not
-cached, so a later run asks it again), and with none usable the gloss is asked as it was; so does a form that can't be a name's, for that name (_form: a letter not
-Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters), since it is pasted into later
-prompts: given "阿明 (Ah Ming)", a model that follows its rows had every batch holding the name asked again for its
-Han character, and given a name as its own form, failed the gloss of lines that are the name alone (2026-11-25). Each batch is then told the rows of the names in its lines and context
-lines, after the prompt's sentence on names (NAMES_TOLD), and to give each the article and plural its line needs;
-one with none is asked as it was. A form is asked for as it stands mid-sentence, without a leading article (in
-English, a term in lower case and a name capitalised), and a leading "the" is folded in the vote and left out: given
-forms as titles ("The Beyond", "Ghost Bud") and told nothing of articles, the film's gloss wrote "I come from Beyond"
-and "Why do people have Ghost Bud?" where it had written "the world beyond" and "the ghost sprout". On 12 batches of the
-subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's), every
-name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told nothing;
-told only the names' characters and how to write them, the Mandarin readings fell from 33 to 7 and 12 to 3, but the
-batches still disagreed; told the whole table, 89 of 138 lines of batches with few names were reworded, against 62
-told their own rows and 57 by a seed alone. Lines with a romanised particle stayed as they were (11, 3 and 0, against
-10, 2 and 0). The table still gives some names a Mandarin reading (古蘭 "Gulan", 彌山 "Mount Mi"), but one way
-throughout. It is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
-decided: "spelt", "3 of 3", "2 of 3" or "first"). Not covered: a gloss in another script (Chinese, Japanese, Korean,
-Cyrillic), and a job with no vocabulary.json, which only a job that made the source in the same run has (not one
-resumed after preemption, nor a gloss added to a stored source): their requests are as they were. Scratch:
-work/another-world-cc/fix2/t7/, which may not last.
+transcript's, were in that name's commonest form, and 68 and 52 places in a Mandarin reading (古蘭 as "Gulan", 姜山 "Keung
+Shan" as "Jiang Shan", 莫將軍 "General Mok" as "General Mo"); 健次 (Kenji) was also "Kinji" and "Jianci", 人鬼 "human-ghost"
+also "people and ghosts". Link Click's names its English subtitles spell were written so at all 14 places, and the one
+they don't, 朱总 (Boss Zhu), three ways.
+
+So a table of the form each name takes is asked for once a gloss, from the names of the job's vocabulary.json
+(vocab.film) its lines hold, keyed by what they hold (a transcript's name rewritten, by the form written), each shown
+with one or two of its lines (film_names). A form that is an ordinary word gets no row unless the translation gave it:
+one that can't be a name (Lang.nameable), or one a line was rewritten to that the splitter knows (Lang.lexical; on the
+film that dropped only 亡魂 "dead soul", rewritten from a mishearing, whose row had been "souls" and cost every one of
+its 10 lines "dead"). A name a translation in Latin letters spells in the gloss's own language takes that spelling
+unasked ("spelt"). The request (NAMES_ASK) says in what order to choose: a foreign name by its own spelling, a
+nickname, place, title or coined term of ordinary words by its meaning, any other name romanised as the film's
+language's names are (Cantonese as Hong Kong names are spelt, never Jyutping's letters or pinyin; Mandarin in pinyin),
+with examples from no film it was measured on, their renderings in English only for a gloss in English; and it asks
+for each form as it stands mid-sentence, without a leading article (in English, a term in lower case and a name
+capitalised). Asked without that order, it wrote the transcript's names in Jyutping (31 forms with its letters: 賢叔叔
+"Uncle Jin", 姜山 "Goeng Saan") and gave 7 of the 22 names both jobs hold the same form in both jobs' tables; with it,
+no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese subtitles beside each line as well, it
+went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30 and 57 of 67 names, and
+where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once, "Flower City" twice), so it
+is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case, hyphens, spacing and a
+leading "the" folded; the "the" left out of the form), else the first's.
+
+The answers are model output pasted into later prompts, so a form that can't be a name's counts for nothing for that
+name (_form: a letter not Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters): given "阿明
+(Ah Ming)", a model that follows its rows had every batch holding the name asked again for its Han character, and
+given a name as its own form, failed the gloss of lines that are the name alone. A name given twice in an answer takes
+its first form, and one written in the other Han script than asked is the name asked. An asking that fails or gives no
+usable form counts for nothing and is not cached, so a later paying run asks it again and an offline one counts it as
+not sent; with none usable the gloss is asked as it was.
+
+Each batch is then told the rows of the names in its lines and context lines, after the prompt's sentence on names,
+and to give each the article and plural its line needs (NAMES_TOLD); one with none is asked as it was. On 12 batches
+of the subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's),
+every name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told
+nothing; told only the names' characters and how to write them, the Mandarin readings fell from 33 to 7 and 12 to 3,
+but the batches still disagreed; told the whole table, 89 of 138 lines of batches with few names were reworded,
+against 62 told their own rows and 57 by a seed alone. Lines with a romanised particle stayed as they were (11, 3 and
+0, against 10, 2 and 0). On the whole film, the first version (names-1) put 462 of 484 and 352 of 367 name places in
+the table's form, or the commonest where the name has no row; the Mandarin readings went from 68 to 32 and 52 to 14,
+all forms the table chose; and lines with a romanised particle were 2 and 9 (4 and 7 before). But its forms came as
+titles ("The Beyond", "Ghost Bud"), pasted in as proper names: "I come from Beyond", "Why do people have Ghost Bud?",
+where the gloss had written "the world beyond" and "the ghost sprout"; hence the mid-sentence form and the article and
+plural. [WHOLE-FILM RESULT OF names-2: figures to come from the film check, film_names.py.]
+
+The table is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
+decided: "spelt", "3 of 3", "2 of 3" or "first"). Limits: a name is told to a batch where its characters stand, inside
+a longer name too (人鬼 "human-ghost" for a line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list
+holds (人鬼大神, 父王 "Father King") has no row and still varies. Open: the table's own forms in a Mandarin reading (古蘭
+"Gulan", 彌山 "Mount Mi", 段兄 "Brother Duan", 赫迪 "Hedi"), now one way throughout. Not covered: a gloss in another script
+(Chinese, Japanese, Korean, Cyrillic), and a job with no vocabulary.json, which only a job that made the source in the
+same run has (not one resumed after preemption, nor a gloss added to a stored source): their requests are as they
+were. Scratch: work/another-world-cc/fix2/t7/, which may not last.
 """
 import asyncio
 import hashlib
@@ -219,14 +236,22 @@ def names_covered(lang, tr) -> bool:
     return getattr(lang, "knowing", None) is not None and tr.script == "Latn"
 
 
-def film_names(vocabulary: dict, texts: list[str]) -> list[dict]:
+def film_names(vocabulary: dict, texts: list[str], lang) -> list[dict]:
     """vocabulary.json's names (vocab.film) as the lines `texts` hold them, each once, in its order: a transcript's
-    name rewritten (its "written") by that form, and by the form heard too where a line still holds it. Each
-    {"name", "spelt": as a Latin translation spells it, or None, "lines": the lines holding it}."""
+    name rewritten (its "written") by that form, and by the form heard too where a line still holds it. Not a form
+    that is an ordinary word of `lang`'s, unless the translation gave it (its "by"): one that can't be a name
+    (Lang.nameable), or one a line was rewritten to that the splitter knows as a word (Lang.lexical; 望雲, a mishearing,
+    rewritten 亡魂 "dead soul", was "souls" in every line). A word the model listed as a name of its own stays (小妹
+    "Little Sister"). Each {"name", "spelt": as a Latin translation spells it, or None, "lines": the lines holding
+    it}."""
+    lexical = getattr(lang, "lexical", None) or (lambda word: False)
     out = {}
     for n in vocabulary.get("names") or []:
         for name in ([n["written"], n["name"]] if n.get("written") else [n["name"]]):
             if name in out or not (lines := [t for t in texts if name in t]):
+                continue
+            ordinary = not lang.nameable(name) or (name == n.get("written") and lexical(name))
+            if ordinary and n.get("by") != "translation":
                 continue
             out[name] = {"name": name, "spelt": n.get("spelt"), "lines": lines}
     return list(out.values())
@@ -254,9 +279,11 @@ def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int =
         meant=_MEANT.get(script, _MEANT["Hant"]) if english else "",
         case=_CASE if english else f", with the capitals {tr.name} gives it",
         spelt_note=f" and, where the film's {trn} subtitles spell it, their spelling" if spelt else "",
-        spelt_rule=f" Where the subtitles' spelling is given, keep it unless it is wrong in {tr.name}." if spelt else "")
-    return {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "response_format": {"type": "json_object"},
-            "temperature": 0, "max_tokens": 8000, **EXTRA, **({"seed": seed} if seed else {})}
+        spelt_rule=(f" Where the subtitles' spelling is given, keep it unless it is wrong in {tr.name}."
+                    if spelt else ""))
+    return {"model": MODEL, "messages": [{"role": "user", "content": prompt}],
+            "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA,
+            **({"seed": seed} if seed else {})}
 
 
 # The longest form a name may take: the longest of Another World's two tables was 20 characters (小麥村 "Little Wheat
@@ -282,9 +309,16 @@ def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
     """An asking's answer: {name: form} for each of the names `asked` it gives a form ({"names": [[name, form], ...]},
     or {name: form}) that can be one (_form); None when it gives none."""
     try:
-        rows = json.loads(re.search(r"\{.*\}", res["choices"][0]["message"]["content"], re.S).group(0))["names"]
+        content = res["choices"][0]["message"]["content"]
+        rows = json.JSONDecoder().raw_decode(content[content.index("{"):])[0]["names"]  # text after it left out
         rows = rows.items() if isinstance(rows, dict) else [r for r in rows if isinstance(r, list) and len(r) == 2]
-        got = {name: f for name, form in rows if name in asked and (f := _form(name, form))}
+        got = {}
+        for name, form in rows:
+            # a name in the other Han script than asked (国 for 國) is the name asked
+            name = next((x for x in (name, han.to_hant(name), han.to_hans(name)) if x in asked), None) \
+                if isinstance(name, str) else None
+            if name is not None and name not in got and (f := _form(name, form)):  # a name given twice: its first form
+                got[name] = f
     except Exception:
         return None
     return got or None
@@ -340,14 +374,14 @@ async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict,
     """The film's names (film_names, of the gloss's lines `texts`) with the form each takes in the gloss: a name the
     translation spells in the gloss's own language by that spelling ("spelt"), the others as the table's askings
     decide (names_decided). [] when the film has none in its lines, or none of the askings could be used."""
-    names = film_names(vocabulary, texts)
+    names = film_names(vocabulary, texts, lang)
     given = [n for n in names if n["spelt"] and spelt_in == tr.code]
     asked = [n for n in names if n not in given]
     decided = []
     if asked:
         keys = [n["name"] for n in asked]
-        askings = await asyncio.gather(*(_asking(client, sem, names_request(lang, tr, asked, spelt_in, seed), keys, tally)
-                                         for seed in NAMES_SEEDS))
+        askings = await asyncio.gather(*(
+            _asking(client, sem, names_request(lang, tr, asked, spelt_in, seed), keys, tally) for seed in NAMES_SEEDS))
         if not any(askings):
             return []
         decided = names_decided(keys, list(askings), NAMES_ARTICLES.get(tr.code, ()))
@@ -528,8 +562,10 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
         raise RuntimeError(f"gloss: {off}, {ANSWERS} times")
     if len(cues) > 1:  # the model keeps miscounting: smaller batches
         h = len(cues) // 2
-        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally, (cues[h:] + list(after))[:AFTER], names)
-                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally, after, names))
+        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally, (cues[h:] + list(after))[:AFTER],
+                                  names)
+                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally, after,
+                                    names))
     if unkept:
         sending("gloss")  # offline, and no answer for this line is in the cache: counted, and Offline raised
     raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
@@ -539,7 +575,7 @@ async def _names(client, sem, d: Path, lang, tr, cues, vocabulary: dict, spelt_i
     """The film's names and their forms for the gloss in `d` (names_table), written to NAMES_FILE, traced and logged;
     None when it has none, or no asking of their table could be used (the gloss is then asked as it was)."""
     texts = [c.text for c in cues]
-    if not film_names(vocabulary, texts):
+    if not film_names(vocabulary, texts, lang):
         return None
     rows = await names_table(client, sem, lang, tr, texts, vocabulary, spelt_in, tally)
     if not rows:
@@ -551,9 +587,9 @@ async def _names(client, sem, d: Path, lang, tr, cues, vocabulary: dict, spelt_i
     for r in rows:
         how[r["how"]] = how.get(r["how"], 0) + 1
     said = {"spelt": "spelt by the translation", "first": "by the first asking"}
+    order = lambda h: (h != "spelt", h == "first", -int(h.split()[0]) if h[0].isdigit() else 0)  # spelt, most, first
     print(f"  gloss: {len(rows)} names given forms: " + ", ".join(
-        f"{n} {said.get(h, f'by {h} askings')}"
-        for h, n in sorted(how.items(), key=lambda x: ["spelt", "3 of 3", "2 of 3", "first"].index(x[0]))), flush=True)
+        f"{n} {said.get(h, f'by {h} askings')}" for h, n in sorted(how.items(), key=lambda x: order(x[0]))), flush=True)
     return {r["name"]: r["form"] for r in rows}
 
 

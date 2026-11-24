@@ -165,7 +165,8 @@ ENGINES = {
     # their output changes with them, but their own request ("glosses") does not. names-2: a form is asked for as it
     # stands mid-sentence, without a leading article (a term in lower case), and the batch told to give it the article
     # and plural the line needs ("I come from Beyond" before); a form that can't be a name's (a letter not Latin, the
-    # name itself, a line break, → or ;, over 40 characters) counts for nothing; only usable askings are cached
+    # name itself, a line break, → or ;, over 40 characters) counts for nothing; only usable askings are cached; an
+    # ordinary word a transcript line was rewritten to gets no row
     "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3 names-2",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word

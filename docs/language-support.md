@@ -1174,6 +1174,39 @@ three nearly always had the better form (花城 "Fa Shing" once and "Flower City
 romanised) and 13 no name at all (7 English words, 6 romanised). Still in a Mandarin reading in the order's table:
 古蘭 "Gulan", 彌山 "Mount Mi", 段兄 "Brother Duan", 赫迪 "Hedi"; written one way throughout now.
 
+The first version on the whole film (names-1, the order's table asked three times, each batch told its rows;
+$0.032): 462 of 484 and 352 of 367 name places in the table's form, or the commonest where a name has no row (with a
+row: 407 of 417 and 306 of 315); Mandarin readings 68 → 32 and 52 → 14, every one a form the table chose; lines with
+a romanised particle 2 and 9 (4 and 7 before); one transcript line kept a Han character. A review of it found three
+faults, fixed in names-2:
+
+- The forms are model output pasted into every later prompt unchecked. Probed with a model that follows its rows, a
+  form "阿明 (Ah Ming)" had every batch holding the name asked again for its Han character, and the name itself as its
+  form ("小妹" on lines that are only the name) failed the gloss for its script. A form now counts for nothing for its
+  name when it holds a letter that isn't Latin, is the name, holds a line break, → or ;, is empty, or is longer than
+  40 characters (the longest real form of the two tables was 20: 小麥村 "Little Wheat Village").
+- An asking whose answer couldn't be used was cached for good, so a 200 with an error body would have left the film
+  without it on every later paid run. Only usable answers are cached now, as the vocabulary step's are.
+- The forms came as titles and were pasted in as proper names: "The Beyond" mid-line with a capital in 21 lines, "I
+  come from Beyond", "Why do people have Ghost Bud?", "there is also Heavenly Maiden!", where the gloss before had
+  "the world beyond" and "the ghost sprout". The table now asks for each form as it stands mid-sentence, without a
+  leading article (in English, a coined term or common noun in lower case, with the made-up 魂石 "soul stone, never
+  The Soul Stone" as its example; a name capitalised), folds a leading "the" when the askings are compared and leaves
+  it out of the form, and each batch is told to give a form the article and plural its line needs. Other Latin
+  languages are told to write it "with the capitals {language} gives it", with no English example.
+
+And: the transcript's 望雲, a mishearing rewritten 亡魂 "dead soul", had the row "souls", and all 10 of its lines lost
+"dead"; a form a line was rewritten to that the splitter knows as a word, or any form that can't be a name, now gets
+no row unless the translation gave it (on the two lists that drops only 亡魂).
+
+**[WHOLE-FILM RESULT OF names-2 — to be filled in from the film check (`work/another-world-cc/fix2/t7/film_names.py`):
+name places in the table's form, Mandarin readings, romanised particles, Han characters, cost.]**
+
+Limits: a name is told to every batch where its characters stand, inside a longer name too (人鬼 "human-ghost" for a
+line of 人鬼大神, the Human-Ghost Great God), and a compound or title no list holds (人鬼大神, 小鬼大神, 父王 "Father
+King") has no row and still varies. Open: forms the table itself gives in a Mandarin reading (古蘭 "Gulan", 彌山
+"Mount Mi", 段兄 "Brother Duan", 阿段 "Ah Duan", 赫迪 "Hedi"), now one way throughout.
+
 Who gets names: a new entry or source in Mandarin or Cantonese, glossed into a language in Latin letters, in the run
 that made its source (vocab.film wrote `vocabulary.json` in the job's directory). Not: a job resumed after preemption
 whose source was already published (its new directory has no vocabulary), and a gloss added later to a stored source
