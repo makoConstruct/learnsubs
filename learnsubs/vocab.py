@@ -23,7 +23,7 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
    a guess with no verdict (the model failed, or left it out).
 5. With a translation in written Chinese (a Hong Kong film's standard-Chinese subtitles; for a language with
    Lang.sounds: Cantonese), the names and terms it writes, which it writes right: the names the model lists from its
-   lines (NAMES again, told nothing; about as much as 2) and the terms it quotes twice or more (quoted: 人鬼
+   lines (NAMES again, told nothing; about as much as 2) and the terms it quotes in two lines or more (quoted: 人鬼
    "human-ghost"), each taken as Chinese takes a name (accepted), and each a word of the film where its lines write
    it. And in a transcript, once the model has answered about the lines as they were heard, the one stretch near a
    line of the translation that sounds like a name the line writes, and could be a name, is written as it writes it
@@ -259,23 +259,29 @@ def as_translated(lang, src, tr, names) -> list[dict]:
 
 # A translation into written Chinese writes a film's own terms in corner quotes, and quotes speech, a word someone said
 # or a line of a poem, in them too. A term is quoted again and again: in Another World's standard-Chinese subtitles
-# (2026-11-24, work/another-world-cc/fix2/t2/quotes.txt) 人鬼 "human-ghost" 60 times, 鬼之芽 "ghost's sprout" 32,
-# 鬼公主 "ghost princess" 6, 靈守 "spirit guardian" 5 and 大地之母 "Mother Earth" 2; and once each 累 "tired", 掛念
-# "miss (someone)", 捨不得 "can't bear to part", 肚子餓 "hungry" and a 5-character line of a poem. A term is quoted
-# twice or more, and can be a name as Chinese reads it (accepted: 2 to 4 characters, no word of jieba's). Either keeps
-# out all five on this film; each alone is thin: the count's margin is 大地之母 at 2, and Cantonese's nameable, which
-# reads only HKCanCor's words, would let 掛念, 捨不得 and 肚子餓 through.
+# (2026-11-24, work/another-world-cc/fix2/t2/quotes2.txt), by the lines quoting it, 人鬼 "human-ghost" 60, 鬼之芽
+# "ghost's sprout" 31, 鬼公主 "ghost princess" 6, 靈守 "spirit guardian" 5 and 大地之母 "Mother Earth" 2; and one line
+# each 累 "tired", 掛念 "miss (someone)", 捨不得 "can't bear to part", 肚子餓 "hungry" and a 5-character line of a
+# poem. A term is quoted in two lines or more, and can be a name as Chinese reads it (accepted: 2 to 4 characters, no
+# word of jieba's). Either keeps out all five on this film; each alone is thin: the count's margin is 大地之母 at 2,
+# and Cantonese's nameable, which reads only HKCanCor's words, would let 掛念, 捨不得 and 肚子餓 through.
 QUOTED = 2
-_QUOTE = re.compile(r"「([^「」]*)」|『([^『』]*)』")
+_MARKS = "「」『』｢｣"
+_QUOTE = re.compile("|".join(f"{a}([^{_MARKS}]*){b}" for a, b in ("「」", "『』", "｢｣")))  # the innermost
 
 
 def quoted(tr) -> tuple[list[str], list[dict]]:
     """The terms a translation into written Chinese (Cues) marks as the film's own, in the order it first quotes
-    them: what it writes between corner quotes (「」 or 『』) QUOTED times or more; and what it quotes fewer times,
-    {"name", "why"} each. Whether a term can be a name is accepted's to say."""
-    times = Counter(m.group(1) if m.group(1) is not None else m.group(2) for c in tr for m in _QUOTE.finditer(c.text))
-    return ([term for term, n in times.items() if n >= QUOTED],
-            [{"name": term, "why": "quoted once"} for term, n in times.items() if n < QUOTED])
+    them: what lines of it write between corner quotes (「」, 『』 or half-width ｢｣; the innermost, as 『人鬼』 in
+    「他說『人鬼』來了」 "he said 'human-ghost' is coming"), without the punctuation at its ends (「人鬼！」), in QUOTED
+    lines or more; and what fewer lines quote, {"name", "why"} each. An empty quote is nothing. Whether a term can be
+    a name is accepted's to say."""
+    lines = Counter()
+    for c in tr:
+        lines.update(list(dict.fromkeys(term for m in _QUOTE.finditer(c.text) if (
+            term := re.sub(r"^[\W_]+|[\W_]+$", "", next(g for g in m.groups() if g is not None))))))
+    return ([term for term, n in lines.items() if n >= QUOTED],
+            [{"name": term, "why": "quoted once"} for term, n in lines.items() if n < QUOTED])
 
 
 def _known_words(lang, text: str) -> list[tuple[int, int, str]]:

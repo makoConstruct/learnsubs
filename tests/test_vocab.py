@@ -269,6 +269,17 @@ class QuotedTest(unittest.TestCase):
         self.assertEqual(terms, ["人鬼", "鬼之芽"])
         self.assertEqual(declined, [{"name": "好餓", "why": "quoted once"}])
 
+    def test_the_innermost_quotes_of_either_width_and_without_their_punctuation(self):
+        """『』 inside 「」, half-width ｢｣, and a term with its punctuation (「人鬼！」 "human-ghost!") are found; an empty
+        quote is nothing."""
+        lines = [(1000, 2000, "他說「『人鬼』來了」"), (3000, 4000, "｢人鬼！｣"), (5000, 6000, "「」"),
+                 (7000, 8000, "｢鬼之芽｣"), (9000, 10000, "「鬼之芽……」")]
+        self.assertEqual(vocab.quoted(cues(lines)), (["人鬼", "鬼之芽"], []))
+
+    def test_a_term_is_quoted_in_two_lines(self):
+        """Not twice in one: 「人鬼」「人鬼」 is one line's."""
+        self.assertEqual(vocab.quoted(cues([(1000, 2000, "「人鬼」「人鬼」")])), ([], [{"name": "人鬼", "why": "quoted once"}]))
+
     def test_a_quote_left_open_is_none(self):
         self.assertEqual(vocab.quoted(cues([(1000, 2000, "他說「人鬼"), (3000, 4000, "人鬼」也會哭")])), ([], []))
 

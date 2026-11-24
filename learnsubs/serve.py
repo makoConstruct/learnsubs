@@ -96,7 +96,8 @@ ENGINES = {
     # held it (vocab.heard_as)
     # words-8: such a stretch is never a word the splitter knows, nor cuts into one (零售 "retail" stays, though
     # HKCanCor lacks it: yue.lexical); and (here and for supplied subtitles) a name of the translation's list that
-    # holds another of it is a name too where 2 characters or more remain (人鬼大神 "Human-Ghost Great God")
+    # holds another of it is a name too where 2 characters or more remain (人鬼大神 "Human-Ghost Great God"); a term is
+    # what two lines or more quote, the innermost quote, of either width, without its end's punctuation
     "align-chunks": "chunks-2 frames-1 words-8 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,

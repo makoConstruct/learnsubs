@@ -618,8 +618,8 @@ measured on real lines and removed:
   right at 0 of its 33 places; names right at 308 of the answer key's 483 places, from 286. Every rewrite it made was
   right (24). So the names and terms now come from the translation too, which writes them right (`vocab.quoted`,
   `vocab.heard_as`, 2026-11-24): the names the model lists from its lines (a second names request) and what it
-  quotes in 「」 or 『』 twice or more (人鬼 "human-ghost" 60 times, 鬼之芽 32, 鬼公主 6, 靈守 5, 大地之母 2; quoted
-  once each, and never a name: 累 "tired", 掛念 "miss", 捨不得 "can't bear to part", 肚子餓 "hungry", a line of a
+  quotes in 「」, 『』 or ｢｣ in two lines or more (人鬼 "human-ghost" in 60, 鬼之芽 31, 鬼公主 6, 靈守 5, 大地之母 2;
+  quoted in one line each, and never a name: 累 "tired", 掛念 "miss", 捨不得 "can't bear to part", 肚子餓 "hungry", a line of a
   poem), each taken as Chinese takes a name; each is a word of the film where the lines write it, in both sources. In
   a transcript, at each line of the translation that writes one, the one stretch within 3 s that sounds the same and
   could be a name is written as the line writes it, listed or not. Estimated offline with the audit's hand-made list
