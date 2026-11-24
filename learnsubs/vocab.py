@@ -314,7 +314,11 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
     listed name's place limits it, as it limits as_translated, also any word the splitter knows (Lang.lexical: 零售
     "retail" beside a line writing 靈守, though HKCanCor lacks it) and a stretch whose edge falls inside such a word of
     the line's own cut (零收 of 零|收入 "zero | income"); every stretch where more than one could be a name, the name
-    itself as written among them; and a place that sounds like more than one name near it, or overlaps another's.
+    itself as written among them, and a word the splitter knows among them too, since a word heard where a name
+    sounds the same may be the name (beside 零售 "retail" heard for 靈守, 零收 "zero takings" isn't taken for it); and a
+    place that sounds like more than one name near it, or overlaps another's. A dictionary word of HKCanCor's
+    (nameable) is not counted so: counting it too lost 見次 written 健次 (Kenji) beside 堅持 "persist", which was right,
+    on the paid run's transcript (job.4, 2026-11-24: 47 lines rewritten for 48, 334 places right for 335).
     film also takes as_translated's rewrites wherever these make none over the place, so a place left here as
     written two ways may still be written where a name listed from the transcript stands, as as_translated finds it
     (離山 and 驪山, both listed, each written 彌山 on Another World: right).
@@ -364,7 +368,9 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
                             offered.setdefault(src[i].text[k:k + n], []).append((i, k))
                 why = {(s, i, k): None if s == name else refused(s, i, k) for s, places in offered.items()
                        for i, k in places}
-                ways = sorted({s for (s, _, _), no in why.items() if no is None})
+                # a word the splitter knows, heard where the name sounds the same, may be the name itself: a way it
+                # may be written, though never written over
+                ways = sorted({s for (s, _, _), no in why.items() if no is None or no != "a dictionary word"})
                 for (s, i, k), no in why.items():
                     if s == name:
                         continue
@@ -557,7 +563,9 @@ def accepted(lang, listed: list[str], text: str, known, titles_only: bool = Fals
     the dictionary words off its ends made 女寝那 of 女寝那一碗 ("the girls' dorm bowl", a dish). titles_only (the
     names of a translation into written Chinese, which writes them right): a name that holds another is declined
     only where one character remains, a title or particle glued on (人鬼姐 "sister human-ghost"); 人鬼大神
-    "Human-Ghost Great God" is a name of its own, as 小鬼大神 is."""
+    "Human-Ghost Great God" is a name of its own, as 小鬼大神 is. A limit: a title of two characters is taken with
+    its name too (健次先生 "Mr Kenji" would be one word), and declining where what remains is a dictionary word would
+    undo 人鬼大神: 大神 "great god" is one of jieba's."""
     names, declined = [], []
     for name in sorted(dict.fromkeys(listed), key=len):
         if name in known:

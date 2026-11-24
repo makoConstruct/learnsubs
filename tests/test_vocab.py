@@ -325,6 +325,16 @@ class HeardAsTest(unittest.TestCase):
         self.assertEqual(self.changes([(1000, 3000, "佢以前係靈手。")], tr[:1], names=["靈守"])[0],
                          [("佢以前係靈手。", "靈手", "靈守", "他以前是靈守。")])
 
+    def test_a_word_the_splitter_knows_still_makes_a_place_ambiguous(self):
+        """A word heard where a name sounds the same may be the name itself, so it is a way the name may be written:
+        beside 零售 "retail" (heard for 靈守), 零收 of 今個|月零|收 "zero takings this month" is not taken for 靈守."""
+        tr = [(1000, 4000, "靈守說他不來，這個月也沒有收入。")]  # the spirit guardian says he isn't coming; no income
+        src = [(1000, 2000, "零售話佢唔嚟。"), (2000, 3000, "今個月零收。")]
+        made, left = self.changes(src, tr, names=["靈守"])
+        self.assertEqual(made, [])
+        self.assertEqual(left, [("零售話佢唔嚟。", "零售", "靈守", "a word the splitter knows"),
+                                ("今個月零收。", "零收", "靈守", "written 2 ways near it: 零售, 零收")])
+
     def test_only_near_a_line_that_writes_it(self):
         self.assertEqual(self.changes([(9000, 11000, "鬼之牙已經生咗出嚟。")], GHOST_WRITTEN[:1]), ([], []))
 
