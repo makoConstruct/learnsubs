@@ -743,6 +743,29 @@ throughout, so it cannot be right there by the measure (UD writes 畀 at 75 of 7
 waives that: 畀 shown and stored, while the copy the splitter and reader see keeps 俾 (yue's analysis copy), which needs
 a transcript's lines read as a transcript's, a decision carried with the source as its script is; not built.
 
+**Particles read by the table, in a file that follows it** (2026-11-24, `work/p3/c2/`). In CantoCaptions' files a
+particle's character tells its tone (喇 laa3, 啦 laa1, 呀 aa4), so where a supplied Cantonese file writes as they do,
+each particle of their table closing a clause is read as the table reads it (`yue._TABLE_READ`; not 下 or 罷, which are
+words too, nor where the two differ only in n and l, 呢 ne1; 嘅 before 呢 ga3, as their pairs table reads it). A file
+follows the table (`yue.follows_table`, decided once for the film with its script: `job.source_table`) when it writes
+a particle only the table has (outside the Basic Multilingual Plane: 𠸏, 𠻺, 𡁜...), both 喇 and 啦 with the rarer at
+least a tenth of the two, and 啊 more often than 呀; a transcript never does (its recogniser writes no tone).
+
+| text | a table-only particle | 喇 / 啦 | 啊 / 呀 | follows |
+|---|---|---|---|---|
+| CantoCaptions' Another World, the film / the 30-minute clip | 22 / 7 | 71 / 58, 25 / 15 | 278 / 11, 88 / 2 | yes |
+| four Qwen transcripts (The Last Dance ×2, Another World ×2) | 0 | 0 / 8 to 43 | | no |
+| HKCanCor | 1,268 | 1,669 / 7 (its 喇 is both) | 4,110 / 407 | no |
+| UD Cantonese-HK | 2 | 34 / 135 | 0 / 282 (its 呀 is aa3) | no |
+| Tatoeba, HKEval, WSYue-eval, rime-cantonese | 1, 0, 0, 29 | | 196 / 1,182, 77 / 251, 1,446 / 102, 648 / 726 | no |
+
+On their Another World clip the reader now gives 253 of their 253 particles the table's reading (246 before: 呀 aa3
+twice, 嘎 gaa1, 𡅅 ngaak6, 嗬 ho4, 吓 haa5 after 喇, 嗎 maa1); over the whole film 26 readings change, every one a particle
+closing a clause (呀 11, 嗎 4, 吓 3, 吒 2, 嘞 2, 嘎, 𡅅, 嗬, 嘅). No transcript's reading changes: none follows the table.
+Why the test matters: read by the table, HKCanCor's own gold Jyutping would lose 840 right readings (its 嚹 is laa3, its
+嗎 maa3) for 542 gained. The counts compare a reading with the table's (the audit's check, with n and l, laa and la
+taken as one); whether a speaker says the table's tone was not checked by ear.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as

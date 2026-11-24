@@ -95,8 +95,10 @@ ENGINES = {
     # apart don't overlap as found, the one outside its own cue held; 6: a line the model didn't hear at the shift that
     # fits it best, or a sung one, votes in the shifts' running median as the heard lines around it do, not for its own
     # shift: ctc/engine.py estimate_offsets; 7: a last word the model didn't hear, found past its cue and into the next
-    # line's cue, is looked for inside its own); words, han: as for align-chunks
-    "align-subtitles": "shown-5 frames-7 words-5 han-1",
+    # line's cue, is looked for inside its own); words, han: as for align-chunks (words-6: a supplied Cantonese file
+    # that writes its particles as CantoCaptions' table does, job.source_table, has each of the table's particles
+    # closing a clause read as the table reads it, langs/yue.py follows_table)
+    "align-subtitles": "shown-5 frames-7 words-6 han-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under

@@ -800,6 +800,56 @@ class ReadingsTest(unittest.TestCase):
         for text, reading in (("係嗎？", "maa1"), ("係呀。", "aa3"), ("你呢？", "ne1")):
             self.assertEqual(last(text), reading, text)
 
+    def test_a_file_that_follows_the_table_has_its_particles_read_by_it(self):
+        # A supplied file whose particles' characters tell their tone (follows_table): each sentence-final particle
+        # closing a clause read as CantoCaptions' table reads it, where ToJyutping and the house rules give another
+        # tone or syllable. Lines made up for the test.
+        from learnsubs.langs import yue
+        for text, at, plain, table in (("你去邊度呀？", 4, "aa3", "aa4"),     # "where are you going?"
+                                       ("係嗎？", 1, "maa1", "maa5"),         # "is it?"
+                                       ("保護佢喇吓", 4, "haa5", "haa2"),     # "protect him, OK?"
+                                       ("好嘢嗬", 2, "ho4", "ho2"),           # "great, eh"
+                                       ("唔係嘎？", 2, "gaa1", "gaa4"),       # "isn't it?"
+                                       ("係咪𡅅", 2, "ngaak6", "aak3"),       # "right?"
+                                       ("好咧", 1, "le2", "le4"),             # "fine, then"
+                                       ("去咗嘞", 2, "laa3", "laak3")):       # "has gone"
+            with self.subTest(text):
+                self.assertEqual(yue.jyutping(text)[at], plain)
+                self.assertEqual(yue.jyutping(text, table=True)[at], table)
+        for text, at, reading in (("呀媽，你好", 0, "aa3"),   # not closing a clause: "mum, hello"
+                                  ("你呢？", 1, "ne1"),       # n and l are left as said: 呢 ne1, not le1
+                                  ("點解嘅呢？", 2, "ga3"),    # 嘅 before 呢 is ga3, as their table of pairs has it
+                                  ("睇下。", 1, "haa5"),       # 下 "a bit" and 罷 are words too, left
+                                  ("咕嚕。", 1, "lu4")):       # inside a word of the lexicon ("gurgle")
+            with self.subTest(text):
+                self.assertEqual(yue.jyutping(text, table=True)[at], reading)
+        # every other character as without the table
+        line = "佢話呀，我哋今日食咗飯㗎喇。"  # "he said, we've eaten today"
+        self.assertEqual([r for i, r in enumerate(yue.jyutping(line, table=True)) if i != 2],
+                         [r for i, r in enumerate(yue.jyutping(line)) if i != 2])
+
+    def test_what_follows_the_table(self):
+        # It writes a particle only the table has (outside the Basic Multilingual Plane: 𠸏 𠻺 𡁜...), both 喇 laa3 and 啦
+        # laa1, the rarer at least a tenth of the two, and 啊 aa3 more than 呀 (the table's aa4). Lines made up.
+        from learnsubs.langs import yue
+        table = ["我走喇。", "一齊去啦", "係咪佢做㗎𠸏？", "好啊", "唔好啊"]  # "I'm off", "let's go", "did he do it?"
+        self.assertTrue(yue.follows_table(table))
+        self.assertFalse(yue.follows_table([l.replace("𠸏", "") for l in table]))  # no character only the table has
+        self.assertFalse(yue.follows_table([l.replace("啦", "喇") for l in table]))  # 喇 for both, as HKCanCor writes
+        self.assertFalse(yue.follows_table(table + ["係呀", "好呀", "對呀"]))  # 呀 for aa3, as UD and Tatoeba write
+        # a transcript: Qwen writes no 喇 and none of those characters (The Last Dance, as it heard it)
+        self.assertFalse(yue.follows_table(["咩事咁火啊？", "飲茶啦，老屎忽！", "唔使理佢，佢係噉嘅。"]))
+
+    def test_a_reading_by_the_table_is_the_lang_s_for_a_file_that_follows_it(self):
+        from learnsubs import langs
+        lang = langs.in_script(langs.get("yue"), "Hant", table=True)
+        [word] = [w for w in lang.tokenize("你去邊度呀？") if w.core == "呀"]
+        self.assertEqual(word.above, "aa4")
+        [word] = [w for w in langs.in_script(langs.get("yue"), "Hant").tokenize("你去邊度呀？") if w.core == "呀"]
+        self.assertEqual(word.above, "aa3")
+        with self.assertRaises(ValueError):  # Mandarin has no table
+            langs.in_script(langs.get("zh"), "Hant", table=True)
+
     def test_哩_is_read_as_tojyutping_reads_it(self):
         # 哩 le5 was tried and withdrawn: HKCanCor writes 哩 for 呢 "this" (272 of 275 read ni1), which closes a
         # clause too (最後哩， "the last... this,"; 哩吓點算？ "what now?")
