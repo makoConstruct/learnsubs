@@ -724,9 +724,10 @@ each asking. Reading 畀 as 俾 for the splitter only would fix that (plain PyCa
 F1 84.2 to 86.8), but UD writes 畀 itself, so its lines would be cut anew and need the vocabulary model's answers,
 not measured. 咁 read gam2 to 噉: our reader says gam2 at 939 HKCanCor places and the corpus writes 噉 at 882 (93.9%,
 below the 95% asked), and it reads gam3 at 2,613 of 3,495 places HKCanCor writes 噉 "like this" (a reading fault in its
-own right, not fixed). 吓 read haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to
-返 "back": ToJyutping reads both faan1, and a word list still left 翻閱 "leaf through", 翻咗 "capsized" changed
-(HKCanCor 73% where nothing fires). 依家 to 而家 "now" and 姐係, 啫係, 唧係 to 即係 "that is" change the reading (ji1 to
+own right; see "Three spellings against a human text" below for the rule by place that replaced this one). 吓 read
+haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to 返 "back": ToJyutping reads
+both faan1, and a word list still left 翻閱 "leaf through", 翻咗 "capsized" changed (HKCanCor 73% where nothing fires;
+judged then on both ways, it was adopted later with a list of 翻's words, below). 依家 to 而家 "now" and 姐係, 啫係, 唧係 to 即係 "that is" change the reading (ji1 to
 ji4, ze1 to zik1: what was said); 啫係 is also the particle then 係嘛 "right?", 姐係 "sister is". 宜家 is also IKEA;
 她 and 妳, 您 stand in shop names (宜妳內衣); 渠 is 渠道 "channel"; 攪, 抖, 便, 督 and the like depend on the word.
 
@@ -778,6 +779,102 @@ made after mixes the measure's change with the pipeline's; re-run the older job'
 (`run.compare_sources` on its job directory, then `bundle.build`: `work/another-world-cc/p4/scripts/rerun_compare.py`). The
 readings of which pairs are interjections, particles or homophones are a non-fluent reader's, Claude's.
 
+**Three spellings against a human text** (2026-11-24, `work/p3/c1/` of the Another World fix round). CantoCaptions'
+written-Cantonese subtitles of Another World are the first human text of a film we transcribed (aw30: film 10:00 to
+40:00, 3,634 characters). Qwen never writes 返 "back", 噉 "like this, then" or 畀 "give": it writes 翻 27 times (26 are
+返 in the human text, the 27th 推翻 "overthrow"), 咁 26 times (19 are 噉, 13 of them read gam3 where gam2 is said) and
+俾 11 times. Rules that don't read the tone were measured on text that writes each pair apart, merged first as Qwen
+writes it (is the rule's character the text's where it fires?), and where aw30's transcript and the human text have the
+same word (the audit's token alignment). A rule was kept only if right at 95% of 30 places or more on the human text
+and on HKCanCor, wrong on no word of its exceptions, keeping every line's length and word splitting no worse.
+
+| rule | human film text | HKCanCor | UD Cantonese-HK | aw30, same word both sides | kept |
+|---|---|---|---|---|---|
+| 翻 to 返, but in 翻譯 "translate", 推翻 "overthrow", 翻版 "pirated" and 55 more (`han._TURN`) | 56 of 56 | 500 of 502 | 56 of 56 | 26 of 26 | yes |
+| 咁 to 噉 before 樣 or a sentence-final particle, closing a clause, or opening one before a pronoun or a joining word (`han._GAM_FOLLOWED`, from HKCanCor) | 44 of 44 | 2,426 of 2,432 | 137 of 138 | 15 of 15 (and none of the 6 咁 "so") | yes |
+| 俾 to 畀 | 26 of 26 | writes 俾 (476, all bei2 "give, let, by") | 75 of 76 | 10 of 10 | no |
+
+Both kept rules are in `han.CANTONESE` (rules 13 and 14), so they reach a transcript (`yue.heard`) and a simplified
+Cantonese line made traditional, not a Cantonese gloss (whose writing was not measured). They leave 翻 for 返 at 1 of
+57 places of the human film ("turn round", 翻轉 "flip" being kept) and 咁 for 噉 at 14 of 58 (inside a clause before a
+verb, as "sincerely believe", or before 先 "only then"). Wrong where they fire: HKCanCor's two are a broken-off 翻-
+before 翻版 and 推得翻 "can be overturned"; UD's one is 係咪需要咁，誒 "is it needed so, er", cut off mid-clause; Tatoeba
+and HKEval (which write 返 and 翻 both for "back") add 翻咗 "capsized" and 翻做 "translate into", which no list can tell
+from 返咗 "went back". In aw30 the rules change 9 of the 13 wrong gam3 to gam2 (the other 4, as the transcript writes
+them: 咁富翁, misheard; 真誠咁相信 "sincerely believe" and 好好咁照顧 "look after well", inside a clause; 咁先可以 "only
+then can") and no
+other reading; on the four transcripts 21 readings change, all 咁 gam3 to 噉 gam2. Characters wrong against the human
+text, the audit's levels (the rules on the stored lines): 14.2% to 13.1% without punctuation, 12.7% and 11.2% with
+the pairs folded and with particles as one class, unchanged. Word splitting on the film-like lines, the film's own
+words from two askings' cached answers: 38 and 33 lines wrong (leniently 22 and 19, UD F1 88.8 and 89.0) as written,
+unchanged with the rules; written as Qwen writes (返 as 翻, 噉 as 咁) 39 and 34, and 38 and 33 again with the rules.
+
+俾 to 畀 is left out: the human film writes 畀 at only 26 places, under the 30 asked, and HKCanCor writes 俾 for the word
+throughout, so it cannot be right there by the measure (UD writes 畀 at 75 of 76). The design for it, if the owner
+waives that: 畀 shown and stored, while the copy the splitter and reader see keeps 俾 (yue's analysis copy), which needs
+a transcript's lines read as a transcript's, a decision carried with the source as its script is; not built.
+
+**Particles read by the table, in a file that follows it** (2026-11-24, `work/p3/c2/`). In CantoCaptions' files a
+particle's character tells its tone (喇 laa3, 啦 laa1, 呀 aa4), so where a supplied Cantonese file writes as they do,
+each particle of their table closing a clause is read as the table reads it (`yue._TABLE_READ`; not 下 or 罷, which are
+words too, nor where the two differ only in n and l, 呢 ne1; 嘅 before 呢 ga3, as their pairs table reads it). A file
+follows the table (`yue.follows_table`, decided once for the film with its script: `job.source_table`) when it writes
+a particle only the table has (outside the Basic Multilingual Plane: 𠸏, 𠻺, 𡁜...), both 喇 and 啦 with the rarer at
+least a tenth of the two, and 啊 more often than 呀; a transcript never does (its recogniser writes no tone).
+
+| text | a table-only particle | 喇 / 啦 | 啊 / 呀 | follows |
+|---|---|---|---|---|
+| CantoCaptions' Another World, the film / the 30-minute clip | 22 / 7 | 71 / 58, 25 / 15 | 278 / 11, 88 / 2 | yes |
+| four Qwen transcripts (The Last Dance ×2, Another World ×2) | 0 | 0 / 8 to 43 | | no |
+| HKCanCor | 1,268 | 1,669 / 7 (its 喇 is both) | 4,110 / 407 | no |
+| UD Cantonese-HK | 2 | 34 / 135 | 0 / 282 (its 呀 is aa3) | no |
+| Tatoeba, HKEval, WSYue-eval, rime-cantonese | 1, 0, 0, 29 | | 196 / 1,182, 77 / 251, 1,446 / 102, 648 / 726 | no |
+
+On their Another World clip the reader now gives 253 of their 253 particles the table's reading (246 before: 呀 aa3
+twice, 嘎 gaa1, 𡅅 ngaak6, 嗬 ho4, 吓 haa5 after 喇, 嗎 maa1); over the whole film 26 readings change, every one a particle
+closing a clause (呀 11, 嗎 4, 吓 3, 吒 2, 嘞 2, 嘎, 𡅅, 嗬, 嘅). No transcript's reading changes: none follows the table.
+Why the test matters: read by the table, HKCanCor's own gold Jyutping would lose 840 right readings (its 嚹 is laa3, its
+嗎 maa3) for 542 gained. The counts compare a reading with the table's (the audit's check, with n and l, laa and la
+taken as one); whether a speaker says the table's tone was not checked by ear.
+
+**A chunk that drifts into Mandarin** (2026-11-24, `work/p3/c3/`). In crying and shouting stretches of aw30 Qwen wrote
+Mandarin no one said (the human text has other Cantonese words there): 32 characters of error in 5 places. Every chunk
+of four transcripts (aw30, The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s: 267 chunks) was
+measured three ways: Mandarin-only function words against Cantonese ones, the site's text-language check on the chunk
+alone (`text-language.ts`: 40 letters or more and fewer than 2 of its Cantonese characters reads as Chinese), and
+cantonesedetect. Every chunk any of them, or the guard built, calls Mandarin (glosses and judgements mine):
+
+| run, time | the transcript | gloss | there | counts | site's check | cantonesedetect | guard |
+|---|---|---|---|---|---|---|---|
+| aw30 19:42 | 太恐怖了！奶奶，你別過來！ | "so scary! Grandma, don't come here!" | other words: invented | 2 to 0 | (short) | swc | dropped |
+| aw30 36:50 | 我一定會護送陛下翻去花城… | "I will escort Your Majesty back to Flower City…" | the same words | 0 to 3 | Chinese | cantonese | kept |
+| aw30 37:00 | 哎呀！打過來，小馬！ | "ouch! hit over here, pony!" | other words: invented | 0 to 0 | (short) | neutral | dropped (過來) |
+| aw30 37:22 | 不！不！ | "no! no!" | "Father!": invented | 2 to 0 | (short) | neutral | dropped |
+| aw30 37:25 | 我離不開你，古蘭。 | "I can't leave you, Gulan." | other words but the name: invented | 1 to 0 | (short) | neutral | dropped |
+| aw30 37:50 | 大哥，哥，過來。 | "big brother, brother, come over." | a stammered name: invented | 0 to 0 | (short) | neutral | dropped (過來) |
+| ld1 11:56 | 呢邊都有白金啊…都係show嚟嘅啫嘛… | "there's platinum here too… it's all a show anyway…" | real speech (my reading) | 0 to 7 | Cantonese | mixed | kept |
+
+The guard (`yue.heard` G4, after the text is made traditional): a chunk with a word only Mandarin writes and none
+only Cantonese writes is dropped whole, as a too dense one is. Mandarin's words: 了 closing a clause, 別 "don't", 不 as
+Mandarin negates (不！, 不要, 離不開), 的, 是, 在, 這, 那, 沒, 們, each outside the words Cantonese writes it in too (不過
+"but", 的士 "taxi", 現在 "now", 是非 "right and wrong"), and 來 after a verb of direction (過來 "come over", where Cantonese
+writes 嚟). With the brief's words alone it catches 2 of the 3 stretches named (19:50 and 37:29), under the 3 asked;
+來 was added after seeing it miss 37:04, and then it catches all 3 and a fourth (37:50), 5 chunks, and no other chunk
+of the 267. It misses 37:04's second chunk (陛下，快點，快點傳旨啊！父王，父王，你加油！ "Your Majesty, quick, quick, pass
+the edict! Father, Father, keep going!"), half of it right. The margin is one word: each chunk dropped has 1 to 3
+Mandarin words and no Cantonese one; no chunk kept has any Mandarin word, so on these runs the Cantonese side never
+decided. On other text: HKCanCor's utterances 27 of 16,162 (18 of them its own 出來 for Cantonese's 出嚟, which Qwen
+doesn't write), UD 6 of 1,004 (song titles with 的), CantoCaptions' Another World 3 of 1,248 cues (on-screen standard
+Chinese in brackets, which `clean` drops) and none of its 307 chunk-sized runs; of their standard-Chinese file of the
+same film, 56% of cues and 73% of chunk-sized runs. Once built, it also drops the answer E1b's aw3 excerpt looped
+(不要！ "don't!", 129 times, at film 1:26:39), where the human text has Cantonese for "don't, don't hit big sister": a
+fifth invented stretch, from a run not used to choose it. What a viewer sees there: no line of the Cantonese source for
+that speech, as for a too dense chunk, and nothing to gloss; a supplied translation's lines still show, unpaired. In
+aw30, re-made offline as far as the transcript's lines (the vocabulary step then needs a request not in the cache):
+9 of its 436 lines are gone, every other line cut as before. Characters wrong against the human text, with this and
+the spellings above: 14.2% to 13.0% without punctuation, 12.7% to 12.6% folded and 11.2% to 11.0% with particles as
+one class (the invented text's substitutions are deletions now). The Last Dance 2153–2453 s loses no chunk.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as
@@ -813,7 +910,9 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   unmeasured (`work/chinese-varieties-4c/stage-report.md`, item 4).
 - Recordings made before this as Chinese from a Cantonese-titled track are mislabelled; whether production holds any
   is unchecked (`work/chinese-varieties-4c/stage-report.md`, item 3).
-- Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`).
+- Speech invented over silence passes every guard (`work/chinese-varieties-4a/report.md`); invented Cantonese, and
+  Mandarin with a Cantonese word in it, pass the Mandarin guard too, which rests on one film's five chunks and one
+  more found afterwards, with a margin of one word.
 - The vocabulary step is asked in the text as written, measured on traditional text only on the Link Click excerpt
   (`work/chinese-varieties-5/linkclick/report.md`, "A question for the owner").
 - Rolling Convex back fails once stored works carry `originalLanguages` (`work/chinese-varieties-4c/stage-report.md`,
@@ -838,9 +937,10 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   is the shop; 2.5日幣 "2.5 yen" and 2.5日語 "2.5 Japanese" are read as days; 0912：345 has its first run read as a
   number (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
 - CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
-  character forms; 俾 to 畀 "give" with the splitter reading 畀 as 俾, which needs the vocabulary model's answers on
-  UD's 畀 lines to measure; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the
-  reader says gam3 at 2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this".
+  character forms; 俾 to 畀 "give" (too few places in the one human film text to decide; the splitter would read 畀
+  as 俾); the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
+  2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this"; a transcript's 咁 is now 噉 where its place says so
+  (14 of 58 噉 of Another World's human text would still be left as 咁).
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 

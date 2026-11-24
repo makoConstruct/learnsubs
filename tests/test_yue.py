@@ -315,10 +315,12 @@ class WordsTest(unittest.TestCase):
 
 class HeardTest(unittest.TestCase):
     """What a Cantonese transcript keeps of Qwen3-ASR's answer for a chunk (yue.heard): the three guards of E1b, then
-    traditional characters with the Cantonese rules."""
+    traditional characters with the Cantonese rules, then a fourth guard, for a chunk in Mandarin."""
     def test_a_loop_is_cut_to_two(self):
         from learnsubs.langs import yue
-        self.assertEqual(yue.heard("不要！" * 129, 20.0), ("不要！不要！", ["repeat"]))  # "don't!", 387 characters (aw3)
+        self.assertEqual(yue.heard("唔好！" * 129, 20.0), ("唔好！唔好！", ["repeat"]))  # "don't!", 387 characters
+        # aw3's own loop, in Mandarin (不要！ "don't!"): cut, then dropped whole as Mandarin (G4)
+        self.assertEqual(yue.heard("不要！" * 129, 20.0), ("", ["repeat", "mandarin"]))
         self.assertEqual(yue.heard("哈哈哈哈哈", 2.0)[0], "哈哈")                          # "haha"
 
     def test_other_scripts_are_removed_and_latin_kept(self):
@@ -339,6 +341,29 @@ class HeardTest(unittest.TestCase):
         self.assertEqual(yue.heard("今日嗰个靓仔点啊？", 3.0)[0], "今日嗰個靚仔點啊？")        # "how's that handsome guy today?"
         # and CantoCaptions' spellings (han.SPELLINGS): "where can I find someone to chat with?"
         self.assertEqual(yue.heard("我去边度搵人倾计？", 3.0)[0], "我去邊度揾人傾偈？")
+        # and 返 "back", 噉 "then" where the recogniser writes 翻 and 咁 (aw30): "then we can surely find little brother
+        # again", read gam2 now
+        self.assertEqual(yue.heard("咁我哋一定可以揾翻细佬啫。", 4.0)[0], "噉我哋一定可以揾返細佬啫。")
+        self.assertEqual(yue.jyutping(yue.heard("咁你嚟呢度做咩啊？", 3.0)[0])[0], "gam2")  # "then why are you here?"
+
+    def test_a_chunk_in_mandarin_is_dropped(self):
+        # What Qwen wrote over crying and shouting in Another World (aw30): Mandarin no one said, a word only Mandarin
+        # writes and none only Cantonese does
+        from learnsubs.langs import yue
+        for text, seconds in (("太恐怖了！奶奶，你別過來！", 11.9),   # "so scary! Grandma, don't come here!"
+                              ("不！不！", 2.9),                     # "no! no!"
+                              ("我離不開你，古蘭。", 17.8),           # "I can't leave you, Gulan."
+                              ("哎呀！打過來，小馬！", 5.2),          # "ouch! hit over here, pony!"
+                              ("你别过来！", 3.0)):                   # simplified, as Qwen may write it
+            with self.subTest(text):
+                self.assertEqual(yue.heard(text, seconds), ("", ["mandarin"]))
+        # Cantonese is kept, a word Cantonese writes too among it: "you just let him come over", "I didn't mean that,
+        # but...", "take a taxi back", "what time is it now?", "tell right from wrong", "OK."
+        for text in ("小鬼，你咪由佢過嚟咯。", "我唔係咁嘅意思，不過算啦。", "坐的士返去。", "現在幾點？", "明辨是非", "好。"):
+            with self.subTest(text):
+                self.assertEqual(yue.heard(text, 5.0)[1], [])
+        # after the other guards: "haha" cut to two, then the chunk dropped
+        self.assertEqual(yue.heard("哈哈哈哈哈你別過來！", 5.0), ("", ["repeat", "mandarin"]))
 
     def test_every_guard_that_changed_a_chunk_is_named_in_order(self):
         from learnsubs.langs import yue
@@ -822,6 +847,56 @@ class ReadingsTest(unittest.TestCase):
         # the pairs that differ only in tone, or in n and l, are left: 嗎 maa1, 呀 aa3, 呢 ne1, 嗱 naa4
         for text, reading in (("係嗎？", "maa1"), ("係呀。", "aa3"), ("你呢？", "ne1")):
             self.assertEqual(last(text), reading, text)
+
+    def test_a_file_that_follows_the_table_has_its_particles_read_by_it(self):
+        # A supplied file whose particles' characters tell their tone (follows_table): each sentence-final particle
+        # closing a clause read as CantoCaptions' table reads it, where ToJyutping and the house rules give another
+        # tone or syllable. Lines made up for the test.
+        from learnsubs.langs import yue
+        for text, at, plain, table in (("你去邊度呀？", 4, "aa3", "aa4"),     # "where are you going?"
+                                       ("係嗎？", 1, "maa1", "maa5"),         # "is it?"
+                                       ("保護佢喇吓", 4, "haa5", "haa2"),     # "protect him, OK?"
+                                       ("好嘢嗬", 2, "ho4", "ho2"),           # "great, eh"
+                                       ("唔係嘎？", 2, "gaa1", "gaa4"),       # "isn't it?"
+                                       ("係咪𡅅", 2, "ngaak6", "aak3"),       # "right?"
+                                       ("好咧", 1, "le2", "le4"),             # "fine, then"
+                                       ("去咗嘞", 2, "laa3", "laak3")):       # "has gone"
+            with self.subTest(text):
+                self.assertEqual(yue.jyutping(text)[at], plain)
+                self.assertEqual(yue.jyutping(text, table=True)[at], table)
+        for text, at, reading in (("呀媽，你好", 0, "aa3"),   # not closing a clause: "mum, hello"
+                                  ("你呢？", 1, "ne1"),       # n and l are left as said: 呢 ne1, not le1
+                                  ("點解嘅呢？", 2, "ga3"),    # 嘅 before 呢 is ga3, as their table of pairs has it
+                                  ("睇下。", 1, "haa5"),       # 下 "a bit" and 罷 are words too, left
+                                  ("咕嚕。", 1, "lu4")):       # inside a word of the lexicon ("gurgle")
+            with self.subTest(text):
+                self.assertEqual(yue.jyutping(text, table=True)[at], reading)
+        # every other character as without the table
+        line = "佢話呀，我哋今日食咗飯㗎喇。"  # "he said, we've eaten today"
+        self.assertEqual([r for i, r in enumerate(yue.jyutping(line, table=True)) if i != 2],
+                         [r for i, r in enumerate(yue.jyutping(line)) if i != 2])
+
+    def test_what_follows_the_table(self):
+        # It writes a particle only the table has (outside the Basic Multilingual Plane: 𠸏 𠻺 𡁜...), both 喇 laa3 and 啦
+        # laa1, the rarer at least a tenth of the two, and 啊 aa3 more than 呀 (the table's aa4). Lines made up.
+        from learnsubs.langs import yue
+        table = ["我走喇。", "一齊去啦", "係咪佢做㗎𠸏？", "好啊", "唔好啊"]  # "I'm off", "let's go", "did he do it?"
+        self.assertTrue(yue.follows_table(table))
+        self.assertFalse(yue.follows_table([l.replace("𠸏", "") for l in table]))  # no character only the table has
+        self.assertFalse(yue.follows_table([l.replace("啦", "喇") for l in table]))  # 喇 for both, as HKCanCor writes
+        self.assertFalse(yue.follows_table(table + ["係呀", "好呀", "對呀"]))  # 呀 for aa3, as UD and Tatoeba write
+        # a transcript: Qwen writes no 喇 and none of those characters (The Last Dance, as it heard it)
+        self.assertFalse(yue.follows_table(["咩事咁火啊？", "飲茶啦，老屎忽！", "唔使理佢，佢係噉嘅。"]))
+
+    def test_a_reading_by_the_table_is_the_lang_s_for_a_file_that_follows_it(self):
+        from learnsubs import langs
+        lang = langs.in_script(langs.get("yue"), "Hant", table=True)
+        [word] = [w for w in lang.tokenize("你去邊度呀？") if w.core == "呀"]
+        self.assertEqual(word.above, "aa4")
+        [word] = [w for w in langs.in_script(langs.get("yue"), "Hant").tokenize("你去邊度呀？") if w.core == "呀"]
+        self.assertEqual(word.above, "aa3")
+        with self.assertRaises(ValueError):  # Mandarin has no table
+            langs.in_script(langs.get("zh"), "Hant", table=True)
 
     def test_哩_is_read_as_tojyutping_reads_it(self):
         # 哩 le5 was tried and withdrawn: HKCanCor writes 哩 for 呢 "this" (272 of 275 read ni1), which closes a

@@ -299,6 +299,16 @@ class SourceScriptTest(unittest.TestCase):
         (self.d / "src.srt").unlink()
         self.assertIsNone(job.source_script(langs.get("ja"), self.d))  # one script: its file isn't read
 
+    def test_a_supplied_cantonese_file_that_follows_the_particle_table_is_read_by_it_and_a_transcript_never(self):
+        # (yue.follows_table: a particle only the table writes, both 喇 and 啦, 啊 more than 呀; lines made up)
+        yue = langs.get("yue")
+        srt(self.d / "src.srt", ["我走喇。", "一齊去啦", "係咪佢做㗎𠸏？", "好啊"])
+        self.assertTrue(job.source_table(yue, self.d, transcribed=False))
+        self.assertFalse(job.source_table(yue, self.d, transcribed=True))  # a recogniser writes no tone
+        self.assertFalse(job.source_table(self.zh, self.d, transcribed=False))  # Mandarin has no table
+        srt(self.d / "src.srt", ["我走啦。", "好啊"])
+        self.assertFalse(job.source_table(yue, self.d, transcribed=False))
+
     def test_a_job_making_a_traditional_source_splits_and_aligns_it_as_traditional(self):
         seen = []
 
@@ -585,7 +595,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.checked, [2])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "subtitles")
-        self.assertEqual(source["engine"]["align"], "mms shown-5 frames-7 words-5 han-1 letters-1")
+        self.assertEqual(source["engine"]["align"], "mms shown-5 frames-7 words-6 han-1 letters-1")
 
     def test_what_the_film_s_own_words_cost_is_spent_as_readings(self):
         """vocab.film's requests (a Cantonese film's names and guessed words) are reported as `readings` spend, as

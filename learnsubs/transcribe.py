@@ -7,7 +7,7 @@ measured (docs/language-support.md). Its verbose_json has Whisper's shape: segme
 
 A language's record may name another transcriber (lang.transcriber): Scribe v2 for Persian, Qwen3-ASR for Cantonese.
 Qwen's times are not used: where the record's `times` is "aligner", each chunk's answer is one segment over the chunk's
-own span, of the answer's text as the language's `heard` keeps it (yue.heard: three guards, then traditional
+own span, of the answer's text as the language's `heard` keeps it (yue.heard: guards, and traditional
 characters), and the transcript's words are the aligner's, each chunk's timed inside it (align.chunk_words) before
 any line is cut: from then on it is a transcript like any other.
 
@@ -474,9 +474,12 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
                     res["words"].append({**w, "start": a + w["start"], "end": a + w["end"]})
     if unsent is not None:
         raise unsent
-    if guarded:  # "dense" last: the chunks it changed were dropped whole
-        counts = ", ".join(f"{g} {guarded[g]}" for g in sorted(guarded, key=lambda g: g == "dense"))
-        print(f"  Of {len(chunks)} chunks, the guards changed: {counts}" + (" (dropped whole)" if guarded["dense"] else ""),
+    if guarded:  # "dense" and "mandarin" last: the chunks they changed were dropped whole
+        dropped = ("dense", "mandarin")
+        counts = ", ".join(f"{g} {guarded[g]}" for g in sorted(guarded, key=lambda g: g in dropped))
+        print(f"  Of {len(chunks)} chunks, the guards changed: {counts}"
+              + (" (those two dropped whole)" if all(guarded[g] for g in dropped) else
+                 f" ({next(g for g in dropped if guarded[g])} dropped whole)" if any(guarded[g] for g in dropped) else ""),
               flush=True)
     if getattr(lang, "times", None) == "aligner":  # its words, each chunk's timed inside it, before any line is cut
         from .align import chunk_words, make_aligner

@@ -21,7 +21,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-5 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-6 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 1 lines in, 1 dialogue lines out", "kind": ""},
@@ -102,7 +102,7 @@
    {"type": "log", "stage": "align", "text": "5 words timed in 5 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-5 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 5, "words": 5, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-6 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 5, "words": 5, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "log", "stage": "fetch", "text": "tr: 2 lines in, 2 dialogue lines out", "kind": ""},
@@ -264,7 +264,7 @@
    {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
   ],
   [
-   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-5 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "mms shown-5 frames-7 words-6 han-1 letters-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
   ],
   [
    {"type": "stage", "id": "gloss", "state": "active"}

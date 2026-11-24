@@ -325,23 +325,30 @@ def get(code: str) -> Lang:
                    for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted", "heard")})
 
 
-def in_script(lang: Lang, script: str | None) -> Lang:
+def in_script(lang: Lang, script: str | None, table: bool = False) -> Lang:
     """`lang` reading text written in `script`, one of its entry's `scripts` (Lang.script): with `script` set and,
     where its module has `in_script(script)`, the functions that gives in place of its own (Chinese: zh.in_script).
     `lang` itself for script None (a layer that records none), for a language with one script, and for a Lang already
     in `script`. Made from the Lang `get` gives, before vocab.film gives it a film's own tokenize: the module's
-    functions replace the Lang's. ValueError for a script the language isn't written in, or a Lang in another script."""
+    functions replace the Lang's. ValueError for a script the language isn't written in, or a Lang in another script.
+    table: the text writes its sentence-final particles as CantoCaptions' table does, so its readings give them the
+    table's (job.source_table; Cantonese: yue.in_script); ValueError for a language without the table, or where no
+    functions are made."""
     scripts = REGISTRY.get(lang.code, {}).get("scripts")
+    name = f"{__name__}.{lang.code}"  # a language split by spaces has none
+    module = importlib.import_module(name) if importlib.util.find_spec(name) is not None else None
+    if table and not hasattr(module, "follows_table"):
+        raise ValueError(f"{lang.code} has no particle table")
     if script is None or not scripts or lang.script == script:
+        if table:
+            raise ValueError(f"a {lang.code} Lang reads by the particle table only as it takes a script")
         return lang
     if script not in scripts:
         raise ValueError(f"{lang.code} is written in {', '.join(scripts)}, not {script}")
     if lang.script is not None:
         raise ValueError(f"this {lang.code} Lang reads {lang.script} already, not {script}")
-    name = f"{__name__}.{lang.code}"  # a language split by spaces has none
-    module = importlib.import_module(name) if importlib.util.find_spec(name) is not None else None
     if hasattr(module, "in_script"):
-        return replace(lang, script=script, **module.in_script(script))
+        return replace(lang, script=script, **module.in_script(script, **({"table": True} if table else {})))
     return replace(lang, script=script)
 
 

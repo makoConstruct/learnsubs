@@ -12,7 +12,8 @@ of Mandarin subtitles, all at a simplified character with more than one traditio
 forms at each such character was tried, and on a whole film (Link Click S01E01) it fixed 2 and broke 7.
 
 Written Cantonese made traditional (`to_hant(..., cantonese=True)`) then takes CANTONESE's rules after `s2tw`: 係 "to
-be" where `s2tw` keeps 系 or writes 繫 "tie", and Hong Kong's spelling of its particles and words. Rules 1 to 10 are
+be" where `s2tw` keeps 系 or writes 繫 "tie", Hong Kong's spelling of its particles and words, and 返 and 噉 where a
+transcript writes 翻 and 咁 for them. Rules 1 to 10 are
 the experiment's on Qwen's Cantonese transcripts (work/chinese-support, e1b-merge, qwen_usable.py); rules 11 and 12 it
 proposed and did not apply. Where they differ from its code:
 - Rule 1's lookbehind is moved before 系: the experiment put it after, where it looks at 系 itself and never matches,
@@ -31,6 +32,17 @@ proposed and did not apply. Where they differ from its code:
   characters right and 14 wrong; narrowing 大 changed neither count (no 嚇大 or 吓大 occurs in them), and rule 12's
   five characters, guarded after wider text (see the rule), made 35 more right and none wrong.
 With rules 1 to 10 as the experiment had them, 1.5 characters per 1,000 were wrong on the 12,805 positions checked.
+Rules 13 and 14 (2026-11-24, work/p3/c1 of the Another World audit) write 返 "back" and 噉 "like this, then", which
+Qwen never writes (翻 and 咁 for them), without the reader's tone (ToJyutping reads 翻 faan1 in 翻譯 "translate" too,
+and on HKCanCor 咁 read gam3 is 咁 at only 14% of places): 返 but in the words of 翻 "turn over" (_TURN), and 噉 by
+what stands round it (_GAM_FOLLOWED). On text that writes the pairs apart, merged first as Qwen writes them, the
+character they give is the text's at: 返 56 of 56 places they fire in CantoCaptions' human Another World, 500 of 502 in
+HKCanCor, 56 of 56 in UD Cantonese-HK; 噉 44 of 44, 2,426 of 2,432, 137 of 138 (噉's rule was found on HKCanCor; the
+human text, not used to choose it, is the test). They leave 1 of 57 返 and 14 of 58 噉 of the human text as 翻 and 咁.
+Where aw30's transcript and the human text have the same word: 26 of 26 翻 made 返, 15 of 19 咁 made 噉, none of its 6
+咁 "so" changed; 9 of the 13 咁 read gam3 where gam2 is said are read gam2 now. No line changed length, no other
+reading changed, and word splitting on the film-like lines is as before (38 and 33 lines wrong in two askings, written
+as people write them; 39 and 34 with 返 and 噉 written as Qwen writes them, 38 and 33 again with these rules).
 Rule 4 is the experiment's turned round (搵 to 揾 "look for", as CantoCaptions writes it), and SPELLINGS follow the
 twelve: the conventions' spellings of other words (唔使 "no need", 傾偈 "chat"; see the list). A Cantonese gloss gets
 rule 4 and SPELLINGS alone (cantonese_spellings).
@@ -62,6 +74,21 @@ _ZHU = ("著作权 著作權 著名 著称 著稱 著述 著者 显著 顯著 �
 # subtitles (Link Click's songs, ♪stop thinkin’ bout it♪), and a line all in English keeps its own quotation marks.
 _CURLY = str.maketrans("「」『』", "“”‘’")
 _CORNER = str.maketrans("“”", "「」")
+# Rule 13: the words where 翻 is "turn over, translate, overturn" and not 返 "back": HKCanCor's (翻版 "pirated", 翻譯,
+# 翻本 "win back losses"), and the lexicon's words where it means turning, chosen by meaning; then 翻白眼 "roll one's
+# eyes", 翻動, 翻側 "tip over", 翻倒, 內翻 and 外翻, 翻肚, which Tatoeba and HKEval have and the rule turned to 返 before
+_TURN = ("翻譯 推翻 翻身 翻閱 翻版 翻新 翻查 翻案 翻臉 翻滾 翻本 翻開 翻頁 翻轉 翻騰 翻覆 空翻 翻印 翻唱 翻拍 翻盤 翻車 翻船 "
+         "翻牆 翻蓋 翻領 翻白眼 翻動 翻側 翻倒 內翻 外翻 翻肚 翻筋斗 翻跟斗 翻跟頭 翻天覆地 天翻地覆 翻來覆去 人仰馬翻 "
+         "馬仰人翻 翻箱倒籠 翻山越嶺 翻雲覆雨 翻江倒海 倒海翻江 翻舊帳 翻舊賬 翻老賬 鬧翻 老翻 翻煲 翻湧 翻悔 翻耕").split()
+_FAAN = "(?!" + "|".join(f"(?<={w[:w.index('翻')]})翻{w[w.index('翻') + 1:]}" if w.index("翻") else w
+                         for w in _TURN) + ")翻"
+# Rule 14: what stands round 咁 where HKCanCor writes 噉 "like this, then" (gam2) and not 咁 "so" (gam3): a clause's
+# edges (a mark, a space, the text's ends), the sentence-final particles, and the characters after a clause-opening
+# 噉 that HKCanCor writes 10 times or more after it and never after 咁 (but 有, 唔, 可: 咁有錢 "so rich", 咁唔小心 "so
+# careless", 咁可怕 "so frightening")
+_EDGE = " ,.?!…~，。？！、～；;：:「」『』\"“”()（）"
+_GAM_PARTICLES = "呢嘅啊呀吖喇啦囖咯囉喎噃㗎嘛咩吓"
+_GAM_FOLLOWED = "你我佢但咪就跟所即又都嗰如其點係而另然同個"
 # In this order, on s2tw's output. OpenCC 1.4.2's s2tw already writes 嗰 (rule 3).
 CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept
@@ -97,6 +124,12 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     # right and none wrong (the one lost: 邊隻係 "which one is"). On UD Cantonese-HK and HKCanCor, 35 right and none
     # wrong (57 still left). 呢 and 嗰 keep the rule unguarded: 呢隻係 "this one is" is real.
     (r"(?<=[呢嗰])只|(?<=[哩咗邊成住])只(?![有係要不可怕能])|(?<![萬唯之]一)(?<=一)只", "隻"),
+    # 返 "back", which the recogniser never writes (翻 for it, 27 times in aw30), but in the words of 翻 (_TURN)
+    (_FAAN, "返"),
+    # 噉 "like this, then", which it never writes either (咁 for both): before 樣 or a sentence-final particle, closing
+    # a clause, and opening one before a pronoun or a joining word (_GAM_FOLLOWED); 咁 "so" stays before an
+    # adjective, 多, 耐 (咁大, 咁耐), and wherever none of these holds (真誠咁相信 "sincerely believe")
+    (rf"咁(?=樣|[{_GAM_PARTICLES}{_EDGE}]|$)|(?<![^{_EDGE}])咁(?=[{_GAM_FOLLOWED}])", "噉"),
 ))
 # Then written Cantonese as the CantoCaptions conventions spell it (github.com/notHulK11/CantoCaptions, README "Other
 # Required CantoCaptions Conventions", read 2026-11-24; its spellings followed, none of its text used): the rows that

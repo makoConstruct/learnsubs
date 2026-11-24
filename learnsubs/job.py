@@ -25,6 +25,7 @@ Standard library and the light local modules only at module level: serve.py impo
 serve.py without the pipeline's packages.
 """
 import asyncio
+import importlib
 import contextlib
 import json
 import subprocess
@@ -461,6 +462,22 @@ def source_script(lang, d: Path) -> str | None:
     return script_of([c.text for c in load_cues(d / "src.srt", lang.clean)], entry["script"])
 
 
+def source_table(lang, d: Path, transcribed: bool) -> bool:
+    """Whether a supplied source's lines in d/src.srt (as lang.clean leaves them) write their sentence-final particles
+    as CantoCaptions' table does, so that each closing a clause is read as the table reads it (langs.in_script's
+    `table`): for a language whose module tells such text (Cantonese: yue.follows_table). Never for a transcript,
+    whose recogniser writes no tone, whose file isn't read. Decided once for the film, as its script is (make_source)."""
+    import importlib.util
+    name = f"learnsubs.langs.{lang.code}"
+    if transcribed or importlib.util.find_spec(name) is None:
+        return False
+    module = importlib.import_module(name)
+    if not hasattr(module, "follows_table"):
+        return False
+    from .text import load_cues
+    return module.follows_table([c.text for c in load_cues(d / "src.srt", lang.clean)])
+
+
 def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
@@ -585,8 +602,10 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         # The script its lines are in, decided once for the film now that they exist (a transcript's or the supplied
         # file's), for a language written in more than one: every word is split and read by it, not cue by cue
         # (Chinese: 默念著 "reciting silently" holds no character only traditional writes, and its 著 would read zhù).
+        # And with it, for a supplied Cantonese file that writes its particles as CantoCaptions' table does, whether each
+        # is read by the table (source_table).
         from . import langs, vocab
-        lang = langs.in_script(lang, source_script(lang, d))
+        lang = langs.in_script(lang, source_script(lang, d), table=source_table(lang, d, transcribed))
         # The film's own words (names, slang), found once from its lines, for a language whose tokenizer knows only a
         # dictionary: every word of this source is split knowing them. Step 2 never splits the source again: it makes
         # each translation from the layer's stored words (addition.rebuild_source).

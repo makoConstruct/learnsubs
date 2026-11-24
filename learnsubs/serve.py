@@ -53,10 +53,12 @@ ENGINES = {
     "transcribe": "speech-filter-2 lines-10",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
-    # more than 9 tokens a second (G3); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
+    # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese
+    # does, once in traditional characters (G4, yue._MANDARIN: 你別過來！ "don't come here!"); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
     # (langs/han.py to_hant, cantonese=True); 2: with 揾 "look for" and the other CantoCaptions spellings
-    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵
-    "heard": "guards-1 hant-yue-2",
+    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵; 3: with 返 "back" and 噉 "like this, then"
+    # where Qwen writes 翻 and 咁 (han.CANTONESE rules 13 and 14), which changes 咁's reading from gam3 to gam2 there
+    "heard": "guards-2 hant-yue-3",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
@@ -97,8 +99,10 @@ ENGINES = {
     # apart don't overlap as found, the one outside its own cue held; 6: a line the model didn't hear at the shift that
     # fits it best, or a sung one, votes in the shifts' running median as the heard lines around it do, not for its own
     # shift: ctc/engine.py estimate_offsets; 7: a last word the model didn't hear, found past its cue and into the next
-    # line's cue, is looked for inside its own); words, han, letters: as for align-chunks
-    "align-subtitles": "shown-5 frames-7 words-5 han-1 letters-1",
+    # line's cue, is looked for inside its own); words, han, letters: as for align-chunks (words-6: a supplied Cantonese
+    # file that writes its particles as CantoCaptions' table does, job.source_table, has each of the table's particles
+    # closing a clause read as the table reads it, langs/yue.py follows_table)
+    "align-subtitles": "shown-5 frames-7 words-6 han-1 letters-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under

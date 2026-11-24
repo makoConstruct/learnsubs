@@ -8,7 +8,9 @@ Each part rests on an experiment in work/chinese-support/experiments:
   About 1.3 wrong readings per 100 characters on film (medium confidence; about 2 without the overrides). And words
   real runs read wrong (_WORDS): the particle 咯 lo3, 行 hong4 "trade" in 行外人 "outsider" and 行內人 "insider", and
   下 haa5 after 逗 "tease" (逗下 "tease a bit"). And four particles closing a clause as CantoCaptions' table reads
-  them, where ToJyutping reads another syllable (_PARTICLES: 嚕 lu3, not lou1).
+  them, where ToJyutping reads another syllable (_PARTICLES: 嚕 lu3, not lou1). A supplied file that writes its
+  particles as that table does (follows_table: CantoCaptions' own) has every particle of the table closing a clause
+  read by it (_TABLE_READ; 2026-11-24: 253 of 253 particles of their Another World clip as the table, from 246).
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
 - The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
@@ -17,7 +19,9 @@ Each part rests on an experiment in work/chinese-support/experiments:
   docs/language-support.md) that left 0 of 2,587 subtitle words and 1 of 2,418 transcript words untimed, from 58 and
   36. A word with no letters (Latin, or a character with no reading at all) is timed between its neighbours.
 - A transcript (E1b): Qwen3-ASR's text for each chunk, through three guards (a loop cut to two, a run of another
-  script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard).
+  script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard),
+  and a fourth (2026-11-24): a chunk with a word only Mandarin writes and none only Cantonese does dropped (Qwen
+  drifts into Mandarin over crying and shouting).
 - Names a Latin translation spells (spelt, for vocab.translation_names): a run of 2 to 4 characters whose syllables a
   capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
   志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
@@ -78,13 +82,29 @@ _DOWN_WORDS = ("下午", "下面", "下次", "下晝")
 # 嘞 laa3 for laak3, which dictionaries give too, and 哩 (below); a transcript's characters come from a recogniser
 # that writes no tone, so the table's tone is not known to be what was said. These four ToJyutping reads as another
 # syllable, another word's (嚕 lou1 of 嚕囌 "nagging", 嚛 huk1), and closing a clause they are read as the table has
-# them (_house). None occurs in E7's references (HKCanCor, CantoMap, 500 film lines) or the three transcripts
+# them (_house). (A supplied file whose characters do tell the tone, as the table's own files do, has them read by
+# the table, all but 下 and 罷: _TABLE_READ, follows_table.) None occurs in E7's references (HKCanCor, CantoMap, 500
+# film lines) or the three transcripts
 # measured (2026-11-24, work/cantonese-followups/conventions). The fifth, 哩 le5 for li1, was tried and withdrawn:
 # HKCanCor writes 哩 for 呢 "this" (921 of 923 read ni1), which closes a clause too (最後哩， "the last... this,",
 # 哩吓點算？ "what now?"); on HKCanCor it changed 4 readings, 2 made right and 2 made wrong (with n and l taken as one;
 # exactly, those 2 were wrong before too), so it gained nothing.
 _PARTICLES = {"㗇": "gaa5", "嚱": "he2", "嚛": "lok3", "嚕": "lu3"}
-_TABLE = frozenset("吖嗄啊呀咓𠻺𡅅罷噃𠺢𠿪㗎嘎㗇噶𠺝𠸏嘅啩吓下嚱嗬啦𠸎喇嗱嚹嘞呢咧哩囖咯囉嚛嚕嘛嗎咩𠻹哇喎啝𡁜吒咋喳𠾵咤啫唧")
+# The table itself, every cell: the reading a character gives the particle. A supplied file that follows the table
+# (follows_table) tells the tone by the character, and each of these closing a clause is read so (_house, `table`),
+# but 下 and 罷, which are words too (睇下 "have a look" haa5), and where the table and ToJyutping differ only in n
+# and l (呢 ne1, 嗱 naa4, as said). 嘅 before 呢 is ga3, as the table of pairs reads 嘅呢.
+_TABLE_READ = {"吖": "aa1", "嗄": "aa2", "啊": "aa3", "呀": "aa4", "咓": "aa5", "𠻺": "aa6", "𡅅": "aak3", "罷": "baa2",
+               "噃": "bo3", "𠺢": "gaa1", "𠿪": "gaa2", "㗎": "gaa3", "嘎": "gaa4", "㗇": "gaa5", "噶": "gaa6",
+               "𠺝": "gaak3", "𠸏": "ge2", "嘅": "ge3", "啩": "gwaa3", "吓": "haa2", "下": "haa6", "嚱": "he2", "嗬": "ho2",
+               "啦": "laa1", "𠸎": "laa2", "喇": "laa3", "嗱": "laa4", "嚹": "laa6", "嘞": "laak3", "呢": "le1", "咧": "le4",
+               "哩": "le5", "囖": "lo1", "咯": "lo3", "囉": "lo4", "嚛": "lok3", "嚕": "lu3", "嘛": "maa3", "嗎": "maa5",
+               "咩": "me1", "𠻹": "tim1", "哇": "waa5", "喎": "wo3", "啝": "wo4", "𡁜": "wo5", "吒": "zaa1", "咋": "zaa3",
+               "喳": "zaa4", "𠾵": "zaa5", "咤": "zaa6", "啫": "ze1", "唧": "zek1"}
+_TABLE = frozenset(_TABLE_READ)
+# What tells a file that follows the table (follows_table): the table's particles outside the Basic Multilingual Plane,
+# which no other use of the characters writes
+_TABLE_ONLY = frozenset(c for c in _TABLE if ord(c) > 0xFFFF)
 _CLAUSE_END = frozenset(" ,.?!…~，。？！、～；;：:」』\"”")
 
 # What a line is cut into before PyCantonese: a number expression, a Latin word, a stretch of Han characters
@@ -111,12 +131,17 @@ def _converter():
     return ToJyutping.customize(entries)
 
 
-def _house(text: str, i: int, reading: str | None) -> str | None:
+def _house(text: str, i: int, reading: str | None, table: bool = False) -> str | None:
     """The house rules, on a character as it stands: 呀 aa3 (ToJyutping reads 呀嘛 aa6 maa5); 吓 haa2 "huh?" where it is
     an utterance of its own (the line's first character, or the first after a mark or a space: 吓？, 吓，我冇 "huh, I
     didn't"), else haa5 "a bit" after a word (睇吓我 "take a look at me", 高少少吓 "a bit higher"), whatever the verb;
-    a particle of _PARTICLES closing a clause (_closes) as CantoCaptions' table reads it (準備好嚕 "it's ready": lu3)."""
+    a particle of _PARTICLES closing a clause (_closes) as CantoCaptions' table reads it (準備好嚕 "it's ready": lu3).
+    With `table` (text that follows the table: follows_table), first every particle of the table closing a clause as
+    the table reads it (_TABLE_READ: 你去邊度呀？ "where are you going?" aa4, 係嗎？ maa5)."""
     c = text[i]
+    if table and c in _TABLE_READ and c not in "下罷" and _closes(text, i):
+        said = "ga3" if c == "嘅" and text[i + 1:i + 2] == "呢" else _TABLE_READ[c]
+        return reading if reading and reading[:1] == "n" and "l" + reading[1:] == said else said
     if c == "呀":
         return "aa3"
     if c == "吓":
@@ -136,10 +161,25 @@ def _closes(text: str, i: int) -> bool:
                    for e in range(max(i + 1, s + 2), min(len(text), s + 4) + 1))
 
 
-def jyutping(text: str) -> list[str | None]:
+def jyutping(text: str, table: bool = False) -> list[str | None]:
     """One reading per character of `text`, None where it has none (a mark, a Latin letter, a digit): ToJyutping with
-    the overrides, on the whole line, then the house rules for 呀, 吓 and four particles (_house)."""
-    return [_house(text, i, r) for i, (_, r) in enumerate(_converter().get_jyutping_list(text))]
+    the overrides, on the whole line, then the house rules for 呀, 吓 and four particles (_house), and with `table`
+    (text that follows CantoCaptions' particle table) every particle of the table closing a clause by it."""
+    return [_house(text, i, r, table) for i, (_, r) in enumerate(_converter().get_jyutping_list(text))]
+
+
+def follows_table(lines: list[str]) -> bool:
+    """Whether `lines` write their sentence-final particles as CantoCaptions' table does, so that the character tells
+    the tone: they write a particle only the table has (_TABLE_ONLY: 𠸏 ge2, 𠻺 aa6, 𡁜 wo5...), both 喇 laa3 and 啦
+    laa1 with the rarer at least a tenth of the two, and 啊 aa3 more often than 呀, the table's aa4. Measured 2026-11-24
+    (work/p3/c2): CantoCaptions' Another World (the film: 𠸏 14, 喇 71 and 啦 58, 啊 278 and 呀 11) does, and so does its
+    30-minute clip; none of four Qwen transcripts (no 喇, nor any of those characters); nor HKCanCor (𠸏 383, but 喇
+    1,669 and 啦 7: its 喇 is both), UD Cantonese-HK (𠿪 2 and 喇 and 啦, but 呀 282 and 啊 none), Tatoeba, HKEval,
+    WSYue-eval or rime-cantonese's lists, each failing one or more."""
+    text = "".join(lines)
+    la, laa = text.count("喇"), text.count("啦")
+    return (any(c in _TABLE_ONLY for c in text) and min(la, laa) * 10 >= la + laa > 0
+            and text.count("啊") > text.count("呀"))
 
 
 # How _unread spells a syllable, from re-aligning Another World 10:00-40:00's subtitle lines with each spelling
@@ -206,7 +246,7 @@ def _segment(text: str, a: str, start: int, end: int) -> list[str]:
     return pycantonese.segment(a[start:end])
 
 
-def _words(text: str, script: str | None, cut=_segment) -> tuple[list[Word], list[str]]:
+def _words(text: str, script: str | None, cut=_segment, table: bool = False) -> tuple[list[Word], list[str]]:
     """The words of `text`, and the letters each gives compare_key. Each stretch of Han characters is cut by `cut`
     (text, its analysis copy, the stretch's start and end -> its words): PyCantonese's (_segment), or a film's
     (knowing). Cut as zh._words cuts: a piece with no letter or
@@ -250,7 +290,7 @@ def _words(text: str, script: str | None, cut=_segment) -> tuple[list[Word], lis
     said.append(a[at:])
     says += owner[at:]
     line = "".join(said)
-    readings = jyutping(line)
+    readings = jyutping(line, table)
     keys = []
     for n, w in enumerate(words):
         mine = [i for i, o in enumerate(says) if o == n]
@@ -262,8 +302,8 @@ def _words(text: str, script: str | None, cut=_segment) -> tuple[list[Word], lis
     return words, keys
 
 
-def _key(text: str, script: str | None) -> str:
-    return "".join(_words(text, script)[1])
+def _key(text: str, script: str | None, table: bool = False) -> str:
+    return "".join(_words(text, script, table=table)[1])
 
 
 def tokenize(text: str) -> list[Word]:
@@ -671,12 +711,12 @@ def _film_cut(text: str, a: str, start: int, end: int, forms, own, verdicts: dic
     return [a[s:e] for s, e in out]
 
 
-def _knowing(names: dict, words: dict | None, script: str | None):
+def _knowing(names: dict, words: dict | None, script: str | None, table: bool = False):
     forms = _forms(names, script)
     own = {f for form in forms for f in form}
     verdicts = dict(words or {})
     return lambda text: _words(text, script, lambda text, a, start, end: _film_cut(
-        text, a, start, end, forms, own, verdicts))[0]
+        text, a, start, end, forms, own, verdicts), table)[0]
 
 
 def knowing(names: dict, words: dict | None = None):
@@ -806,17 +846,20 @@ def noted(cores: list[str]) -> dict[str, str]:
     return _noted(cores, None)
 
 
-def in_script(script: str) -> dict:
+def in_script(script: str, table: bool = False) -> dict:
     """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
     and the film's rules (spelt, nameable, guessed, unglued, knowing) and noted, each reading the line's analysis copy
     (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length traditional copy, the words
-    keeping the characters as written."""
-    return {"tokenize": lambda text: _words(text, script)[0], "compare_key": lambda text: _key(text, script),
+    keeping the characters as written. With `table` (a supplied file that follows CantoCaptions' particle table:
+    follows_table, decided once for the film by job.source_table), the words' readings give each particle of the table
+    closing a clause the table's reading (jyutping)."""
+    return {"tokenize": lambda text: _words(text, script, table=table)[0],
+            "compare_key": lambda text: _key(text, script, table),
             "spelt": lambda texts, keys: _spelt(texts, keys, script),
             "nameable": lambda word: _nameable(word, script),
             "guessed": lambda text, names=(): _guessed(text, names, script),
             "unglued": lambda word, names=(), sure=False: _unglued(word, names, sure, script),
-            "knowing": lambda names, words=None: _knowing(names, words, script),
+            "knowing": lambda names, words=None: _knowing(names, words, script, table),
             "noted": lambda cores: _noted(cores, script)}
 
 
@@ -829,14 +872,34 @@ _OTHER = re.compile(r"[\u0e00-\u0e7f\u0400-\u04ff\u3040-\u30ff\uac00-\ud7af\u060
 # G3's tokens: a Latin word, a digit, a Han character
 _SAID = re.compile(r"[A-Za-z][A-Za-z']*|\d|[\u3400-\u9fff\U00020000-\U0003ffff々〇]")
 MAX_SAID_PER_S = 9.0  # G3: Cantonese dialogue runs at about 4 to 7 syllables a second
+# G4 (2026-11-24, work/p3/c3): a chunk in Mandarin, which Qwen wrote over crying and shouting in Another World where
+# Cantonese of other words was said (太恐怖了！奶奶，你別過來！ "so scary! Grandma, don't come here!"): a word only Mandarin
+# writes (_MANDARIN) and none only Cantonese writes (_CANTONESE). Mandarin's: 了 closing a clause, 別 "don't", 不
+# negating as Mandarin does (不！, 不要, 不是, 離不開), 的, 是, 在, 這, 那, 沒, 們, each outside the words Cantonese writes
+# it in too (特別, 不過 "but", 的士 "taxi", 是非, 現在 "now", 沒收), and 來 after a verb of direction (過來 "come over",
+# where Cantonese writes 嚟; added after the rest missed 打過來 in the runs measured). Checked on the traditional text;
+# the simplified forms are left in as measured.
+_MANDARIN = re.compile("|".join((
+    r"了(?=[，。？！、；：…,.?!~～\s]|$)",
+    r"(?<![特分個告區差識離派性類級鑑辨道送惜永臨判甄有])[別别](?![人墅名處处針緻离離])",
+    r"不(?=[，。？！、；：…,.?!~～\s]|$|[要是能行用會会開开了起到知想去來来])|(?<=[離离對对])不",
+    r"(?<!目)的(?![士確确式])",
+    r"(?<![於于凡求和])是(?![非否但])",
+    r"(?<![現现實实存自所內内外潛潜健好])在(?![乎意場场於于職职世])",
+    r"[這这那]",
+    r"(?<![淹沉埋出])[沒没](?![收落])",
+    r"(?<!人)[們们]",
+    r"(?<=[過过出回進进起上下])[來来]")))
+_CANTONESE = re.compile(r"[嘅唔佢哋咗喺嘢啲冇係嚟㗎咁噉乜嗰啱咩喎囉嘛咪揾搵俾畀睇晒啫唧咋嗱]|而家|點解")
 
 
 def heard(text: str, seconds: float) -> tuple[str, list[str]]:
     """A transcriber's answer for a chunk of `seconds` as the transcript keeps it, and the guards that changed it, by
     name, in the order they apply: "repeat", a unit 4 or more times in a row cut to two copies (哈哈哈哈哈 "hahaha" to
     哈哈); "script", a run of another script's letters removed (_OTHER); "dense", more than MAX_SAID_PER_S tokens a
-    second left, and the chunk dropped whole (""). What is kept is in traditional characters with the Cantonese rules
-    (han.to_hant): Qwen often writes simplified ones."""
+    second left, and the chunk dropped whole (""); "mandarin", a word only Mandarin writes and none only Cantonese
+    does (_MANDARIN, _CANTONESE: 你別過來！ "don't come here!"), and the chunk dropped whole. What is kept is in
+    traditional characters with the Cantonese rules (han.to_hant): Qwen often writes simplified ones."""
     guards = []
     for name, pattern, by in (("repeat", _LOOP, lambda m: m.group(1) * 2), ("script", _OTHER, "")):
         guarded = pattern.sub(by, text)
@@ -845,4 +908,7 @@ def heard(text: str, seconds: float) -> tuple[str, list[str]]:
         text = guarded
     if len(_SAID.findall(text)) > MAX_SAID_PER_S * seconds:
         return "", [*guards, "dense"]
-    return han.to_hant(text, cantonese=True), guards
+    kept = han.to_hant(text, cantonese=True)
+    if _MANDARIN.search(kept) and not _CANTONESE.search(kept):
+        return "", [*guards, "mandarin"]
+    return kept, guards
