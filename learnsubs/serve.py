@@ -144,7 +144,9 @@ ENGINES = {
     # supplied Chinese subtitles' word glosses are asked for and checked in the script their lines are in
     # (langs.translation with their lines), stored as they came, and mended as Taiwan's where traditional; until then
     # a traditional track's were asked for in simplified, and the batches the model answered in traditional dropped.
-    "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1",
+    # copies-1: a Cantonese film's answer in Chinese that glosses half or more of the words only Cantonese writes as
+    # themselves (咗 "(done)" as 咗) is asked again as one in another script is (wordgloss._copying)
+    "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1 copies-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

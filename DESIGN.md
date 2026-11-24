@@ -135,7 +135,11 @@ same characters, is also checked by cantonesedetect (`langs.judge_variety`), whi
 `neutral`; a batch that fails is asked again, and when the tries run out the last answer in the right script is kept,
 since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
 the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
-the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24).
+the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24). A Cantonese
+film's word glosses in Chinese are asked again when half or more of the words only Cantonese writes (`yue.marked`)
+come back as their own glosses, 咗 "(done)" glossed 咗, and the last answer is taken without the lines that do
+(`wordgloss._copying`; on Another World 8 rejected answers copied 63 to 100% of such words, the 103 taken at most
+32%, 1.5% in all).
 `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally

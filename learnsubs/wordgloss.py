@@ -29,6 +29,13 @@ one unit. An answer in another script is asked again with the seeds too; when th
 taken without the lines that are in another script on their own, and without any when the lines left are, together
 (as a batch of Serbian in Latin letters is). It is never halved: a smaller batch has fewer letters to judge.
 
+A Cantonese film's lines glossed in Chinese have a fault of their own: the model now and then answers a whole batch
+with its Cantonese words copied as their own glosses (咗 "(done)" glossed 咗, 但係 "but" 但係), which no reader of
+Chinese can use. An answer that glosses half or more of the words only Cantonese writes as themselves (_copying) is
+asked again as one in another script is, and its last answer taken the same way, without the lines that do so on
+their own (_uncopied). Each answer asked again for either is traced (`wordgloss.again`, `why` "script" or "copies"),
+and so is each batch whose last answer is taken without some of its lines (`wordgloss.dropped`), as the log says.
+
 Now and then the model answers a batch with its labels in English whatever it is told, for a language in Latin letters
 too, which no script shows. Where a word's note was told in the translation's language, a gloss of that word that is
 one of the note's labels in English, and not one the language writes the same, is such a label (_english): an answer
@@ -59,7 +66,7 @@ from pathlib import Path
 
 import httpx
 
-from . import langs
+from . import langs, trace
 from .langs import han, noted
 from .gloss import EXTRA, MODEL, Tally, post
 from .credentials import is_offline, provider, sending
@@ -67,6 +74,7 @@ from .credentials import is_offline, provider, sending
 CACHE = Path("work/cache/wordgloss")
 BATCH = 20  # units per request
 ASKS = 3  # a batch's answers, with seeds none, 1 and 2, before it is halved or taken with what is wrong in it
+COPIED = 0.5  # the share of an answer's Cantonese-only words glossed as themselves at which it is asked again (_copying)
 
 PROMPT = """These are lines of a {L} film with their {T} translation, each split into its {L} words. For people learning {L}, write a gloss of every word: what that word means in this line, in {T}, as short as it can be (one to three words). Write the {T} in {S}.
 - A word of grammar with no meaning of its own (a particle, a marker, an auxiliary) gets the role it plays in this line, in square brackets, written in {T} like every other gloss and as short as it can be (in English such labels would be [topic], [object], [question], [completed], [possessive]). The same word can play different roles in different lines: say this line's, not its most common one.
@@ -318,6 +326,40 @@ def _mended(lang, units, lines, told, counts=None) -> list[list[str] | None]:
     return out
 
 
+def _copies(lang, tr, units, lines) -> tuple[int, int]:
+    """How many spoken words of `lines`' units that only Cantonese writes (yue.marked) are glossed as themselves, in
+    either Han script (但系 for 但係 "but"), and how many such words have glosses: both 0 but for a Cantonese film's
+    lines glossed in Chinese. A word both write (我 "I", 國王 "king", a name) is not counted: it may rightly gloss as
+    itself, as 57% of all the word glosses _copying's measure took did."""
+    if lang.code != "yue" or tr.code != "zh":
+        return 0, 0
+    from .langs import yue
+    pairs = [(w["core"], g) for u, glosses in zip(units, lines) if glosses is not None
+             for w, g in zip(u["src_words"], glosses) if yue.marked(w["core"])]
+    return sum(han.to_hans(g) == han.to_hans(w) for w, g in pairs), len(pairs)
+
+
+def _copying(lang, tr, units, lines) -> str | None:
+    """Why `lines` gloss their Cantonese words as themselves (_copies: COPIED of them or more), or None. Measured on
+    the saved answers for Another World's Chinese subtitles, both jobs (work/another-world-cc/fix2/t1, 2026-11-24):
+    8 of the 9 answers the script check rejected copied 63 to 100% of such words (19 of 30 to 39 of 39), and the
+    ninth, a real gloss that came in traditional, none of 35; the 103 answers taken copied at most 32% (12 of 37),
+    and 45 of their 3,065 such words in all (1.5%), most of them 咗 "(done)", 唔 "not" and 嘅 "'s"."""
+    copied, marked = _copies(lang, tr, units, lines)
+    if marked and copied >= COPIED * marked:
+        return f"{copied} of {marked} Cantonese words glossed as themselves"
+    return None
+
+
+def _uncopied(lang, tr, units, lines) -> list[list[str] | None] | None:
+    """lines without the glosses of each unit whose line glosses its Cantonese words as themselves on its own
+    (_copying), a unit already without (None) staying so; None when the lines left still do, together."""
+    kept = [g if g is not None and not _copying(lang, tr, [u], [g]) else None for u, g in zip(units, lines)]
+    if _copying(lang, tr, units, kept):
+        return None
+    return kept
+
+
 def _in_script(tr, lines) -> list[list[str] | None] | None:
     """lines without the glosses of each unit whose line is in another script on its own (langs.wrong_script), a
     unit already without (None) staying so; None when the lines left are in another script together."""
@@ -332,7 +374,9 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
     notes its requests are told (_told). failed: what stopped each request that failed."""
     body = {"model": MODEL, "messages": [{"role": "user", "content": _prompt(lang, tr, units, told)}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 16000, **EXTRA}
-    rejected = None  # (where it would be kept, the answer, its glosses): the last answer in another script
+    # (where it would be kept, the answer, its glosses, "script" or "copies"): the last answer in another script or
+    # glossing its Cantonese words as themselves (_copying)
+    rejected = None
     english = _english(lang, tr, units, told)
     # (how many, where it would be kept, the answer, its glosses, what): the answer with the fewest labels in English
     # and glosses holding a Han character (_stray), together
@@ -365,9 +409,15 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
         if lines is None or all(g is None for g in lines):
             continue
         if off := langs.wrong_script(tr.code, [" ".join(g) for g in lines if g is not None], tr.script):
+            why = "script"
+        elif off := _copying(lang, tr, units, lines):
+            why = "copies"
+        if off:
+            trace.note("wordgloss.again", t0=units[0].get("start"), t1=units[-1].get("end"), units=len(units), why=why,
+                       text=off, seed=body.get("seed"))
             if attempt < ASKS - 1:
                 print(f"  word glosses: asked again, {off}", flush=True)
-            rejected = path, res, lines
+            rejected = path, res, lines, why
             continue
         n, han = _lapses(english, units, lines), _stray(lang, tr, units, lines, told)
         if n or han:
@@ -384,13 +434,17 @@ async def _batch(client, sem, lang, tr, units, told, tally, failed) -> list[list
         print(f"  word glosses: taken with {what}", flush=True)
         return await _rest(client, sem, lang, tr, units, told, lines, [g is None for g in lines], tally, failed)
     if rejected:
-        path, res, lines = rejected
+        path, res, lines, why = rejected
         path.write_text(json.dumps(res))
-        if (kept := _in_script(tr, lines)) is None:
-            print(f"  word glosses: none for {len(units)} lines, in another script {ASKS} times", flush=True)
+        kept = _in_script(tr, lines) if why == "script" else _uncopied(lang, tr, units, lines)
+        dropped = len(units) if kept is None else sum(k is None and g is not None for k, g in zip(kept, lines))
+        trace.note("wordgloss.dropped", t0=units[0].get("start"), t1=units[-1].get("end"), units=len(units), why=why,
+                   dropped=dropped)
+        what = "in another script" if why == "script" else "glossing their Cantonese words as themselves"
+        if kept is None:
+            print(f"  word glosses: none for {len(units)} lines, {what} {ASKS} times", flush=True)
             return [None] * len(units)
-        print(f"  word glosses: none for {sum(k is None and g is not None for k, g in zip(kept, lines))} of "
-              f"{len(units)} lines, in another script {ASKS} times", flush=True)
+        print(f"  word glosses: none for {dropped} of {len(units)} lines, {what} {ASKS} times", flush=True)
         return await _rest(client, sem, lang, tr, units, told, kept, [g is None for g in lines], tally, failed)
     if len(units) > 1:
         h = len(units) // 2

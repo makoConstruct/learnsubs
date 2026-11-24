@@ -953,6 +953,13 @@ _MANDARIN = re.compile("|".join((
 _CANTONESE = re.compile(r"[嘅唔佢哋咗喺嘢啲冇係嚟㗎咁噉乜嗰啱咩喎囉嘛咪揾搵俾畀睇晒啫唧咋嗱]|而家|點解")
 
 
+def marked(word: str) -> bool:
+    """Whether `word` holds a character or word only Cantonese writes (_CANTONESE: 咗 "(done)", 喺 "at", 但係 "but"),
+    so that standard written Chinese has no use for it, as the Mandarin guard has it (heard). Its limit: 係 is also the
+    written language's in a few words (關係 "relation", 係數 "coefficient"), which count too."""
+    return bool(_CANTONESE.search(word))
+
+
 def heard(text: str, seconds: float) -> tuple[str, list[str]]:
     """A transcriber's answer for a chunk of `seconds` as the transcript keeps it, and the guards that changed it, by
     name, in the order they apply: "repeat", a unit 4 or more times in a row cut to two copies (哈哈哈哈哈 "hahaha" to
@@ -969,6 +976,6 @@ def heard(text: str, seconds: float) -> tuple[str, list[str]]:
     if len(_SAID.findall(text)) > MAX_SAID_PER_S * seconds:
         return "", [*guards, "dense"]
     kept = han.to_hant(text, cantonese=True)
-    if _MANDARIN.search(kept) and not _CANTONESE.search(kept):
+    if _MANDARIN.search(kept) and not marked(kept):
         return "", [*guards, "mandarin"]
     return kept, guards
