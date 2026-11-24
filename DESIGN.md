@@ -511,7 +511,7 @@ stored as written and rendered traditional the same way as a transcript is made 
   0.3 s for each further character. The transcript's lines are then cut and timed as any transcript's.
 - **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
 - **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
-  verb, the particle 咯 lo3, five particles closing a clause as CantoCaptions' table reads them: 哩 le5), and digits
+  verb, the particle 咯 lo3, four particles closing a clause as CantoCaptions' table reads them: 嚕 lu3), and digits
   read as Hong Kong speech says them (`langs/yue_numbers.py`: 2個 "two of them" as 兩個) for the reading and the
   aligner, the text keeping its digits.
 - **A film's tracks**: an audio track tagged only Chinese is Cantonese when its title says so (粤语); a Chinese

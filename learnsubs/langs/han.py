@@ -67,9 +67,11 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"(?<![體派星科直院母父旁嫡世水])系(?![統列數譜])", "係"),  # "to be"; 系統 體系 "system", 系列 "series" kept
     (r"(?<![聯維牽])繫(?![鞋帶])", "係"),  # "to be"; 聯繫 "contact", 繫鞋帶 "tie shoelaces" kept
     ("\U00020BB6", "嗰"),  # 𠮶 "that"
-    # "look for": s2tw writes 搵, CantoCaptions 揾, as HKCanCor does (260 to none; UD, Tatoeba and HKEval write 搵). The
-    # rule was 揾 to 搵 until 2026-11-24. On the film-like lines word splitting is measured on, 揾 changed no count,
-    # though PyCantonese cut 揾|到 "found", 揾|人, 揾|吓 on 3 of them, where it keeps 搵到, 搵人, 搵吓 whole
+    # "look for": s2tw writes 搵, CantoCaptions 揾, as HKCanCor does (260 to none; UD, Tatoeba and HKEval write 搵): the
+    # one Hong Kong form of the conventions' "Character Variants" table taken (the rest is the owner's to decide). The
+    # rule was 揾 to 搵 until 2026-11-24. On the film-like lines word splitting is measured on (the film's words asked
+    # about the lines before respelling), 揾 changed no count, though PyCantonese cut 揾|到 "found", 揾|人, 揾|吓 on 3
+    # of them, where it keeps 搵到, 搵人, 搵吓 whole; the reference allows either
     ("搵", "揾"),
     (r"曬(?![太乾衫黑傷])", "晒"),  # "all, completely"; 曬太陽 "sunbathe" kept
     # "huh?" and "a bit"; "scare" kept after 驚 恐 威 and before what follows "scare" (我 "me", 一 in 嚇一跳 "gave a
@@ -101,18 +103,19 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
 # put one character for one, measured 2026-11-24 (work/cantonese-followups/conventions) on the three transcripts of
 # The Last Dance and Another World, HKCanCor, UD Cantonese-HK and wider text (WSYue-eval, Tatoeba, HKEval,
 # rime-cantonese), every hit read up to 50 a rule: none of these replaced a different word, none changed a reading
-# (ToJyutping reads both forms alike; but 唔單隻, s2tw's 隻 zek3, becomes 止 zi2), and none occurs in the film-like
-# lines word splitting is measured on. None occurs in the three transcripts either: Qwen writes the conventions'
-# form already, or neither. Left out: 俾 to 畀 "give" (PyCantonese glued 畀 to its neighbours, 2 more film-like lines
-# cut wrong in each of two askings), 宜家 to 而家 "now" (宜家 is also IKEA), 依家 to 而家 and 姐係, 啫係, 唧係 to 即係
-# "that is" (read ji1 and ze1 or zek1, as said, where the conventions' forms read ji4 and zik1; 家姐係 "elder sister
-# is", 啫係嘛 the particle then "right?"), 她 to 他 and 妳, 您 to 你 (in names: 宜妳內衣, 您好地中海餐廳), 渠 to 佢
-# (渠道 "channel"), and the rows that depend on the word (搞 or 攪: 攪拌 "stir"; 抖 or 唞: 發抖 "tremble"; 便 or 邊,
-# 督 or 篤, 只不過 or 之不過).
+# (ToJyutping reads both forms alike; but 唔單隻, s2tw's 隻 zek3, becomes 止 zi2), and none occurs in the film-like lines
+# word splitting is measured on. The aligner's letters change for some (剩 sheng to 淨 jing, 地 di to 哋 die, 搞 gao to 攪
+# jiao): not measured. Each only in its word, and guarded, with no real case seen, against 過剩係 "surplus is", 思惟有
+# "thinking has", 打搞笑牌 "play the comedy card", 傾計策. None occurs in the three transcripts either: Qwen writes the
+# conventions' form already, or neither. Left out: 俾 to 畀 "give" (PyCantonese glued 畀 to its neighbours, 2 more
+# film-like lines cut wrong in each of two askings), 宜家 to 而家 "now" (宜家 is also IKEA), 依家 to 而家 and 姐係, 啫係, 唧係 to 即係
+# "that is" (read ji1 and ze1 or zek1, as said, where the conventions' forms read ji4 and zik1; 家姐係 "elder sister is",
+# 啫係嘛 the particle then "right?"), 她 to 他 and 妳, 您 to 你 (in names: 宜妳內衣, 您好地中海餐廳), 渠 to 佢 (渠道 "channel"), and the rows
+# that depend on the word (搞 or 攪: 攪拌 "stir"; 抖 or 唞: 發抖 "tremble"; 便 or 邊, 督 or 篤, 只不過 or 之不過).
 SPELLINGS = tuple((re.compile(pattern), replacement) for pattern, replacement in (
     (r"(?<=唔)駛", "使"),  # 唔使 "no need" (HKCanCor 120 to none; Tatoeba, HKEval, rime 36 hits)
-    (r"剩(?=係)", "淨"),  # 淨係 "only" (HKCanCor 63 to 2)
-    (r"(?<=傾)計(?![劃畫])", "偈"),  # 傾偈 "chat" (HKCanCor 13 to 4); 傾計劃 "discuss the plan" kept
+    (r"(?<!過)剩(?=係)", "淨"),  # 淨係 "only" (HKCanCor 63 to 2); 過剩係 "surplus is" kept
+    (r"(?<=傾)計(?![劃畫策])", "偈"),  # 傾偈 "chat" (HKCanCor 13 to 4); 傾計劃 "discuss the plan", 傾計策 kept
     ("癐", "攰"),  # "tired" (HKCanCor 6 to 1)
     ("喐", "郁"),  # "move" (HKCanCor 13 to none)
     ("㩒", "撳"),  # "press" (HKCanCor 17 to none)
@@ -121,8 +124,8 @@ SPELLINGS = tuple((re.compile(pattern), replacement) for pattern, replacement in
     (r"(?<=唔)只|(?<=唔單)[只隻]", "止"),
     (r"衹(?=係)|(?<!神)祇(?=係)", "只"),  # 只係 "only" (UD 5 祇係, all "only"); 神祇係 "a deity is" kept
     ("証", "證"),  # "proof, certificate" (HKCanCor 16 to 8)
-    (r"惟(?=有)", "唯"),  # 唯有 "can only"
-    (r"(?<=打)搞", "攪"),  # 打攪 "disturb" (打攪晒 "sorry to bother you")
+    (r"(?<!思)惟(?=有)", "唯"),  # 唯有 "can only"; 思惟有 "thinking has" kept
+    (r"(?<=打)搞(?!笑)", "攪"),  # 打攪 "disturb" (打攪晒 "sorry to bother you"); 打搞笑牌 "play the comedy card" kept
 ))
 _GLOSSED = (CANTONESE[3], *SPELLINGS)
 

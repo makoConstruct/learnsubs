@@ -646,27 +646,38 @@ told one would have fired on up to 57% of a language's batches, mostly over fine
 
 **CantoCaptions' conventions** (2026-11-24, `work/cantonese-followups/conventions/`, its `report.md` for every table).
 The conventions of the CantoCaptions subtitle project (ATTRIBUTIONS.md) were measured, each candidate on the three
-transcripts (The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s; 2,433 Han characters), HKCanCor,
-UD Cantonese-HK and, for hazards, WSYue-eval, Tatoeba, HKEval and rime-cantonese's word lists, every hit read up to 50
-a rule. A rule was kept only where it replaced no different word, changed no reading, and left word splitting no worse
+transcripts (The Last Dance 550–850 s and 2153–2453 s, Another World 760–1060 s; 2,433 Han characters), HKCanCor, UD
+Cantonese-HK and, for hazards, WSYue-eval, Tatoeba, HKEval and rime-cantonese's word lists, every hit read up to 50 a
+rule. A rule was kept only where it replaced no different word, changed no reading, and left word splitting no worse
 on the film-like lines (lines cut wrong 38 and 33 in two askings, leniently 22 and 19, UD F1 88.8 and 89.0, all
-unchanged). Adopted:
+unchanged). That splitting was measured with the film's own words (the vocabulary step's answers) taken from the lines
+before respelling, the cached answers of two askings, the lines then respelt and cut; in production the step is asked
+about the respelt transcript, which was not measured (it would be paid). There 揾 changed three film-like lines' cuts
+and no count: 揾到 "found", 揾人 "find someone" and 揾吓 "look a bit" are now cut in two, as the reference allows. Adopted:
 
 - In a transcript (`yue.heard`) and wherever simplified Cantonese is made traditional (`han.to_hant(...,
   cantonese=True)`: a simplified Cantonese source's or translation's traditional rendering, a simplified Cantonese
   translation's word glosses), and in a Cantonese gloss's lines and word glosses after their checks, the word glosses'
   labels mended first (`han.cantonese_spellings`; no label the notes tell holds a character it changes): 揾 "look for",
-  where rule 4 wrote 搵, and 12 rules of one-for-one spellings (`han.SPELLINGS`): 唔使 "no need", 淨係 "only", 傾偈 "chat"
-  (not in 傾計劃 "discuss the plan"), 攰 "tired", 郁 "move", 撳 "press", 爹哋 "daddy", 唔止 and 唔單止 "not only", 只係 "only" (not
-  in 神祇 "deity"), 證, 唯有 "can only", 打攪 "disturb". On the three transcripts they change 0, 2.3 and 2.4 characters per
-  1,000 (only 揾, 4 times); 0.13 per 1,000 on HKCanCor, 0.97 on UD; no reading, no line's length, no character the
-  site's text-language check counts for Cantonese. (One reading does change where it fires: `s2tw` makes 唔单只 唔單隻, the
-  measure word zek3, which the rule makes 唔單止 zi2; it occurs in none of those texts, twice in WSYue-eval.)
-- Readings: 㗇 gaa5, 嚱 he2, 哩 le5, 嚛 lok3, 嚕 lu3 where one closes a clause and no lexicon word holds it (ToJyutping
-  read another syllable: 哩 li1, 嚕 lou1). On E7's references only 哩 occurs so: 2 readings made right of 161,045
-  HKCanCor characters, none made wrong. None occurs in the three transcripts. The table's other 21 disagreements with
-  ToJyutping (嗎 maa1 for maa5, 呀 aa3 for aa4, 呢 ne1 for le1...) differ by tone or by n and l and are left: a
-  recogniser writes no tone.
+  where rule 4 wrote 搵, the one Hong Kong form of the conventions' "Character Variants" table adopted (the rest of
+  that table is left to the owner, below), and 12 rules of one-for-one spellings from their "Other Required" table
+  (`han.SPELLINGS`): 唔使 "no need", 淨係 "only", 傾偈 "chat", 攰 "tired", 郁 "move", 撳 "press", 爹哋 "daddy", 唔止 and 唔單止 "not
+  only", 只係 "only", 證, 唯有 "can only", 打攪 "disturb", each only in its word (not in 駕駛 "drive", 剩低 "left over", 地祇
+  "earth god", 惟妙惟肖 "lifelike", 搞掂 "sorted", nor 傾計劃 "discuss the plan", 神祇係 "a deity is", and, guarded with no real
+  case seen, 過剩係 "surplus is", 思惟有 "thinking has", 打搞笑牌 "play the comedy card", 傾計策 "discuss a stratagem"). On the
+  three transcripts they change 0, 2.3 and 2.4 characters per 1,000 (only 揾, 4 times); 0.13 per 1,000 on HKCanCor,
+  0.97 on UD; no reading, no line's length, no character the site's text-language check counts for Cantonese. (One
+  reading does change where it fires: `s2tw` makes 唔单只 唔單隻, the measure word zek3, which the rule makes 唔單止 zi2; it
+  occurs in none of those texts, twice in WSYue-eval.) The letters the aligner is given change for some pairs (剩 sheng
+  to 淨 jing, 地 and 啲 di to 哋 die, 搞 gao to 攪 jiao, 祇 qi to 只 zhi, and 攰 gets gui where 癐 had none): rare, and not
+  measured.
+- Readings: 㗇 gaa5, 嚱 he2, 嚛 lok3, 嚕 lu3 where one closes a clause and no lexicon word holds it (ToJyutping read
+  another syllable: 嚛 huk1, 嚕 lou1). None of the four occurs in E7's references or the three transcripts, so E7's
+  accuracy is unchanged (0 of its readings changed). 哩 le5 (ToJyutping li1) was measured and withdrawn: HKCanCor
+  writes 哩 for 呢 "this" (921 of 923 read ni1), and "this" closes a clause too (最後哩， "the last... this,", 哩吓點算？ "what
+  now?"); of 161,045 HKCanCor characters it changed 4 readings, 2 made right and 2 made wrong (with n and l taken as
+  one), so it gained nothing. The table's other 22 disagreements with ToJyutping (嗎 maa1 for maa5, 呀 aa3 for aa4, 呢
+  ne1 for le1...) differ by tone or by n and l, or are 哩, and are left: a recogniser writes no tone.
 
 Left out, and why: 俾 to 畀 "give", 10 of the 14 changes the candidates would have made on the transcripts.
 PyCantonese glues 畀 to its neighbours (畀張紙巾 "give a tissue" one word): 2 more film-like lines cut wrong in

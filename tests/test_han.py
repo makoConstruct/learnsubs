@@ -280,6 +280,14 @@ class CantoCaptionsSpellingsTest(unittest.TestCase):
         for line in ("俾我", "依家", "她", "妳", "渠道"):
             self.assertEqual(han.to_hant(line, cantonese=True), line)
 
+    def test_each_spelling_only_in_its_word(self):
+        # what each lookaround keeps (CantoCaptions' rows are words, not characters): "drive", "left over", "earth
+        # god", "only have", "thinking", "lifelike", "sorted"; and the collisions a review made up: "surplus is",
+        # "thinking has", "play the comedy card", "discuss a stratagem"
+        for line in ("驾驶", "剩低", "地祇", "衹有", "思惟", "惟妙惟肖", "搞掂", "过剩系", "思惟有", "打搞笑牌", "倾计策"):
+            with self.subTest(line):
+                self.assertEqual(han.to_hant(line, cantonese=True), OpenCC("s2tw").convert(line).replace("系", "係"))
+
     def test_a_gloss_gets_the_spellings_alone(self):
         # Rule 4 and SPELLINGS, nothing of s2tw or the other rules: a simplified character, 系 "system" stay
         self.assertEqual(han.cantonese_spellings("佢搵我傾計"), "佢揾我傾偈")  # "he came to me for a chat"

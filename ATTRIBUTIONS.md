@@ -77,7 +77,7 @@ its licence asks for.
 
 - What: the conventions for written Cantonese of the CantoCaptions subtitle project, followed as facts of spelling and
   reading, as reference only: the spellings a Cantonese transcript and a Cantonese gloss are given (揾 "look for", 唔使
-  "no need", 傾偈 "chat": `langs/han.py` CANTONESE rule 4 and SPELLINGS), the readings of five sentence-final particles
+  "no need", 傾偈 "chat": `langs/han.py` CANTONESE rule 4 and SPELLINGS), the readings of four sentence-final particles
   from its particle table (`langs/yue.py` _PARTICLES), the spellings of the site's Cantonese catalogue (畀, 揾, 下), and
   its notes on how the particles differ, read when the Cantonese word-gloss notes were written. No text and no
   subtitles of it are copied or shipped.
