@@ -398,6 +398,8 @@ def _particles(text: str) -> tuple[set[str], set[str]]:
         after = text[i + 1:i + 2]
         if after and not (after in _CLAUSE_END or after in _TABLE - {"下", "罷"}):
             continue
+        if after == c and text[i + 2:i + 3] and not (text[i + 2] in _CLAUSE_END or text[i + 2] in _TABLE):
+            continue  # doubled inside a word: 啦啦隊 "cheerleaders"
         j = i - 1
         while j >= 0 and text[j] in _TABLE:
             j -= 1
@@ -405,7 +407,7 @@ def _particles(text: str) -> tuple[set[str], set[str]]:
     return said, cried
 
 
-def _spelt(syllable: str) -> set[str]:
+def _romanisations(syllable: str) -> set[str]:
     """How a romanised particle of this toneless syllable is written in an English gloss: as it is, aa as a (laa la),
     z as j (zaa ja), and a final vowel with h or r after it (me meh, lo lor, a ah)."""
     out = {syllable, syllable.replace("aa", "a")}
@@ -414,8 +416,8 @@ def _spelt(syllable: str) -> set[str]:
 
 
 # The spellings English has as words or sounds, counted only for their own particle (romanised, the second tier): each
-# with the particles of the table it spells (_spelt), but 下 and 罷, which are words too (等一下 "wait a moment").
-_SET_OFF = {w: frozenset(c for c in _TABLE - {"下", "罷"} if w in _spelt(_SYLLABLE[c]))
+# with the particles of the table it spells (_romanisations), but 下 and 罷, which are words too (等一下 "wait a moment").
+_SET_OFF = {w: frozenset(c for c in _TABLE - {"下", "罷"} if w in _romanisations(_SYLLABLE[c]))
             for w in ("ah", "ha", "hah", "la", "lo", "lor", "wa", "ja", "meh")}
 # Sounds a gloss writes for a cry, drawn out or not, after which one of those is the cry repeated ("Oh, ah, ah.",
 # "Ahh, ah, ah...", "Nn ah!")
@@ -437,18 +439,23 @@ def romanised(source: str, gloss: str) -> list[str]:
     said, cried = _particles(source)
     if not said:
         return []
-    out, prev = [], None
-    for m in _TOKEN_IN_GLOSS.finditer(gloss):
-        word, last = m.group(), prev
-        prev = word.lower()
-        if _TONED.fullmatch(word.lower()):
-            out.append(word.lower())
+    out = []
+    tokens = list(_TOKEN_IN_GLOSS.finditer(gloss))
+    for k, m in enumerate(tokens):
+        word = m.group()
+        last = tokens[k - 1].group().lower() if k else None
+        following = tokens[k + 1].group() if k + 1 < len(tokens) else None
+        before, after = gloss[:m.start()].rstrip(), gloss[m.end():].lstrip()
+        # a mark or the line's end after it; an apostrophe only with no letter after it (the aa’s sound)
+        end = (not after or after[0] in ",.?!…;:)\"”~" or (after[0] in "’'" and not after[1:2].isalpha())
+               or (after[0] in "-–—" and not after[1:2].isalnum()))
+        if _TONED.fullmatch(word):  # in lower case, closing a clause or before another ("gaa3 laa3"): not LO3, Bo3
+            if end or following is not None and _TONED.fullmatch(following) and gloss[m.end():tokens[k + 1].start()].isspace():
+                out.append(word)
             continue
         if word not in _ROMANISED and word not in _SET_OFF:
             continue
-        before, after = gloss[:m.start()].rstrip(), gloss[m.end():].lstrip()
         first = not re.search(r"[A-Za-z0-9]", before) or before[-1] in "-–—!?" or (before[-1] == "." and before[-2:] != "..")
-        end = not after or after[0] in ",.?!…;:)\"”’~" or (after[0] in "-–—" and not after[1:2].isalnum())
         if not end or first:
             continue
         if word in _ROMANISED:
@@ -457,7 +464,9 @@ def romanised(source: str, gloss: str) -> list[str]:
         own = _SET_OFF[word]
         if not own & said or own & cried or last in _SOUNDS or _SOUND.fullmatch(last or ""):
             continue
-        rest = after.lstrip(",.?!…;:)\"”’~ ")
+        if word in (last, (following or "").lower()):  # a sound repeated: singing, laughing ("la, la, la", "ha, ha")
+            continue
+        rest = after.lstrip(",.?!…;:)\"”’'~ ")
         called = (before[-1:].isalpha() and last is not None and last != "i" and gloss[:m.start()].endswith(" ")
                   and re.search(r"(?:^|[^A-Za-z])[A-Z][a-z]*\s*$", before) and (not rest or rest[0] in "-–—"))
         if before.endswith(",") or called:

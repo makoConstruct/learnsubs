@@ -721,8 +721,14 @@ hah, la, lo, lor, wa, ja and meh, each only where the line has the particle it s
 (走啊！啊！); in the gloss in lower case, closing a clause, set off by a comma or right after a name called and closing
 the line or turn ("Kenji ah"), never first, nor after a sound ("Oh, ah, ah.", "Ahh, ah"). On every saved English
 gloss of Cantonese lines (5,196 by then) it fires on 132 lines, every one a romanised particle (ah 93, la 17, lo 9, ha
-8, meh 4, hah 2, ja 2, wa 1); "the King, he" is no spelling of it. On the film's run it leaves 2 of 17 lines: a cry
-glossed as a cry ("Ah, oh, oh, ah, go!") and "Mm, Kinji la. Aai,", a name mid-line, which no rule here takes. As a
+8, meh 4, hah 2, ja 2, wa 1); "the King, he" is no spelling of it, and "Mm, Kinji la. Aai," (a name mid-line) is
+taken by no rule here. Run on the whole film again with it (2026-11-24, `film_gloss.out`): by `yue.romanised` the
+check fires on 4 of 1,241 subtitle lines and 6 of 1,251 transcript lines, against 95 and 20 of job.4's glosses; by the
+line-by-line count, 108 lines became 3 and 32 became 7 (not counting cries glossed as cries, "Ah, oh, oh, ah, go!"),
+for 25 more requests, 3 batches in each source kept after 4 asks (the transcript's 7 lines all "..., ah"). A tone
+digit counts only on a syllable in lower case that closes a clause or stands before another ("gaa3 laa3"): all 66
+such tokens in the saved glosses do (11 distinct; 54 closing a clause, 12 before another), and a code or name that
+spells one ("LO3", "Bo3") does not. As a
 base rate, the same test with every particle granted fires on 101 of the 26,838 English glosses of other languages:
 81 Mandarin lines, its own romanised particles ("Daughter, ah"), and 20 with "ah" set off as a speaker's filler in
 Korean and Russian talks ("So, ah, ..."); none in Japanese.

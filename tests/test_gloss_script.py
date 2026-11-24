@@ -578,7 +578,20 @@ class RomanisedParticleTest(unittest.TestCase):
                 ("呢度好貴㗎", "the gaa thing is expensive", []),    # nor inside one
                 ("我係阿嘉啊", "I'm Ah Gaa", []),                   # nor a name
                 ("我哋走", "We go, gaa", []),                       # nor where the line has no particle
-                ("啊！", "Aa!", [])):                               # a cry is no particle
+                ("啊！", "Aa!", []),                                # a cry is no particle
+                ("呢度好貴㗎", "- gaa, it's expensive here", []),     # nor a turn's first word in lower case
+                ("呢度好貴㗎", "It's expensive here. gaa", []),       # nor a sentence's
+                ("呢度好貴㗎", "The aa’s sound is long", []),         # an apostrophe before a letter ends no clause
+                ("呢度好貴㗎", "The aa's sound is long", []),
+                ("呢度好貴㗎", "It's expensive here, gaa’", ["gaa"]),  # one closing the line does
+                # a tone digit only on a syllable in lower case closing a clause or before another such syllable,
+                # not a code or a name that happens to spell one
+                ("呢度好貴㗎", "Which flight, LO3?", []), ("呢度好貴㗎", "Gate GE6, right?", []),
+                ("呢度好貴㗎", "It's a Bo3 match", []), ("呢度好貴㗎", "Model aa1 is broken", []),
+                ("佢係老闆嘛", "He's the boss, ge2?", ["ge2"]),
+                ("佢係啦啦隊", "She's a cheerleader, la", []),        # 啦啦隊 "cheerleaders": a word, no particle
+                ("佢係啦啦隊", "She's a cheerleader, laa", []),
+                ("佢係啦啦隊嚟㗎", "She's a cheerleader, gaa", ["gaa"])):
             with self.subTest(source=source, gloss=gloss_line):
                 self.assertEqual(yue.romanised(source, gloss_line), found)
 
@@ -603,6 +616,8 @@ class RomanisedParticleTest(unittest.TestCase):
                 ("走啊！啊！", "Go, ah!", []),                       # the source has a cry of that sound too
                 ("好痛啊", "It hurts, oh, ah!", []),                 # after a cry: a cry repeated
                 ("好痛啊", "It hurts! Ahh, ah", []), ("好痛啊", "It hurts, nn, ah", []),
+                ("佢唱歌啦", "He sings, la, la, la", []),            # a sound repeated: singing, laughing
+                ("好好笑吓", "That's funny, ha, ha", []),
                 ("我哋走", "We go, ah", []),                         # the source has no such particle
                 ("咪行囉", "Lo and behold, he went", []),
                 ("其實國王佢係咩", "Actually, the King, he", [])):   # not a spelling of this tier

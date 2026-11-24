@@ -59,8 +59,11 @@ sources, 2026-11-24), what was left was those English spellings (17 lines: "Kenj
 strong, wa!"), so they count too, but only for their own particle, set off by a comma or after a name called: "ah"
 only where the line has 啊, 吖 or 呀 after a word and no 啊 as a cry (走啊！啊！), never first nor after a sound
 ("Oh, ah, ah."). On every saved English gloss of Cantonese lines that fired on 132 of 5,196 lines, every one a
-romanised particle by the line-by-line count; it would have left the film 2 lines, a cry glossed as a cry and "Mm,
-Kinji la. Aai," (a name mid-line, left out: a rule for it would take "Kenji's here" too readily).
+romanised particle by the line-by-line count. A name mid-line ("Mm, Kinji la. Aai,") is left out: a rule for it
+would take "Kenji's here" too readily. Measured on the film again with both (2026-11-24): the check fired on 4 of
+1,241 subtitle lines and 6 of 1,251 transcript lines, where it fires on 95 and 20 of job.4's; by the line-by-line
+count 108 lines became 3 and 32 became 7 (not counting cries glossed as cries), at 25 more requests, with 3 batches
+in each source kept after 4 asks; the transcript's 7 are all "..., ah".
 """
 import asyncio
 import hashlib

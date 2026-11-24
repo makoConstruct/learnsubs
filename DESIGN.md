@@ -136,7 +136,7 @@ same characters, is also checked by cantonesedetect (`langs.judge_variety`), whi
 since the check errs on short lines. A gloss in Latin script with a Han character in a line (a particle or a word of
 the source copied, which a line mostly in Latin letters lets through) is asked again the same way, and the answer with
 the fewest such lines is kept; a word gloss of Han characters alone is asked again too (2026-11-24). A gloss of
-Cantonese or Mandarin lines, but into Chinese, is told that a sentence particle is grammar, never a filler to keep
+Cantonese or Mandarin lines, except one into Chinese, is told that a sentence particle is grammar, never a filler to keep
 romanised (`gloss.GRAMMAR`): told only to keep fillers, the model wrote "We made a promise, gaa maa" for 8.7% of
 Another World's subtitle lines; every other source's request is as it was. An English gloss of Cantonese lines that
 still writes one in a spelling no English word has (`yue.romanised`: "gaa", "laa", "zaa3" at a clause's end), or in

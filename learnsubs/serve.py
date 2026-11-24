@@ -129,9 +129,10 @@ ENGINES = {
     # file (zh.turns, kept beside src.srt by ingest.as_srt for the job that read the file: ingest.given_turns).
     # prompt-2: grammatical English in English word order, slang by its sense, names as names (a Taiwan gloss's people's
     # names in Chinese characters, never in Latin letters), a character's tics kept; 8 lines before a batch and 3 after
-    # it. prompt-3: a gloss of Cantonese or Mandarin lines, but into Chinese, is told a sentence particle is grammar,
-    # never to be romanised (gloss.GRAMMAR); every other source's requests are as they were. script-1: a Chinese batch with more characters only its other script writes (traditional for simplified) than
-    # only its own does is asked for again (langs.wrong_script, langs/han_scripts.json).
+    # it. prompt-3: a gloss of Cantonese or Mandarin lines, except one into Chinese, is told a sentence particle is
+    # grammar, never to be romanised (gloss.GRAMMAR); every other source's requests are as they were. script-1: a
+    # Chinese batch with more characters only its other script writes (traditional for simplified) than only its own
+    # does is asked for again (langs.wrong_script, langs/han_scripts.json).
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
     # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety). spell-yue-1: a
@@ -142,8 +143,10 @@ ENGINES = {
     # written as a romanised syllable that is no English word (gaa, laa, zaa3) is asked again the same way, the answer
     # with the fewest such lines kept after the fewest Han ones (gloss.particles, langs.yue.romanised). particles-2:
     # and one with ah, ha, la, lo, wa, ja or meh, each only for its own particle in the line, set off by a comma or
-    # after a name called
-    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-2",
+    # after a name called. particles-3: a tone digit only on a syllable in lower case closing a clause or before
+    # another (not LO3, Bo3), an apostrophe before a letter ends no clause, a sound repeated (la, la, la) is singing,
+    # and a particle's character doubled inside a word (啦啦隊 "cheerleaders") closes nothing
+    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
