@@ -573,13 +573,39 @@ class RomanisedParticleTest(unittest.TestCase):
                 ("佢係老闆嘛", "He's the boss gaa3 maa3", ["gaa3", "maa3"]),
                 ("佢係老闆嘛", "He's the boss, gaa", ["gaa"]),       # another particle's syllable: the line has one
                 ("我係阿嘉啊", "- It's me, Ah Gaa - Yes, aa", ["aa"]),  # a turn's end
-                ("一齊去啦", "Let's go together, la", []),          # English words and interjections stay to the prompt
-                ("你去邊啊", "Where are you going, ah?", []), ("係啊", "Yes, a", []), ("點算呢", "What now, ne?", []),
+                ("係啊", "Yes, a", []), ("點算呢", "What now, ne?", []),  # words the check leaves to the prompt
                 ("呢度好貴㗎", "Gaa, it's expensive here", []),      # never a clause's first word
                 ("呢度好貴㗎", "the gaa thing is expensive", []),    # nor inside one
                 ("我係阿嘉啊", "I'm Ah Gaa", []),                   # nor a name
                 ("我哋走", "We go, gaa", []),                       # nor where the line has no particle
                 ("啊！", "Aa!", [])):                               # a cry is no particle
+            with self.subTest(source=source, gloss=gloss_line):
+                self.assertEqual(yue.romanised(source, gloss_line), found)
+
+    def test_a_spelling_english_has_counts_only_for_its_own_particle_set_off(self):
+        # ah, ha, la, lo, wa, ja... are English words or sounds: one counts only where the same particle closes a
+        # clause of the source after a word, set off by a comma or after a name called, closing the gloss's clause.
+        from learnsubs.langs import yue
+        for source, gloss_line, found in (
+                ("等埋我啊", "Wait for me, ah", ["ah"]), ("你去邊啊", "Where are you going, ah?", ["ah"]),
+                ("一齊去啦", "Let's go together, la", ["la"]), ("咪行囉", "Then just go, lo.", ["lo"]),
+                ("咪行囉", "Then just go, lor", ["lor"]), ("好勁哇！", "So strong, wa!", ["wa"]),
+                ("一陣咋", "Just a moment, ja", ["ja"]), ("快啲走啦吓", "Hurry up and go, ha!", ["ha"]),
+                ("你唔信我咩？", "You don't believe me, meh?", ["meh"]),
+                ("阿明啊", "Ah Ming ah", ["ah"]),                     # after a name called, closing the line
+                ("- 阿明啊 - 乜嘢？", "- Ming ah - What?", ["ah"]),   # or the turn
+                ("呢度好貴㗎", "It's expensive here, ah", []),        # another particle's sound: not this tier
+                ("等埋我啊", "Wait for me ah", []),                  # not set off
+                ("等埋我啊", "the ah sound", []),                    # not closing a clause
+                ("嗯，阿明啦。唉，", "Mm, Ming la. Ai,", []),         # a name, but mid-line
+                ("啊，係你", "Ah, it's you", []),                    # first word (and a cry in the source)
+                ("等埋我啊", "- Wait for me - Ah!", []),             # a turn's first word
+                ("走啊！啊！", "Go, ah!", []),                       # the source has a cry of that sound too
+                ("好痛啊", "It hurts, oh, ah!", []),                 # after a cry: a cry repeated
+                ("好痛啊", "It hurts! Ahh, ah", []), ("好痛啊", "It hurts, nn, ah", []),
+                ("我哋走", "We go, ah", []),                         # the source has no such particle
+                ("咪行囉", "Lo and behold, he went", []),
+                ("其實國王佢係咩", "Actually, the King, he", [])):   # not a spelling of this tier
             with self.subTest(source=source, gloss=gloss_line):
                 self.assertEqual(yue.romanised(source, gloss_line), found)
 

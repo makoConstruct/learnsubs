@@ -140,8 +140,10 @@ ENGINES = {
     # han-1: a batch in Latin script with a Han character in a line is asked again, and the answer with the fewest
     # such lines is kept (langs.stray_han). particles-1: an English batch of Cantonese lines with a sentence particle
     # written as a romanised syllable that is no English word (gaa, laa, zaa3) is asked again the same way, the answer
-    # with the fewest such lines kept after the fewest Han ones (gloss.particles, langs.yue.romanised)
-    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-1",
+    # with the fewest such lines kept after the fewest Han ones (gloss.particles, langs.yue.romanised). particles-2:
+    # and one with ah, ha, la, lo, wa, ja or meh, each only for its own particle in the line, set off by a comma or
+    # after a name called
+    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-2",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's

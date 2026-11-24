@@ -709,11 +709,23 @@ zaa, maa, wo, wor, ge, gwa, gwaa, lok, zek, je (and ze, gaak, laak) at a clause'
 sentence's first word nor capitalised, in a line whose source has a particle, makes the batch asked again, and the
 answer with the fewest such lines is kept (`gloss.particles`, noted `gloss.particles`). Those spellings were chosen
 from the tokens of the 4,046 saved English glosses of Cantonese lines: none stood at a clause's end in a line without
-a particle, and none appeared in 26,838 English glosses of other languages; "ah", "a", "ha", "la", "lo", "me" and
-"ne" are English words or sounds, left to the prompt, and so is all of Mandarin, whose Pinyin particles all are. On
+a particle, and none appeared in 26,838 English glosses of other languages; all of Mandarin is left to the prompt,
+as its Pinyin particles are English words or sounds. On
 every saved English gloss of Cantonese lines it fired on no line without a romanised particle; on the 20 experiment
 batches, on none of the 8 clean ones in any wording, and under the committed sentence on one batch (9 lines in
 Jyutping with tone digits). One line asks again: none of the cases fired wrongly, and a batch costs about $0.0003.
+On the whole film under both (job.4's two sources, $0.025) 7 and 10 lines still held one, all in spellings English
+has: "Kenji ah", "..., lo.", "..., ha!", "So strong, wa!". So those count too, narrowly (`yue._SET_OFF`): ah, ha,
+hah, la, lo, lor, wa, ja and meh, each only where the line has the particle it spells (from the table: 啊 吖 呀 for
+"ah", 吓 for "ha", 啦 喇 for "la", 咯 囉 囖 for "lo") closing a clause after a word, and none of that sound as a cry
+(走啊！啊！); in the gloss in lower case, closing a clause, set off by a comma or right after a name called and closing
+the line or turn ("Kenji ah"), never first, nor after a sound ("Oh, ah, ah.", "Ahh, ah"). On every saved English
+gloss of Cantonese lines (5,196 by then) it fires on 132 lines, every one a romanised particle (ah 93, la 17, lo 9, ha
+8, meh 4, hah 2, ja 2, wa 1); "the King, he" is no spelling of it. On the film's run it leaves 2 of 17 lines: a cry
+glossed as a cry ("Ah, oh, oh, ah, go!") and "Mm, Kinji la. Aai,", a name mid-line, which no rule here takes. As a
+base rate, the same test with every particle granted fires on 101 of the 26,838 English glosses of other languages:
+81 Mandarin lines, its own romanised particles ("Daughter, ah"), and 20 with "ah" set off as a speaker's filler in
+Korean and Russian talks ("So, ah, ..."); none in Japanese.
 
 **Cantonese word glosses** (2026-11-24, `work/cantonese-followups/notes/`). Without notes, the word-gloss model gave
 Cantonese particles a bare "mood" or "particle" whatever they were: on The Last Dance 550–850 s, 54 and 61 of 93

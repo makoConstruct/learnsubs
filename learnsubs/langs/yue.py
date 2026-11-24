@@ -377,8 +377,9 @@ if set(_SYLLABLE) != _TABLE:
 # that may not last), each at a clause's end where its line had that particle / another particle / none: aa 45/2/0,
 # ga 21/3/0, gaa 18/0/0, laa 12/0/0, wo 4/0/0, ge 3/0/0, zaa 2/0/0, maa 2/0/0, zek 2/0/0, je 2/0/0, lok 0/2/0, gwa and
 # gwaa 0/1/0, wor 1/0/0 (and ze, gaak and laak, the table's other such syllables, unseen); in 26,838 English glosses
-# of Japanese, Mandarin, Korean, Russian, Hebrew and other lines, none of them anywhere. Left to the prompt, as English words or sounds a good gloss may end a clause with:
-# a, ah, aah, ha, hah, heh, la, lo, me, meh, ne, na, naa, nah, wa, waa, wah, gah, haa, ho, hoh, le, ja, ba, bo, tim.
+# of Japanese, Mandarin, Korean, Russian, Hebrew and other lines, none of them anywhere. English words or sounds a
+# good gloss may end a clause with are counted only for their own particle, set off (_SET_OFF: ah, ha, la, lo, wa,
+# ja, meh), or left to the prompt: a, aah, heh, me, ne, na, naa, nah, waa, wah, gah, haa, ho, hoh, le, ba, bo, tim.
 # Spelt with a tone digit, as the model did a whole batch once ("zaa3 maa3"), any syllable of the table is one.
 _ROMANISED = frozenset({"aa", "ga", "gaa", "laa", "zaa", "maa", "wo", "wor", "ge", "gwa", "gwaa", "lok", "zek", "je",
                         "ze", "gaak", "laak"})
@@ -386,9 +387,11 @@ _TONED = re.compile(f"(?:{'|'.join(sorted(_PARTICLE_SYLLABLES, key=len, reverse=
 _TOKEN_IN_GLOSS = re.compile(r"[A-Za-z]+[0-9]?")
 
 
-def _has_particle(text: str) -> bool:
-    """Whether a line has a sentence particle: a character of the table closing a clause (the line's end, a mark or
-    another particle after it) after a word, not a cry (啊！啊啊！ a scream, 嗱，"look,", 吓？ "huh?" alone)."""
+def _particles(text: str) -> tuple[set[str], set[str]]:
+    """The characters of the table a line has as sentence particles, each closing a clause (the line's end, a mark or
+    another particle after it) after a word, and those it has as cries, after nothing but marks and cries (啊！啊啊！ a
+    scream, 嗱，"look,", 吓？ "huh?" alone)."""
+    said, cried = set(), set()
     for i, c in enumerate(text):
         if c not in _TABLE:
             continue
@@ -398,31 +401,66 @@ def _has_particle(text: str) -> bool:
         j = i - 1
         while j >= 0 and text[j] in _TABLE:
             j -= 1
-        if j >= 0 and text[j].isalnum() and text[j] not in _CRIES:
-            return True
-    return False
+        (said if j >= 0 and text[j].isalnum() and text[j] not in _CRIES else cried).add(c)
+    return said, cried
+
+
+def _spelt(syllable: str) -> set[str]:
+    """How a romanised particle of this toneless syllable is written in an English gloss: as it is, aa as a (laa la),
+    z as j (zaa ja), and a final vowel with h or r after it (me meh, lo lor, a ah)."""
+    out = {syllable, syllable.replace("aa", "a")}
+    out |= {"j" + s[1:] for s in out if s.startswith("z")}
+    return out | {s + end for s in out if s[-1] in "aeiou" for end in "hr"}
+
+
+# The spellings English has as words or sounds, counted only for their own particle (romanised, the second tier): each
+# with the particles of the table it spells (_spelt), but 下 and 罷, which are words too (等一下 "wait a moment").
+_SET_OFF = {w: frozenset(c for c in _TABLE - {"下", "罷"} if w in _spelt(_SYLLABLE[c]))
+            for w in ("ah", "ha", "hah", "la", "lo", "lor", "wa", "ja", "meh")}
+# Sounds a gloss writes for a cry, drawn out or not, after which one of those is the cry repeated ("Oh, ah, ah.",
+# "Ahh, ah, ah...", "Nn ah!")
+_SOUNDS = frozenset({"er", "wow", "whoa", "hey", "oi", "aiya", "aiyah", "aiyo"})
+_SOUND = re.compile(r"a+h*|o+h*|u+h+|u+m+|e+h+|h*m+|n+|ny+a+h*|(?:h+[aeo]+)+h*|w+a+h*|a+i+|h+u+h+")
 
 
 def romanised(source: str, gloss: str) -> list[str]:
     """The tokens of an English gloss line that write a Cantonese sentence particle as a romanised syllable, where its
-    source line has a particle (_has_particle; any, as the model also wrote 𠸏 as "gwa" and 咯 as "lok"): a syllable of
-    the table with a tone digit (gaa3), anywhere; or one of _ROMANISED in lower case at a clause's end (before a mark,
-    a turn's dash or the line's end), never the first word of the line, a turn or a sentence. So "Gaa, ..." and a name
-    (Ah Gaa) are not, nor an English word or sound ("..., ah", "..., la"), which the prompt alone is left to keep out."""
-    if not _has_particle(source):
+    source line has a particle (_particles), in two tiers:
+    - a syllable of the table with a tone digit (gaa3), anywhere; or one of _ROMANISED in lower case at a clause's
+      end (before a mark, a turn's dash or the line's end), never the first word of the line, a turn or a sentence,
+      for any particle of the line, as the model also wrote 𠸏 as "gwa" and 咯 as "lok". So "Gaa, ..." and a name
+      (Ah Gaa) are not.
+    - a spelling English has as a word or sound (_SET_OFF: ah, ha, la, lo, wa, ja...) only where the line has that
+      same particle after a word and none of its sound as a cry (走啊！啊！), the token in lower case, closing a clause
+      of the gloss, set off by a comma ("Wait for me, ah") or right after a name called, closing the line or its turn
+      ("Kenji ah"), never first, nor after a sound ("Oh, ah, ah."). "Mm, Kenji la. Ai," (a name, mid-line) is not."""
+    said, cried = _particles(source)
+    if not said:
         return []
-    out = []
+    out, prev = [], None
     for m in _TOKEN_IN_GLOSS.finditer(gloss):
-        word = m.group()
+        word, last = m.group(), prev
+        prev = word.lower()
         if _TONED.fullmatch(word.lower()):
             out.append(word.lower())
             continue
-        if word not in _ROMANISED:
+        if word not in _ROMANISED and word not in _SET_OFF:
             continue
         before, after = gloss[:m.start()].rstrip(), gloss[m.end():].lstrip()
         first = not re.search(r"[A-Za-z0-9]", before) or before[-1] in "-–—!?" or (before[-1] == "." and before[-2:] != "..")
         end = not after or after[0] in ",.?!…;:)\"”’~" or (after[0] in "-–—" and not after[1:2].isalnum())
-        if end and not first:
+        if not end or first:
+            continue
+        if word in _ROMANISED:
+            out.append(word)
+            continue
+        own = _SET_OFF[word]
+        if not own & said or own & cried or last in _SOUNDS or _SOUND.fullmatch(last or ""):
+            continue
+        rest = after.lstrip(",.?!…;:)\"”’~ ")
+        called = (before[-1:].isalpha() and last is not None and last != "i" and gloss[:m.start()].endswith(" ")
+                  and re.search(r"(?:^|[^A-Za-z])[A-Z][a-z]*\s*$", before) and (not rest or rest[0] in "-–—"))
+        if before.endswith(",") or called:
             out.append(word)
     return out
 
