@@ -1,0 +1,284 @@
+"""The gloss of a Chinese or Cantonese film into a language in Latin letters writes the film's names one way: a table of
+the form each name takes is asked for once (three askings, a name's form the one two or three of them agree on), and
+each batch is told the rows of the names in its lines and its context lines. Without vocabulary.json, for a gloss in
+another script, and for every other source language, the requests are as they were. Made-up names and lines only."""
+import asyncio
+import contextlib
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import pysubs2
+
+from learnsubs import credentials, gloss, langs, trace
+
+# Made-up Cantonese lines: "Ah Ming's here", "fine", "nothing", "is it", "where's Big Head?", "let's go", "goodbye",
+# "bye bye"
+LINES = ["阿明嚟咗", "好", "冇嘢", "係咪", "大頭呢", "走啦", "再見", "拜拜"]
+VOCABULARY = {"names": [{"name": "阿明", "by": "model", "places": 1}, {"name": "大頭", "by": "model", "places": 1},
+                        {"name": "白雲鎮", "by": "model", "places": 0}]}  # 白雲鎮 "White Cloud Town": in no line
+
+
+def key(body):
+    return gloss.hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+def is_table(body) -> bool:
+    return body["messages"][0]["content"].startswith("These are names and terms")
+
+
+class Run:
+    """gloss_srt of `lines` from `source` into `target` with a vocabulary.json (or none), the provider answering the
+    table's askings with `tables` (by seed 0, 1, 2: a {name: form} answered as rows, a string answered as it is, an
+    Exception raised) and each batch with "g" lines; small batches (2 lines, 1 before, 1 after)."""
+
+    def __init__(self, lines=LINES, vocabulary=VOCABULARY, tables=(), source="yue", target="en", spelt_in=None,
+                 cache=None, offline=False):
+        self.bodies, self.printed = [], []
+        tables = list(tables)
+
+        async def post(client, sem, body, what):
+            self.bodies.append(body)
+            if is_table(body):
+                said = tables[body.get("seed", 0)]
+                if isinstance(said, Exception):
+                    raise said
+                content = said if isinstance(said, str) else json.dumps({"names": [[n, f] for n, f in said.items()]},
+                                                                        ensure_ascii=False)
+            else:
+                n = int(re.search(r"\.\.\.(\d+) strings", body["messages"][0]["content"])[1])
+                content = json.dumps({"lines": ["g"] * n})
+            return {"choices": [{"message": {"content": content}}], "usage": {"cost": 0.001}}
+
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as temp, \
+                patch.object(gloss, "CACHE", Path(cache or temp)), patch.object(gloss, "BATCH", 2), \
+                patch.object(gloss, "CONTEXT", 1), patch.object(gloss, "AFTER", 1), \
+                patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
+                patch.object(gloss, "post", post), contextlib.redirect_stdout(io.StringIO()) as out, \
+                trace.recording(Path(d)), (credentials.offline() if offline else contextlib.nullcontext()) as unsent:
+            subs = pysubs2.SSAFile()
+            for i, text in enumerate(lines):
+                subs.append(pysubs2.SSAEvent(start=1000 * i, end=1000 * i + 900, text=text))
+            subs.save(str(Path(d) / "src.srt"))
+            where = None
+            if vocabulary is not None:
+                where = Path(d) / "job" / "vocabulary.json"
+                where.parent.mkdir()
+                where.write_text(json.dumps(vocabulary, ensure_ascii=False))
+            lang = langs.in_script(langs.get(source), "Hant" if source == "yue" else None)
+            self.cost = asyncio.run(gloss.gloss_srt(Path(d), lang, target=target, vocabulary=where, spelt_in=spelt_in))
+            self.out = [e.text for e in pysubs2.load(str(Path(d) / "gloss.srt"))]
+            table = Path(d) / gloss.NAMES_FILE
+            self.table = json.loads(table.read_text()) if table.exists() else None
+            self.notes = [json.loads(x) for x in (Path(d) / "trace.jsonl").read_text().splitlines()] \
+                if (Path(d) / "trace.jsonl").exists() else []
+            self.unsent = dict(unsent) if offline else None
+            self.printed = out.getvalue().splitlines()
+        self.asked = [b for b in self.bodies if is_table(b)]
+        self.batches = [b for b in self.bodies if not is_table(b)]
+
+    def prompt(self, k):
+        return self.batches[k]["messages"][0]["content"]
+
+
+TOLD = "Keep the names of people and places as names, as English writes them."
+
+
+class DecidedTest(unittest.TestCase):
+    """A name's form: the one two or three askings agree on, compared with case, hyphens and spacing folded and
+    written as the first asking that has it; where all three differ, the first asking's. An asking that failed or
+    couldn't be read, or has no row for the name, counts for nothing."""
+
+    def decided(self, *askings):
+        return [(r["name"], r["form"], r["how"]) for r in gloss.names_decided(["阿明"], list(askings))]
+
+    def test_three_agree(self):
+        self.assertEqual(self.decided({"阿明": "Ah Ming"}, {"阿明": "Ah Ming"}, {"阿明": "Ah Ming"}),
+                         [("阿明", "Ah Ming", "3 of 3")])
+
+    def test_two_agree_written_differently(self):
+        self.assertEqual(self.decided({"阿明": "Ah Ming"}, {"阿明": "Ah-ming"}, {"阿明": "A Ming"}),
+                         [("阿明", "Ah Ming", "2 of 3")])
+        self.assertEqual(self.decided({"阿明": "A Ming"}, {"阿明": "ah ming"}, {"阿明": "Ah-Ming"}),
+                         [("阿明", "ah ming", "2 of 3")])  # the first asking that has it
+
+    def test_all_differ(self):
+        self.assertEqual(self.decided({"阿明": "Ah Ming"}, {"阿明": "Little Bright"}, {"阿明": "A-Ming"}),
+                         [("阿明", "Ah Ming", "first")])
+
+    def test_an_asking_that_counts_for_nothing(self):
+        self.assertEqual(self.decided(None, {"阿明": "Ah Ming"}, {"阿明": "Ah Ming"}), [("阿明", "Ah Ming", "2 of 3")])
+        self.assertEqual(self.decided(None, {"阿明": "A Ming"}, {"阿明": "Ah Ming"}), [("阿明", "A Ming", "first")])
+        self.assertEqual(self.decided({}, None, {"阿明": "Ah Ming"}), [("阿明", "Ah Ming", "first")])
+        self.assertEqual(self.decided(None, None, None), [])
+
+    def test_an_answer_is_read_for_the_names_asked(self):
+        read = lambda content: gloss.names_read({"choices": [{"message": {"content": content}}]}, ["阿明", "大頭"])
+        self.assertEqual(read('{"names": [["阿明", "Ah Ming"], ["大頭", "Big Head"], ["別人", "Someone"]]}'),
+                         {"阿明": "Ah Ming", "大頭": "Big Head"})
+        self.assertEqual(read('{"names": {"阿明": " Ah Ming "}}'), {"阿明": "Ah Ming"})
+        for content in ("no", '{"names": [["別人", "Someone"]]}', '{"names": [["阿明", ""]]}', '{"lines": []}'):
+            with self.subTest(content):
+                self.assertIsNone(read(content))
+
+
+class NamesTest(unittest.TestCase):
+    ROWS = {"阿明": "Ah Ming", "大頭": "Big Head"}
+
+    def test_a_batch_is_told_the_rows_of_the_names_in_its_lines_and_context(self):
+        run = Run(tables=[self.ROWS] * 3)
+        today = Run(vocabulary=None)
+        self.assertEqual([len(run.asked), len(run.batches)], [3, 4])
+        said = lambda rows: f"{TOLD} This film writes its names and terms so: {rows}. Write each of them in that form every time. Write"
+        self.assertIn(said("阿明 → Ah Ming"), run.prompt(0))  # in its lines
+        self.assertIn(said("大頭 → Big Head"), run.prompt(1))  # in the line after it
+        self.assertIn(said("大頭 → Big Head"), run.prompt(2))  # in its lines
+        self.assertEqual(run.batches[3], today.batches[3])  # in the line before it: none, the request as it was
+        for k in range(3):
+            self.assertEqual(run.prompt(k).replace(said(re.search(r"so: (.*?)\. Write each", run.prompt(k))[1]),
+                                                   TOLD + " Write"), today.prompt(k))
+        self.assertEqual(run.out, today.out)
+
+    def test_the_table_is_written_traced_and_logged(self):
+        run = Run(tables=[self.ROWS, {"阿明": "Ah-Ming", "大頭": "Big Head"}, {"阿明": "A Ming", "大頭": "Big Head"}])
+        rows = [{"name": "阿明", "form": "Ah Ming", "how": "2 of 3"}, {"name": "大頭", "form": "Big Head", "how": "3 of 3"}]
+        self.assertEqual([{k: r[k] for k in ("name", "form", "how")} for r in run.table["names"]], rows)
+        self.assertEqual(run.table["names"][0]["askings"], ["Ah Ming", "Ah-Ming", "A Ming"])
+        (note,) = [n for n in run.notes if n["kind"] == "gloss.names"]
+        self.assertEqual(note["names"], rows)
+        self.assertIn("  gloss: 2 names given forms: 1 by 3 of 3 askings, 1 by 2 of 3 askings", run.printed)
+
+    def test_a_vocabulary_that_can_t_be_read_is_the_gloss_as_it_was(self):
+        today = Run(vocabulary=None)
+        run = Run(vocabulary={"names": "?"}, tables=[self.ROWS] * 3)
+        self.assertEqual((run.asked, run.batches, run.table), ([], today.batches, None))
+        self.assertTrue(any(line.startswith("  gloss: no names given forms: ") for line in run.printed))
+
+    def test_the_table_s_request(self):
+        run = Run(tables=[self.ROWS] * 3)
+        bodies = run.asked
+        self.assertEqual([b.get("seed") for b in bodies], [None, 1, 2])
+        self.assertEqual({k: v for k, v in bodies[0].items() if k != "messages"},
+                         {"model": gloss.MODEL, "response_format": {"type": "json_object"}, "temperature": 0,
+                          "max_tokens": 8000, **gloss.EXTRA})
+        text = bodies[0]["messages"][0]["content"]
+        self.assertIn("\n\n阿明: 阿明嚟咗\n大頭: 大頭呢\n\n", text)  # names no line holds aren't asked about
+        for said in ("1. A foreign name by its own spelling: a Japanese name written in Chinese characters by its "
+                     "Japanese reading (田中 as Tanaka), a Western one as its own language spells it (約翰 as John).",
+                     "2. A nickname, place, title or coined term made of ordinary words, by its meaning: 大頭 as Big Head, "
+                     "白雲鎮 as White Cloud Town, 三叔 as Third Uncle.",
+                     "romanised as Hong Kong names are spelt in English", "never Mandarin pinyin"):
+            self.assertIn(said, text)
+        mandarin = Run(lines=["老王来了"], vocabulary={"names": [{"name": "老王", "by": "model"}]}, source="zh",
+                       tables=[{"老王": "Old Wang"}] * 3).asked[0]["messages"][0]["content"]
+        self.assertIn("3. Any other name, such as a person's given name or surname, in pinyin without tone marks", mandarin)
+        self.assertIn("(约翰 as John)", mandarin)
+        self.assertNotIn("Hong Kong", mandarin)
+
+    def test_a_gloss_in_another_latin_language_is_asked_without_english_renderings(self):
+        text = Run(target="de", tables=[self.ROWS] * 3).asked[0]["messages"][0]["content"]
+        for english in ("Big Head", "White Cloud Town", "Third Uncle", "John", "Beautiful Bell", "in English"):
+            self.assertNotIn(english, text)
+        self.assertIn("1. A foreign name by its own spelling: a Japanese name written in Chinese characters by its "
+                      "Japanese reading (田中 as Tanaka), a Western one as its own language spells it.", text)
+        self.assertIn("2. A nickname, place, title or coined term made of ordinary words, by its meaning.", text)
+        self.assertIn("in German", text)
+
+    def test_a_gloss_in_another_script_has_no_table(self):
+        for target in ("ja", "ko", "ru", "zh"):
+            with self.subTest(target):
+                run, today = Run(target=target, tables=[self.ROWS] * 3), Run(target=target, vocabulary=None)
+                self.assertEqual((run.asked, run.batches, run.table), ([], today.batches, None))
+
+    def test_a_language_without_the_vocabulary_step_has_none(self):
+        # Japanese lines, a vocabulary.json beside them all the same
+        lines = ["明さん来た", "はい", "いいえ"]
+        run = Run(lines=lines, source="ja", vocabulary={"names": [{"name": "明", "by": "model"}]}, tables=[{"明": "Akira"}] * 3)
+        today = Run(lines=lines, source="ja", vocabulary=None)
+        self.assertEqual((run.asked, run.batches), ([], today.batches))
+
+    def test_no_usable_asking_is_the_gloss_as_it_was(self):
+        today = Run(vocabulary=None)
+        for tables in ([RuntimeError("down")] * 3, ["not json", "{}", '{"names": []}']):
+            with self.subTest(tables):
+                run = Run(tables=tables)
+                self.assertEqual((len(run.asked), run.batches, run.table), (3, today.batches, None))
+                self.assertIn("  gloss: no names given forms: no asking of their table could be used", run.printed)
+                self.assertFalse([n for n in run.notes if n["kind"] == "gloss.names"])
+
+    def test_one_asking_failed(self):
+        run = Run(tables=[RuntimeError("down"), self.ROWS, {"阿明": "A Ming", "大頭": "Big Head"}])
+        self.assertEqual([(r["form"], r["how"]) for r in run.table["names"]], [("Ah Ming", "first"), ("Big Head", "2 of 3")])
+        self.assertEqual(run.table["names"][0]["askings"], [None, "Ah Ming", "A Ming"])
+
+    def test_a_rewritten_name_is_keyed_by_what_the_lines_hold(self):
+        # A transcript's 阿名 rewritten as 阿明 everywhere, and 大肚 as 大頭 but for one line, which still holds it
+        lines = ["阿明嚟咗", "大頭呢", "大肚呢"]
+        vocabulary = {"names": [{"name": "阿名", "by": "model", "written": "阿明"},
+                                {"name": "大肚", "by": "model", "written": "大頭"}]}
+        run = Run(lines=lines, vocabulary=vocabulary, tables=[{"阿明": "Ah Ming", "大頭": "Big Head", "大肚": "Big Belly"}] * 3)
+        self.assertIn("\n\n阿明: 阿明嚟咗\n大頭: 大頭呢\n大肚: 大肚呢\n\n", run.asked[0]["messages"][0]["content"])
+        self.assertNotIn("阿名", run.asked[0]["messages"][0]["content"])
+        self.assertEqual([r["name"] for r in run.table["names"]], ["阿明", "大頭", "大肚"])
+
+    def test_a_name_the_translation_spells_in_the_gloss_s_language_is_not_asked_about(self):
+        lines = ["程大文来了", "老王呢"]  # "Cheng Dawen is here", "where's Old Wang?"
+        vocabulary = {"names": [{"name": "程大文", "by": "translation", "spelt": "Cheng Dawen", "places": 1},
+                                {"name": "老王", "by": "model", "places": 1}]}
+        run = Run(lines=lines, vocabulary=vocabulary, source="zh", spelt_in="en", tables=[{"老王": "Old Wang"}] * 3)
+        text = run.asked[0]["messages"][0]["content"]
+        self.assertNotIn("程大文", text)
+        self.assertEqual([(r["name"], r["form"], r["how"]) for r in run.table["names"]],
+                         [("程大文", "Cheng Dawen", "spelt"), ("老王", "Old Wang", "3 of 3")])
+        self.assertIn("This film writes its names and terms so: 程大文 → Cheng Dawen; 老王 → Old Wang.", run.prompt(0))
+        # spelt by French subtitles, for an English gloss: asked about, with their spelling
+        run = Run(lines=lines, vocabulary=vocabulary, source="zh", spelt_in="fr", tables=[{"程大文": "Cheng Dawen",
+                                                                                          "老王": "Old Wang"}] * 3)
+        self.assertIn("程大文: 程大文来了   (French subtitles: Cheng Dawen)", run.asked[0]["messages"][0]["content"])
+        # every name spelt: nothing asked
+        only = {"names": vocabulary["names"][:1]}
+        run = Run(lines=lines, vocabulary=only, source="zh", spelt_in="en")
+        self.assertEqual((run.asked, [(r["name"], r["how"]) for r in run.table["names"]]), ([], [("程大文", "spelt")]))
+
+    def test_an_offline_replay_finds_every_answer(self):
+        for tables in ([self.ROWS] * 3, [self.ROWS, "not json", {"阿明": "A Ming"}]):
+            with self.subTest(tables), tempfile.TemporaryDirectory() as cache:
+                paid = Run(tables=tables, cache=cache)
+                again = Run(tables=[RuntimeError("asked")] * 3, cache=cache)  # a paying rerun sends nothing
+                replay = Run(cache=cache, offline=True)
+                self.assertEqual((replay.table, replay.out, replay.unsent), (paid.table, paid.out, {}))
+                self.assertEqual((again.bodies, again.table), ([], paid.table))
+                self.assertEqual(replay.bodies, [])
+
+    def test_offline_an_asking_not_in_the_cache_is_counted(self):
+        with self.assertRaises(credentials.Offline):
+            Run(offline=True)
+
+
+class UnchangedTest(unittest.TestCase):
+    """Chinese and Cantonese batches with no names, and every other source, send the requests they did before (their
+    first requests' cache keys, as at 46a51667: gloss_batch of "line 0", "line 1", "line 2" into English)."""
+
+    def test_first_requests(self):
+        from test_gloss_script import GlossScriptTest, answer
+        case = GlossScriptTest()
+        for source, sent in (("zh", "b2f19622da9c0f9d"), ("yue", "a40b3d7b697196c5"), ("ja", "314f75e708d92646"),
+                             ("ko", "f7c092a715f3a5ef"), ("es", "292a9f2bc725b719")):
+            with self.subTest(source):
+                calls = case.batch("en", *[answer(["x", "y", "z"])] * 4, source=langs.get(source))[2]
+                self.assertEqual(key(calls[0])[:16], sent)
+
+    def test_a_film_whose_names_no_line_holds(self):
+        vocabulary = {"names": [{"name": "白雲鎮", "by": "model"}]}
+        for source in ("zh", "yue"):
+            with self.subTest(source):
+                run, today = Run(source=source, vocabulary=vocabulary), Run(source=source, vocabulary=None)
+                self.assertEqual((run.asked, run.batches, run.table), ([], today.batches, None))
+
+
+if __name__ == "__main__":
+    unittest.main()

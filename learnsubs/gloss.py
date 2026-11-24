@@ -64,6 +64,40 @@ would take "Kenji's here" too readily. Measured on the film again with both (202
 1,241 subtitle lines and 6 of 1,251 transcript lines, where it fires on 95 and 20 of job.4's; by the line-by-line
 count 108 lines became 3 and 32 became 7 (not counting cries glossed as cries), at 25 more requests, with 3 batches
 in each source kept after 4 asks; the transcript's 7 are all "..., ah".
+
+A gloss of Chinese or Cantonese lines into a language in Latin letters writes the film's names one way (names_covered,
+names_table, names_told). Told nothing of them, the model wrote each a batch at a time: on Another World's English
+gloss (job.5, 2026-11-25), 77.7% of the places of its names in the human subtitles' lines, and 83.9% in the
+transcript's, were in that name's commonest form, and 68 and 52 places in a Mandarin reading (古蘭 as "Gulan", 姜山
+"Keung Shan" as "Jiang Shan", 莫將軍 "General Mok" as "General Mo"); 健次 (Kenji) was also "Kinji" and "Jianci", 人鬼
+"human-ghost" also "people and ghosts". Link Click's names its English subtitles spell were written so at all 14
+places, and the one they don't, 朱总 (Boss Zhu), three ways. So a table of the form each name takes is asked for once a
+gloss, from the names of the job's vocabulary.json (vocab.film) its lines hold, keyed by what they hold (a transcript's
+name rewritten, by the form written), each shown with one or two of its lines; a name a translation in Latin letters
+spells in the gloss's own language takes that spelling unasked ("spelt"). The request (NAMES_ASK) says in what order
+to choose: a foreign name by its own spelling, a nickname, place, title or coined term of ordinary words by its
+meaning, any other name romanised as the film's language's names are (Cantonese as Hong Kong names are spelt, never
+Jyutping's letters or pinyin; Mandarin in pinyin), with examples from no film it was measured on, their renderings in
+English only for a gloss in English. Asked without that order, it wrote the transcript's names in Jyutping (31 forms
+with its letters: 賢叔叔 "Uncle Jin", 姜山 "Goeng Saan") and gave 7 of the 22 names both jobs hold the same form in both
+jobs' tables; with it, no such form and 17 (19 and 17 at two other seeds); shown the written-Chinese subtitles beside
+each line as well, it went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30
+and 57 of 67 names, and where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once,
+"Flower City" twice), so it is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case,
+hyphens and spacing folded), else the first's. An asking that fails or can't be read counts for nothing, and with
+none usable the gloss is asked as it was. Each batch is then told the rows of the names in its lines and context
+lines, after the prompt's sentence on names (NAMES_TOLD); one with none is asked as it was. On 12 batches of the
+subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's), every
+name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told nothing;
+told only the names' characters and how to write them, the Mandarin readings fell from 33 to 7 and 12 to 3, but the
+batches still disagreed; told the whole table, 89 of 138 lines of batches with few names were reworded, against 62
+told their own rows and 57 by a seed alone. Lines with a romanised particle stayed as they were (11, 3 and 0, against
+10, 2 and 0). The table still gives some names a Mandarin reading (古蘭 "Gulan", 彌山 "Mount Mi"), but one way
+throughout. It is written beside gloss.srt (NAMES_FILE) and traced (gloss.names: each name, its form, and how it was
+decided: "spelt", "3 of 3", "2 of 3" or "first"). Not covered: a gloss in another script (Chinese, Japanese, Korean,
+Cyrillic), and a job with no vocabulary.json, which only a job that made the source in the same run has (not one
+resumed after preemption, nor a gloss added to a stored source): their requests are as they were. Scratch:
+work/another-world-cc/fix2/t7/, which may not last.
 """
 import asyncio
 import hashlib
@@ -78,7 +112,7 @@ from . import langs, trace
 from .langs import han
 from .ingest import given_turns
 from .text import canon, load_cues
-from .credentials import is_offline, provider, sending
+from .credentials import Offline, is_offline, provider, sending
 
 # A dated snapshot, which won't change under its name. Chosen over deepseek-v4-flash on 2026-11-23 (work/gloss-model, six
 # films): about as good a line gloss, the word glosses of an English film for a Chinese viewer far more often in simplified
@@ -107,7 +141,7 @@ idiom, and don't add, drop or smooth over anything that is said: keep a speaker'
 tics (an ending a character puts on every line), romanised where {T} has no word for them.{grammar} But write every line as
 grammatical {T}, in {T} word order, with the articles, linking verbs and pronouns {T} needs where {L} leaves them out:
 "I was young", never "I young was". Translate greetings, slang and set phrases by what they mean where they are said,
-not word by word. Keep the names of people and places as names, as {T} writes them. Write the {T} in {S}.
+not word by word. Keep the names of people and places as names, as {T} writes them.{names} Write the {T} in {S}.
 
 The lines follow each other in one film: read them together, as a sentence can run on from one line to the next, and
 give a word the same sense throughout. Translate each line as one line of the gloss. In a line where turns start with
@@ -129,6 +163,165 @@ GRAMMAR_FROM = frozenset({"yue", "zh"})
 def grammar(lang, tr) -> str:
     """The sentence on particles for a gloss of `lang`'s lines into `tr` (GRAMMAR), or nothing."""
     return GRAMMAR.format(T=tr.name) if lang.code in GRAMMAR_FROM and tr.script not in ("Hans", "Hant") else ""
+
+
+# The film's names, one form each (module docstring): a table asked for once a gloss (NAMES_ASK, at each of
+# NAMES_SEEDS), and a batch told the rows of the names in its lines and context lines (NAMES_TOLD, after the prompt's
+# sentence on names). Only for a source with the vocabulary step (Lang.knowing: Chinese, Cantonese) glossed into a
+# language in Latin letters (names_covered). The table is written beside gloss.srt (NAMES_FILE).
+NAMES_FILE = "gloss.names.json"
+NAMES_SEEDS = (0, 1, 2)
+NAMES_ASK = """These are names and terms of a {L} film, listed by a program from its lines, each with one or two lines it is in{spelt_note}. A close {T} translation of the film's lines, for people learning {L}, will write each of them one way throughout. Give the form to write each in, in {T}, by the first of these that fits it:
+1. A foreign name by its own spelling: {foreign}.
+2. A nickname, place, title or coined term made of ordinary words, by its meaning{meant}.
+3. Any other name, such as a person's given name or surname, {roman}.{spelt_rule}
+Some entries may be no name at all, but a word the program misheard or took for one: give such an entry the {T} for what it is in its lines, never a romanisation of it.
+
+{items}
+
+Reply with JSON only: {{"names": [[entry, form], ...one row for each entry, in order...]}}"""
+NAMES_TOLD = " This film writes its names and terms so: {rows}. Write each of them in that form every time."
+# The three points' examples, by the script of the film's lines; the renderings in English only for a gloss in English
+# (a German gloss isn't told to write "Big Head"). None is a name of a film the table was measured on.
+_FOREIGN = ("a Japanese name written in Chinese characters by its Japanese reading (田中 as Tanaka), a Western one as "
+            "its own language spells it")
+_JOHN = {"Hant": " (約翰 as John)", "Hans": " (约翰 as John)"}
+_MEANT = {"Hant": ": 大頭 as Big Head, 白雲鎮 as White Cloud Town, 三叔 as Third Uncle",
+          "Hans": ": 大头 as Big Head, 白云镇 as White Cloud Town, 三叔 as Third Uncle"}
+_ROMAN = {"yue": "romanised as Hong Kong names are spelt in {written} (陳 as Chan, 張 as Cheung, 郭 as Kwok, 志明 as Chi "
+                 "Ming, 嘉欣 as Ka Yan, 美玲 as Mei Ling, never {meaning}): y where Jyutping writes j, ch where it "
+                 "writes z or c, never Jyutping's own spellings or tone digits, and never Mandarin pinyin",
+          "zh": "in pinyin without tone marks, as Mandarin names are written in {written} (王芳 as Wang Fang, 志明 as "
+                "Zhiming, 美玲 as Meiling, never {meaning})"}
+
+
+def names_covered(lang, tr) -> bool:
+    """Whether a gloss of `lang`'s lines into `tr` is told the film's names: a source with the vocabulary step, into a
+    language written in Latin letters."""
+    return getattr(lang, "knowing", None) is not None and tr.script == "Latn"
+
+
+def film_names(vocabulary: dict, texts: list[str]) -> list[dict]:
+    """vocabulary.json's names (vocab.film) as the lines `texts` hold them, each once, in its order: a transcript's
+    name rewritten (its "written") by that form, and by the form heard too where a line still holds it. Each
+    {"name", "spelt": as a Latin translation spells it, or None, "lines": the lines holding it}."""
+    out = {}
+    for n in vocabulary.get("names") or []:
+        for name in ([n["written"], n["name"]] if n.get("written") else [n["name"]]):
+            if name in out or not (lines := [t for t in texts if name in t]):
+                continue
+            out[name] = {"name": name, "spelt": n.get("spelt"), "lines": lines}
+    return list(out.values())
+
+
+def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int = 0) -> dict:
+    """The request for the table of the names `asked` (film_names'), at `seed`: each with the first line holding it
+    and its middle one, and its spelling by the translation (in `spelt_in`) where it has one."""
+    trn = langs.translation(spelt_in, allow_und=True).name if spelt_in else ""
+    items = []
+    for n in asked:
+        lines = n["lines"]
+        shown = [lines[0]] + ([lines[len(lines) // 2]] if len(lines) > 1 and lines[len(lines) // 2] != lines[0] else [])
+        items.append(f"{n['name']}: " + " | ".join(s.replace("\n", " ") for s in shown)
+                     + (f"   ({trn} subtitles: {n['spelt']})" if n["spelt"] else ""))
+    spelt = any(n["spelt"] for n in asked)
+    script = lang.script or langs.REGISTRY[lang.code].get("script") or "Hant"
+    english = tr.code == "en"
+    roman = _ROMAN.get(lang.code, "romanised as {L} names are usually written in Latin letters").format(
+        written="English" if english else "Latin letters", meaning="Beautiful Bell" if english else
+        "by what its characters mean", L=lang.name)
+    prompt = NAMES_ASK.format(
+        L=lang.name, T=tr.name, items="\n".join(items), roman=roman,
+        foreign=_FOREIGN + (_JOHN.get(script, _JOHN["Hant"]) if english else ""),
+        meant=_MEANT.get(script, _MEANT["Hant"]) if english else "",
+        spelt_note=f" and, where the film's {trn} subtitles spell it, their spelling" if spelt else "",
+        spelt_rule=f" Where the subtitles' spelling is given, keep it unless it is wrong in {tr.name}." if spelt else "")
+    return {"model": MODEL, "messages": [{"role": "user", "content": prompt}], "response_format": {"type": "json_object"},
+            "temperature": 0, "max_tokens": 8000, **EXTRA, **({"seed": seed} if seed else {})}
+
+
+def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
+    """An asking's answer: {name: form} for each of the names `asked` it gives a form ({"names": [[name, form], ...]},
+    or {name: form}); None when it gives none."""
+    try:
+        rows = json.loads(re.search(r"\{.*\}", res["choices"][0]["message"]["content"], re.S).group(0))["names"]
+        rows = rows.items() if isinstance(rows, dict) else [r for r in rows if isinstance(r, list) and len(r) == 2]
+        got = {name: form.strip() for name, form in rows if name in asked and isinstance(form, str) and form.strip()}
+    except Exception:
+        return None
+    return got or None
+
+
+def _folded(form: str) -> str:
+    return re.sub(r"[\s\-‐‑–]+", "", form).casefold()
+
+
+def names_decided(asked: list[str], askings: list[dict | None]) -> list[dict]:
+    """Each name's form from the table's askings (names_read's, None for one that failed or couldn't be read): the one
+    two or three of them agree on, compared with case, hyphens and spacing folded, written as the first asking that
+    has it ("3 of 3", "2 of 3"); where none agree, the first asking's that has one ("first"). [{"name", "form", "how",
+    "askings": each asking's form, or None}], for the names some asking gives a form."""
+    out = []
+    for name in asked:
+        forms = [(a or {}).get(name) for a in askings]
+        given = [f for f in forms if f]
+        if not given:
+            continue
+        counts = {}
+        for f in given:
+            counts[_folded(f)] = counts.get(_folded(f), 0) + 1
+        best = max(counts.values())
+        form = next(f for f in given if counts[_folded(f)] == best) if best > 1 else given[0]
+        out.append({"name": name, "form": form, "how": f"{best} of {len(askings)}" if best > 1 else "first",
+                    "askings": forms})
+    return out
+
+
+async def _asking(client, sem, body: dict, asked: list[str], tally: "Tally") -> dict[str, str] | None:
+    """One asking of the table, from the cache or the provider: what names_read makes of it, None for an answer that
+    can't be read or a request that failed. An answer is cached whatever it holds, so a replay decides as the run that
+    paid did; an offline run's request that isn't cached is counted and raised (credentials.sending)."""
+    path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
+    if path.exists():
+        res = json.loads(path.read_text())
+    else:
+        sending("gloss")
+        try:
+            res = await post(client, sem, body, "gloss names")
+        except Exception as e:
+            print(f"  gloss: an asking of the names' table failed: {e}", flush=True)
+            return None
+        tally.add(res)
+        path.write_text(json.dumps(res))
+    return names_read(res, asked)
+
+
+async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict, spelt_in: str | None,
+                      tally: "Tally") -> list[dict]:
+    """The film's names (film_names, of the gloss's lines `texts`) with the form each takes in the gloss: a name the
+    translation spells in the gloss's own language by that spelling ("spelt"), the others as the table's askings
+    decide (names_decided). [] when the film has none in its lines, or none of the askings could be used."""
+    names = film_names(vocabulary, texts)
+    given = [n for n in names if n["spelt"] and spelt_in == tr.code]
+    asked = [n for n in names if n not in given]
+    decided = []
+    if asked:
+        keys = [n["name"] for n in asked]
+        askings = await asyncio.gather(*(_asking(client, sem, names_request(lang, tr, asked, spelt_in, seed), keys, tally)
+                                         for seed in NAMES_SEEDS))
+        if not any(askings):
+            return []
+        decided = names_decided(keys, list(askings))
+    rows = {r["name"]: r for r in decided} | {n["name"]: {"name": n["name"], "form": n["spelt"], "how": "spelt"}
+                                              for n in given}
+    return [rows[n["name"]] for n in names if n["name"] in rows]
+
+
+def names_told(names: dict[str, str] | None, text: str) -> str:
+    """What a batch whose lines and context lines are `text` is told of the film's names (NAMES_TOLD): the rows of
+    those it holds, in the table's order; nothing when it holds none."""
+    rows = [(n, f) for n, f in (names or {}).items() if n in text]
+    return NAMES_TOLD.format(rows="; ".join(f"{n} → {f}" for n, f in rows)) if rows else ""
 
 
 # Where a supplied line gives a speaker's turn: a dash at a row's start ("- 근데 하영아\n- 응?", replay-e01-ko), or after
@@ -197,14 +390,16 @@ def particles(lang, tr, cues, lines) -> int:
     return sum(bool(yue.romanised(c.text.replace("\n", " "), line)) for c, line in zip(cues, lines))
 
 
-async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=()):
-    """tr: the langs.TrLang to translate into. before, after: the cues around them, shown as context."""
+async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(), names: dict[str, str] | None = None):
+    """tr: the langs.TrLang to translate into. before, after: the cues around them, shown as context. names: the
+    film's names and their forms (names_table), of which the batch is told those its lines and context lines hold
+    (names_told)."""
     oneline = lambda c: c.text.replace("\n", " ")
     context = ("Context, the lines just before:\n" + "\n".join(oneline(c) for c in before) + "\n\n") if before else ""
     after_text = ("\nContext, the lines just after:\n" + "\n".join(oneline(c) for c in after) + "\n") if after else ""
     body = {"model": MODEL, "messages": [{"role": "user", "content": PROMPT.format(
                 L=lang.name, T=tr.name, S=langs.script_name(tr), grammar=grammar(lang, tr), context=context, n=len(cues),
-                after=after_text,
+                after=after_text, names=names_told(names, "\n".join(oneline(c) for c in [*before, *cues, *after])),
                 lines="\n".join(f"{i}: {oneline(c)}" for i, c in enumerate(cues)))}],
             "response_format": {"type": "json_object"}, "temperature": 0, "max_tokens": 8000, **EXTRA}
     where = lambda b: CACHE / f"{hashlib.sha256(json.dumps(b, sort_keys=True).encode()).hexdigest()}.json"
@@ -294,18 +489,43 @@ async def gloss_batch(client, sem, lang, tr, before, cues, tally: Tally, after=(
         raise RuntimeError(f"gloss: {off}, {ANSWERS} times")
     if len(cues) > 1:  # the model keeps miscounting: smaller batches
         h = len(cues) // 2
-        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally, (cues[h:] + list(after))[:AFTER])
-                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally, after))
+        return (await gloss_batch(client, sem, lang, tr, before, cues[:h], tally, (cues[h:] + list(after))[:AFTER], names)
+                + await gloss_batch(client, sem, lang, tr, (before + cues[:h])[-CONTEXT:], cues[h:], tally, after, names))
     if unkept:
         sending("gloss")  # offline, and no answer for this line is in the cache: counted, and Offline raised
     raise RuntimeError(f"gloss: no usable answer for line {cues[0].text!r}")
 
 
+async def _names(client, sem, d: Path, lang, tr, cues, vocabulary: dict, spelt_in, tally) -> dict[str, str] | None:
+    """The film's names and their forms for the gloss in `d` (names_table), written to NAMES_FILE, traced and logged;
+    None when it has none, or no asking of their table could be used (the gloss is then asked as it was)."""
+    texts = [c.text for c in cues]
+    if not film_names(vocabulary, texts):
+        return None
+    rows = await names_table(client, sem, lang, tr, texts, vocabulary, spelt_in, tally)
+    if not rows:
+        print("  gloss: no names given forms: no asking of their table could be used", flush=True)
+        return None
+    (d / NAMES_FILE).write_text(json.dumps({"names": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    trace.note("gloss.names", names=[{k: r[k] for k in ("name", "form", "how")} for r in rows])
+    how = {}
+    for r in rows:
+        how[r["how"]] = how.get(r["how"], 0) + 1
+    said = {"spelt": "spelt by the translation", "first": "by the first asking"}
+    print(f"  gloss: {len(rows)} names given forms: " + ", ".join(
+        f"{n} {said.get(h, f'by {h} askings')}"
+        for h, n in sorted(how.items(), key=lambda x: ["spelt", "3 of 3", "2 of 3", "first"].index(x[0]))), flush=True)
+    return {r["name"]: r["form"] for r in rows}
+
+
 async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: str = "en",
-                    spend=lambda usd: None, region: str | None = None) -> float:
+                    spend=lambda usd: None, region: str | None = None, vocabulary: Path | None = None,
+                    spelt_in: str | None = None) -> float:
     """gloss.srt from src.srt, in language `target` (in the words of `region`, one of its `regions`, where given);
     supplied subtitles (tr.srt) are retained. Returns what it cost; spend is called with each request's cost as it is
-    paid."""
+    paid. vocabulary: the job's vocabulary.json (vocab.film), where it was made, whose names a gloss names_covered
+    writes one way (names_table; the table in NAMES_FILE, traced as gloss.names); spelt_in: the language of the
+    supplied translation whose spellings it holds."""
     tr = langs.translation(target, region=region)
     CACHE.mkdir(parents=True, exist_ok=True)
     cues = load_cues(d / "src.srt", turns(lang.clean, given_turns(d / "src.srt")))
@@ -315,13 +535,22 @@ async def gloss_srt(d: Path, lang, progress=lambda done, total: None, target: st
     async def one(k):
         nonlocal done
         out = await gloss_batch(client, sem, lang, tr, cues[max(0, k - CONTEXT):k], cues[k:k + BATCH], tally,
-                                cues[k + BATCH:k + BATCH + AFTER])
+                                cues[k + BATCH:k + BATCH + AFTER], names)
         done += len(out)
         progress(done, len(cues))
         return out
 
     base, token = provider()
     async with httpx.AsyncClient(timeout=180, base_url=base, headers={"Authorization": f"Bearer {token}"}) as client:
+        names = None
+        if names_covered(lang, tr) and vocabulary is not None and vocabulary.exists():
+            try:
+                names = await _names(client, sem, d, lang, tr, cues, json.loads(vocabulary.read_text(encoding="utf-8")),
+                                     spelt_in, tally)
+            except Offline:
+                raise
+            except Exception as e:  # the names never fail the gloss: it is asked as it was
+                print(f"  gloss: no names given forms: {type(e).__name__}: {e}", flush=True)
         parts = await asyncio.gather(*(one(k) for k in range(0, len(cues), BATCH)))
     lines = [s for p in parts for s in p]
     if tr.region is not None and tr.script == "Hant":

@@ -465,6 +465,26 @@ class VocabularyTest(Temp):
         self.assertIn("respelt: 林震，可真有你的。  ->  林真，可真有你的。", rows)
 
 
+class GlossNameTest(Temp):
+    """The form the gloss gave each of the film's names (gloss.names, gloss._names): one decision of the rule
+    gloss-name each, with how it was decided. Made-up names."""
+
+    def test_each_name_is_a_decision_with_its_form(self):
+        job = rich(self.run)
+        job.note("transcript", "gloss.names", names=[{"name": "阿明", "form": "Ah Ming", "how": "3 of 3"},
+                                                     {"name": "大頭", "form": "Big Head", "how": "2 of 3"},
+                                                     {"name": "程大文", "form": "Cheng Dawen", "how": "spelt"}])
+        job.write()
+        found = [d for d in query.decisions(self.read()) if d["rule"] == "gloss-name"]
+        self.assertEqual([(d["reason"], d["text"], d["translation"], d["values"], d["english"]) for d in found], [
+            ("3 of 3", "阿明", "gloss", {"form": "Ah Ming"}, ["Ah Ming"]),
+            ("2 of 3", "大頭", "gloss", {"form": "Big Head"}, ["Big Head"]),
+            ("spelt", "程大文", "gloss", {"form": "Cheng Dawen"}, ["Cheng Dawen"])])
+        self.assertNotIn("gloss.names", {d["rule"] for d in query.decisions(self.read())})  # not left to its kind's name
+        order = list(query.RULES)
+        self.assertLess(order.index("word"), order.index("gloss-name"))
+
+
 class RespeltByTranslationTest(Temp):
     """A Cantonese transcript's name written as its Chinese translation writes it (vocab.as_translated, heard_as), on
     a made-up film: 雲牙村 heard for the village 雲芽村, and 堅持 "persist" for 健次 (Kenji) left as heard; with the

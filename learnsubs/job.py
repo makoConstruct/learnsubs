@@ -769,9 +769,11 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 stage[0] = "gloss"
                 rep.stage("gloss")
                 trace.note("stage", id="gloss", state="active")
+                # The film's names, where step 1 found them in this run (vocab.film): a job resumed after preemption,
+                # or a gloss added to a stored source, has none, and its gloss is asked as it was
                 asyncio.run(gloss_srt(root, lang, lambda done, total: rep.stage("gloss", done=done, total=total),
                                       target=target, spend=lambda usd: rep.spend("gloss", usd, generated=True),
-                                      region=region))
+                                      region=region, vocabulary=d / "vocabulary.json", spelt_in=tr_language))
                 rep.stage("gloss", "done")
                 trace.note("stage", id="gloss", state="done")
 

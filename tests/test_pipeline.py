@@ -234,8 +234,9 @@ class PipelineTranslationsTest(unittest.TestCase):
             spend(0.004)
             return [None] * len(todo), 0.004
 
-        async def generate(directory, lang, progress, target="en", spend=None, region=None):
+        async def generate(directory, lang, progress, target="en", spend=None, region=None, vocabulary=None, spelt_in=None):
             self.glossed.append(target if region is None else (target, region))
+            self.names_from = (vocabulary, spelt_in)
             self.uploaded_at_gloss = list(uploaded)
             if "write" in fails:
                 raise fails["write"]
@@ -536,6 +537,8 @@ class PipelineTranslationsTest(unittest.TestCase):
     def test_job_without_target_glosses_and_scores_in_english(self):
         self.produce(english=True)
         self.assertEqual(self.glossed, ["en"])
+        # the film's names, where step 1 found them (vocab.film), and the language their spellings are in
+        self.assertEqual(self.names_from, (Path(self.tmp.name) / "job" / "vocabulary.json", "en"))
         self.assertEqual(self.scored, [("subtitles-en", "en", "English"), ("gloss-en", "en", "English")])
 
     def test_uploads_a_source_and_a_layer_for_each_of_its_translations(self):

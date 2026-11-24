@@ -1129,6 +1129,58 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
   ruled on by the owner (`work/chinese-varieties-4a/sdd/progress.md`).
 
+## Names in the gloss (2026-11-25)
+
+A gloss of Chinese or Cantonese lines into a language in Latin letters is told the film's names (`gloss.names_table`;
+scratch in `work/another-world-cc/fix2/t7/`, which may not last). Measured on the English gloss of Another World's run
+`awfull`, job.5, by the answer key of the names audit (39 names and terms) and every name of the jobs'
+`vocabulary.json` with 3 places or more:
+
+| | human subtitles' lines | transcript's lines |
+|---|---|---|
+| name places | 484 | 367 |
+| in the name's commonest form | 77.7% | 83.9% |
+| in a Mandarin reading (Gulan, Jiang Shan, General Mo, Uncle Xian) | 68 | 52 |
+| the name as an ordinary word (小鬼 Little Ghost as "kid") / mistranslated (人鬼 as "people and ghosts") | 5 / 3 | 4 / 8 |
+
+On Link Click S01E01 the names its English subtitles spell were written so at all 14 places; 朱总 (Boss Zhu), which
+they don't spell, was "Boss Zhu" 6 times, "President Zhu" and "Manager Zhu" 3 each. The word glosses of the gloss
+layer write a name as its line does (319 of 343 such words, 166 of 177, 27 of 27; most of the others are 鬼之芽 "ghost
+sprout" worded otherwise), so the line's form is theirs too.
+
+Prompt variants on 12 batches of the subtitles job (8 with the most names out of their commonest form, 4 with few), 4
+of the transcript's and 4 of Link Click's, each asked once ($0.021):
+
+| told | name places in one form (subtitles / transcript / Link Click) | Mandarin readings | lines of the few-name batches reworded |
+|---|---|---|---|
+| nothing (as before) | 84% / 100% / 75% | 33 / 12 | (a seed alone: 57 of 138) |
+| the names' characters, and how to write them | 86% / 94% / 75% | 7 / 3 | 56 |
+| the rows of a table for its names | 100% / 100% / 100% (the table's form) | 14 / 0 (the table's own) | 62 |
+| the whole table | 97% / 100% / 100% | 14 / 0 | 89 |
+
+Lines with a romanised particle: 10, 2 and 0 before; 11, 3 and 0 told their rows. The table's wording decides what
+the forms are ($0.004; 22 names both of the film's jobs list):
+
+| table wording | the same form in both jobs' tables | transcript forms in Jyutping's letters (j, z, c, eo, aa) |
+|---|---|---|
+| a sentence: romanise by how it is said in Cantonese (HK style, never pinyin), meaning for nicknames and terms | 7 | 31 ("Uncle Jin", "Goeng Saan", "Fa Sing") |
+| an order of preference with generic examples (foreign spelling; meaning; Hong Kong romanisation) | 17; 19 and 17 at seeds 1 and 2 | 0 |
+| the same, with the written-Chinese subtitles at each line shown | 2 | 40 |
+
+Asked three times, the order's wording agreed with itself on 23 of 30 and 57 of 67 names, and where it didn't, two of
+three nearly always had the better form (花城 "Fa Shing" once and "Flower City" twice; 天女 "Tin Nui" once and
+"Heavenly Maiden" twice), so the table is asked three times and a name takes what two agree on. Of the transcript's
+67 entries, by the audit's verdicts, 23 are real names, 31 mishearings of real ones (17 given English words, 14
+romanised) and 13 no name at all (7 English words, 6 romanised). Still in a Mandarin reading in the order's table:
+古蘭 "Gulan", 彌山 "Mount Mi", 段兄 "Brother Duan", 赫迪 "Hedi"; written one way throughout now.
+
+Who gets names: a new entry or source in Mandarin or Cantonese, glossed into a language in Latin letters, in the run
+that made its source (vocab.film wrote `vocabulary.json` in the job's directory). Not: a job resumed after preemption
+whose source was already published (its new directory has no vocabulary), and a gloss added later to a stored source
+(the layer keeps no names, and nothing survives from the job that made it). Open: those glosses are asked as before.
+Not covered either: a gloss into Chinese, Japanese, Korean or another script, and every source language without the
+vocabulary step, whose requests are byte for byte as they were.
+
 ## Per language
 
 What each spoken language uses and what was checked for it, as its record in `learnsubs/langs/languages.json` says

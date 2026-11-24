@@ -160,6 +160,22 @@ with all of this, 0 of 1,061 and 1 of 1,148 lines were left without word glosses
 1,736 and 8 of 1,610 such words were copied.
 `docs/language-support.md`, "Mandarin and Cantonese in both scripts", has the figures for all three.
 
+**A gloss writes the film's names one way** (2026-11-25, `gloss.names_table`). Told nothing of them, the model wrote
+each name a batch at a time: on Another World's English gloss 77.7% of the places of its names (the human subtitles'
+lines) and 83.9% (the transcript's) were in the name's commonest form, with 68 and 52 in a Mandarin reading ("Jiang
+Shan" for Keung Shan) and the coined term 人鬼 "human-ghost" also as "people and ghosts". So a gloss of Chinese or
+Cantonese lines into a language in Latin letters first asks once, three times over, for a table of the form each of
+the film's names takes (the job's `vocabulary.json`, keyed by what the lines hold), choosing in order: a foreign name
+by its own spelling, a nickname, place, title or term of ordinary words by its meaning, any other name romanised as
+names of the film's language are (Cantonese as Hong Kong names are spelt, never Jyutping's letters or pinyin). A
+name takes the form two of the three askings agree on, else the first's; one a Latin translation spells in the
+gloss's language takes that spelling. Each batch is then told the rows of the names in its lines and context lines,
+and a batch with none, every other source and every gloss in another script are asked as before. On the experiment's
+batches every name place came out in the table's form (all 132, 50 and 12 places). A failure of the table never fails the
+gloss: it is asked as before. The table is in the job's `translations/gloss.names.json` and its trace (`decisions`:
+`gloss-name`). Only a job that made its source in the same run has `vocabulary.json`: a job resumed after preemption
+and a gloss added to a stored source get no names (open; `docs/language-support.md`, "Names in the gloss").
+
 - The console (`/console`) shows spend by kind and lists the generations. It runs only locally
   (`npm run console` in `web/`, using `../env`); the admin functions it calls are internal-only.
 - The console lists every job (unfinished first) and holds the switches (`web/convex/settings.ts`): lock

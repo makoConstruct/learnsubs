@@ -79,7 +79,7 @@ class TurnsTest(unittest.TestCase):
     def test_the_gloss_is_asked_for_with_them(self):
         asked = []
 
-        async def batch(client, sem, lang, tr, before, cues, tally, after=()):
+        async def batch(client, sem, lang, tr, before, cues, tally, after=(), names=None):
             asked.extend(c.text for c in cues)
             return ["x"] * len(cues)
 

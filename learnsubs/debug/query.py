@@ -76,6 +76,9 @@ RULES = {
     "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict where its "
             "two askings agree (said), else by how common the characters at its edges are (vocab.judged, langs/zh.py "
             "GLUED)",
+    "gloss-name": "a name of the film's given the form a gloss in Latin letters writes it in: as the translation spells "
+                  "it, or as two or three of three askings of the names' table agree, else as the first one did "
+                  "(gloss.names_table)",
     "said": "a word aligned as the file's reading says it is said (ingest.source_words)",
     "written": "a word with a reading matched as written after all (align.align_said)",
     "guard": "a supplied line whose words were looked for again, held to its cue or off a neighbour (ctc/engine.py)",
@@ -349,7 +352,7 @@ def _transcript(r: Reading, v: str) -> list[dict]:
 
 def _vocabulary(r: Reading, v: str) -> list[dict]:
     """What was found of the film's own words before its lines were split (the trace's vocab.offset, vocab.names,
-    vocab.respelt and vocab.words)."""
+    vocab.respelt and vocab.words), and the form its gloss gave each name (gloss.names)."""
     out = []
     for note in r.notes(v, "vocab.offset"):
         out.append(decision("names-offset", v, text="the source's lines against the translation's",
@@ -383,6 +386,10 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
                          why=f"in: {flat(w.get('line'))}", values={k: w.get(k) for k in ("places", "said", "edge")})
             d["english"] = english_at(r, v, d["t0"], d["t1"])
             out.append(d)
+    for note in r.notes(v, "gloss.names"):
+        for n in note.get("names") or []:
+            out.append(decision("gloss-name", v, reason=n.get("how"), text=n.get("name", ""), translation="gloss",
+                                values={"form": n.get("form")}, english=[n["form"]] if n.get("form") else None))
     return out
 
 
@@ -471,7 +478,7 @@ KNOWN = {"stage", "check", "ingest.read", "sync.fit", "sync.map", "transcribe.ma
          "transcribe.joined", "align.said", "align.offsets", "align.guard", "align.written", "align.estimate",
          "source.frames", "pair.units", "pair.placement", "influence.merge", "influence.directions", "influence.raw",
          "influence.hosts", "wordgloss.written", "hybrid.code", "vocab.offset", "vocab.names", "vocab.respelt",
-         "vocab.words"}
+         "vocab.words", "gloss.names"}
 
 
 def _other(r: Reading, v: str) -> list[dict]:

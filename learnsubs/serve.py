@@ -157,8 +157,13 @@ ENGINES = {
     # and one with ah, ha, la, lo, wa, ja or meh, each only for its own particle in the line, set off by a comma or
     # after a name called. particles-3: a tone digit only on a syllable in lower case closing a clause or before
     # another (not LO3, Bo3), an apostrophe before a letter ends no clause, a sound repeated (la, la, la) is singing,
-    # and a particle's character doubled inside a word (啦啦隊 "cheerleaders") closes nothing
-    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3",
+    # and a particle's character doubled inside a word (啦啦隊 "cheerleaders") closes nothing.
+    # names-1: a gloss of Chinese or Cantonese lines into a language in Latin letters writes the film's names one way:
+    # a table of their forms, asked three times and taken by two agreeing (gloss.names_table, of the job's
+    # vocabulary.json), and each batch told the rows of the names in its lines and context; every other gloss's
+    # requests, and a batch with no such name, are as they were. The gloss layer's word glosses follow its lines, so
+    # their output changes with them, but their own request ("glosses") does not
+    "gloss": "prompt-3 turns-2 script-2 variety-1 spell-yue-2 han-1 particles-3 names-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
