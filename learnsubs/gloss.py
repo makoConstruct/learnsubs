@@ -84,8 +84,8 @@ jobs' tables; with it, no such form and 17 (19 and 17 at two other seeds); shown
 each line as well, it went back to Jyutping (2 of 22). One wording asked three times agreed with itself on 23 of 30
 and 57 of 67 names, and where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once,
 "Flower City" twice), so it is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case,
-hyphens and spacing folded), else the first's. An asking that fails or can't be read counts for nothing, and with
-none usable the gloss is asked as it was; so does a form that can't be a name's, for that name (_form: a letter not
+hyphens and spacing folded), else the first's. An asking that fails or can't be read counts for nothing (and is not
+cached, so a later run asks it again), and with none usable the gloss is asked as it was; so does a form that can't be a name's, for that name (_form: a letter not
 Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters), since it is pasted into later
 prompts: given "阿明 (Ah Ming)", a model that follows its rows had every batch holding the name asked again for its
 Han character, and given a name as its own form, failed the gloss of lines that are the name alone (2026-11-25). Each batch is then told the rows of the names in its lines and context
@@ -302,21 +302,22 @@ def names_decided(asked: list[str], askings: list[dict | None]) -> list[dict]:
 
 async def _asking(client, sem, body: dict, asked: list[str], tally: "Tally") -> dict[str, str] | None:
     """One asking of the table, from the cache or the provider: what names_read makes of it, None for an answer that
-    can't be read or a request that failed. An answer is cached whatever it holds, so a replay decides as the run that
-    paid did; an offline run's request that isn't cached is counted and raised (credentials.sending)."""
+    can't be used or a request that failed. Only an answer that can be used is cached, as vocab._ask and gloss_batch
+    keep theirs: a 200 with an error in its body, or an answer cut off, is asked for again by a later paying run, and
+    an offline run counts it as a request not sent and raises (credentials.sending), as it does any not cached."""
     path = CACHE / f"{hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()}.json"
     if path.exists():
-        res = json.loads(path.read_text())
-    else:
-        sending("gloss")
-        try:
-            res = await post(client, sem, body, "gloss names")
-        except Exception as e:
-            print(f"  gloss: an asking of the names' table failed: {e}", flush=True)
-            return None
-        tally.add(res)
+        return names_read(json.loads(path.read_text()), asked)
+    sending("gloss")
+    try:
+        res = await post(client, sem, body, "gloss names")
+    except Exception as e:
+        print(f"  gloss: an asking of the names' table failed: {e}", flush=True)
+        return None
+    tally.add(res)
+    if (got := names_read(res, asked)) is not None:
         path.write_text(json.dumps(res))
-    return names_read(res, asked)
+    return got
 
 
 async def names_table(client, sem, lang, tr, texts: list[str], vocabulary: dict, spelt_in: str | None,

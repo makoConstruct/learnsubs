@@ -264,14 +264,29 @@ class NamesTest(unittest.TestCase):
         self.assertEqual((run.asked, [(r["name"], r["how"]) for r in run.table["names"]]), ([], [("程大文", "spelt")]))
 
     def test_an_offline_replay_finds_every_answer(self):
-        for tables in ([self.ROWS] * 3, [self.ROWS, "not json", {"阿明": "A Ming"}]):
-            with self.subTest(tables), tempfile.TemporaryDirectory() as cache:
-                paid = Run(tables=tables, cache=cache)
-                again = Run(tables=[RuntimeError("asked")] * 3, cache=cache)  # a paying rerun sends nothing
-                replay = Run(cache=cache, offline=True)
-                self.assertEqual((replay.table, replay.out, replay.unsent), (paid.table, paid.out, {}))
-                self.assertEqual((again.bodies, again.table), ([], paid.table))
-                self.assertEqual(replay.bodies, [])
+        with tempfile.TemporaryDirectory() as cache:
+            paid = Run(tables=[self.ROWS] * 3, cache=cache)
+            again = Run(tables=[RuntimeError("asked")] * 3, cache=cache)  # a paying rerun sends nothing
+            replay = Run(cache=cache, offline=True)
+            self.assertEqual((replay.table, replay.out, replay.unsent), (paid.table, paid.out, {}))
+            self.assertEqual((again.bodies, again.table, replay.bodies), ([], paid.table, []))
+
+    def test_an_answer_that_can_t_be_used_is_never_cached(self):
+        # as vocab._ask and gloss_batch keep theirs: a 200 with an error in its body, or an answer cut off, would
+        # otherwise leave the film without that asking on every later run. So a paying rerun asks it again, and an
+        # offline replay counts it as a request not sent.
+        for unusable in ("not json", '{"error": "overloaded"}', '{"names": [["阿明", "Ah Ming"], ["大'):
+            with self.subTest(unusable), tempfile.TemporaryDirectory() as cache:
+                paid = Run(tables=[self.ROWS, unusable, {"阿明": "Ah Ming"}], cache=cache)
+                self.assertEqual(len(list(Path(cache).glob("*.json"))), 2 + len(paid.batches))
+                again = Run(tables=[RuntimeError("asked")] + [self.ROWS] * 2, cache=cache)
+                self.assertEqual([b.get("seed") for b in again.bodies], [1])
+                self.assertEqual([r["how"] for r in again.table["names"]], ["3 of 3", "2 of 3"])
+            with self.subTest(unusable, offline=True), tempfile.TemporaryDirectory() as cache:
+                Run(tables=[self.ROWS, unusable, {"阿明": "Ah Ming"}], cache=cache)
+                with credentials.offline() as unsent, self.assertRaises(credentials.Offline):
+                    Run(cache=cache)
+                self.assertEqual(unsent, {"gloss": 1})
 
     def test_offline_an_asking_not_in_the_cache_is_counted(self):
         with self.assertRaises(credentials.Offline):
