@@ -973,11 +973,11 @@ def main_decisions(argv) -> int:
 
 
 def main_disagreements(argv) -> int:
-    from .compare import KINDS, NOTES
+    from .compare import KINDS, NOTES, PARTICLE
     p = arguments("disagreements", "The two sources' pairs that aren't equal, with both texts and the English.")
     p.add_argument("--kind", action="append", choices=[k for k in KINDS if k != "equal"],
                    help="only pairs of this kind (may be given again; default: different, only-written, only-heard)")
-    p.add_argument("--note", choices=NOTES, help="only pairs with this note (of any kind, unless --kind)")
+    p.add_argument("--note", choices=(*NOTES, PARTICLE), help="only pairs with this note (of any kind, unless --kind)")
     args = p.parse_args(argv)
     if (r := opened(args)) is None:
         return 1

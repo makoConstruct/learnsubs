@@ -33,6 +33,10 @@ Each part rests on an experiment in work/chinese-support/experiments:
   and 88.9; joins at 5 places in 4 lines of the measured texts, 3 right and 2 unsure, none wrong. Both conditions
   were chosen after seeing two wrong joins, 間房 "a room" and 下人 "servant", on these same texts); and a surname
   standing alone before a 2-character name joins it (陳|大文 to 陳大文 "Chan Tai-man").
+- The debugger's comparison of two sources (compare_words, same_word; measured on aw30, Another World 10:00-40:00 made
+  from both sources, against its audit, 2026-11-24: docs/language-support.md): interjections are sounds, one word's
+  spellings and scripts are one word, sentence-final particles are told apart from words, and words alike only
+  without tone are homophones. It changes only the debugger's measures, never a layer.
 Cleaning is Mandarin's (zh.clean, zh.shown): a rebuilt source layer depends on `clean` staying exactly zh's.
 """
 import functools
@@ -239,6 +243,126 @@ def compare_key(text: str) -> str:
     """The toneless Jyutping of `text` as tokenize reads it, a to z only; a Latin word as written, in lower case (as
     said, where a number span takes it in: No.1 "number one")."""
     return _key(text, None)
+
+
+# ---------- the source bench: two sources' words compared (debug/compare.py) ----------
+
+# CantoCaptions' character variants (README "Character Variants", read 2026-11-24): each other form as the one Hong Kong
+# selects (搵 as 揾, 說 as 説, 裡 as 裏), one character for one, of one sound: one written form.
+_VARIANTS = str.maketrans("爲搵㨂說床羣裡麵敎祕巿衆溼鷄吿汙洩駡銹鉤衛蔥艷葯滙啟奬",
+                          "為揾揀説牀群裏麪教秘市眾濕雞告污泄罵鏽鈎衞葱豔藥匯啓獎")
+# One word spelt two ways, as the spelling the bench names it by: the conventions' own pairs (README "Other Required
+# CantoCaptions Conventions": 俾 for 畀 "give", 宜家 for 而家 "now", 唔駛 for 唔使 "no need", 剩係 for 淨係 "only",
+# 姐係 for 即係 "that is"), and those the transcripts write for the selected spelling (aw30's audit, 2026-11-24:
+# 翻 for 返 "back" 26 times, 咁 "so" for 噉 "like this" 19, as the recogniser writes both; 野 for 嘢 "thing", 黎 for 嚟
+# "come"). Words first, then characters. Equal only when they sound alike too (compare.py): 只 and 隻 stay apart.
+_SPELT_WORDS = {"宜家": "而家", "唔駛": "唔使", "姐係": "即係", "啫係": "即係", "唧係": "即係", "剩係": "淨係",
+                "傾計": "傾偈", "爹地": "爹哋", "爹啲": "爹哋", "唔只": "唔止", "唔單只": "唔單止", "惟有": "唯有",
+                "衹係": "只係"}
+_SPELT = str.maketrans("俾攪癐喐証㩒翻咁野黎", "畀搞攰郁證撳返噉嘢嚟")
+# Sounds a voice makes: the conventions' interjections (README "Interjections": 哎 唉 吔 喲 唓 欸 誒 嘿 唏 哼 耶 咦 呣 嗯 喔
+# 哦 噯 噢 𭉝 嗚 嘩), but 喂 "hey", which the conventions always write, and 呢, 嗱 and 哇, which are particles too. In
+# four transcripts (Another World 600-2400 s and 760-1060 s, The Last Dance 550-850 s and 2153-2453 s), the words of
+# these: 嗯 37, 誒 8, 唉 6, 哦 5, 咦 4, 哎 3; no other.
+_CRIES = frozenset("哎唉吔喲唓欸誒嘿唏哼耶咦呣嗯喔哦噯噢𭉝嗚嘩")
+# Sounds at a clause's start, or after a sound, and particles where they close one (啊！快啲走 "ah! go quickly", 哎|呀
+# "ouch", 啊！啊啊啊！ a scream; 係啊 "yes"; 吓？ "huh?"; 嗱，"look,"). In those transcripts 啊 alone or opening a
+# clause 32 times (27 of them in Another World 600-2400 s, screams, gasps or a questioning "ah?" as read), 哇 4,
+# 嗱 2.
+_CRIES_OR_PARTICLES = frozenset("啊呀吖哇嗱吓")
+_LATIN_CRY = re.compile(r"o+h+|a+h+|u+h+|u+m+|h+m+|m{2,}|e+h+|h+u+h+|(?:ha){2,}")  # Oh (a transcript's), hmm, haha
+# The sentence-final particles of CantoCaptions' table (_TABLE) by their syllable without its tone: a recogniser
+# writes no tone, so 喇 laa3 and 啦 laa1 are one particle written for another tone.
+_PARTICLE_SYLLABLES = {
+    "aa": "吖嗄啊呀咓𠻺", "aak": "𡅅", "baa": "罷", "bo": "噃", "gaa": "𠺢𠿪㗎嘎㗇噶", "gaak": "𠺝", "ge": "𠸏嘅",
+    "gwaa": "啩", "haa": "吓下", "he": "嚱", "ho": "嗬", "laa": "啦𠸎喇嗱嚹", "laak": "嘞", "le": "呢咧哩",
+    "lo": "囖咯囉", "lok": "嚛", "lu": "嚕", "maa": "嘛嗎", "me": "咩", "tim": "𠻹", "waa": "哇", "wo": "喎啝𡁜",
+    "zaa": "吒咋喳𠾵咤", "ze": "啫", "zek": "唧"}
+_SYLLABLE = {c: s for s, chars in _PARTICLE_SYLLABLES.items() for c in chars}
+if set(_SYLLABLE) != _TABLE:
+    raise ValueError("_PARTICLE_SYLLABLES must name each character of _TABLE once")
+
+
+def _bench_written(core: str) -> str:
+    """A word's written form as the bench compares it: full width as half, Latin in lower case, its marks taken out,
+    the conventions' character variants as the selected form (_VARIANTS)."""
+    return re.sub(r"[\W_]", "", core.translate(zh._WIDE).lower()).translate(_VARIANTS)
+
+
+def _one_spelling(written: str) -> str:
+    """A written form with each word spelt two ways as the one spelling (_SPELT_WORDS, _SPELT)."""
+    return _SPELT_WORDS.get(written, written).translate(_SPELT)
+
+
+def compare_words(text: str, words: list[dict]) -> list[dict]:
+    """A line's words (src_aligned.json's, in order) as the source bench compares them (debug/compare.py), each
+    {"sound", "written", "loose", "lemma", "vocal", "stem"}:
+
+    - written: _bench_written of its core (説 and 說 one form).
+    - vocal: a sound a voice makes: a word of _CRIES alone (嗯, 唉, 哎呀), a word of _CRIES_OR_PARTICLES where it opens a
+      clause or follows a sound (啊！ a scream), or a Latin cry (Oh). Its sound, loose and lemma are its own characters,
+      so 嗯 and 唉 are two sounds, not one written two ways.
+    - Otherwise a word that closes a clause (before a mark, the line's end or a word of particles alone) is told
+      apart from the sentence-final particles at its end (_TABLE: 走啦 "go, then" is 走 and 啦): its sound is the
+      toneless Jyutping of the rest (its `above`, the reading its line gave it; read alone, compare_key, where it has
+      none or is spelt otherwise: 剩係 as 淨係 zing hai) and the particles' characters, so 喇 and 啦 are two sounds;
+      loose has the particles' syllables without tone (laa for both); lemma names the rest's characters in simplified
+      form (隻 and 只 alike, 返 for 翻, 畀 for 俾: _one_spelling) and the particles' syllables; stem is (sound, lemma)
+      of the rest alone, empty for a particle alone.
+
+    So two words alike in sound are the same word in another script or spelling only where their lemmas agree (返 and
+    翻, 畀 and 俾, 飯 and 饭), else a homophone (牙 "tooth" and 芽 "sprout"); a particle written for another tone is a
+    spelling (喇 啦, 吖 啊); and a pair that differs only in its particles is noted so (compare.py's "particle")."""
+    out, at, cuts = [], 0, []
+    cores = [w.get("core") or w.get("surface") or "" for w in words]
+    for core in cores:
+        found = text.find(core, at) if core else -1
+        cuts.append(found)
+        if found >= 0:
+            at = found + len(core)
+    written = [_bench_written(c) for c in cores]
+    closes = [False] * len(words)  # before a mark or the line's end, or before particles alone that close it
+    for k in range(len(words) - 1, -1, -1):
+        end = cuts[k] + len(cores[k])
+        after = text[end:end + 1] if cuts[k] >= 0 else ""
+        closes[k] = cuts[k] >= 0 and not re.match(r"\w", after) or k + 1 < len(words) and closes[k + 1] and \
+            cuts[k + 1] == end and bool(written[k + 1]) and all(c in _SYLLABLE for c in written[k + 1])
+    for k, (w, core, x) in enumerate(zip(words, cores, written)):
+        found = cuts[k]
+        opens = (found < 0 and not out) or found == 0 or (found > 0 and not re.match(r"\w", text[found - 1]))
+        cry = bool(x) and (all(c in _CRIES or c in _CRIES_OR_PARTICLES for c in x) and any(c in _CRIES for c in x)
+                           or bool(_LATIN_CRY.fullmatch(x)))
+        if bool(x) and not cry and all(c in _CRIES_OR_PARTICLES for c in x):
+            cry = opens or bool(out) and out[-1]["vocal"] and found == cuts[k - 1] + len(cores[k - 1])
+        if cry:
+            out.append({"sound": x, "written": x, "loose": x, "lemma": tuple(x), "vocal": True, "stem": (x, tuple(x))})
+            continue
+        n = len(x)
+        while closes[k] and n and x[n - 1] in _SYLLABLE:
+            n -= 1
+        head, tail = x[:n], x[n:]
+        spelt = _one_spelling(head)
+        said = (w.get("above") or "").split()
+        if spelt != head or not said:
+            sound = compare_key(spelt)
+        elif tail and len(said) == len(x):
+            sound = re.sub(r"[^a-z]", "", "".join(said[:n]))
+        elif tail:
+            sound = compare_key(head)
+        else:
+            sound = re.sub(r"[^a-z]", "", "".join(said))
+        lemma = tuple(han.to_hans(spelt)) if head else ()
+        syllables = tuple(_SYLLABLE[c] for c in tail)
+        out.append({"sound": sound + tail, "written": x, "loose": sound + "".join(syllables),
+                    "lemma": lemma + syllables, "vocal": False, "stem": (sound, lemma)})
+    return out
+
+
+def same_word(a: dict, b: dict) -> bool:
+    """Whether two words (or runs of words) of compare_words alike in sound but written differently are one word: the
+    same lemma (another script, another spelling of the conventions', or a particle written for another tone). Other
+    characters for the same toneless sound are a homophone (牙 and 芽, both ngaa)."""
+    return a["lemma"] is not None and a["lemma"] == b["lemma"]
 
 
 # ---------- names a translation spells (vocab.translation_names) ----------

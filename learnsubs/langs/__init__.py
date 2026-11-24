@@ -217,8 +217,10 @@ class Lang:
     # until it does, and words are compared by compare_key alone. compare_words: a line's text and its words
     # (src_aligned.json's dicts) -> for each, {"sound": as said, from the reading its tokenisation gave it; "written":
     # its written form, width and numerals as one; "loose": its sound without how its end was delivered; "lemma": a
-    # tuple naming the word, or None; "vocal": whether it is a sound a voice makes}. same_word: two of those (or runs of
-    # them, joined) alike in sound but written differently are one word in another script, not a homophone.
+    # tuple naming the word, or None; "vocal": whether it is a sound a voice makes; and, for a language whose words end
+    # in sentence-final particles the comparison counts apart (Cantonese), "stem": the (sound, lemma) of the word
+    # without them}. same_word: two of those (or runs of them, joined) alike in sound but written differently are one
+    # word in another script, not a homophone.
     compare_words: Callable[[str, list[dict]], list[dict]] | None = None
     same_word: Callable[[dict, dict], bool] | None = None
     # What the language knows of a film's own words, where its tokenizer knows only a dictionary and its module has

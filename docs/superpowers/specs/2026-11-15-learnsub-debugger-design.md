@@ -211,6 +211,13 @@ For a run made with `--source=both`:
   language's comparison key (as `transcribe.compare` does per line today), and writes it as a matching between the
   two sources: equal, different, only heard, only written. Each side keeps its own evidence: a subtitle word's CTC
   score and its line's shift, a transcript word's times, each line's share heard.
+  (As built, the kinds are told apart further: spelling, sound, and notes for a run cut differently, another script,
+  a homophone, a word moved: `debug/compare.py`'s docstring. Since 2026-11-24 Cantonese has a comparison of its own,
+  `yue.compare_words`: interjections are sounds, its spellings and scripts one word, words alike only without tone
+  homophones, and sentence-final particles noted `particle` and counted apart on the scorecard. On aw30, Another
+  World 10:00–40:00, the disagreements went from 354 to 331 on the same words, homophones from 0 to 40, sounds from
+  0 to 65, 53 of the disagreements particles alone: docs/language-support.md, "The debugger's comparison of two
+  Cantonese sources". A Cantonese job's counts from before that day are not comparable with one's after it.)
 - The page draws it like a unit's matching, source over source, and on the timeline as lines between the two
   variants' word lanes, so a disagreement can be listened to where it happens.
 - `--hybrid=module:function` names a Python function that is given both sources and the comparison and returns a

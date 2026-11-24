@@ -820,3 +820,85 @@ class ReadingsTest(unittest.TestCase):
         for word, reading in (("行業", "hong4"), ("行情", "hong4"), ("銀行", "hong4"), ("行家", "hong4"),
                               ("行街", "haang4"), ("進行", "hang4")):  # left as ToJyutping reads them
             self.assertEqual(yue.jyutping(word)[word.index("行")], reading, word)
+
+
+def bench_source(lines, lang=None) -> dict:
+    """A src_aligned.json value of (start, text) lines, a second each, its words (as `lang` tokenizes them, Cantonese
+    by default) spread evenly over it."""
+    from learnsubs import langs
+    lang = lang or langs.get("yue")
+    cues = []
+    for start, text in lines:
+        words = lang.tokenize(lang.clean(text))
+        step = 1 / max(1, len(words))
+        cues.append({"start": start, "end": start + 1, "offset": 0, "text": lang.clean(text), "words": [
+            {**vars(w), "start": start + k * step, "end": start + (k + 1) * step, "score": 1.0}
+            for k, w in enumerate(words)]})
+    return {"lang": "yue", "cues": cues}
+
+
+class SourceBenchTest(unittest.TestCase):
+    """The debugger's comparison of the subtitles (first) with the transcript (yue.compare_words): interjections are
+    sounds, one word's spellings are one word, particles are counted apart, and words alike only without tone are
+    homophones. Lines made up, or a transcript's own (aw30, Another World, as Qwen heard it)."""
+
+    def kinds(self, sub: str, heard: str, sub_lang=None) -> list[tuple]:
+        from learnsubs import langs
+        from learnsubs.debug.compare import compare, flat
+        a, b = bench_source([(10, sub)], sub_lang), bench_source([(10, heard)])
+        w, h = flat(a), flat(b)
+        return [(w[p["sub"]][1]["core"] if p["sub"] is not None else None,
+                 h[p["heard"]][1]["core"] if p["heard"] is not None else None, p["kind"], *p.get("notes", ()))
+                for p in compare(a, b, langs.get("yue"))["pairs"] if p["kind"] != "equal" or p.get("notes")]
+
+    def test_interjections_and_screams_are_sounds(self):
+        # "mm, have you eaten?"; "ah! go quickly!" (aw30's transcript); "ouch!", cut 哎|呀; a scream of 啊 after 啊
+        self.assertEqual(self.kinds("你食咗飯未啊？", "嗯，你食咗飯未啊？"), [(None, "嗯", "sound")])
+        self.assertEqual(self.kinds("快啲走", "啊！快啲走！"), [(None, "啊", "sound")])
+        self.assertEqual(self.kinds("好痛", "哎呀！好痛"), [(None, "哎", "sound"), (None, "呀", "sound")])
+        self.assertEqual(self.kinds("走", "啊！啊啊！走"), [(None, "啊", "sound")] * 3)
+        self.assertEqual(self.kinds("係你", "Oh，係你"), [(None, "Oh", "sound")])  # "oh, it's you"
+        # two sounds written differently, not one sound written two ways ("sigh" and "mm")
+        self.assertEqual(self.kinds("唉，算啦", "嗯，算啦"), [("唉", "嗯", "sound")])
+        # 喂 "hey" is a word the conventions always write
+        self.assertEqual(self.kinds("你係邊個？", "喂，你係邊個？"), [(None, "喂", "only-heard")])
+
+    def test_one_word_spelt_two_ways_or_in_either_script_is_equal(self):
+        # "I want to go back home": 返 and 翻 faan1 "back"; "give me the money": 畀 and 俾; "it won't do like that": 噉樣
+        # and 咁樣
+        self.assertEqual(self.kinds("我要返屋企", "我要翻屋企"), [("返", "翻", "equal", "script")])
+        self.assertEqual(self.kinds("畀錢我", "俾錢我"), [("畀錢", "俾錢", "equal", "script")])
+        self.assertEqual(self.kinds("噉樣唔得", "咁樣唔得")[0], ("噉樣", "咁樣", "equal", "script"))
+        # "I'm leaving now": 而家 and 宜家, the conventions' pair; "what did he say": 説 and 說, one form
+        self.assertEqual(self.kinds("我而家走", "我宜家走"), [("而家", "宜家", "equal", "script")])
+        self.assertEqual(self.kinds("佢説乜", "佢說乜"), [])
+        # "let's go and eat": a simplified source against a traditional transcript
+        from learnsubs import langs
+        hans = langs.in_script(langs.get("yue"), "Hans")
+        self.assertEqual(self.kinds("我哋去食饭", "我哋去食飯", hans), [("食饭", "食飯", "equal", "script")])
+
+    def test_a_particle_in_another_tone_is_spelling_and_another_or_none_is_noted_a_particle(self):
+        # "I'm leaving now": 喇 laa3 and 啦 laa1, the transcript's 啦 glued to its verb (走啦); "it's dear": 吖 aa1 and
+        # 啊 aa3, 㗎 and 嘅; "he says he isn't coming": 喎 dropped
+        self.assertEqual(self.kinds("我走喇", "我走啦"), [("走", "走啦", "spelling", "split", "particle"),
+                                                    ("喇", None, "spelling", "split", "particle")])
+        self.assertEqual(self.kinds("好貴吖", "好貴啊"), [("吖", "啊", "spelling", "particle")])
+        self.assertEqual(self.kinds("好貴㗎", "好貴嘅"), [("㗎", "嘅", "different", "particle")])
+        self.assertEqual(self.kinds("佢唔嚟喎", "佢唔嚟"), [("喎", None, "only-written", "particle")])
+        # 嘅 "'s" inside a clause is no particle ("my friend has come")
+        self.assertEqual(self.kinds("我嘅朋友嚟咗", "我朋友嚟咗"), [("嘅", None, "only-written")])
+
+    def test_words_alike_only_without_tone_are_homophones(self):
+        # "he chipped a tooth" against "a sprout" (both ngaa4); "his tummy" (tou5) against "his bunny" (tou3)
+        self.assertEqual(self.kinds("整崩咗隻牙", "整崩咗隻芽"), [("牙", "芽", "different", "homophone")])
+        self.assertEqual(self.kinds("佢個肚仔", "佢個兔仔"), [("肚仔", "兔仔", "different", "homophone")])
+
+    def test_the_summary_counts_particles_for_cantonese_and_not_for_mandarin(self):
+        from learnsubs import langs
+        from learnsubs.debug.compare import NOTES, compare
+        a, b = bench_source([(10, "我走喇")]), bench_source([(10, "我走")])
+        self.assertEqual(compare(a, b, langs.get("yue"))["summary"]["notes"],
+                         {"split": 0, "script": 0, "homophone": 0, "moved": 0, "particle": 1})
+        zh = langs.get("zh")
+        a, b = bench_source([(10, "我走了")], zh), bench_source([(10, "我走")], zh)
+        self.assertEqual(tuple(compare(a, b, zh)["summary"]["notes"]), NOTES)

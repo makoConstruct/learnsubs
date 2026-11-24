@@ -349,6 +349,26 @@ class InvariantTest(Temp):
         self.assertIsNone(self.scored()["compare"]["sung"])
         self.assertNotIn("lyrics", score.text(self.scored()))
 
+    def test_cantonese_particles_are_counted_apart_from_the_words(self):
+        # A particle in another tone (spelling), one dropped, and another particle: the comparison notes them
+        # "particle" (Cantonese's compare_words names them); a job of another language has no such count.
+        noted = [{"sub": 4, "heard": None, "kind": "only-written", "line": 4, "dt_ms": None, "notes": ["particle"]},
+                 {"sub": 5, "heard": 3, "kind": "spelling", "line": 4, "dt_ms": 20, "notes": ["particle"]},
+                 {"sub": 6, "heard": 4, "kind": "different", "line": 4, "dt_ms": 10, "notes": ["particle"]}]
+        summary = {**SUMMARY, "spelling": 1, "different": 2, "only-written": 2, "disagreements": 4,
+                   "notes": {**SUMMARY["notes"], "moved": 0, "particle": 3}}
+        film(self.run, pairs=[*PAIRS, *noted], summary=summary).write()
+        c = self.scored()
+        self.assertEqual(c["compare"]["particles"],
+                         {"spelling": 1, "sound": 0, "different": 1, "only-written": 1, "only-heard": 0})
+        self.assertIn("  particles alone: disagreements 2 (different 1, only-written 1, only-heard 0), words 2; "
+                      "another tone: spelling 1", score.text(c).splitlines())
+        self.assertEqual((score.numbers(c)["compare.particles.different"],
+                          score.measure("compare.particles.different")), (1, (None, 0, 0)))
+        film(self.run, 2).write()
+        self.assertIsNone(self.scored()["compare"]["particles"])
+        self.assertNotIn("particles", score.text(self.scored()))
+
     def test_failed_invariants_are_listed_first_and_the_exit_status_is_1(self):
         film(self.run, subtitles=[(1000, 3000, "（男）今日は"), *SUBTITLES[1:]]).write()
         code, out, _ = self.main()

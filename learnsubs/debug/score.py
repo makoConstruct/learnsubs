@@ -258,8 +258,9 @@ def compared(r: Reading) -> dict | None:
     heard_frac; dt_abs_p90_ms; all of the dialogue's, the lyrics' apart in `sung`, which a job recorded before they
     were is None for; `strict`, the four kinds as the comparison first counted them, which is all a job recorded
     before the kinds were told apart has), `apart_share` (of the dialogue's equal pairs with both times, those more
-    than APART_MS apart) and `starts_agree` (for each source, the share of its lines that start within APART_MS of
-    a line start of the other). None for a job whose sources weren't compared."""
+    than APART_MS apart), `starts_agree` (for each source, the share of its lines that start within APART_MS of
+    a line start of the other) and `particles` (the dialogue's pairs noted compare.PARTICLE by kind, for a language
+    whose comparison notes them, else None). None for a job whose sources weren't compared."""
     summary = (r.comparison() or {}).get("summary") or r.data("compare").get("summary")
     if not summary:
         return None
@@ -278,6 +279,12 @@ def compared(r: Reading) -> dict | None:
              if p.get("kind") == "equal" and p.get("dt_ms") is not None and p.get("line") not in lyrics]
     out["apart_share"] = round(sum(d > APART_MS for d in apart) / len(apart), 4) if apart else None
     out["apart"] = {"n": sum(d > APART_MS for d in apart), "of": len(apart)} if apart else None
+    # The dialogue's pairs that differ only in their sentence-final particles (compare.PARTICLE), by kind: of a
+    # language whose summary counts them (Cantonese), else None (and without the comparison's pairs).
+    pairs = (r.comparison() or {}).get("pairs")
+    out["particles"] = {k: sum(p.get("kind") == k and "particle" in (p.get("notes") or ()) and
+                               p.get("line") not in lyrics for p in pairs)
+                        for k in kinds[1:]} if "particle" in (summary.get("notes") or {}) and pairs else None
     starts = {v: sorted(i["t0"] for i in r.items(f"{v}.src.lines")) for v in ("subtitles", "transcript")}
     out["starts_agree"] = {}
     for v, other in (("subtitles", "transcript"), ("transcript", "subtitles")):
@@ -391,6 +398,9 @@ MEASURES = {
     "spelling": (None, 0, 0),  # the same word delivered differently: nobody's error
     "sound": (None, 0, 0),  # cries and laughs: the files write them, the transcriber mostly doesn't
     "homophones": (None, 0, 0),  # the transcriber's guess at a name or a rare word: reported
+    # Pairs that differ only in their sentence-final particles (Cantonese), by kind: a recogniser writes no tone, and
+    # the subtitles write particles it drops. Reported: they are in the kinds' counts above.
+    "particles": (None, 0, 0),
     "only_heard_outside": (None, 0, 0),  # heard where the subtitles have no line: a song's edge, a scene's murmur
     "heard_frac": ("higher", 0.01, 0),  # the share of the subtitles' sounds the transcript has
     "dt_abs_p90_ms": ("lower", 15, 0),  # same-word starts: a frame (20 ms) is the aligner's grain
@@ -437,7 +447,7 @@ def measure_name(key: str) -> str:
         return parts[0]
     if parts[0] == "check":
         return "check." + ".".join(parts[2:]).split("@")[0]
-    return next((name for name in ("strict", "starts_agree", "sung") if name in parts), parts[-1])
+    return next((name for name in ("strict", "starts_agree", "sung", "particles") if name in parts), parts[-1])
 
 
 def measure(key: str) -> tuple:
@@ -471,8 +481,8 @@ def numbers(c: dict) -> dict:
             out.update({f"compare.strict.{kind}": n for kind, n in (x or {}).items()})
         elif k == "starts_agree":
             out.update({f"compare.starts_agree.{v}": (s or {}).get("share") for v, s in x.items()})
-        elif k == "sung":
-            out.update({f"compare.sung.{name}": n for name, n in (x or {}).items()})
+        elif k in ("sung", "particles"):
+            out.update({f"compare.{k}.{name}": n for name, n in (x or {}).items()})
         elif k != "apart" and not isinstance(x, dict):
             out[f"compare.{k}"] = x
     out["spend.total"] = c["spend"]["total"]
@@ -698,6 +708,11 @@ def text(c: dict) -> str:
                    f"equal {number(cmp['equal'])}, spelling {number(cmp['spelling'])}, sound {number(cmp['sound'])}"
                    if cmp["disagreements"] is not None else
                    "  disagreements n/a: recorded before the comparison told its kinds apart")
+        if (part := cmp.get("particles")) is not None:
+            kinds = ", ".join(f"{k} {number(part[k])}" for k in ("different", "only-written", "only-heard"))
+            alone = sum(part[k] for k in ("different", "only-written", "only-heard"))
+            out.append(f"  particles alone: disagreements {number(alone)} ({kinds}), words "
+                       f"{number(cmp['disagreements'] - alone)}; another tone: spelling {number(part['spelling'])}")
         if cmp.get("strict"):
             out.append("  as first counted (strict): " + ", ".join(f"{k} {number(x)}" for k, x in cmp["strict"].items()))
         apart = cmp.get("apart")

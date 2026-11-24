@@ -707,6 +707,38 @@ cut at sentence marks, so 。 can't be dropped before them.
 
 The judgements of which hits were wrong are Claude's, a non-fluent reader's; no fluent speaker checked them.
 
+**The debugger's comparison of two Cantonese sources** (2026-11-24, `yue.compare_words`, `debug/compare.py`; figures
+and scripts in `work/p4/`, from aw30: Another World 10:00–40:00 made from both sources, the
+transcript and CantoCaptions' hand-made subtitles, against the audit of that run, `work/another-world-cc/audit/
+report.md` section 2). Cantonese had no comparison of its own, so its words were compared by toneless Jyutping alone:
+no interjection was a sound, particles in another tone were equal and other particles disagreements, and different
+words alike without tone were equal. Now: a word of the conventions' interjections (嗯 唉 哦 咦 誒 哎 and the rest,
+not 喂 "hey") is a sound, and so is 啊, 呀, 吖, 哇, 嗱 or 吓 opening a clause or after a sound (a scream, 哎|呀
+"ouch"); two words alike without tone are one word where they are the same characters in simplified form with the
+conventions' spellings as one (返 翻 "back", 畀 俾 "give", 噉 咁, 而家 宜家 "now", 説 說, 飯 饭), else a homophone, a
+disagreement (牙 "tooth" and 芽 "sprout"); a sentence-final particle closing a clause, alone or at a word's end (走啦
+"go, then"), is compared by its character, so a particle written for another tone is spelling (喇 啦, 吖 啊, 𠸏 嘅) and
+another particle different (㗎 嘅), and a pair that differs only in its particles, or a particle alone, is noted
+`particle` and counted apart on the scorecard. On aw30 (both compares re-run offline on the same job's words; its
+layers and every other file of the job unchanged): disagreements 354 (different 119, only written 121, only heard
+114), equal 2,357, spelling 0, sound 0, homophones 0 before; 331 (different 163, only written 119, only heard 49),
+equal 2,269, spelling 45, sound 65, homophones 40 after, of the disagreements 53 particles alone (different 12, only
+written 36, only heard 5) and 278 words, and all 45 spelling particles in another tone. Against the audit's reading:
+interjections only heard 58 of 59 sounds (the miss, 我啊！, a cry or "me!", has its 啊 read as a particle); spellings 57
+of 57 equal; words alike without tone 37 of 37 homophones; particles in another tone 42 of 43 spelling (the other's 吖
+was paired with a far 啊！ before and is now with its own line's 啦, another particle); another particle 11 of 11;
+particles dropped or added 39 of 47 noted (of the 8, three 啊 opening a clause, 啊！陛下 "ah! Your Majesty", are now
+sounds, 呢個 "this" and two 嘅 "'s" inside a clause are no particles, and two are now paired). Not mended: a word the
+two sides cut differently still counts each of its words (得人驚 "frightening" against 俾|人|驚 is three
+disagreements), which belongs to the comparison of every language; letting a stretch's runs pair words one character
+apart and counting such a run once would take aw30's disagreements from 331 to 315 and change Mandarin's and
+Japanese's too (Link Click S01E01 158 to 146, S01E02 144 to 136; Ghost in the Shell S01E01 136 to 133, Chainsmoker
+S01E01 134 to 127), so it was only measured. Mandarin's, Japanese's, English's and Korean's comparisons are byte for
+byte as they were. **Counts from before and after this change are not comparable**: a job made before it against one
+made after mixes the measure's change with the pipeline's; re-run the older job's compare step first
+(`run.compare_sources` on its job directory, then `bundle.build`: `work/p4/scripts/rerun_compare.py`). The
+readings of which pairs are interjections, particles or homophones are a non-fluent reader's, Claude's.
+
 **A Cantonese film's tracks** (`docs/source-selection.md`). On The Last Dance's real file the Get form and the
 debugger choose the same: Cantonese, its 粤语 "Cantonese" audio, transcribed, and its 繁体 "traditional" subtitle
 track as a Chinese translation. The text test read all 8 windows of each of its two 1,521-line subtitle tracks as

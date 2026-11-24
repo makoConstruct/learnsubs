@@ -10,7 +10,10 @@ line's text.)
 Words are compared as a sequence, by their sound, and each difference is told for what it is: the comparison's kinds.
 A word's facts are the language's (Lang.compare_words: for Japanese its sound is the reading its own line's
 tokenisation gave it, its written form has full and half width and kanji numerals as one, its loose sound drops how its
-end was delivered, its lemma names the word, and it is vocal when it is a sound a voice makes); a language written
+end was delivered, its lemma names the word, and it is vocal when it is a sound a voice makes; for Cantonese its sound
+is its toneless Jyutping, its sentence-final particles' own characters, its loose sound those particles' syllables
+without tone, its lemma its characters in simplified form with the conventions' spellings as one, and its stem the
+sound and lemma of the word without its particles: yue.compare_words); a language written
 with spaces, which has none, gets spaced.py's (its compare_key without the marks inside a word; its numbers and
 abbreviations as said; stutters, false starts and its own rules, Korean particles and Hebrew vowel letters, out of its
 loose sound; its sounds a voice makes; and a word in digits' numeral, which makes 4-м and четвёртом one number).
@@ -23,7 +26,12 @@ loose sound; its sounds a voice makes; and a word in digits' numeral, which make
   alone that the two put in another order (-Mum. against Mom. said earlier, in a line of two speakers).
 - sound: a vocal sound (a cry, a laugh, a grunt) on one side only, or on both spelled differently.
 - different, only-written, only-heard: the disagreements. different includes a homophone: alike in sound, other words
-  (要度 and 洋度, わ and は: "homophone").
+  (要度 and 洋度, わ and は; Cantonese 牙 "tooth" and 芽 "sprout", alike without tone: "homophone").
+
+In a language whose words name their sentence-final particles (Cantonese), a pair that differs only in them, or a word
+alone that is particles alone, is noted "particle" (PARTICLE): a particle written for another tone is spelling (喇 and
+啦, laa3 and laa1: a recogniser writes no tone), another particle different (㗎 and 嘅), one dropped or added only
+written or only heard, so they are counted apart from the words (the summary's notes, the scorecard's particles).
 
 A stretch where the sequences differ is first cut into runs of up to GROUP words a side whose written forms, sounds or
 loose sounds, joined, are alike (the most characters so matched); the words left between them are paired by time (the
@@ -47,6 +55,10 @@ KINDS = ("equal", "spelling", "sound", "different", "only-written", "only-heard"
 DISAGREEMENTS = ("different", "only-written", "only-heard")
 STRICT = ("equal", "different", "only-written", "only-heard")  # the kinds by surface keys and place (strict)
 NOTES = ("split", "script", "homophone", "moved")
+# A pair that differs only in its sentence-final particles, or a word alone that is particles alone, of a language
+# whose words name their particles apart (their facts' `stem`: Cantonese). Counted in the summary's notes only for such
+# a language, so the summary of another is as it was.
+PARTICLE = "particle"
 # How far a word only heard may be from a subtitle line and still be counted with it, and how far apart in time two
 # words may start and still be one run (or, in the strict count, a pair by place).
 MARGIN_MS = 2000
@@ -149,12 +161,28 @@ def compare(subtitles: dict, transcript: dict, lang, sung=()) -> dict:
         return {"sound": "".join(f["sound"] for f in fs), "written": "".join(f["written"] for f in fs),
                 "loose": "".join(f["loose"] for f in fs), "vocal": all(f["vocal"] for f in fs),
                 "lemma": None if None in lemmas else tuple(x for lemma in lemmas for x in lemma),
-                "numeral": fs[0].get("numeral") if len(fs) == 1 else None}
+                "numeral": fs[0].get("numeral") if len(fs) == 1 else None,
+                "stem": None if any(f.get("stem") is None for f in fs) else
+                ("".join(f["stem"][0] for f in fs), tuple(x for f in fs for x in f["stem"][1]))}
+
+    def particles(x: dict, y: dict | None) -> tuple:
+        """(PARTICLE,) for a pair that differs only in its particles (each side without them, its `stem`, alike), or
+        for a word with no partner that is particles alone (its stem empty); else ()."""
+        if x["stem"] is None or y is not None and y["stem"] is None:
+            return ()
+        if y is None:
+            return (PARTICLE,) if not x["stem"][0] and not x["stem"][1] else ()
+        return (PARTICLE,) if x["stem"] == y["stem"] else ()
 
     def judge(I: list[int], J: list[int]) -> tuple[str, tuple]:
         x, y = joined([fw[i] for i in I]), joined([fh[j] for j in J])
         if x["written"] == y["written"]:
             return "equal", ()
+        kind, notes = kind_of(x, y)
+        return kind, notes + (particles(x, y) if kind != "equal" else ())
+
+    def kind_of(x: dict, y: dict) -> tuple[str, tuple]:
+        """judge's, of two runs joined that aren't written alike."""
         one = same(x, y)
         if x["sound"] == y["sound"]:
             return ("equal", ("script",)) if one else ("different", ("homophone",))
@@ -168,17 +196,17 @@ def compare(subtitles: dict, transcript: dict, lang, sung=()) -> dict:
         return "different", ()
 
     def alone(i, j):
-        """A word with no partner: a sound when it is vocal."""
+        """A word with no partner: a sound when it is vocal; noted PARTICLE when it is particles alone."""
         if i is not None:
-            pair(i, None, "sound" if fw[i]["vocal"] else "only-written")
+            pair(i, None, "sound" if fw[i]["vocal"] else "only-written", particles(joined([fw[i]]), None))
         else:
-            pair(None, j, "sound" if fh[j]["vocal"] else "only-heard")
+            pair(None, j, "sound" if fh[j]["vocal"] else "only-heard", particles(joined([fh[j]]), None))
 
     def run(I: list[int], J: list[int]) -> str:
         """A run of words of each side judged together: one pair, or the run's words paired where their characters
         overlap most and the rest alone, all of the run's kind; the run's dt on its first pair of two. Its kind."""
         kind, notes = judge(I, J)
-        if kind == "equal" or notes == ("homophone",):
+        if kind == "equal" or "homophone" in notes:
             for i in I:
                 credit[i] = len(fw[i]["sound"])
         if len(I) == len(J) == 1:
@@ -334,14 +362,14 @@ def compare(subtitles: dict, transcript: dict, lang, sung=()) -> dict:
                     continue
                 o = min(x[1], y[1]) - max(x[0], y[0])
                 one_line = written[i][0] == line_of(heard_at[j]) and abs(dt(i, j)) <= MARGIN_MS
-                if (o > -NEAR_MS / 1000 or one_line) and (kind := judge([i], [j])[0]) in ("equal", "spelling"):
-                    near.append((o, n, m, kind))
+                if (o > -NEAR_MS / 1000 or one_line) and (judged := judge([i], [j]))[0] in ("equal", "spelling"):
+                    near.append((o, n, m, *judged))
         gone, taken = set(), set()
-        for _, n, m, kind in sorted(near, key=lambda o: (-o[0], o[1], o[2])):
+        for _, n, m, kind, notes in sorted(near, key=lambda o: (-o[0], o[1], o[2])):
             if n not in taken and m not in gone:
                 i, j = pairs[n]["sub"], pairs[m]["heard"]
                 pairs[n] = {"sub": i, "heard": j, "kind": kind, "line": pairs[n]["line"], "dt_ms": dt(i, j),
-                            "notes": ["moved"]}
+                            "notes": ["moved", *(x for x in notes if x == PARTICLE)]}
                 if kind == "equal":
                     credit[i] = len(fw[i]["sound"])
                 taken.add(n)
@@ -393,7 +421,8 @@ def compare(subtitles: dict, transcript: dict, lang, sung=()) -> dict:
     apart = sorted(abs(p["dt_ms"]) for p in said if p["kind"] == "equal" and p["dt_ms"] is not None)
     summary = {**counted(said, [k for k in a if written[k][0] not in sung]),
                "only_heard_outside": sum(p["line"] is None for p in said),
-               "notes": {n: sum(n in p.get("notes", ()) for p in said) for n in NOTES},
+               "notes": {n: sum(n in p.get("notes", ()) for p in said)
+                         for n in NOTES + ((PARTICLE,) if any("stem" in f for f in fw + fh) else ())},
                "dt_abs_median_ms": round(statistics.median(apart)) if apart else None,
                "dt_abs_p90_ms": apart[math.ceil(0.9 * len(apart)) - 1] if apart else None,
                "sung": {"lines": len(sung), **counted([p for p in pairs if p["line"] in sung],
