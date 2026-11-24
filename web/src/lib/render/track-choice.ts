@@ -154,12 +154,13 @@ export function isPartialSubtitle(track: Pick<TrackChoice, 'name' | 'isForced' |
  * makes both; where none of the three is stated, both are dubs. For any other language, `cmn` counts as Chinese. Else `originals`:
  * the languages of the work's native titles, where Chinese and Cantonese count together, since a Hong Kong film's
  * Chinese title is tagged Chinese (`zh-hant`: The Last Dance's 破·地獄, "Breaking Hell"). Otherwise a file with several
- * languages could be either. */
+ * languages could be either, Chinese and Cantonese again counting as one: a Hong Kong film's file often carries both,
+ * and neither is then judged a dub, while one that has English audio too could still be any of them. */
 export function likelyDub(language: string, originals: readonly string[], audio: readonly string[], stated: readonly string[] = []): boolean {
 	const code = normalizeLanguage(language);
 	if (stated.length) return isChinese(code) ? !statesVariety(stated.map(statedLanguage), code) : !isOriginalLanguage(code, stated);
 	if (originals.length) return !isOriginalLanguage(code, originals) && !(isChinese(code) && originals.some((o) => isChinese(normalizeLanguage(o))));
-	return new Set(audio.map(normalizeLanguage).filter(code => code && !NO_LANGUAGE_CODES.includes(code))).size > 1;
+	return new Set(audio.map(normalizeLanguage).filter(code => code && !NO_LANGUAGE_CODES.includes(code)).map((code) => isChinese(code) ? 'zh' : code)).size > 1;
 }
 /** Whether a work stated to be in `stated` (as statedLanguage reads them) was made in the Chinese variety `code`: its own
  * code says so (`cmn` for Mandarin, `zh`; `yue` for Cantonese), or the macrolanguage Chinese (`zh`), which covers both. */

@@ -51,8 +51,8 @@ const textsRead = (page: Page, timeout = 30_000) => expect(page.locator('#subs-s
 const selected = (page: Page, id: string) => page.locator(`#${id}`).evaluate((s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '');
 const trackValue = (page: Page, id: string, text: string) => page.locator(`#${id} option`, { hasText: text }).getAttribute('value');
 
-/** What film A and the real film both show: Cantonese, on the track titled 粤语 "Cantonese"; no spoken subtitles (two
- * audio languages and no work chosen: likely a dub); the traditional written-Chinese track, 繁体, as the translation. */
+/** What film A and the real film both show: Cantonese, on the track titled 粤语 "Cantonese"; no spoken subtitles (both
+ * tracks are written Chinese, not Cantonese); the traditional written-Chinese track, 繁体, as the translation. */
 async function lastDanceDefaults(page: Page) {
 	await expect(page.locator('#lang')).toHaveValue('yue');
 	const audio = await page.locator('#audio option').allTextContents();

@@ -1439,13 +1439,13 @@ test.describe('subtitles whose text arrives late', () => {
  const read = (page: Page) => expect(page.getByLabel('Translation subtitles', { exact: true }).locator('option[value=t3]')).toContainText('lines');
 
  test('texts that arrive while Make runs change neither what it sends nor the form', async ({ page }) => {
-  // A Mandarin film with a Cantonese dub, for a viewer who reads Cantonese: no subtitles are chosen while the track reads
-  // as Chinese (two audio languages: likely a dub, so no spoken line; nothing in Cantonese to translate with), and the
-  // track becomes the Cantonese translation once its text is read.
+  // A Mandarin film with Cantonese and English dubs, for a viewer who reads Cantonese: no subtitles are chosen while the
+  // track reads as Chinese (English audio beside the Chinese: likely a dub, so no spoken line; nothing in Cantonese to
+  // translate with), and the track becomes the Cantonese translation once its text is read.
   await page.addInitScript(([srt, track]) => {
    localStorage.setItem('native-language', 'yue'); localStorage.removeItem('learning-language');
    Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [track], subtitleTexts: { 3: srt },
-    audioTracks: [{ number: 1, language: 'chi', name: '国语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: '粤语', channels: 2, seconds: 600 }], // "Mandarin", "Cantonese"
+    audioTracks: [{ number: 1, language: 'chi', name: '国语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: '粤语', channels: 2, seconds: 600 }, { number: 3, language: 'eng', name: '', channels: 2, seconds: 600 }], // "Mandarin", "Cantonese"
     subsGate: new Promise((r) => { (window as any).releaseSubs = r; }), offerGate: new Promise((r) => { (window as any).releaseOffer = r; }) });
   }, [srt, chineseTrack] as const);
   await page.reload();

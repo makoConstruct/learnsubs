@@ -314,6 +314,12 @@ describe('likelyDub', () => {
 		expect(likelyDub('ja', [], ['jpn', 'und'])).toBe(false);
 		expect(likelyDub('ja', [], ['jpn'])).toBe(false);
 	});
+	it('does not call Cantonese or Mandarin a dub for being in one file together', () => {
+		expect(likelyDub('yue', [], ['yue', 'zh'])).toBe(false);
+		expect(likelyDub('zh', [], ['zh', 'yue'])).toBe(false);
+		expect(likelyDub('yue', [], ['yue', 'zh', 'eng'])).toBe(true);  // another language too: either could be the dub
+		expect(likelyDub('ja', [], ['jpn', 'eng'])).toBe(true);          // unchanged
+	});
 	it('takes Chinese and Cantonese together when only titles say, and a stated original language over titles', () => {
 		// The Last Dance: its Chinese title 破·地獄 is tagged zh-hant, and Wikidata states Yue Chinese (P364)
 		expect(likelyDub('yue', ['zh-hant', 'en'], ['zh', 'zh'])).toBe(false);
@@ -584,9 +590,12 @@ describe('an audio track tagged only Chinese, by its title', () => {
 		expect([lang('chi', '国语'), lang('cmn', '')]).toEqual(['zh', 'zh']); // "Mandarin": audioTrackLanguage as it was
 		expect([report('chi', '粤语/国语'), report('jpn', ''), report('und', 'Japanese')]).toEqual(['zh', 'ja', 'und']); // both varieties; others as before
 	});
-	it('counts two Chinese tracks of different titles as two languages for the dub test', () => {
+	it('reads two Chinese tracks of different titles as Cantonese and Mandarin, which the dub test counts as one', () => {
 		const audio = [{ number: 1, language: 'zh', name: '粤语' }, { number: 2, language: 'zh', name: '国语' }];
-		expect(chooseTracks({ audio, text: [], spoken: ['zh', 'yue'], native: 'en', learning: null }).dub).toBe(true); // no originals known
+		const choose = (a: typeof audio) => chooseTracks({ audio: a, text: [], spoken: ['zh', 'yue', 'en'], native: 'en', learning: null });
+		expect(choose(audio).lang.value).toBe('yue');
+		expect(choose(audio).dub).toBe(false); // no originals known
+		expect(choose([...audio, { number: 3, language: 'en', name: '' }]).dub).toBe(true); // English audio too: either could be the dub
 	});
 });
 
@@ -873,9 +882,10 @@ describe('the real track lists of The Last Dance and Another World', () => {
 		expect(rules(chooseTracks({ ...read, ...viewer }))).toEqual(rules(chooseTracks({ ...lastDance, ...viewer })));
 		expect(rules(chooseTracks({ ...read, ...viewer, ...work }))).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [5, 'written-chinese']]);
 	});
-	it('does the same before its work is chosen, when two audio languages may mean a dub', () => {
+	it('does the same before its work is chosen, its Cantonese and Mandarin audio together being no sign of a dub', () => {
 		const c = chooseTracks({ ...lastDance, ...viewer });
-		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'dub'], [5, 'written-chinese']]);
+		expect(rules(c)).toEqual([['yue', 'first-foreign'], [1, 'in-language'], [null, 'none'], [5, 'written-chinese']]);
+		expect(c.dub).toBe(false);
 	});
 	it('takes its Mandarin track, when Chinese is chosen, as the dub Wikidata says it is', () => {
 		const c = chooseTracks({ ...lastDance, ...viewer, ...work, lang: 'zh' });
@@ -888,7 +898,7 @@ describe('the real track lists of The Last Dance and Another World', () => {
 	it('reads the local copies as the debugger does (ffprobe: from 0, no BCP 47)', () => {
 		const ld = { audio: [{ number: 0, language: 'chi', name: '粤语' }, { number: 1, language: 'chi', name: '国语' }],
 			text: [track(0, 'chi', '简体', { isDefault: true }), track(1, 'chi', '繁体', { isDefault: true })] };
-		expect(rules(chooseTracks({ ...ld, ...viewer }))).toEqual([['yue', 'first-foreign'], [0, 'in-language'], [null, 'dub'], [1, 'written-chinese']]);
+		expect(rules(chooseTracks({ ...ld, ...viewer }))).toEqual([['yue', 'first-foreign'], [0, 'in-language'], [null, 'none'], [1, 'written-chinese']]);
 		// Another World's copy lost its yue tag (E0 "Limits"): only the viewer's choice makes it Cantonese.
 		const aw = { audio: [{ number: 0, language: 'chi', name: '' }], text: [track(0, 'eng', '', { isDefault: true })] };
 		expect(chooseTracks({ ...aw, ...viewer }).lang.value).toBe('zh');
