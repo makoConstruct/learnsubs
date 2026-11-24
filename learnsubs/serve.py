@@ -78,8 +78,11 @@ ENGINES = {
     # a word so cut out of a word the aligner timed takes its characters' share of that word's time
     # (source_timing.by_character); Mandarin's and every other language's words are as they were. 5: a word lying
     # across two guesses side by side that are each cut in parts is one (正|仆 and 街|嚟|㗎: 仆街 "bastard"), where
-    # the rarer character at the join is seldom a word alone and the word starts with no measure word (yue._across)
-    "align-chunks": "chunks-2 frames-1 words-5 han-1",
+    # the rarer character at the join is seldom a word alone and the word starts with no measure word (yue._across).
+    # 6: and with a translation into written Chinese, a name of the transcript is written as a line of the translation
+    # near it writes a stretch as long that sounds the same, toneless with n and l and codas by manner one (鬼之牙 as
+    # 鬼之芽: vocab.as_translated, yue.sounds); supplied subtitles' words are as they were
+    "align-chunks": "chunks-2 frames-1 words-6 han-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,

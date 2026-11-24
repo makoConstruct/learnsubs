@@ -449,6 +449,25 @@ class VocabularyTest(Temp):
         self.assertIn("respelt: 林震，可真有你的。  ->  林真，可真有你的。", rows)
 
 
+class RespeltByTranslationTest(Temp):
+    """A Cantonese transcript's name written as its Chinese translation writes it (vocab.as_translated), on a made-up
+    film: 雲牙村 heard for the village 雲芽村."""
+
+    def setUp(self):
+        super().setUp()
+        job = rich(self.run)
+        job.note("transcript", "vocab.respelt", lines=[
+            {"line": 0, "t0": 1100, "t1": 3000, "text": "我哋要去雲牙村。", "now": "我哋要去雲芽村。",
+             "names": [["雲牙村", "雲芽村"]], "by": "translation", "as": ["我們要去雲芽村。"]}], left=[])
+        job.write()
+
+    def test_it_says_it_followed_the_translation_and_its_line(self):
+        (d,) = [d for d in query.decisions(self.read()) if d["rule"] == "respelt"]
+        self.assertEqual((d["reason"], d["text"], d["next"], d["values"]),
+                         ("translation", "我哋要去雲牙村。", "我哋要去雲芽村。",
+                          {"names": [["雲牙村", "雲芽村"]], "as": ["我們要去雲芽村。"]}))
+
+
 class AgainstTest(Temp):
     """decisions RUN --against: what a job decides that the job before didn't, and what it no longer does."""
 

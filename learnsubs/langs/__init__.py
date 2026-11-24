@@ -231,8 +231,11 @@ class Lang:
     # decided on. knowing: {name: the spelling its translation gives it, or ""} and {guessed word: its parts} ->
     # `tokenize` for that film, a name's reading following its spelling.
     # hyphens: a name its Latin translation spells may join its syllables with hyphens, as Hong Kong writes Tai-man
-    # (the module's HYPHENS; vocab.spellings).
+    # (the module's HYPHENS; vocab.spellings). sounds: a line -> one sound for each of its characters, as a recogniser
+    # may hear it ("" for one with none), so that a name a transcript heard can be found in its Chinese translation
+    # written with other characters of the same sounds (vocab.as_translated).
     spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
+    sounds: Callable[[str], list[str]] | None = None
     nameable: Callable[[str], bool] | None = None
     guessed: Callable[..., list[str]] | None = None
     unglued: Callable[..., tuple[list[str], int]] | None = None
@@ -302,7 +305,8 @@ def get(code: str) -> Lang:
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
                 hyphens=getattr(module, "HYPHENS", False),
                 **{rule: getattr(module, rule, None)
-                   for rule in ("spelt", "nameable", "guessed", "unglued", "knowing", "host", "noted", "heard")})
+                   for rule in ("spelt", "sounds", "nameable", "guessed", "unglued", "knowing", "host", "noted",
+                                "heard")})
 
 
 def in_script(lang: Lang, script: str | None) -> Lang:
