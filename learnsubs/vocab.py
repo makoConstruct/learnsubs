@@ -315,6 +315,9 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
     "retail" beside a line writing 靈守, though HKCanCor lacks it) and a stretch whose edge falls inside such a word of
     the line's own cut (零收 of 零|收入 "zero | income"); every stretch where more than one could be a name, the name
     itself as written among them; and a place that sounds like more than one name near it, or overlaps another's.
+    film also takes as_translated's rewrites wherever these make none over the place, so a place left here as
+    written two ways may still be written where a name listed from the transcript stands, as as_translated finds it
+    (離山 and 驪山, both listed, each written 彌山 on Another World: right).
 
     Measured on the whole of Another World (2026-11-24, offline, work/another-world-cc/fix2/t2: the audit's hand-made
     list of the 39 names the standard-Chinese file writes standing in for the model's, job.3's verdicts, judged
@@ -632,8 +635,9 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     language with no such rules. With a translation in written Chinese (written_as), the names and terms it writes (the
     model's list of its names, and quoted) are words of the film where its lines write them. transcribed: the lines
     are a transcript's (with d/transcript.json), whose names are first written one way (respellings, rewrite), and,
-    with a translation in written Chinese, once the model has answered, as the translation writes them (heard_as,
-    as_translated, rewrite); supplied subtitles are never rewritten. spend: called with each request's cost as it is
+    with a translation in written Chinese, once the model has answered, as the translation writes them (heard_as, and
+    as_translated wherever heard_as rewrote nothing over the place, a place it left as written two ways among them;
+    rewrite); supplied subtitles are never rewritten. spend: called with each request's cost as it is
     paid.
 
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),

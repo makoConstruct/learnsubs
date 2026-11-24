@@ -766,6 +766,26 @@ class FilmTest(unittest.TestCase):
         self.assertIn("0 more the model lists, 2 more its Chinese translation writes; written as the translation "
                       "writes them in 1 line", self.printed.getvalue())
 
+    def test_both_ways_of_following_the_translation_in_one_transcript(self):
+        """The translation's names lead (鬼之牙 to 鬼之芽, listed by no one), and the film's names lead too, where the
+        translation's leave a place: 零山 (listed from the transcript) to the 寧山 of the line near it, in the same
+        line; and 雲牙村, which the translation's 雲芽村 finds written two ways near it (雲衙村 too, a line later), to
+        雲芽村, since the line near it writes only that for the name listed. 雲衙村 stays. A place both lead to is
+        written once (鬼之牙, listed from the transcript too)."""
+        heard = [(1000, 3000, "零山同鬼之牙。"),  # Ning-saan and the ghost's sprout
+                 (5000, 7000, "雲牙村好遠㗎。"), (7000, 8000, "雲衙村呢？")]  # Wan-nga village is far; and Wan-nga?
+        self.transcript(heard)
+        self.listed, self.verdicts, self.written = ["零山", "雲牙村", "鬼之牙"], {}, ["鬼之芽", "雲芽村"]
+        self.film(heard, [(1100, 2900, "寧山和鬼之芽。"), (5100, 6900, "雲芽村很遠。")], lang=YUE, transcribed=True,
+                  tr_language="zh")
+        self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)],
+                         ["寧山同鬼之芽。", "雲芽村好遠㗎。", "雲衙村呢？"])
+        record = self.record()
+        self.assertEqual([line["names"] for line in record["respelt"]], [[["鬼之牙", "鬼之芽"], ["零山", "寧山"]],
+                                                                         [["雲牙村", "雲芽村"]]])
+        self.assertEqual([(line["text"], line["why"]) for line in record["left"]],
+                         [("雲衙村呢？", "written 2 ways near it: 雲牙村, 雲衙村")])
+
     def test_a_chinese_translation_the_model_cant_be_asked_about_still_gives_its_quoted_terms(self):
         heard = [*GHOST, (21000, 23000, "人貴都會喊。")]  # 人貴 "people dear" (jan4 gwai3): made up as heard for 人鬼
         self.transcript(heard)
