@@ -1,0 +1,327 @@
+{
+	"source": "Unicode CLDR 49 (cldr-localenames-full, languages, zh-alt-menu), read 2026-11-25. long: its name, a comma form written with parentheses, a lone word put in parentheses after the language's name for Chinese. short: the word for Mandarin where CLDR's name holds it apart, else the long form. en, ar and zh-Hant are written by hand. Design: docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md, part 6.",
+	"names": {
+		"zh": {
+			"af": {
+				"long": "Mandarynse Chinees",
+				"short": "Mandarynse Chinees"
+			},
+			"am": {
+				"long": "ማንድሪን ቻይንኛ",
+				"short": "ማንድሪን ቻይንኛ"
+			},
+			"ar": {
+				"long": "الصينية (الماندرين)",
+				"short": "الماندرين"
+			},
+			"az": {
+				"long": "çin (mandarin)",
+				"short": "mandarin"
+			},
+			"be": {
+				"long": "кітайская (паўночныя дыялекты)",
+				"short": "кітайская (паўночныя дыялекты)"
+			},
+			"bg": {
+				"long": "китайски (мандарин)",
+				"short": "мандарин"
+			},
+			"bn": {
+				"long": "চীনা (ম্যান্ডারিন)",
+				"short": "ম্যান্ডারিন"
+			},
+			"bs": {
+				"long": "kineski (standardni)",
+				"short": "kineski (standardni)"
+			},
+			"ca": {
+				"long": "xinès (mandarí)",
+				"short": "mandarí"
+			},
+			"cs": {
+				"long": "standardní čínština",
+				"short": "standardní čínština"
+			},
+			"cy": {
+				"long": "Tsieinëeg (Mandarin)",
+				"short": "Mandarin"
+			},
+			"da": {
+				"long": "kinesisk (mandarin)",
+				"short": "mandarin"
+			},
+			"de": {
+				"long": "Chinesisch (Mandarin)",
+				"short": "Mandarin"
+			},
+			"el": {
+				"long": "Κινεζικά (Μανδαρινικά)",
+				"short": "Μανδαρινικά"
+			},
+			"en": {
+				"long": "Chinese (Mandarin)",
+				"short": "Mandarin"
+			},
+			"eo": {
+				"long": "ĉina (normlingvo)",
+				"short": "ĉina (normlingvo)"
+			},
+			"es": {
+				"long": "chino mandarín",
+				"short": "mandarín"
+			},
+			"et": {
+				"long": "hiina (mandariinihiina)",
+				"short": "mandariinihiina"
+			},
+			"eu": {
+				"long": "txinera (mandarina)",
+				"short": "mandarina"
+			},
+			"fa": {
+				"long": "چینی (ماندارین)",
+				"short": "ماندارین"
+			},
+			"fi": {
+				"long": "kiina (mandariini)",
+				"short": "mandariini"
+			},
+			"fil": {
+				"long": "Chinese (Mandarin)",
+				"short": "Mandarin"
+			},
+			"fr": {
+				"long": "chinois mandarin",
+				"short": "mandarin"
+			},
+			"ga": {
+				"long": "Sínis (Mandairínis)",
+				"short": "Mandairínis"
+			},
+			"gl": {
+				"long": "chinés mandarín",
+				"short": "mandarín"
+			},
+			"gu": {
+				"long": "ચાઇનીઝ (મેન્ડેરિન)",
+				"short": "મેન્ડેરિન"
+			},
+			"he": {
+				"long": "סינית (מנדרינית)",
+				"short": "מנדרינית"
+			},
+			"hi": {
+				"long": "चीनी (मैंडेरिन)",
+				"short": "मैंडेरिन"
+			},
+			"hr": {
+				"long": "kineski (mandarinski)",
+				"short": "mandarinski"
+			},
+			"hu": {
+				"long": "kínai (mandarin)",
+				"short": "mandarin"
+			},
+			"hy": {
+				"long": "չինարեն (մանդարին)",
+				"short": "մանդարին"
+			},
+			"id": {
+				"long": "Tionghoa (Mandarin)",
+				"short": "Mandarin"
+			},
+			"is": {
+				"long": "kínverska (mandarín)",
+				"short": "mandarín"
+			},
+			"it": {
+				"long": "cinese (mandarino)",
+				"short": "mandarino"
+			},
+			"ja": {
+				"long": "中国語 (標準語)",
+				"short": "中国語 (標準語)"
+			},
+			"ka": {
+				"long": "ჩინური (მანდარინი)",
+				"short": "მანდარინი"
+			},
+			"kk": {
+				"long": "қытай тілі (мандарин)",
+				"short": "мандарин"
+			},
+			"km": {
+				"long": "ចិនកុកងឺ",
+				"short": "ចិនកុកងឺ"
+			},
+			"kn": {
+				"long": "ಚೈನೀಸ್ (ಮ್ಯಾಂಡರಿನ್)",
+				"short": "ಮ್ಯಾಂಡರಿನ್"
+			},
+			"ko": {
+				"long": "중국어(만다린)",
+				"short": "만다린"
+			},
+			"ky": {
+				"long": "кытайча (мандарин)",
+				"short": "мандарин"
+			},
+			"lo": {
+				"long": "ພາສາຈີນ (ພາສາຈີນກາງ)",
+				"short": "ພາສາຈີນ (ພາສາຈີນກາງ)"
+			},
+			"lt": {
+				"long": "kinų (mandarinų)",
+				"short": "mandarinų"
+			},
+			"lv": {
+				"long": "ķīniešu (mandarīnu)",
+				"short": "mandarīnu"
+			},
+			"mi": {
+				"long": "Hainamana Manarini",
+				"short": "Hainamana Manarini"
+			},
+			"mk": {
+				"long": "мандарински кинески",
+				"short": "мандарински кинески"
+			},
+			"ml": {
+				"long": "ചൈനീസ് (മാൻഡറിൻ)",
+				"short": "മാൻഡറിൻ"
+			},
+			"mn": {
+				"long": "хятад (мандарин)",
+				"short": "мандарин"
+			},
+			"mr": {
+				"long": "चीनी (मँडेरिन)",
+				"short": "मँडेरिन"
+			},
+			"ms": {
+				"long": "Cina (Mandarin)",
+				"short": "Mandarin"
+			},
+			"my": {
+				"long": "ပြည်ကြီးတရုတ်",
+				"short": "ပြည်ကြီးတရုတ်"
+			},
+			"nb": {
+				"long": "kinesisk (mandarin)",
+				"short": "mandarin"
+			},
+			"ne": {
+				"long": "चिनियाँ (म्यान्डरिन)",
+				"short": "म्यान्डरिन"
+			},
+			"nl": {
+				"long": "Chinees (Mandarijn)",
+				"short": "Mandarijn"
+			},
+			"pa": {
+				"long": "ਚੀਨੀ (ਮੈਂਡਰਿਨ)",
+				"short": "ਮੈਂਡਰਿਨ"
+			},
+			"pl": {
+				"long": "chiński mandaryński",
+				"short": "chiński mandaryński"
+			},
+			"ps": {
+				"long": "چیني (ماندرين)",
+				"short": "ماندرين"
+			},
+			"pt": {
+				"long": "chinês (mandarim)",
+				"short": "mandarim"
+			},
+			"ro": {
+				"long": "chineză (mandarină)",
+				"short": "mandarină"
+			},
+			"ru": {
+				"long": "севернокитайский",
+				"short": "севернокитайский"
+			},
+			"si": {
+				"long": "චීන (මැන්ඩරීන්)",
+				"short": "මැන්ඩරීන්"
+			},
+			"sk": {
+				"long": "čínština (mandarínska)",
+				"short": "čínština (mandarínska)"
+			},
+			"sl": {
+				"long": "kitajščina (mandarinščina)",
+				"short": "mandarinščina"
+			},
+			"sq": {
+				"long": "kinezishte mandarine",
+				"short": "kinezishte mandarine"
+			},
+			"sr": {
+				"long": "мандарински кинески",
+				"short": "мандарински кинески"
+			},
+			"sr-Latn": {
+				"long": "mandarinski kineski",
+				"short": "mandarinski kineski"
+			},
+			"sv": {
+				"long": "kinesiska (mandarin)",
+				"short": "mandarin"
+			},
+			"sw": {
+				"long": "Kichina sanifu",
+				"short": "Kichina sanifu"
+			},
+			"ta": {
+				"long": "சீனம் (மாண்டரின்)",
+				"short": "மாண்டரின்"
+			},
+			"te": {
+				"long": "చైనీస్ (మాండరిన్)",
+				"short": "మాండరిన్"
+			},
+			"th": {
+				"long": "จีนกลาง",
+				"short": "จีนกลาง"
+			},
+			"tr": {
+				"long": "Çince (Mandarin)",
+				"short": "Mandarin"
+			},
+			"uk": {
+				"long": "китайська мандаринська",
+				"short": "китайська мандаринська"
+			},
+			"ur": {
+				"long": "چینی (مندارن)",
+				"short": "مندارن"
+			},
+			"uz": {
+				"long": "xitoy (mandarin)",
+				"short": "mandarin"
+			},
+			"vi": {
+				"long": "Tiếng Trung (Phổ thông)",
+				"short": "Tiếng Trung (Phổ thông)"
+			},
+			"yue": {
+				"long": "中文 (普通話)",
+				"short": "普通話"
+			},
+			"zh": {
+				"long": "中文（普通话）",
+				"short": "普通话"
+			},
+			"zh-Hant": {
+				"long": "中文（普通話）",
+				"short": "普通話"
+			},
+			"zu": {
+				"long": "isi-Chinese (Mandarin)",
+				"short": "Mandarin"
+			}
+		}
+	}
+}
