@@ -83,8 +83,12 @@ ENGINES = {
     # the rarer character at the join is seldom a word alone and the word starts with no measure word (yue._across).
     # letters-1 (here and for supplied subtitles): a Cantonese character pypinyin has no reading for is given letters
     # in pinyin's (langs/yue.py _unread: 嗰 "that" ge, as pypinyin reads it before t2s makes it 𠮶; 㗎 gaa3 ga, its
-    # Jyutping as pinyin spells it; 𠸏 as 嘅 kai), and is timed by the aligner, not put beside its neighbours
-    "align-chunks": "chunks-2 frames-1 words-5 han-1 letters-1",
+    # Jyutping as pinyin spells it; 𠸏 as 嘅 kai), and is timed by the aligner, not put beside its neighbours.
+    # words-6 (here only): with a translation into written Chinese, a name of the transcript is written as a line of
+    # the translation near it writes a stretch as long that sounds the same, toneless with n and l and codas by manner
+    # one (鬼之牙 as 鬼之芽: vocab.as_translated, yue.sounds); for supplied subtitles words-6 is the particle table
+    # (below), and their names are as they were
+    "align-chunks": "chunks-2 frames-1 words-6 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,

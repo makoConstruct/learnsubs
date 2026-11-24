@@ -462,6 +462,37 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(zh.spelt(["程小时来了"], {"chengxiaoshi", "chibun"}), [(0, 0, 3, "chengxiaoshi")])
 
 
+class SoundsTest(unittest.TestCase):
+    """How a recogniser may hear a line's characters (yue.sounds): toneless Jyutping, n and l one, ng and no initial
+    one, and codas by manner alone (-m, -n, -ng one; -p, -t, -k one). The pairs are our transcript's of Another World
+    (鬼之牙, 獵耳國, 聶耳國, 劍翅) and characters chosen for the test."""
+
+    def test_homophones_without_tones_sound_alike(self):
+        self.assertEqual(yue.sounds("鬼之牙"), ["gwai", "zi", "aa"])  # gwai2 zi1 ngaa4
+        self.assertEqual(yue.sounds("鬼之牙"), yue.sounds("鬼之衙"))
+
+    def test_n_and_l_and_ng_and_no_initial_are_one(self):
+        self.assertEqual(yue.sounds("獵耳國"), yue.sounds("聶耳國"))  # lip6 and nip6
+        self.assertEqual(yue.sounds("鵝"), yue.sounds("柯"))  # ngo4 and o1
+        self.assertNotEqual(yue.sounds("鳳凰"), yue.sounds("父王"))  # fung6 and fu6
+
+    def test_codas_are_heard_by_manner_alone(self):
+        self.assertEqual(yue.sounds("劍翅"), yue.sounds("見次"))  # gim3 and gin3
+        self.assertEqual(yue.sounds("獵"), yue.sounds("列"))  # lip6 and lit6
+        self.assertEqual(yue.sounds("生"), yue.sounds("山"))  # saang1 and saan1
+        self.assertNotEqual(yue.sounds("生"), yue.sounds("新"))  # san1: the vowel stays
+        self.assertNotEqual(yue.sounds("劍"), yue.sounds("結"))  # gim3 and git3: a nasal coda is no stop
+
+    def test_a_syllable_of_a_nasal_alone_stays_and_a_mark_has_no_sound(self):
+        self.assertEqual(yue.sounds("唔，吳"), ["m", "", "ng"])
+        self.assertEqual(yue.sounds("A1"), ["", ""])
+
+    def test_one_sound_per_character_read_in_its_line(self):
+        line = "就可以掹走鬼之牙㗎啦，"
+        self.assertEqual(len(yue.sounds(line)), len(line))
+        self.assertEqual(yue.sounds(line)[5:8], yue.sounds("鬼之牙"))
+
+
 class HongKongSpellingTest(unittest.TestCase):
     """The table against the Hong Kong Government's convention (yue_names.hk), and real names found by yue.spelt."""
     FIX = Path(__file__).parent / "fixtures" / "yue_names"

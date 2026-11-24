@@ -582,6 +582,37 @@ measured on real lines and removed:
   Nor did a surname standing alone ever join its given name on real film: the model listed full names whole.
 - The model lists ordinary words or mishearings as names on a misheard or fantasy film: 5 of Another World's 16, such
   as 公主 "princess". It does not change the split.
+- Names a Chinese translation writes (2026-11-24, `vocab.as_translated`, `yue.sounds`). A Hong Kong film's
+  standard-Chinese subtitles translate the speech but write its names in the film's own characters; the recogniser
+  writes what it hears. On Another World 10:00–40:00 (our transcript against CantoCaptions' human Cantonese text and
+  their standard-Chinese subtitles, used for offline analysis only) the film's 24 names and terms stand at 192 places;
+  the transcript wrote 67 otherwise: 涅爾國 "Nyer kingdom" five ways, 鬼之芽 "ghost's sprout" as 鬼之牙 "ghost's fang"
+  11 times, 父王 "father king" as 鳳凰 "phoenix". Every one of the 67 stands within a Chinese line that writes the
+  name; 23 are as long and sound alike (toneless Jyutping: 18; with n and l one: 19; with codas by manner too: 23),
+  39 sound otherwise (好難 "so hard" and 烏蘭 for 古蘭), 6 are of another length or not written. Now, in a transcript
+  whose translation is written Chinese in its script, each place of a name the vocabulary step decided is written as
+  a line of the translation within 3 s writes a stretch as long that sounds the same and could be a name (no
+  dictionary word), when there is exactly one such stretch, after the model has answered about the lines as heard.
+  On the clip: 21 places put right (鬼之牙 11, 靈手 for 靈守 "soul keeper" 2, 劍翅 "sword wing" for 健次 "Kenji" 2, 涅爾國
+  for 獵耳國, 聶耳國 and 列爾國, 小貴 for 小鬼, 燕叔叔 for 賢叔叔 "Uncle Yin", 姜生 for 姜山), 1 half right (嚴叔 made 賢叔:
+  the person right, a 叔 still missing), none wrong; window 0–5 s the same. The bar was set before building: 20 places
+  and 5 right for each wrong. It passes by 1 place, and only with codas by manner (-m -n -ng one, -p -t -k one), which
+  were chosen after seeing these places: with tones dropped and n and l one, 17. Taking every sound-alike stretch of
+  the two files instead of names put 39 right and 18 wrong (你 "you" as 您, 冇 as 無, 俾 as 被: each language's own
+  words), and was not built. Names taken from the English track (Goran, Kenji, Nyer, Gudo) can't do it: a loose
+  sound match of the spellings put 1 or 2 right and 2 to 4 wrong; perfect grouping by them would put at most 14 right
+  (古蘭 7, 小鬼 4) and left 涅爾國's five spellings and 健次's at a tie. The clip made again with the standard-Chinese
+  file as its translation (paid, $0.21): the translation's line times cut the audio into chunks of their own, so the
+  transcript is a new one (179 of 186 chunks asked again; 429 lines for 436, 301 the same text; 255 cuts at a
+  translation line for 260), and without the rule it was no better or worse: 14.3% of characters wrong without
+  punctuation against 14.2%, names written right at 125 of 192 places both times. The rule wrote 23 lines (24
+  places: also 望雲 for 亡魂 "departed soul" twice and 九公 for 狗官 "corrupt officials", which the model had listed
+  as names): 23 right, 嚴叔 half right, none wrong; 13.5% of characters wrong, names right at 145 of 192. The English
+  gloss follows: "Sword-Wing" became Kenji, "ghost's fang" the ghost's sprout, "spirit hand" a spirit guardian; the
+  kingdom is still romanised three ways (Nell, Nel, Nier). On The Last Dance 2153–2453 s with its own Chinese track
+  (its names as the earlier run's vocabulary step decided them: the names request for this commit's lines isn't
+  cached) it writes 殷小姐 as the track's 甄小姐 "Miss Yan" twice (jan1 both: right by the track, unconfirmed by a
+  speaker); its other spelling 欣小姐 stays, where the track names no one.
 
 **Readings and numbers.** 30 lines of the first two excerpts read: 1 sure and 1 doubtful wrong Jyutping in 244 Han
 characters (0.4 per 100, 0.8 with the doubtful one), where the experiment expected about 1.3; a small sample, one

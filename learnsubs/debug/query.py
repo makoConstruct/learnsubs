@@ -67,7 +67,8 @@ RULES = {
                     "matches pile up, against the next densest 2 s elsewhere (vocab.offset)",
     "name": "a name of the film's, made a word: spelt by the translation, or listed by the model; and a name the "
             "model listed that was declined (vocab.py)",
-    "respelt": "a transcript line whose name is written as the transcript writes it most often, or left (vocab.rewrite)",
+    "respelt": "a transcript line whose name is written as the transcript writes it most often, or as a line of its "
+               "Chinese translation near it writes it (translation: vocab.as_translated), or left (vocab.rewrite)",
     "word": "a word the tokenizer guessed, kept as one word or split into its parts: by the model's verdict where its "
             "two askings agree (said), else by how common the characters at its edges are (vocab.judged, langs/zh.py "
             "GLUED)",
@@ -360,8 +361,9 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
     for note in r.notes(v, "vocab.respelt"):
         for reason, lines in ((None, note.get("lines")), ("left", note.get("left"))):
             for x in lines or []:
-                d = decision("respelt", v, reason=reason, t0=x.get("t0"), t1=x.get("t1"), text=x.get("text", ""),
-                             next=flat(x.get("now")), why=x.get("why"), values={"names": x.get("names")})
+                d = decision("respelt", v, reason=reason or x.get("by"), t0=x.get("t0"), t1=x.get("t1"),
+                             text=x.get("text", ""), next=flat(x.get("now")), why=x.get("why"),
+                             values={"names": x.get("names"), **({"as": x["as"]} if x.get("as") else {})})
                 d["english"] = english_at(r, v, d["t0"], d["t1"])
                 out.append(d)
     for note in r.notes(v, "vocab.words"):

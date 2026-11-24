@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from learnsubs import credentials, langs, source_timing, trace, vocab
+from learnsubs.langs import han
 from learnsubs.text import Cue, load_cues
 from tests.debug_stubs import srt
 from tests.test_source_timing import heard
@@ -196,6 +197,54 @@ class RespellingsTest(unittest.TestCase):
     def test_only_where_the_translation_spells_it(self):
         far = [*E02T, (500_000, 501_000, "林震来了")]  # no "Lin Zhen" in the English near it
         self.assertNotIn("林震来了", [text for text, _, _ in self.changes(far, E02_EN)])
+
+
+YUE = langs.get("yue")
+# A made-up Cantonese film: its transcript, as a recogniser might hear it, and its translation into written Chinese, as
+# a Hong Kong release has one. The names are made up: 雲芽村 (a village, wan4 ngaa4 cyun1) heard as 雲牙村, 健祥 (gin6
+# coeng4) as 劍祥 (gim3: the coda), 寧山 (ning4 saan1) as 零山 (ling4: n and l).
+HEARD = [(1000, 3000, "我哋要去雲牙村。"),  # we have to go to Wan-nga village
+         (5000, 7000, "劍祥，你等陣。"),  # Kin-cheung, wait a moment
+         (9000, 11000, "零山係邊個？"),  # who is Ning-saan?
+         (13000, 15000, "雲牙村好遠㗎。"),  # Wan-nga village is far away: no line of the translation near it
+         (17000, 19000, "鳳凰去咗邊？"),  # where did the phoenix go? (fung6 wong4, not 父王 fu6 wong4 "father king")
+         (21000, 23000, "師間到啦。")]  # Si-gaan is here (a made-up name), over 時間 "time", a dictionary word
+WRITTEN = [(1100, 2900, "我們要去雲芽村。"), (5100, 6900, "健祥，你等一下。"), (9100, 10900, "寧山是誰？"),
+           (40000, 42000, "雲芽村很遠。"), (17100, 18900, "父王去哪裡了？"), (21100, 22900, "時間到了。")]
+LISTED_YUE = ["雲牙村", "劍祥", "零山", "鳳凰", "師間"]
+
+
+class AsTranslatedTest(unittest.TestCase):
+    """A transcript's names written as its Chinese translation writes them (vocab.as_translated)."""
+
+    def changes(self, src, tr, names=LISTED_YUE, lang=YUE):
+        src = cues(src)
+        return [(src[c["line"]].text, c["from"], c["to"], c["as"])
+                for c in vocab.as_translated(lang, src, cues(tr), dict.fromkeys(names, ""))]
+
+    def test_a_name_is_written_as_a_line_of_the_translation_near_it_writes_what_sounds_the_same(self):
+        self.assertEqual(self.changes(HEARD, WRITTEN), [
+            ("我哋要去雲牙村。", "雲牙村", "雲芽村", "我們要去雲芽村。"), ("劍祥，你等陣。", "劍祥", "健祥", "健祥，你等一下。"),
+            ("零山係邊個？", "零山", "寧山", "寧山是誰？")])
+
+    def test_nothing_else_is_rewritten(self):
+        """Not a name the translation writes far off, one that sounds otherwise, one the translation writes as a
+        dictionary word, nor anything that is no name: 你 "you" over 您 "you (polite)"."""
+        self.assertEqual(self.changes(HEARD[3:], WRITTEN), [])
+        self.assertEqual(self.changes([(1000, 3000, "你去雲牙村？")], [(1000, 3000, "您去雲牙村？")], names=["雲牙村"]), [])
+
+    def test_two_ways_near_it_are_left(self):
+        both = [*WRITTEN, (2000, 3000, "雲衙村")]  # another village, wan4 ngaa4 cyun1 too
+        self.assertNotIn("雲牙村", [was for _, was, _, _ in self.changes(HEARD, both)])
+
+    def test_a_name_of_another_length_is_never_swapped_in(self):
+        self.assertEqual(self.changes([(1000, 3000, "雲牙去咗邊？")], [(1000, 3000, "雲芽村在哪？")], names=["雲牙"]),
+                         [("雲牙去咗邊？", "雲牙", "雲芽", "雲芽村在哪？")])  # as many characters as were heard
+        self.assertEqual(self.changes([(1000, 3000, "雲牙村呀")], [(1000, 3000, "雲芽呀")], names=["雲牙村"]), [])
+
+    def test_only_a_language_whose_sounds_are_known(self):
+        self.assertIsNone(ZH.sounds)
+        self.assertEqual(self.changes([(1000, 3000, "去林震家")], [(1000, 3000, "去林真家")], names=["林震"], lang=ZH), [])
 
 
 class AnswersTest(unittest.TestCase):
@@ -447,6 +496,50 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(record["left"], [{"line": 5, "t0": 712760, "t1": 713040, "text": "林震，", "now": "林真，",
                                            "names": [["林震", "林真"]],
                                            "why": "the transcriber's words don't write the line once"}])
+
+    def test_a_cantonese_transcripts_names_are_written_as_its_chinese_translation_writes_them(self):
+        self.transcript(HEARD)
+        before = json.loads((self.d / "transcript.json").read_text(encoding="utf-8"))["words"]
+        self.listed, self.verdicts = LISTED_YUE, {}
+        lang = self.film(HEARD, WRITTEN, lang=YUE, transcribed=True, tr_language="zh")
+        lines = [c.text for c in load_cues(self.d / "src.srt", YUE.clean)]
+        self.assertEqual(lines, ["我哋要去雲芽村。", "健祥，你等陣。", "寧山係邊個？", *[text for _, _, text in HEARD[3:]]])
+        # letter for letter in the transcriber's words, each at the time it had
+        after = json.loads((self.d / "transcript.json").read_text(encoding="utf-8"))["words"]
+        self.assertEqual([(w["start"], w["end"]) for w in after], [(w["start"], w["end"]) for w in before])
+        self.assertEqual("".join(w["word"] for w in after), "".join(c for line in lines for c in line if c.isalnum()))
+        record = self.record()
+        self.assertEqual(record["respelt"][0], {"line": 0, "t0": 1000, "t1": 3000, "text": "我哋要去雲牙村。",
+                                                "now": "我哋要去雲芽村。", "names": [["雲牙村", "雲芽村"]],
+                                                "by": "translation", "as": ["我們要去雲芽村。"]})
+        self.assertEqual((len(record["respelt"]), record["left"]), (3, []))
+        self.assertEqual({n["name"]: n.get("written") for n in record["names"]},
+                         {"雲牙村": "雲芽村", "劍祥": "健祥", "零山": "寧山", "鳳凰": None, "師間": None})
+        self.assertEqual(self.notes[[n["kind"] for n in self.notes].index("vocab.respelt")]["lines"], record["respelt"])
+        self.assertIn("written as the translation writes them in 3 lines", self.printed.getvalue())
+        # each is a name as it is now written, and the one still heard otherwise too
+        self.assertEqual(cut(lang.tokenize, "我哋要去雲芽村。"), "我哋|要|去|雲芽村。")
+        self.assertEqual(cut(lang.tokenize, "雲牙村好遠㗎。"), "雲牙村|好|遠|㗎。")
+        self.assertEqual(cut(lang.tokenize, "健祥，你等陣。"), "健祥，|你|等陣。")
+        # the model was asked about the lines as they were heard: its answers are the same whatever the translation
+        self.assertIn("\n我哋要去雲牙村。\n", self.prompts()[0])
+
+    def test_a_cantonese_transcript_follows_no_other_translation(self):
+        """Not one in another language, nor one in simplified characters (a line made up for the test makes the
+        file's script plain: 们 这 说 话 ... are written only so)."""
+        simplified = [(a, b, han.to_hans(t)) for a, b, t in WRITTEN] + [(50_000, 52_000, "们这样说话会让别人觉得难过，还请帮忙关门开灯买书卖车")]
+        self.assertEqual(han.script_of([t for _, _, t in simplified], "Hant"), "Hans")
+        for tr, kwargs in ((WRITTEN, {"tr_language": "en"}), (simplified, {"tr_language": "zh"})):
+            self.transcript(HEARD)
+            self.listed, self.verdicts = LISTED_YUE, {}
+            self.film(HEARD, tr, lang=YUE, transcribed=True, **kwargs)
+            self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)], [t for _, _, t in HEARD])
+            self.assertEqual(self.record()["respelt"], [])
+
+    def test_supplied_cantonese_subtitles_are_never_written_as_the_translation_writes_them(self):
+        self.listed, self.verdicts = LISTED_YUE, {}
+        self.film(HEARD, WRITTEN, lang=YUE, tr_language="zh")
+        self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)], [t for _, _, t in HEARD])
 
     def test_the_model_lists_names_and_judges_each_guessed_word(self):
         self.listed, self.verdicts = LISTED, VERDICTS

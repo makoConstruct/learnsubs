@@ -26,6 +26,9 @@ Each part rests on an experiment in work/chinese-support/experiments:
   capitalised word or words of the translation spell, by Jyutping without tones or as Hong Kong spells names (陳 Chan,
   志 Chi: yue_names, written for plan 4b from Claude's knowledge, no experiment). Hong Kong joins a given name's
   syllables with a hyphen (Chi-bun, Au-Yeung), and the translation's hyphenated words are read as one (HYPHENS).
+- Names a Chinese translation writes (sounds, for vocab.as_translated): a transcript's name and a stretch of a line of
+  the film's standard-Chinese subtitles near it sound alike by toneless Jyutping, with n and l, ng and no initial, and
+  codas by manner each one (鬼之牙 heard for 鬼之芽, 劍翅 for 健次; measured on Another World, 2026-11-24, see sounds).
 - A film's own words (nameable, guessed, unglued, knowing, for vocab.film; E8's simulation of that step, none of whose
   four changes it measured): the film's names are words wherever they stand, unless one would cut inside a word of the
   lexicon (PyCantonese's: rime-cantonese's table and HKCanCor's words); each word PyCantonese guessed is asked about
@@ -488,6 +491,42 @@ def spelt(texts: list[str], keys) -> list[tuple[int, int, int, str]]:
     return _spelt(texts, keys, None)
 
 
+# ---------- names a Chinese translation writes (vocab.as_translated) ----------
+# What a recogniser may hear as one sound, measured on Another World 10:00-40:00 (2026-11-24, work/p5 in that round:
+# our transcript against CantoCaptions' human Cantonese text and their standard-Chinese subtitles): of the 67 places the
+# film's 24 names and terms were written otherwise, 18 were the name's syllables without tones (鬼之牙 for 鬼之芽, 11
+# times), 1 more with n and l one (獵耳國 for 涅爾國, lip6 and nip6), and 4 more with codas by manner (劍翅 for 健次,
+# gim3 and gin6, twice; 列爾國, lit6 and nip6; 姜生 for 姜山, saang1 and saan1); the codas were chosen after seeing them.
+_ONSETS = ("gw", "kw", "ng", "b", "p", "m", "f", "d", "t", "n", "l", "g", "k", "h", "w", "z", "c", "s", "j")
+_ONSET_HEARD = {"n": "l", "ng": ""}
+_NASAL_ALONE = frozenset({"m", "ng", "hm", "hng"})
+
+
+def _heard(reading: str) -> str:
+    """A Jyutping syllable as sounds hears it: no tone, n as l, ng as no initial, -m and -ng as -n, -p and -k as -t."""
+    s = re.sub(r"[^a-z]", "", reading)
+    if s in _NASAL_ALONE:
+        return s
+    onset = next((o for o in _ONSETS if s.startswith(o) and len(s) > len(o)), "")
+    rime = re.sub(r"[pk]$", "t", re.sub(r"(?:ng|m)$", "n", s[len(onset):]))
+    return _ONSET_HEARD.get(onset, onset) + rime
+
+
+def _sounds(text: str, script: str | None) -> list[str]:
+    a = _analysis(text, script)
+    return [_heard(r) if r and " " not in r else "" for r in jyutping(a)]
+
+
+def sounds(text: str) -> list[str]:
+    """One sound for each character of `text`, as a recogniser may hear it, read in its line as tokenize reads it
+    (jyutping): its Jyutping without the tone, n and l one, ng and no initial one, and the coda by its manner alone (-m,
+    -n and -ng one; -p, -t and -k one); "" for a character with no reading (a mark, a Latin letter, a digit). Two
+    stretches that give the same sounds may be one name heard two ways: 鬼之牙 "ghost's fang" and 鬼之芽 "ghost's
+    sprout" (gwai2 zi1 ngaa4 both), 獵耳國 and 涅爾國 (lip6, nip6), 劍翅 and 健次 (gim3, gin6). The vowel stays: 生 saang1
+    and 山 saan1 are one, 新 san1 another."""
+    return _sounds(text, None)
+
+
 # ---------- a film's own words (vocab.py) ----------
 # PyCantonese cuts each stretch of Han characters by its words, and glues what it can't match into words that don't
 # exist: on E8's film-like lines it guessed 162 places, mostly a particle or function word glued to its neighbour
@@ -848,14 +887,15 @@ def noted(cores: list[str]) -> dict[str, str]:
 
 def in_script(script: str, table: bool = False) -> dict:
     """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
-    and the film's rules (spelt, nameable, guessed, unglued, knowing) and noted, each reading the line's analysis copy
-    (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length traditional copy, the words
-    keeping the characters as written. With `table` (a supplied file that follows CantoCaptions' particle table:
-    follows_table, decided once for the film by job.source_table), the words' readings give each particle of the table
-    closing a clause the table's reading (jyutping)."""
+    and the film's rules (spelt, sounds, nameable, guessed, unglued, knowing) and noted, each reading the line's
+    analysis copy (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length
+    traditional copy, the words keeping the characters as written. With `table` (a supplied file that follows
+    CantoCaptions' particle table: follows_table, decided once for the film by job.source_table), the words' readings
+    give each particle of the table closing a clause the table's reading (jyutping)."""
     return {"tokenize": lambda text: _words(text, script, table=table)[0],
             "compare_key": lambda text: _key(text, script, table),
             "spelt": lambda texts, keys: _spelt(texts, keys, script),
+            "sounds": lambda text: _sounds(text, script),
             "nameable": lambda word: _nameable(word, script),
             "guessed": lambda text, names=(): _guessed(text, names, script),
             "unglued": lambda word, names=(), sure=False: _unglued(word, names, sure, script),
