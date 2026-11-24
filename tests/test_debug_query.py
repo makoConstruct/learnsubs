@@ -324,6 +324,22 @@ class DecisionsTest(Temp):
         self.assertIn("only notes in brackets", query.RULES["on-screen"])
         self.assertEqual(found["no-words"]["text"], "[♪ \"Livin' Thing\" playing]")
 
+    def test_a_transcript_line_left_out_as_sounds_or_latin_letters_is_described(self):
+        # Another World's transcript at 7:44 and 1:16: "Yes." and 嗯 "mm", no line of the translation over either
+        job = rich(self.run, 2)
+        dropped = next(t for t in job.put("transcribe", "transcript")["tracks"] if t["id"] == "transcript.dropped")
+        dropped["items"] += [
+            item(2, 464150, 469150, "Yes.", {"why": "latin: all in Latin letters, in a language not written in them, "
+                                                    "that no line of the translation overlaps"}),
+            item(3, 76151, 76351, "嗯。", {"why": "cry: sounds alone that no line of the translation overlaps"})]
+        job.write()
+        found = query.decisions(self.read())
+        for rule, text in (("latin", "Yes."), ("cry", "嗯。")):
+            self.assertTrue(query.RULES.get(rule), rule)
+            self.assertEqual([d["text"] for d in found if d["rule"] == rule], [text])
+        rows = query.moment(self.read(), 76200, 1000, "transcript")
+        self.assertEqual([x["what"] for x in rows if x["text"].endswith("嗯。")], ["dropped"])  # not a decision too
+
     def test_a_job_whose_trace_is_gone_still_has_what_its_bundle_says(self):
         for v in ("subtitles", "transcript"):
             (self.run / "job.1" / v / "trace.jsonl").unlink()

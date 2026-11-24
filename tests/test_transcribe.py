@@ -809,6 +809,105 @@ class SongTest(unittest.TestCase):
             self.assertEqual(section.call_args.kwargs["songs"], [(4.0, 5.0)])
 
 
+class StrayLineTest(unittest.TestCase):
+    """A transcript line that no line of the translation overlaps is left out when it is sounds alone or, in a
+    language not written in Latin letters, all in them: Another World's transcript writes 嗯 "mm" and 啊 "ah" alone
+    where nobody would subtitle a line, and "Yes." and "I'm not afraid to die." where nothing of the kind is said."""
+
+    # The rest of a film: lines the translation has a line for
+    REST = [(1000.0 + 3 * k, 1002.0 + 3 * k, "我哋走啦。") for k in range(60)]  # "Let's go."
+    REST_TR = [Cue(int(a * 1000), int(b * 1000), "Let's go.") for a, b, _ in REST]
+
+    def lines(self, lines, cues, code="yue", rest=True):
+        """What transcript_lines keeps of `lines` (start, end s, text: one segment each) with the translation's `cues`
+        (and the rest of the film, translated, where `rest`), and its trace's transcribe.dropped notes and printing."""
+        lines, cues = ([*lines, *self.REST], [*cues, *self.REST_TR]) if rest else (lines, cues)
+        res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in lines], "words": [],
+               "sound": [{"start": 0.0, "end": 2000.0}], "subtitle_support": []}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print") as printed:
+                kept = transcribe.transcript_lines(res, langs.get(code), cues)
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        kept = [l for l in kept if l not in self.REST]
+        return kept, [n for n in notes if n["kind"] == "transcribe.dropped"], [c.args[0] for c in printed.call_args_list]
+
+    def test_sounds_alone_with_no_translation_line_over_them_are_left_out(self):
+        kept, dropped, printed = self.lines([(10.0, 10.5, "嗯。"), (20.0, 20.5, "啊！啊！"), (30.0, 31.0, "哦，啊，啊。")],
+                                            [Cue(19_800, 21_000, "Ah!")])
+        self.assertEqual(kept, [(20.0, 20.5, "啊！啊！")])  # a line of the translation over it: kept
+        self.assertEqual([(n["t0"], n["t1"], n["text"], n["why"]) for n in dropped],
+                         [(10000, 10500, "嗯。", "cry: sounds alone that no line of the translation overlaps"),
+                          (30000, 31000, "哦，啊，啊。", "cry: sounds alone that no line of the translation overlaps")])
+        self.assertIn("  2 lines no line of the translation overlaps, left out: 2 of sounds alone, 0 all in Latin "
+                      "letters", printed)
+
+    def test_a_line_all_in_latin_letters_with_no_translation_line_over_it_is_left_out(self):
+        kept, dropped, _ = self.lines([(30.0, 31.0, "Yes."), (40.0, 41.0, "Okay."), (50.0, 52.0, "I'm not afraid to die.")],
+                                      [Cue(40_500, 41_500, "Fine.")])
+        self.assertEqual(kept, [(40.0, 41.0, "Okay.")])
+        self.assertEqual([(n["text"], n["why"]) for n in dropped],
+                         [(t, "latin: all in Latin letters, in a language not written in them, that no line of the "
+                              "translation overlaps") for t in ("Yes.", "I'm not afraid to die.")])
+
+    def test_a_sound_with_words_or_a_call_is_kept(self):
+        lines = [(50.0, 51.0, "啊，走啊！"), (60.0, 60.5, "喂！"), (70.0, 70.5, "係。"), (80.0, 81.0, "OK，走啦。")]
+        # "ah, go!", "hey!", "yes.", "OK, let's go."
+        kept, dropped, printed = self.lines(lines, [])
+        self.assertEqual((kept, dropped), (lines, []))
+        self.assertFalse([p for p in printed if "left out:" in p])
+
+    def test_a_sound_joined_to_the_line_it_opens_stays_with_it(self):
+        """The chunks cut 嗯 "mm" off what it opens (join_fragments): the joined line is not sounds alone."""
+        kept, dropped, _ = self.lines([(70.0, 70.3, "嗯"), (70.3, 71.5, "走啊！")], [])
+        self.assertEqual((kept, dropped), ([(70.0, 71.5, "嗯走啊！")], []))
+
+    def test_a_language_written_in_latin_letters_keeps_them(self):
+        lines = [(30.0, 31.0, "Sí."), (40.0, 41.0, "OK.")]
+        self.assertEqual(self.lines(lines, [], code="es")[:2], (lines, []))
+
+    def test_mandarin_sounds_alone_are_left_out_too(self):
+        kept, dropped, _ = self.lines([(10.0, 10.5, "哎呦。"), (20.0, 20.5, "哈哈。"), (30.0, 30.5, "喂。")], [], code="zh")
+        self.assertEqual(kept, [(30.0, 30.5, "喂。")])  # "aiyo.", "haha.", "hey."
+        self.assertEqual([n["text"] for n in dropped], ["哎呦。", "哈哈。"])
+
+    def test_without_a_translation_or_with_part_of_one_nothing_is_left_out(self):
+        lines = [(10.0, 10.5, "嗯。"), (30.0, 31.0, "Yes.")]
+        self.assertEqual(self.lines(lines, [], rest=False)[:2], (lines, []))
+        # a translation of a few lines of a film of 40 more: not a whole one, so it says nothing of what it leaves out
+        film = [*lines, *((100.0 + 8 * k, 101.0 + 8 * k, "我哋走啦。") for k in range(40))]
+        kept, dropped, _ = self.lines(film, [Cue(100_000, 101_000, "Let's go.")], rest=False)
+        self.assertEqual((kept, dropped), (film, []))
+
+    def test_supplied_subtitles_keep_them(self):
+        """A supplied Cantonese file's 嗯 "mm" and "Yes." with no translation line over them: someone wrote them."""
+        import contextlib
+        import io
+        import pysubs2
+        from learnsubs import ingest
+        srt = lambda cues: "".join(f"{k + 1}\n00:00:{a:02d},000 --> 00:00:{b:02d},000\n{t}\n\n"
+                                   for k, (a, b, t) in enumerate(cues))
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            (d / "native.srt").write_text(srt([(1, 2, "嗯。"), (4, 5, "Yes."), (7, 9, "我哋走啦。")]), encoding="utf-8")
+            (d / "tr.srt").write_text(srt([(7, 9, "Let's go.")]), encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):  # pysubs2 writes the file with print
+                ingest.as_srt(d / "native.srt", d / "src.srt", lang=langs.get("yue"), other=d / "tr.srt")
+            self.assertEqual([e.plaintext for e in pysubs2.load(str(d / "src.srt"))], ["嗯。", "Yes.", "我哋走啦。"])
+
+    def test_sounds_alone_by_language(self):
+        yue, zh = langs.get("yue"), langs.get("zh")
+        for text in ("嗯。", "啊！啊！", "哦，啊，啊。", "嗯。啊。呃。嗯", "哎哎哎！哈！", "哈哈！哈哈！", "嘿，嘿，啊，啊。", "咦咦。", "哇！"):
+            self.assertTrue(yue.cry(text), text)
+        # "ah, go!", "hey!", "here,", "huh?", "yes.", "OK.", "right.", "not", "what?", "Oh."
+        for text in ("啊，走啊！", "喂！", "嗱，", "吓？", "係。", "好。", "對。", "唔", "咩？", "Oh.", "", "。"):
+            self.assertFalse(yue.cry(text), text)
+        for text in ("哎呦。", "哈哈哈。", "呃，呃。", "嗯？", "哼。", "誒。", "喲。"):
+            self.assertTrue(zh.cry(text), text)
+        for text in ("喂。", "好了，走吧。", "不要", "Oh."):  # "hey.", "right, let's go.", "don't"
+            self.assertFalse(zh.cry(text), text)
+        self.assertIsNone(langs.get("ja").cry)
+
+
 def noted(kind, call):
     """What `call` returns, and the trace's notes of `kind` it made."""
     from learnsubs import trace

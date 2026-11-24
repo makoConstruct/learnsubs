@@ -550,6 +550,19 @@ _PARTICLE = {"么": "吗", "啦": "了", "嘞": "了", "呀": "啊", "哇": "啊
 # sentence-final particle (还有啊 "and also"), sounds only at the start of a clause (啊，爸 "ah, Dad")
 _SOUNDS = set("嗯呃哼唉欸诶嘿嗷哎噢喔咦唔嘶呜呸")
 _SOUNDS_OR_PARTICLES = set("啊呀哇哦嘞呦哟哈呵喽")
+# A transcript's line of these alone, its marks aside, is sounds a voice makes (cry): each at a clause's start there,
+# so a sound by the bench's measure too, and in traditional characters (誒 嗚 喲 嘍). Not 喂 "hey", a call. In Link
+# Click S01E01 to S01E03's transcripts (2026-11-24), 27 lines with no line of the English over them (哈哈 "haha", 哎呦
+# "aiyo", 呃，呃 "uh, uh", 啊？ "ah?"); none is where the episodes' Chinese subtitles have words heard nowhere else in
+# the transcript, and two are under a line of theirs of a sound alone.
+_CRIED = _SOUNDS | _SOUNDS_OR_PARTICLES | set("誒嗚喲嘍")
+
+
+def cry(text: str) -> bool:
+    """Whether a transcript's line is only sounds a voice makes (_CRIED), its marks aside: 哎呦。, 哈哈哈。, 呃，呃。; not
+    喂。 "hey." or 好了，走吧。 "right, let's go."."""
+    said = re.sub(r"[\W_]", "", text)
+    return bool(said) and all(c in _CRIED for c in said)
 
 
 def _written(core: str) -> str:

@@ -209,6 +209,10 @@ class Lang:
     # where its module has a rule: None until it does, and the answer's text is kept as it came. heard: the text and the
     # chunk's length in s -> the text kept ("" for none) and the names of the guards that changed it (yue.heard).
     heard: Callable[[str, float], tuple[str, list[str]]] | None = None
+    # Whether a transcript's line is only sounds a voice makes, no word (嗯 "mm", 啊！啊！ "ah! ah!"), where its module
+    # has the rule: None until it does. Such a line no line of the translation overlaps is left out of the transcript
+    # (transcribe.stray_lines). Supplied subtitles have `noise` for theirs.
+    cry: Callable[[str], bool] | None = None
     # Reading aids for learners, as in the record: `above` (over each word, or in its place) and `below` (the words
     # romanised, in a line under), each {"id", "by": who writes it, ...}. Read-only, and no part of what makes two
     # Langs equal: the code says which language it is.
@@ -330,7 +334,7 @@ def get(code: str) -> Lang:
                 hyphens=getattr(module, "HYPHENS", False),
                 **{rule: getattr(module, rule, None)
                    for rule in ("spelt", "sounds", "nameable", "lexical", "guessed", "unglued", "knowing", "host",
-                                "noted", "heard")})
+                                "noted", "heard", "cry")})
 
 
 def in_script(lang: Lang, script: str | None, table: bool = False, transcribed: bool = False) -> Lang:

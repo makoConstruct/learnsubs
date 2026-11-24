@@ -49,8 +49,10 @@ ENGINES = {
     # lines-8: nor does a cut run on after a Korean verb's connective or final ending (langs/ko.py ends_clause).
     # lines-9: nor before a word English opens a clause with, "and", "if", "who"... (langs/en.py ends_clause).
     # lines-10: a translation line of nothing but notes in brackets (a message, a caller) is on-screen text, and no
-    # line's cut or hint (text.on_screen_lines, text.bracketed)
-    "transcribe": "speech-filter-2 lines-10",
+    # line's cut or hint (text.on_screen_lines, text.bracketed). lines-11: a line no line of the translation overlaps
+    # is left out when it is sounds alone (嗯 "mm", 啊 "ah": the language's `cry`, Chinese's) or, in a language not
+    # written in Latin letters, all in them ("Yes." in a Cantonese film: transcribe.stray_lines)
+    "transcribe": "speech-filter-2 lines-11",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese

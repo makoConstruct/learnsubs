@@ -55,6 +55,10 @@ RULES = {
     "on-screen": "a translation line taken for text on the screen, in capitals or only notes in brackets: no cut is "
                  "made at it (text.on_screen_lines)",
     "song": "a transcript line left out as a song the translation doesn't translate (transcribe.untranslated_songs)",
+    "cry": "a transcript line of sounds alone (嗯 \"mm\", 啊 \"ah\") that no line of the translation overlaps, left out "
+           "(transcribe.stray_lines)",
+    "latin": "a transcript line all in Latin letters, in a language not written in them, that no line of the "
+             "translation overlaps, left out: the transcriber's invention (transcribe.stray_lines)",
     "silence": "a transcript segment left out: nothing sounds there (transcribe.filter_silence)",
     "unsupported": "a transcript segment or line left out: neither sound nor a dialogue line supports it",
     "hallucination": "a transcript segment left out as one of the transcriber's stock inventions",
@@ -737,8 +741,8 @@ def moment(r: Reading, at: int, around: int = 6000, variant: str | None = None) 
                                  f"notes {', '.join(d['notes'])}" if d["notes"] else None]))]})
     # What a row above already says: a line taken out (but of the translation's file, which has no row), a cue changed
     # or dropped by the sync.
-    said_above = (*READER_RULES.values(), "song", "silence", "unsupported", "hallucination", "label", "reading", "split",
-                  "sync")
+    said_above = (*READER_RULES.values(), "song", "cry", "latin", "silence", "unsupported", "hallucination", "label",
+                  "reading", "split", "sync")
     for d in decisions(r, variant):
         if d["rule"] in ("check", "merge-gap") or d["t0"] is None or not (d["t0"] <= hi and d["t1"] >= lo) \
                 or d["rule"] in said_above and d.get("side") != "tr":

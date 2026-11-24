@@ -65,7 +65,10 @@ utterance); a short line that ends its sentence stays a line. Songs are not dial
 is sung where the translation's ASS styles or its lines' notes (♪, or from "♪～" to "～♪")
 say a song plays is not sent, and a stretch of five or more transcript lines over 45 s to
 6 min that no translation line overlaps is left out as a song (none when a quarter of the
-lines are in such stretches: the translation isn't a whole one). Nor is text on the screen:
+lines are in such stretches: the translation isn't a whole one). So is a line no translation line
+overlaps that is sounds alone (嗯 "mm", 啊 "ah": the language's `cry`, Chinese's) or, in a language not
+written in Latin letters, all in them ("Yes." in a Cantonese film), once fragments are joined
+(`transcribe.stray_lines`). Nor is text on the screen:
 a translation line all in capitals ("THE PREVIOUS DAY"; two different words or more, in a file
 not written in capitals throughout: `text.on_screen`) makes no cut, supports nothing heard and
 is no translation of what is said under it, though it is shown and paired as any line. This is separate from the full-audio,

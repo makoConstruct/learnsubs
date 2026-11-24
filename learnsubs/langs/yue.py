@@ -359,6 +359,14 @@ _CRIES = frozenset("哎唉吔喲唓欸誒嘿唏哼耶咦呣嗯喔哦噯噢𭉝�
 # clause 32 times (27 of them in Another World 600-2400 s, screams, gasps or a questioning "ah?" as read), 哇 4,
 # 嗱 2.
 _CRIES_OR_PARTICLES = frozenset("啊呀吖哇嗱吓")
+# A transcript's line of these alone, its marks aside, is sounds a voice makes (cry): _CRIES, 啊 呀 哇 (cries where
+# nothing else is said), 呃 "uh" and 哈 "ha", which Qwen writes for a stammer and a laugh. Not 嗱 "here, look", 吓
+# "huh?" nor 吖, particles more than cries, nor 喂 "hey", a call the human subtitles write as a line of its own (3 of
+# their 12 lines of sounds in Another World). In that film's transcript (2026-11-24), 132 of its 1,251 lines are of
+# these alone, 115 with no line of the translation over them: 嗯 alone 58, 啊 alone 35, the rest repeated or mixed
+# (嗯。啊。呃。嗯, 哎哎哎！哈！, 啊哦啊). _CRIES alone would take 65 of the 115, without 啊 哇 哈. A wider set takes no
+# more there: no line is 喂, 吓 or 唔 "not" alone, and the one of 嗱 alone has a line of the translation over it.
+_CRIED = _CRIES | frozenset("啊呀哇呃哈")
 _LATIN_CRY = re.compile(r"o+h+|a+h+|u+h+|u+m+|h+m+|m{2,}|e+h+|h+u+h+|(?:ha){2,}")  # Oh (a transcript's), hmm, haha
 # The sentence-final particles of CantoCaptions' table (_TABLE) by their syllable without its tone: a recogniser
 # writes no tone, so 喇 laa3 and 啦 laa1 are one particle written for another tone.
@@ -1100,3 +1108,10 @@ def heard(text: str, seconds: float) -> tuple[str, list[str]]:
     if _MANDARIN.search(kept) and not marked(kept):
         return "", [*guards, "mandarin"]
     return kept, guards
+
+
+def cry(text: str) -> bool:
+    """Whether a transcript's line is only sounds a voice makes (_CRIED), its marks aside: 嗯。, 啊！啊！, 嗯。啊。呃。嗯;
+    not 啊，走啊！ "ah, go!", 喂！ "hey!" or 係。 "yes."."""
+    said = re.sub(r"[\W_]", "", text)
+    return bool(said) and all(c in _CRIED for c in said)
