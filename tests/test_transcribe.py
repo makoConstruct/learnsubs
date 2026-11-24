@@ -810,20 +810,21 @@ class SongTest(unittest.TestCase):
 
 
 class StrayLineTest(unittest.TestCase):
-    """A transcript line that no line of the translation overlaps is left out when it is sounds alone or, in a
-    language not written in Latin letters, all in them: Another World's transcript writes 嗯 "mm" and 啊 "ah" alone
-    where nobody would subtitle a line, and "Yes." and "I'm not afraid to die." where nothing of the kind is said."""
+    """A transcript line that no line of the translation overlaps, inside translated dialogue, is left out when it is
+    sounds alone or, in a language not written in Latin letters, all in them: Another World's transcript writes 嗯
+    "mm" and 啊 "ah" alone where nobody would subtitle a line, and "Yes." and "I'm not afraid to die." where nothing
+    of the kind is said."""
 
-    # The rest of a film: lines the translation has a line for
-    REST = [(1000.0 + 3 * k, 1002.0 + 3 * k, "我哋走啦。") for k in range(60)]  # "Let's go."
-    REST_TR = [Cue(int(a * 1000), int(b * 1000), "Let's go.") for a, b, _ in REST]
+    # The rest of a film: a line every 20 s that the translation has a line for, around the lines tried
+    REST = [(20.0 * k + 5, 20.0 * k + 7, "我哋走啦。") for k in range(60)]  # "Let's go."
+    REST_TR = [Cue(int(a * 1000), int(b * 1000), "我們走吧。") for a, b, _ in REST]
 
     def lines(self, lines, cues, code="yue", rest=True):
         """What transcript_lines keeps of `lines` (start, end s, text: one segment each) with the translation's `cues`
         (and the rest of the film, translated, where `rest`), and its trace's transcribe.dropped notes and printing."""
-        lines, cues = ([*lines, *self.REST], [*cues, *self.REST_TR]) if rest else (lines, cues)
+        lines, cues = (sorted([*lines, *self.REST]), [*cues, *self.REST_TR]) if rest else (lines, cues)
         res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in lines], "words": [],
-               "sound": [{"start": 0.0, "end": 2000.0}], "subtitle_support": []}
+               "sound": [{"start": 0.0, "end": 9000.0}], "subtitle_support": []}
         with tempfile.TemporaryDirectory() as temp:
             with trace.recording(Path(temp)), patch("builtins.print") as printed:
                 kept = transcribe.transcript_lines(res, langs.get(code), cues)
@@ -833,7 +834,7 @@ class StrayLineTest(unittest.TestCase):
 
     def test_sounds_alone_with_no_translation_line_over_them_are_left_out(self):
         kept, dropped, printed = self.lines([(10.0, 10.5, "嗯。"), (20.0, 20.5, "啊！啊！"), (30.0, 31.0, "哦，啊，啊。")],
-                                            [Cue(19_800, 21_000, "Ah!")])
+                                            [Cue(19_800, 21_000, "啊！")])
         self.assertEqual(kept, [(20.0, 20.5, "啊！啊！")])  # a line of the translation over it: kept
         self.assertEqual([(n["t0"], n["t1"], n["text"], n["why"]) for n in dropped],
                          [(10000, 10500, "嗯。", "cry: sounds alone that no line of the translation overlaps"),
@@ -843,11 +844,45 @@ class StrayLineTest(unittest.TestCase):
 
     def test_a_line_all_in_latin_letters_with_no_translation_line_over_it_is_left_out(self):
         kept, dropped, _ = self.lines([(30.0, 31.0, "Yes."), (40.0, 41.0, "Okay."), (50.0, 52.0, "I'm not afraid to die.")],
-                                      [Cue(40_500, 41_500, "Fine.")])
+                                      [Cue(40_500, 41_500, "好。")])
         self.assertEqual(kept, [(40.0, 41.0, "Okay.")])
         self.assertEqual([(n["text"], n["why"]) for n in dropped],
                          [(t, "latin: all in Latin letters, in a language not written in them, that no line of the "
                               "translation overlaps") for t in ("Yes.", "I'm not afraid to die.")])
+
+    def stray(self, line, cues, words=()):
+        """Whether stray_lines leaves out `line` ([start, end, text] s) with the translation's `cues` and the
+        transcript's `words` ([word, start, end])."""
+        return bool(transcribe.stray_lines([[*line, "segment"]], [{"word": w, "start": a, "end": b} for w, a, b in words],
+                                           cues, langs.get("yue")))
+
+    def test_a_translation_line_over_it_by_a_few_ms_keeps_it_and_one_touching_its_edge_does_not(self):
+        before, after = Cue(5_000, 7_000, "我們走吧。"), Cue(15_000, 17_000, "我們走吧。")
+        self.assertTrue(self.stray([10.0, 10.5, "嗯。"], [before, Cue(9_000, 10_000, "嗯。"), after]))  # ends at its start
+        self.assertTrue(self.stray([10.0, 10.5, "嗯。"], [before, Cue(10_500, 11_000, "嗯。"), after]))  # starts at its end
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before, Cue(9_000, 10_005, "嗯。"), after]))
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before, Cue(10_495, 11_000, "嗯。"), after]))
+
+    def test_a_line_ends_by_its_last_word(self):
+        """A 6 s segment whose one word starts at 103.6 s is said to 104.6 s (WORD_S): a translation line from 104.7 s
+        is the next one's, not its."""
+        words, before = [("嗯。", 103.6, 103.62)], Cue(90_000, 95_000, "我們走吧。")
+        self.assertTrue(self.stray([100.0, 106.15, "嗯。"], [before, Cue(104_700, 106_000, "我們走吧。")], words))
+        self.assertFalse(self.stray([100.0, 106.15, "嗯。"], [before, Cue(104_500, 106_000, "我們走吧。")], words))
+        self.assertFalse(self.stray([100.0, 106.15, "嗯。"], [before, Cue(104_500, 106_000, "我們走吧。")]))  # by its end
+
+    def test_far_from_any_translation_line_it_is_kept(self):
+        """Only inside translated dialogue: a translation line ends within STRAY_GAP_S before it and one starts within
+        it after."""
+        gap = transcribe.STRAY_GAP_S
+        before, after = Cue(5_000, 7_000, "我們走吧。"), Cue(int((10.5 + gap) * 1000), int((12 + gap) * 1000), "我們走吧。")
+        self.assertTrue(self.stray([10.0, 10.5, "嗯。"], [before, after]))
+        late = Cue(after.start + 100, after.end + 100, "我們走吧。")
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before, late]))
+        early = Cue(int((10 - gap) * 1000 - 2_100), int((10 - gap) * 1000 - 100), "我們走吧。")
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [early, after]))
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [after]))  # nothing before: the film's opening
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before]))
 
     def test_a_sound_with_words_or_a_call_is_kept(self):
         lines = [(50.0, 51.0, "啊，走啊！"), (60.0, 60.5, "喂！"), (70.0, 70.5, "係。"), (80.0, 81.0, "OK，走啦。")]
@@ -873,10 +908,18 @@ class StrayLineTest(unittest.TestCase):
     def test_without_a_translation_or_with_part_of_one_nothing_is_left_out(self):
         lines = [(10.0, 10.5, "嗯。"), (30.0, 31.0, "Yes.")]
         self.assertEqual(self.lines(lines, [], rest=False)[:2], (lines, []))
-        # a translation of a few lines of a film of 40 more: not a whole one, so it says nothing of what it leaves out
-        film = [*lines, *((100.0 + 8 * k, 101.0 + 8 * k, "我哋走啦。") for k in range(40))]
-        kept, dropped, _ = self.lines(film, [Cue(100_000, 101_000, "Let's go.")], rest=False)
-        self.assertEqual((kept, dropped), (film, []))
+        # Translated dialogue, then 50 lines 8 s apart the translation has no line for: too long a stretch for a song,
+        # and too far from any line of it to say that it leaves them out
+        rest = [(1000.0 + 3 * k, 1002.0 + 3 * k, "我哋走啦。") for k in range(60)]
+        half = [(2000.0 + 8 * k, 2001.0 + 8 * k, t) for k, t in enumerate(["OK.", "Sorry.", "Thank you.", "嗯。",
+                                                                         *["你食咗飯未呀？"] * 46])]  # "Have you eaten?"
+        rest_tr = [Cue(int(a * 1000), int(b * 1000), "我們走吧。") for a, b, _ in rest]
+        self.assertEqual(self.lines([*rest, *half], rest_tr, rest=False)[1], [])
+        # A forced track's lines, one every 400 s, over dialogue every 4 s
+        film = [(4.0 * k, 4.0 * k + 1, "OK." if k % 50 == 7 else "嗯。" if k % 50 == 9 else "你食咗飯未呀？")
+                for k in range(300)]
+        forced = [Cue(400_000 * k + 100, 400_000 * k + 2000, "出發！") for k in range(3)]  # "Off we go!"
+        self.assertEqual(self.lines(film, forced, rest=False)[1], [])
 
     def test_supplied_subtitles_keep_them(self):
         """A supplied Cantonese file's 嗯 "mm" and "Yes." with no translation line over them: someone wrote them."""

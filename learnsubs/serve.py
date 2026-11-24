@@ -51,8 +51,9 @@ ENGINES = {
     # lines-10: a translation line of nothing but notes in brackets (a message, a caller) is on-screen text, and no
     # line's cut or hint (text.on_screen_lines, text.bracketed). lines-11: a line no line of the translation overlaps
     # is left out when it is sounds alone (嗯 "mm", 啊 "ah": the language's `cry`, Chinese's) or, in a language not
-    # written in Latin letters, all in them ("Yes." in a Cantonese film: transcribe.stray_lines)
-    "transcribe": "speech-filter-2 lines-11",
+    # written in Latin letters, all in them ("Yes." in a Cantonese film: transcribe.stray_lines). lines-12: only inside
+    # translated dialogue, a line of the translation within STRAY_GAP_S either side
+    "transcribe": "speech-filter-2 lines-12",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese
