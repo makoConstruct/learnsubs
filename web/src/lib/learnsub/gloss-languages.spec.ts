@@ -22,7 +22,7 @@ describe('glossLanguages', () => {
 		expect(offered).toContain('zh-TW');
 		expect(Math.abs(offered.indexOf('zh') - offered.indexOf('zh-TW'))).toBe(1); // 'Chinese', 'Chinese (Taiwan)'
 	});
-	it('leaves out only what a present translation is, by language and region, of either kind', () => {
+	it('leaves out only what a present gloss is, by language and region', () => {
 		const mainland = glossLanguages([{ language: 'zh' }]);
 		expect(mainland).toContain('zh-TW');
 		expect(mainland).not.toContain('zh');
@@ -32,6 +32,12 @@ describe('glossLanguages', () => {
 		const both = glossLanguages([{ language: 'zh' }, { language: 'zh', region: 'TW' }]);
 		expect(both).not.toContain('zh');
 		expect(both).not.toContain('zh-TW');
+	});
+	it('offers a gloss in a language the source has only subtitles in', () => {
+		expect(glossLanguages([{ kind: 'subtitles', language: 'zh' }])).toContain('zh');
+		expect(glossLanguages([{ kind: 'gloss', language: 'zh' }])).not.toContain('zh');
+		expect(glossLanguages([{ kind: 'gloss', language: 'zh' }])).toContain('zh-TW');
+		expect(glossLanguages([{ language: 'en' }])).not.toContain('en'); // no kind: a gloss
 	});
 });
 
