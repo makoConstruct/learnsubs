@@ -300,6 +300,20 @@ class HeardAsTest(unittest.TestCase):
             self.assertIn(("見次，你喺邊度？", "見次", "健次", f"written 2 ways near it: {', '.join(sorted({'見次', other}))}"),
                           declined)
 
+    def test_a_word_the_splitter_knows_or_a_stretch_across_one_stays(self):
+        """Cantonese's nameable reads only HKCanCor's words: 零售 "retail" (ling4 sau6) is in the splitter's lexicon all
+        the same, and 零收 of 零|收入 "zero | income" would cut the word 收入. 靈守 (a made-up guardian here, ling4
+        sau2) sounds like both."""
+        tr = [(1100, 2900, "他以前是靈守。"), (5100, 6900, "你現在是靈守。")]
+        src = [(1000, 3000, "佢以前做零售㗎。"),  # he used to work in retail
+               (5000, 7000, "你而家零收入。")]  # you have zero income now
+        self.assertEqual(self.changes(src, tr, names=["靈守"]), ([], [
+            ("佢以前做零售㗎。", "零售", "靈守", "a word the splitter knows"),
+            ("你而家零收入。", "零收", "靈守", "cuts the word 收入")]))
+        # where it is no word, and cuts none, it is written as the translation writes it
+        self.assertEqual(self.changes([(1000, 3000, "佢以前係靈手。")], tr[:1], names=["靈守"])[0],
+                         [("佢以前係靈手。", "靈手", "靈守", "他以前是靈守。")])
+
     def test_only_near_a_line_that_writes_it(self):
         self.assertEqual(self.changes([(9000, 11000, "鬼之牙已經生咗出嚟。")], GHOST_WRITTEN[:1]), ([], []))
 

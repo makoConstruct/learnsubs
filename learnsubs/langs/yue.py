@@ -602,6 +602,16 @@ def nameable(word: str) -> bool:
     return _nameable(word, None)
 
 
+def _lexical(word: str, script: str | None) -> bool:
+    return _analysis(word, script) in _lexicon()
+
+
+def lexical(word: str) -> bool:
+    """Whether a string is a word the splitter knows (_lexicon), names among them: 零售 "retail", a key of
+    rime-cantonese's table though no word of HKCanCor's (so nameable), and 驪山 "Mount Li"."""
+    return _lexical(word, None)
+
+
 def _forms(names, script: str | None) -> list[tuple[str, str]]:
     """Each name as the lines write it and as their analysis copy has it, longest first, then by the string: an order
     fixed by the names alone (a set's order changes from one process to the next)."""
@@ -902,9 +912,9 @@ def noted(cores: list[str]) -> dict[str, str]:
 
 def in_script(script: str, table: bool = False, transcribed: bool = False) -> dict:
     """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
-    and the film's rules (spelt, sounds, nameable, guessed, unglued, knowing) and noted, each reading the line's
-    analysis copy (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length
-    traditional copy, the words keeping the characters as written. With `table` (a supplied file that follows
+    and the film's rules (spelt, sounds, nameable, lexical, guessed, unglued, knowing) and noted, each reading the
+    line's analysis copy (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a
+    same-length traditional copy, the words keeping the characters as written. With `table` (a supplied file that follows
     CantoCaptions' particle table: follows_table, decided once for the film by job.source_table), the words' readings
     give each particle of the table closing a clause the table's reading (jyutping). With `transcribed` (a
     transcript's lines, always traditional), the analysis copy reads 畀 as 俾 (_TRANSCRIPT). ValueError for a
@@ -918,6 +928,7 @@ def in_script(script: str, table: bool = False, transcribed: bool = False) -> di
             "spelt": lambda texts, keys: _spelt(texts, keys, script),
             "sounds": lambda text: _sounds(text, script),
             "nameable": lambda word: _nameable(word, script),
+            "lexical": lambda word: _lexical(word, script),
             "guessed": lambda text, names=(): _guessed(text, names, script),
             "unglued": lambda word, names=(), sure=False: _unglued(word, names, sure, script),
             "knowing": lambda names, words=None: _knowing(names, words, script, table),

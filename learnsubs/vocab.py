@@ -278,6 +278,19 @@ def quoted(tr) -> tuple[list[str], list[dict]]:
             [{"name": term, "why": "quoted once"} for term, n in times.items() if n < QUOTED])
 
 
+def _known_words(lang, text: str) -> list[tuple[int, int, str]]:
+    """The words of 2 characters or more the splitter knows in `text` (Lang.lexical) as its tokenize cuts it, each
+    (start, end, the word); [] for a language without lexical."""
+    out, at = [], 0
+    for w in lang.tokenize(text) if lang.lexical else ():
+        k = text.find(w.core, at) if w.core else -1
+        if k >= 0:
+            at = k + len(w.core)
+            if len(w.core) > 1 and lang.lexical(w.core):
+                out.append((k, at, w.core))
+    return out
+
+
 def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
     """The places where a transcript writes, with other characters, what a name of its translation into written
     Chinese sounds like (`names`: the names and terms the translation writes) near a line of the translation that
@@ -291,9 +304,11 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
     same transcript. This starts from the translation, which writes every name right: at each line of it that writes
     a name, the one stretch of the transcript within NEAR_MS that is as long, gives the same sounds (Lang.sounds) and
     could be a name (Lang.nameable) is written as the translation writes it, whether or not anyone listed it. Left:
-    a stretch that is a dictionary word (堅持 "persist" heard for 健次 Kenji: it may be what was said), and every
-    stretch where more than one could be a name, the name itself as written among them; and a place that sounds like
-    more than one name near it, or overlaps another's.
+    a stretch that is a dictionary word (堅持 "persist" heard for 健次 Kenji: it may be what was said); since no
+    listed name's place limits it, as it limits as_translated, also any word the splitter knows (Lang.lexical: 零售
+    "retail" beside a line writing 靈守, though HKCanCor lacks it) and a stretch whose edge falls inside such a word of
+    the line's own cut (零收 of 零|收入 "zero | income"); every stretch where more than one could be a name, the name
+    itself as written among them; and a place that sounds like more than one name near it, or overlaps another's.
 
     Measured on the whole of Another World (2026-11-24, offline, work/another-world-cc/fix2/t2: the audit's hand-made
     list of the 39 names the standard-Chinese file writes standing in for the model's, job.3's verdicts, judged
@@ -302,13 +317,25 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
     (父王 "Father King" written 父皇 "Father Emperor", as its line there has it); the places of the answer key's names
     right 334 of 483, from 308 with as_translated alone. Left as dictionary words: 堅持 for 健次 3 times and 阿姨
     "auntie" for 雅兒 (Nga-yi) twice, all five the name by the human text: 4 of them are a line alone, a rule not
-    built on one film's cases."""
+    built on one film's cases. The paid run with the model's own list (job.4, 9 of its names the lines write): 48 lines
+    rewritten, every one a pair judged right above, and 335 of 483 places right; refusing words the splitter knows and
+    stretches across one, added after a review's made-up lines, changed none of the 48 (nor of the 53 above)."""
     if getattr(lang, "sounds", None) is None or not tr or not names:
         return [], []
     heard = [lang.sounds(c.text) for c in src]
+    words = [_known_words(lang, c.text) for c in src]
     forms = sorted({n for n in names if n}, key=lambda n: (-len(n), n))
     found: dict[tuple[int, int], list[dict]] = {}
     left = []
+
+    def refused(s, i, k):
+        """Why the stretch s, at k in line i, can't be written over, or None."""
+        if not lang.nameable(s):
+            return "a dictionary word"
+        if lang.lexical and lang.lexical(s):
+            return "a word the splitter knows"
+        return next((f"cuts the word {w}" for a, b, w in words[i] if a < k < b or a < k + len(s) < b), None)
+
     for cue in tr:
         said, taken = lang.sounds(cue.text), set()
         near = [i for i, c in enumerate(src) if c.start < cue.end + NEAR_MS and c.end > cue.start - NEAR_MS]
@@ -326,15 +353,15 @@ def heard_as(lang, src, tr, names) -> tuple[list[dict], list[dict]]:
                     for k in range(len(src[i].text) - n + 1):
                         if heard[i][k:k + n] == key:
                             offered.setdefault(src[i].text[k:k + n], []).append((i, k))
-                ways = sorted(s for s in offered if s == name or lang.nameable(s))
-                for s, places in offered.items():
+                why = {(s, i, k): None if s == name else refused(s, i, k) for s, places in offered.items()
+                       for i, k in places}
+                ways = sorted({s for (s, _, _), no in why.items() if no is None})
+                for (s, i, k), no in why.items():
                     if s == name:
                         continue
-                    why = ("a dictionary word" if s not in ways else
-                           f"written {len(ways)} ways near it: {', '.join(ways)}" if len(ways) > 1 else None)
-                    for i, k in places:
-                        change = {"line": i, "start": k, "end": k + n, "from": s, "to": name, "as": cue.text}
-                        (left.append({**change, "why": why}) if why else found.setdefault((i, k), []).append(change))
+                    no = no or (f"written {len(ways)} ways near it: {', '.join(ways)}" if len(ways) > 1 else None)
+                    change = {"line": i, "start": k, "end": k + n, "from": s, "to": name, "as": cue.text}
+                    (left.append({**change, "why": no}) if no else found.setdefault((i, k), []).append(change))
     made = []
     for (i, k), changes in sorted(found.items()):
         end = changes[0]["end"]

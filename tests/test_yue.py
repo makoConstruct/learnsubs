@@ -633,6 +633,15 @@ class FilmWordsTest(unittest.TestCase):
                          ("郭志斌話事人", False)):  # Li Ka-shing, Kwok Chi-bun, Hong Kong, "everyone", "I", too long
             self.assertEqual(yue.nameable(word), ok, word)
 
+    def test_lexical(self):
+        """Any word the splitter knows (_lexicon: rime-cantonese's table and HKCanCor), names among them: 零售 "retail"
+        is in the table, though no word of HKCanCor's, so it can be a name (nameable) but is a word all the same."""
+        for word, ok in (("零售", True), ("驪山", True), ("大家", True), ("零收", False), ("鬼之牙", False)):
+            self.assertEqual(yue.lexical(word), ok, word)
+        self.assertTrue(yue.nameable("零售"))
+        from learnsubs import langs
+        self.assertTrue(langs.in_script(langs.get("yue"), "Hant", transcribed=True).lexical("零售"))
+
     def test_guessed_words_are_the_words_alone(self):
         self.assertEqual(yue.guessed("佢係咪的士司機嚟㗎"), ["機嚟"])     # "is he a taxi driver?"
         self.assertEqual(yue.guessed("李嘉誠同梁振英都係香港人", {"李嘉誠": "", "梁振英": ""}), [])  # names are words

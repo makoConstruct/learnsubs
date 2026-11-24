@@ -257,6 +257,9 @@ class Lang:
     spelt: Callable[[list[str], set[str]], list[tuple[int, int, int, str]]] | None = None
     sounds: Callable[[str], list[str]] | None = None
     nameable: Callable[[str], bool] | None = None
+    # lexical: a string is a word the tokenizer knows, names it knows among them (vocab.heard_as: a stretch a
+    # translation's name may be written over is none, nor cuts into one)
+    lexical: Callable[[str], bool] | None = None
     guessed: Callable[..., list[str]] | None = None
     unglued: Callable[..., tuple[list[str], int]] | None = None
     knowing: Callable[[dict, dict], Callable[[str], list[Word]]] | None = None
@@ -326,8 +329,8 @@ def get(code: str) -> Lang:
                 compare_words=getattr(module, "compare_words", None), same_word=getattr(module, "same_word", None),
                 hyphens=getattr(module, "HYPHENS", False),
                 **{rule: getattr(module, rule, None)
-                   for rule in ("spelt", "sounds", "nameable", "guessed", "unglued", "knowing", "host", "noted",
-                                "heard")})
+                   for rule in ("spelt", "sounds", "nameable", "lexical", "guessed", "unglued", "knowing", "host",
+                                "noted", "heard")})
 
 
 def in_script(lang: Lang, script: str | None, table: bool = False, transcribed: bool = False) -> Lang:

@@ -94,7 +94,9 @@ ENGINES = {
     # film where its lines write them (人鬼 "human-ghost": vocab.quoted, accepted), and here a stretch that sounds like
     # one of them near a line of the translation that writes it is written so, whether or not the transcript's names
     # held it (vocab.heard_as)
-    "align-chunks": "chunks-2 frames-1 words-7 han-1 letters-1",
+    # words-8: such a stretch is never a word the splitter knows, nor cuts into one (零售 "retail" stays, though
+    # HKCanCor lacks it: yue.lexical)
+    "align-chunks": "chunks-2 frames-1 words-8 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
