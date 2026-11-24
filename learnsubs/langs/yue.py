@@ -213,13 +213,27 @@ def _unread(c: str) -> str:
     return re.sub(r"^j", "y", re.sub(r"^jyu", "yu", syllable)).replace("aa", "a")
 
 
+# A transcript's lines, read in traditional characters (in_script's `transcribed`): their 畀 "give" is ours, written for
+# Qwen's 俾 (han.SPELLINGS), and the splitter and the reader see 俾 there, as they did before it was written
+_TRANSCRIPT = "Hant transcript"
+_GIVE = str.maketrans("畀", "俾")
+
+
 def _analysis(text: str, script: str | None) -> str:
-    """Same length as `text`: full-width digits and Latin letters as ASCII, and a simplified line ("Hans") in
-    traditional characters with the Cantonese rules (han.to_hant), where that keeps its length."""
+    """Same length as `text`: full-width digits and Latin letters as ASCII; a simplified line ("Hans") in traditional
+    characters with the Cantonese rules (han.to_hant), where that keeps its length, but with 俾 where the line writes
+    it, not the 畀 the rules make of it; and 畀 as 俾 in a transcript's line (_TRANSCRIPT) and in text no script was
+    decided for (None: a transcript as it is transcribed, a Cantonese translation or gloss), which han's spellings
+    wrote 畀 for 俾. PyCantonese glues 畀 to its neighbours (畀張紙巾 "give a tissue" one word): 2 more film-like lines
+    cut wrong in each of two askings with 畀 seen as written. A supplied file's own 畀 is read as written."""
     folded = text.translate(zh._WIDE)
     if script == "Hans":
         hant = han.to_hant(folded, cantonese=True)
-        return hant if len(hant) == len(folded) else folded
+        if len(hant) != len(folded):
+            return folded
+        return "".join("俾" if c == "俾" else h for c, h in zip(folded, hant))
+    if script is None or script == _TRANSCRIPT:
+        return folded.translate(_GIVE)
     return folded
 
 
@@ -885,13 +899,19 @@ def noted(cores: list[str]) -> dict[str, str]:
     return _noted(cores, None)
 
 
-def in_script(script: str, table: bool = False) -> dict:
+def in_script(script: str, table: bool = False, transcribed: bool = False) -> dict:
     """The module's functions that read text, for text written in `script` (langs.in_script): tokenize, compare_key
     and the film's rules (spelt, sounds, nameable, guessed, unglued, knowing) and noted, each reading the line's
     analysis copy (_analysis): "Hant" as it is written; "Hans", a supplied simplified source, through a same-length
     traditional copy, the words keeping the characters as written. With `table` (a supplied file that follows
     CantoCaptions' particle table: follows_table, decided once for the film by job.source_table), the words' readings
-    give each particle of the table closing a clause the table's reading (jyutping)."""
+    give each particle of the table closing a clause the table's reading (jyutping). With `transcribed` (a
+    transcript's lines, always traditional), the analysis copy reads 畀 as 俾 (_TRANSCRIPT). ValueError for a
+    simplified transcript."""
+    if transcribed:
+        if script != "Hant":
+            raise ValueError(f"a Cantonese transcript is written in Hant, not {script}")
+        script = _TRANSCRIPT
     return {"tokenize": lambda text: _words(text, script, table=table)[0],
             "compare_key": lambda text: _key(text, script, table),
             "spelt": lambda texts, keys: _spelt(texts, keys, script),

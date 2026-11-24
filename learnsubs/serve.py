@@ -54,11 +54,13 @@ ENGINES = {
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese
-    # does, once in traditional characters (G4, yue._MANDARIN: 你別過來！ "don't come here!"); hant-yue-1: then in traditional characters, s2tw and the Cantonese rules
-    # (langs/han.py to_hant, cantonese=True); 2: with 揾 "look for" and the other CantoCaptions spellings
-    # (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵; 3: with 返 "back" and 噉 "like this, then"
-    # where Qwen writes 翻 and 咁 (han.CANTONESE rules 13 and 14), which changes 咁's reading from gam3 to gam2 there
-    "heard": "guards-2 hant-yue-3",
+    # does, once in traditional characters (G4, yue._MANDARIN: 你別過來！ "don't come here!"); hant-yue-1: then in
+    # traditional characters, s2tw and the Cantonese rules (langs/han.py to_hant, cantonese=True); 2: with 揾 "look
+    # for" and the other CantoCaptions spellings (han.SPELLINGS: 唔使 "no need", 傾偈 "chat"), where 揾 was made 搵; 3:
+    # with 返 "back" and 噉 "like this, then" where Qwen writes 翻 and 咁 (han.CANTONESE rules 13 and 14), which changes
+    # 咁's reading from gam3 to gam2 there; 4: with 畀 "give" where Qwen writes 俾 (han.SPELLINGS), its words, readings
+    # and the aligner's letters as 俾's (langs/yue.py _analysis)
+    "heard": "guards-2 hant-yue-4",
     # a transcript keeps the times its words came with; each line from its first timed word to its last. words-2 (here
     # and for supplied subtitles): a Chinese film's lines are split into words knowing its own (vocab.py: the names its
     # translation spells and gloss.MODEL lists, the model's verdict on each word jieba guessed, a name read as it is
@@ -123,10 +125,11 @@ ENGINES = {
     # script-2: and the layer of a Chinese gloss records the script it is in and carries its lines in the other, as a
     # source does (han-1), with its word glosses converted one at a time. variety-1: a Cantonese batch cantonesedetect
     # doesn't label Cantonese is asked again, and the last such answer is kept (langs.judge_variety). spell-yue-1: a
-    # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈).
+    # Cantonese gloss's lines spelt as CantoCaptions writes them (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈); 2:
+    # and 畀 "give" for 俾.
     # han-1: a batch in Latin script with a Han character in a line is asked again, and the answer with the fewest
     # such lines is kept (langs.stray_han)
-    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-1 han-1",
+    "gloss": "prompt-2 turns-2 script-2 variety-1 spell-yue-2 han-1",
     # words: a short gloss of each spoken word of a translation's units, in the translation's language, by the line
     # gloss's model (wordgloss.py); supplied subtitles get them as a gloss does. words-2: a Japanese or Chinese word
     # that plays several roles (の, 的, 了) is asked about with the roles to choose between, told as the translation's
@@ -136,9 +139,9 @@ ENGINES = {
     # several roles (嘅, 㗎, 啊, 啦 and the other sentence-final particles) are asked about with their roles too.
     # mend-1: a noted word's label the request was told, written in another form (［断定］, 断言, 的[修饰]), is taken as
     # that label (wordgloss._mended). spell-yue-1: then a Cantonese word gloss is spelt as CantoCaptions writes it,
-    # as its line gloss is (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈). han-1: an answer in Latin script with a
+    # as its line gloss is (langs/han.py cantonese_spellings: 揾, 唔使, 傾偈; 2: and 畀 "give" for 俾). han-1: an answer in Latin script with a
     # gloss of Han characters alone is asked again as one with labels in English is (wordgloss._stray)
-    "glosses": "words-3 script-1 mend-1 spell-yue-1 han-1",
+    "glosses": "words-3 script-1 mend-1 spell-yue-2 han-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)

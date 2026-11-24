@@ -152,7 +152,7 @@ class CantoneseRulesTest(unittest.TestCase):
                                ("吓一跳", "嚇一跳"),                  # "gave a start"
                                ("自己吓自己", "自己嚇自己"),          # "scaring yourself"
                                ("吓你哋", "嚇你哋"),                  # "scare you all"
-                               ("俾佢吓到", "俾佢嚇到"),              # "got scared by him"
+                               ("俾佢吓到", "畀佢嚇到"),              # "got scared by him"
                                ("吓亲", "嚇親"),                      # "startled"
                                ("吓死", "嚇死"),                      # "scared to death"
                                ("吓窒", "嚇窒"),                      # "stunned with fright"
@@ -293,6 +293,10 @@ class CantoCaptionsSpellingsTest(unittest.TestCase):
     2026-11-24 (work/cantonese-followups/conventions)."""
 
     CASES = [("唔驶客气", "唔使客氣"),          # "you're welcome": 唔駛 "no need"
+             ("你俾我啦", "你畀我啦"),          # "give it to me"
+             ("俾人闹", "畀人鬧"),              # "get told off": 畀 "by" too
+             ("俾斯麦", "俾斯麥"), ("俾格米人", "俾格米人"),  # "Bismarck", "pygmies": 俾 kept in names
+             ("俾利喇街", "俾利喇街"),          # a street in Macau
              ("剩系我讲", "淨係我講"),          # "only I speak"
              ("同你倾计", "同你傾偈"),          # "chat with you"
              ("倾计划", "傾計劃"),              # "discuss the plan": 計劃 kept
@@ -319,9 +323,9 @@ class CantoCaptionsSpellingsTest(unittest.TestCase):
             self.assertEqual(han.to_hant(line), OpenCC("s2tw").convert(line))
 
     def test_the_words_left_as_they_are(self):
-        # Measured and left out: 俾 "give" (as 畀, PyCantonese glued it to its neighbours on the film-like lines), 依家
-        # "now" (read ji1, which 而家 is not), 她 and 妳 (in shop names: 宜妳內衣), 渠 (渠道 "channel")
-        for line in ("俾我", "依家", "她", "妳", "渠道"):
+        # Measured and left out: 依家 "now" (read ji1, which 而家 is not), 她 and 妳 (in shop names: 宜妳內衣), 渠
+        # (渠道 "channel")
+        for line in ("依家", "她", "妳", "渠道"):
             self.assertEqual(han.to_hant(line, cantonese=True), line)
 
     def test_each_spelling_only_in_its_word(self):
@@ -337,11 +341,12 @@ class CantoCaptionsSpellingsTest(unittest.TestCase):
         self.assertEqual(han.cantonese_spellings("佢搵我傾計"), "佢揾我傾偈")  # "he came to me for a chat"
         self.assertEqual(han.cantonese_spellings("体系，唔只"), "体系，唔止")
         self.assertEqual(han.cantonese_spellings("傾計劃"), "傾計劃")
+        self.assertEqual(han.cantonese_spellings("佢俾錢我"), "佢畀錢我")  # "he gave me money"
         line = "我哋去飲茶"
         self.assertIs(han.cantonese_spellings(line), line)
 
     def test_every_spelling_replaces_one_code_point_by_one(self):
-        cases = [("唔駛", "唔使"), ("剩係", "淨係"), ("傾計", "傾偈"), ("癐", "攰"), ("喐", "郁"), ("㩒", "撳"),
+        cases = [("俾佢", "畀佢"), ("唔駛", "唔使"), ("剩係", "淨係"), ("傾計", "傾偈"), ("癐", "攰"), ("喐", "郁"), ("㩒", "撳"),
                  ("爹地", "爹哋"), ("唔只", "唔止"), ("衹係", "只係"), ("証", "證"), ("惟有", "唯有"), ("打搞", "打攪")]
         self.assertEqual(len(han.SPELLINGS), len(cases))
         for (pattern, replacement), (before, after) in zip(han.SPELLINGS, cases):

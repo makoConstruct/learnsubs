@@ -751,9 +751,7 @@ and no count: 揾到 "found", 揾人 "find someone" and 揾吓 "look a bit" are 
 
 Left out, and why: 俾 to 畀 "give", 10 of the 14 changes the candidates would have made on the transcripts.
 PyCantonese glues 畀 to its neighbours (畀張紙巾 "give a tissue" one word): 2 more film-like lines cut wrong in
-each asking. Reading 畀 as 俾 for the splitter only would fix that (plain PyCantonese on UD's 69 lines that write 畀:
-F1 84.2 to 86.8), but UD writes 畀 itself, so its lines would be cut anew and need the vocabulary model's answers,
-not measured. 咁 read gam2 to 噉: our reader says gam2 at 939 HKCanCor places and the corpus writes 噉 at 882 (93.9%,
+each asking. (Adopted later, read as 俾 by the splitter and reader: "Three spellings against a human text", below.) 咁 read gam2 to 噉: our reader says gam2 at 939 HKCanCor places and the corpus writes 噉 at 882 (93.9%,
 below the 95% asked), and it reads gam3 at 2,613 of 3,495 places HKCanCor writes 噉 "like this" (a reading fault in its
 own right; see "Three spellings against a human text" below for the rule by place that replaced this one). 吓 read
 haa5 to 下: right at 45 of 66 places HKCanCor writes 吓 (68%; 啊吓, 喇吓 are haa2). 翻 to 返 "back": ToJyutping reads
@@ -823,7 +821,7 @@ and on HKCanCor, wrong on no word of its exceptions, keeping every line's length
 |---|---|---|---|---|---|
 | 翻 to 返, but in 翻譯 "translate", 推翻 "overthrow", 翻版 "pirated" and 55 more (`han._TURN`) | 56 of 56 | 500 of 502 | 56 of 56 | 26 of 26 | yes |
 | 咁 to 噉 before 樣 or a sentence-final particle, closing a clause, or opening one before a pronoun or a joining word (`han._GAM_FOLLOWED`, from HKCanCor) | 44 of 44 | 2,426 of 2,432 | 137 of 138 | 15 of 15 (and none of the 6 咁 "so") | yes |
-| 俾 to 畀 | 26 of 26 | writes 俾 (476, all bei2 "give, let, by") | 75 of 76 | 10 of 10 | no |
+| 俾 to 畀 | 26 of 26 | writes 俾 (476, all bei2 "give, let, by") | 75 of 76 | 10 of 10 | yes, later (below) |
 
 Both kept rules are in `han.CANTONESE` (rules 13 and 14), so they reach a transcript (`yue.heard`) and a simplified
 Cantonese line made traditional, not a Cantonese gloss (whose writing was not measured). They leave 翻 for 返 at 1 of
@@ -840,10 +838,23 @@ the pairs folded and with particles as one class, unchanged. Word splitting on t
 words from two askings' cached answers: 38 and 33 lines wrong (leniently 22 and 19, UD F1 88.8 and 89.0) as written,
 unchanged with the rules; written as Qwen writes (返 as 翻, 噉 as 咁) 39 and 34, and 38 and 33 again with the rules.
 
-俾 to 畀 is left out: the human film writes 畀 at only 26 places, under the 30 asked, and HKCanCor writes 俾 for the word
-throughout, so it cannot be right there by the measure (UD writes 畀 at 75 of 76). The design for it, if the owner
-waives that: 畀 shown and stored, while the copy the splitter and reader see keeps 俾 (yue's analysis copy), which needs
-a transcript's lines read as a transcript's, a decision carried with the source as its script is; not built.
+俾 to 畀 "give, let, by" was first left out: the human film writes 畀 at only 26 places, under the 30 asked, and
+HKCanCor writes 俾 for the word throughout, so it cannot judge the pair. The bar was then judged met (2026-11-24,
+`work/another-world-cc/p3/c4/`): 26 of 26 in the human film and 75 of 76 in UD are 101 of 102 places across two human
+texts. It is in `han.SPELLINGS`, so a transcript, a simplified Cantonese line made traditional and a gloss into
+Cantonese (its lines and word glosses) write 畀, but in 俾斯麥 "Bismarck", 俾格米 "pygmy", Macau's street names and the
+literary 俾使, 俾能, 俾倪. What the splitter and reader see keeps 俾 (`yue._analysis`): a transcript's lines (read by a
+Lang `langs.in_script(..., transcribed=True)` gives, as `job.make_source` decides for a transcript) and text no
+script was decided for (a transcript as it is transcribed, a Cantonese translation or gloss) read 畀 as 俾, and a
+simplified line's traditional copy keeps the 俾 it writes; a supplied traditional file's own 畀 is read as written, as
+before. So nothing it changes is cut or read otherwise: on the four transcripts the 21 lines that write 俾 (ld1 1, ld2
+8, aw1 1, aw30 11) have the same words, Jyutping and aligner's letters written 畀, read as transcribed, as the source
+and (aw30) with the film's own words; on the splitting measurement, lines written as Qwen writes them (返 噉 畀 as 翻 咁
+俾) and respelt by rules 13 and 14, then 俾 as 畀, cut and read exactly as without it, 0 of 280 lines differing, and the
+counts are 38 and 33 lines wrong (leniently 22 and 19, UD F1 88.8 and 89.0) as written, as Qwen writes, and with
+畀. Where aw30's transcript and the human text have the same word: 10 of 10 made 畀. Characters wrong against the human
+text, the re-made aw30 lines (with the Mandarin guard below): 13.0% to 12.7% without punctuation; 12.6% folded and
+11.0% with particles as one class, unchanged (the folds already took the pair as one).
 
 **Particles read by the table, in a file that follows it** (2026-11-24, `work/another-world-cc/p3/c2/`). In CantoCaptions' files a
 particle's character tells its tone (喇 laa3, 啦 laa1, 呀 aa4), so where a supplied Cantonese file writes as they do,
@@ -968,8 +979,7 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   is the shop; 2.5日幣 "2.5 yen" and 2.5日語 "2.5 Japanese" are read as days; 0912：345 has its first run read as a
   number (`work/chinese-varieties-4b/sdd/progress.md`, Task 1 minors).
 - CantoCaptions' conventions not adopted (above, `work/cantonese-followups/conventions/report.md`): Hong Kong's
-  character forms; 俾 to 畀 "give" (too few places in the one human film text to decide; the splitter would read 畀
-  as 俾); the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
+  character forms; the conventions' punctuation. And a reading fault they exposed: written 咁 for both, the reader says gam3 at
   2,613 of the 3,495 places HKCanCor writes 噉 gam2 "like this"; a transcript's 咁 is now 噉 where its place says so
   (14 of 58 噉 of Another World's human text would still be left as 咁).
 - PyCantonese's wheel installs GPL-3.0 corpus data (CantoMap) that is never read; recorded in ATTRIBUTIONS.md, not
