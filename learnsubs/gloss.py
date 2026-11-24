@@ -85,7 +85,10 @@ each line as well, it went back to Jyutping (2 of 22). One wording asked three t
 and 57 of 67 names, and where it didn't, two of the three nearly always had the better form (花城 "Fa Shing" once,
 "Flower City" twice), so it is asked three times (NAMES_SEEDS) and a name takes the form two or three agree on (case,
 hyphens and spacing folded), else the first's. An asking that fails or can't be read counts for nothing, and with
-none usable the gloss is asked as it was. Each batch is then told the rows of the names in its lines and context
+none usable the gloss is asked as it was; so does a form that can't be a name's, for that name (_form: a letter not
+Latin, the name itself, a line break, → or ;, more than NAMES_LONGEST characters), since it is pasted into later
+prompts: given "阿明 (Ah Ming)", a model that follows its rows had every batch holding the name asked again for its
+Han character, and given a name as its own form, failed the gloss of lines that are the name alone (2026-11-25). Each batch is then told the rows of the names in its lines and context
 lines, after the prompt's sentence on names (NAMES_TOLD); one with none is asked as it was. On 12 batches of the
 subtitles, 4 of the transcript and 4 of Link Click, told their rows of a table (the order-less wording's), every
 name place was in the table's form (132, 50 and 12), against 84%, 100% and 75% in the commonest form told nothing;
@@ -103,6 +106,7 @@ import asyncio
 import hashlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 import httpx
@@ -240,13 +244,32 @@ def names_request(lang, tr, asked: list[dict], spelt_in: str | None, seed: int =
             "temperature": 0, "max_tokens": 8000, **EXTRA, **({"seed": seed} if seed else {})}
 
 
+# The longest form a name may take: the longest of Another World's two tables was 20 characters (小麥村 "Little Wheat
+# Village"); twice that, and a form is more than a name
+NAMES_LONGEST = 40
+
+
+def _form(name: str, form) -> str | None:
+    """A form as the table may give it, or None for one that can't be a name's: it is pasted into every later batch's
+    prompt, so only a short string in Latin letters (names_covered: a gloss in Latin letters), not the name itself,
+    on one line, with nothing that would read as another row (→, ;). A form in Han characters ("阿明 (Ah Ming)") had
+    every batch holding the name asked for again for its Han character, and one that was its name ("小妹" on lines that
+    are the name alone) failed the gloss for its script."""
+    if not isinstance(form, str) or not (form := form.strip()) or len(form) > NAMES_LONGEST or form == name:
+        return None
+    if any(c in form for c in "\n\r→;") or any(c.isalpha() and not unicodedata.name(c, "").startswith("LATIN")
+                                                 for c in form):
+        return None
+    return form
+
+
 def names_read(res: dict, asked: list[str]) -> dict[str, str] | None:
     """An asking's answer: {name: form} for each of the names `asked` it gives a form ({"names": [[name, form], ...]},
-    or {name: form}); None when it gives none."""
+    or {name: form}) that can be one (_form); None when it gives none."""
     try:
         rows = json.loads(re.search(r"\{.*\}", res["choices"][0]["message"]["content"], re.S).group(0))["names"]
         rows = rows.items() if isinstance(rows, dict) else [r for r in rows if isinstance(r, list) and len(r) == 2]
-        got = {name: form.strip() for name, form in rows if name in asked and isinstance(form, str) and form.strip()}
+        got = {name: f for name, form in rows if name in asked and (f := _form(name, form))}
     except Exception:
         return None
     return got or None
