@@ -883,17 +883,41 @@ class StrayLineTest(unittest.TestCase):
         self.assertFalse(self.stray([100.0, 106.15, "嗯。"], [before, Cue(104_500, 106_000, "我們走吧。")]))  # by its end
 
     def test_far_from_any_translation_line_it_is_kept(self):
-        """Only inside translated dialogue: a translation line ends within STRAY_GAP_S before it and one starts within
-        it after."""
+        """Only inside translated dialogue: from the end of the translation's line before it to the start of the one
+        after is STRAY_GAP_S at most, wherever in that gap it is."""
         gap = transcribe.STRAY_GAP_S
-        before, after = Cue(5_000, 7_000, "我們走吧。"), Cue(int((10.5 + gap) * 1000), int((12 + gap) * 1000), "我們走吧。")
-        self.assertTrue(self.stray([10.0, 10.5, "嗯。"], [before, after]))
-        late = Cue(after.start + 100, after.end + 100, "我們走吧。")
-        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before, late]))
-        early = Cue(int((10 - gap) * 1000 - 2_100), int((10 - gap) * 1000 - 100), "我們走吧。")
-        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [early, after]))
-        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [after]))  # nothing before: the film's opening
-        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [before]))
+        go = lambda a, b: Cue(round(a * 1000), round(b * 1000), "我們走吧。")
+        for at in (8.0, 7.0 + gap / 2, 6.5 + gap):  # just after one, in the middle, just before the next
+            self.assertTrue(self.stray([at, at + 0.5, "嗯。"], [go(5, 7), go(7 + gap, 9 + gap)]), at)
+            self.assertFalse(self.stray([at, at + 0.5, "嗯。"], [go(5, 7), go(7.001 + gap, 9 + gap)]), at)
+            self.assertFalse(self.stray([at, at + 0.5, "嗯。"], [go(5, 6.999), go(7 + gap, 9 + gap)]), at)
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [go(20, 22)]))  # nothing before: the film's opening
+        self.assertFalse(self.stray([10.0, 10.5, "嗯。"], [go(5, 7)]))  # nothing after: its end
+
+    def test_a_part_the_translation_leaves_untranslated_or_a_forced_track_is_outside_its_dialogue(self):
+        """By the window alone (stray_lines): a stretch of 393 s the translation skips mid-film, and a forced track's
+        lines 400 s apart, with dialogue every 4 s."""
+        yue, eat = langs.get("yue"), "你食咗飯未呀？"  # "Have you eaten?"
+        line = lambda a, t: [a, a + 1, t, "segment"]
+        said = [line(1000.0 + 3 * k, "我哋走啦。") for k in range(60)]
+        half = [line(1182.0 + 8 * k, t) for k, t in enumerate(["OK.", "Sorry.", "Thank you.", "嗯。", *[eat] * 46])]
+        back = [line(1590.0 + 3 * k, "我哋走啦。") for k in range(60)]
+        cues = [Cue(round(a * 1000), round(b * 1000), "我們走吧。") for a, b, *_ in [*said, *back]]
+        self.assertEqual(transcribe.stray_lines([*said, *half, *back], [], cues, yue), [])
+        film = [line(4.0 * k, "Sorry." if k % 25 == 7 else "嗯。" if k % 10 == 3 else eat) for k in range(300)]
+        forced = [Cue(400_000 * k + 100, 400_000 * k + 2000, "出發！") for k in range(1, 3)]  # "Off we go!"
+        self.assertEqual(transcribe.stray_lines(film, [], forced, yue), [])
+
+    def test_a_translation_that_is_not_a_whole_one_leaves_nothing_out(self):
+        """A one-line track every 60 or 90 s over dialogue every 4 s for 20 minutes: the song rule finds it no whole
+        translation, and nothing is left out, though its lines are within the window of each other."""
+        eat = "你食咗飯未呀？"  # "Have you eaten?"
+        film = [(4.0 * k, 4.0 * k + 1, "嗯。" if k % 10 == 3 else "Sorry." if k % 25 == 7 else eat) for k in range(300)]
+        for every in (60, 90):
+            track = [Cue(every * 1000 * k + 100, every * 1000 * k + 2000, "出發！") for k in range(1, 1200 // every)]
+            kept, dropped, printed = self.lines(film, track, rest=False)
+            self.assertEqual(dropped, [], every)
+            self.assertTrue([p for p in printed if "isn't a whole one" in p], every)
 
     def test_a_sound_with_words_or_a_call_is_kept(self):
         lines = [(50.0, 51.0, "啊，走啊！"), (60.0, 60.5, "喂！"), (70.0, 70.5, "係。"), (80.0, 81.0, "OK，走啦。"),
@@ -951,13 +975,14 @@ class StrayLineTest(unittest.TestCase):
 
     def test_sounds_alone_by_language(self):
         yue, zh = langs.get("yue"), langs.get("zh")
-        for text in ("嗯。", "啊！啊！", "哦，啊，啊。", "嗯。啊。呃。嗯", "哎哎哎！哈！", "哈哈！哈哈！", "嘿，嘿，啊，啊。", "咦咦。", "哇！"):
+        for text in ("嗯。", "啊！啊！", "哦，啊，啊。", "嗯。啊。呃。嗯", "哎哎哎！哈！", "哈哈！哈哈！", "嘿，嘿，啊，啊。", "咦咦。", "哇！",
+                     "嘿嘿。", "嘿嘿嘿！", "哎哎哎"):  # laughter, sighs: a call is one to a clause
             self.assertTrue(yue.cry(text), text)
         # "ah, go!", "hey!", "here,", "huh?", "yes.", "OK.", "right.", "not", "what?", "Oh."; calls: "hey!", "eh!"
         for text in ("啊，走啊！", "喂！", "嗱，", "吓？", "係。", "好。", "對。", "唔", "咩？", "Oh.", "", "。",
                      "嘿！", "欸！", "誒？", "哎！", "哎，哎！"):
             self.assertFalse(yue.cry(text), text)
-        for text in ("哎呦。", "哈哈哈。", "呃，呃。", "嗯？", "哼。", "喲。"):
+        for text in ("哎呦。", "哈哈哈。", "呃，呃。", "嗯？", "哼。", "喲。", "嘿嘿。", "哎哎哎"):
             self.assertTrue(zh.cry(text), text)
         for text in ("喂。", "好了，走吧。", "不要", "Oh.", "嘿！", "欸？", "诶。", "誒。", "哎！"):  # "hey.", "right, let's go.",
             self.assertFalse(zh.cry(text), text)  # "don't"; calls: "hey!", "eh?", "hey."

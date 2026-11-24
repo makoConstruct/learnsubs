@@ -53,8 +53,10 @@ ENGINES = {
     # is left out when it is sounds alone (嗯 "mm", 啊 "ah": the language's `cry`, Chinese's) or, in a language not
     # written in Latin letters, all in them ("Yes." in a Cantonese film: transcribe.stray_lines). lines-12: only inside
     # translated dialogue, a line of the translation within STRAY_GAP_S either side; one in Latin letters only where
-    # the translation's lines are mostly in other letters; and no call alone (嘿 哎 欸 "hey") or sound that asks (啊？)
-    "transcribe": "speech-filter-2 lines-12",
+    # the translation's lines are mostly in other letters; and no call alone (嘿 哎 欸 "hey") or sound that asks (啊？).
+    # lines-13: and only of a whole translation (as songs are), inside a gap of its lines of STRAY_GAP_S (90 s) at most;
+    # a call doubled in a clause (嘿嘿 "heh heh") is a sound
+    "transcribe": "speech-filter-2 lines-13",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese

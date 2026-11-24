@@ -367,8 +367,9 @@ _CRIES_OR_PARTICLES = frozenset("啊呀吖哇嗱吓")
 # (嗯。啊。呃。嗯, 哎哎哎！哈！, 啊哦啊). _CRIES alone would take 65 of the 115, without 啊 哇 哈. A wider set takes no
 # more there: no line is 喂, 吓 or 唔 "not" alone, and the one of 嗱 alone has a line of the translation over it.
 _CRIED = _CRIES | frozenset("啊呀哇呃哈")
-# A line of these alone is a call, kept as 喂 is (嘿！ "hey!", 哎！ "hey!", "yes?", 誒？ "eh?"): of Another World's 115, 2
-# (哎！, 嘿。); mixed with other sounds (哎哎哎！哈！) they are sounds.
+# A line of these, one to a clause, is a call, kept as 喂 is (嘿！ "hey!", 嘿，嘿。 "hey, hey.", 哎！ "hey!", "yes?",
+# 誒？ "eh?"): of Another World's 115, 2 (哎！, 嘿。). Doubled in a clause they are laughter or sighs (嘿嘿 "heh heh",
+# 哎哎哎), and with other sounds (哎哎哎！哈！) sounds.
 _CALLS = frozenset("嘿欸诶誒哎")
 _LATIN_CRY = re.compile(r"o+h+|a+h+|u+h+|u+m+|h+m+|m{2,}|e+h+|h+u+h+|(?:ha){2,}")  # Oh (a transcript's), hmm, haha
 # The sentence-final particles of CantoCaptions' table (_TABLE) by their syllable without its tone: a recogniser
@@ -1117,4 +1118,5 @@ def cry(text: str) -> bool:
     """Whether a transcript's line is only sounds a voice makes (_CRIED), its marks aside, and no call (_CALLS):
     嗯。, 啊！啊！, 嗯。啊。呃。嗯; not 啊，走啊！ "ah, go!", 喂！ or 哎！ "hey!" or 係。 "yes."."""
     said = re.sub(r"[\W_]", "", text)
-    return bool(said) and all(c in _CRIED for c in said) and not all(c in _CALLS for c in said)
+    clauses = [c for c in re.split(r"[\W_]+", text) if c]
+    return bool(said) and all(c in _CRIED for c in said) and not all(len(c) == 1 and c in _CALLS for c in clauses)

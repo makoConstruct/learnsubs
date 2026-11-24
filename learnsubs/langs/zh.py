@@ -556,14 +556,17 @@ _SOUNDS_OR_PARTICLES = set("啊呀哇哦嘞呦哟哈呵喽")
 # "aiyo", 呃，呃 "uh, uh", 啊？ "ah?"); none is where the episodes' Chinese subtitles have words heard nowhere else in
 # the transcript, and two are under a line of theirs of a sound alone.
 _CRIED = _SOUNDS | _SOUNDS_OR_PARTICLES | set("誒嗚喲嘍")
-_CALLS = set("嘿欸诶誒哎")  # a line of these alone is a call, kept as 喂 is (嘿！ "hey!", 欸？ "eh?"): Link Click's 哎。
+# A line of these, one to a clause, is a call, kept as 喂 is (嘿！ "hey!", 欸？ "eh?"): Link Click's 哎。; doubled
+# (嘿嘿 "heh heh", 哎哎哎) they are sounds.
+_CALLS = set("嘿欸诶誒哎")
 
 
 def cry(text: str) -> bool:
     """Whether a transcript's line is only sounds a voice makes (_CRIED), its marks aside, and no call (_CALLS): 哎呦。,
     哈哈哈。, 呃，呃。; not 喂。 or 嘿！ "hey!", nor 好了，走吧。 "right, let's go."."""
     said = re.sub(r"[\W_]", "", text)
-    return bool(said) and all(c in _CRIED for c in said) and not all(c in _CALLS for c in said)
+    clauses = [c for c in re.split(r"[\W_]+", text) if c]
+    return bool(said) and all(c in _CRIED for c in said) and not all(len(c) == 1 and c in _CALLS for c in clauses)
 
 
 def _written(core: str) -> str:

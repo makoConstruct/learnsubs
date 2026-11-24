@@ -61,14 +61,14 @@ MAX_SONG_S = 360.0  # a longer stretch isn't taken for one song
 SONG_LINES, SONG_S = 5, 45.0
 SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stretches, the translation isn't a whole one
 # A transcript line no line of the translation overlaps is left out as no dialogue (stray_lines) only inside translated
-# dialogue: a line of the translation ends within this before it, and one starts within this after it. On Another
-# World's transcript (2026-11-24), of the 118 lines that would go with no such limit, at 10 s 30 stay left out, at 20 s
-# 55, at 30 s 82, at 60 s 106 and at 120 s 114. "Yes." (7:44) is 1.8 s after one and 10.8 s before the next, so is
-# kept at 10 s; "I'm not afraid to die." (78:09) is 49.3 s after one, kept at 30 s; "Oh, oh, oh" is left out at all
-# five. Over 60 s only 8 more go, sounds alone in gaps of the translation of 70 s or more (33:31-34:19, 50:47,
-# 105:02-106:17); the 4 before its first line stay at any. A forced track's lines 400 s apart would put a line inside
-# only from about 200 s.
-STRAY_GAP_S = 60.0
+# dialogue: from the end of the translation's line before it to the start of the one after is this at most. On Another
+# World's transcript (2026-11-24), of the 118 lines that would go with no such limit, at 20 s 35 stay left out, at 30 s
+# 49, at 60 s 89, at 90 s 106, at 120 s and 180 s 114 (the 4 before the translation's first line stay at any). "Oh, oh,
+# oh" (87:33) is in a gap of 5.4 s, "Yes." (7:44) of 13.6 s, "I'm not afraid to die." (78:09) of 60.1 s. Each side of
+# 90 s: the widest gap in, 74.2 s (4 sounds at 50:04-50:47), and the narrowest out, 93.0 s (4 at 105:02-106:17), then
+# 102.6 s (4 at 33:31-34:19). A part the translation skips (393 s in the tests) and a forced track's lines 400 s apart
+# are far outside; a sparse track whose lines are closer is no whole translation, and nothing is left out by it.
+STRAY_GAP_S = 90.0
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
 # A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no
 # mark (or is an opener), and is joined to the next when that is the next segment within JOIN_GAP_S. In Ghost in the
@@ -812,19 +812,19 @@ def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float
                 _note_dropped(a, b, text, "unsupported")
                 continue
             lines.append([a, b, text, whys[k] if k < len(whys) else "segment"])
-    found = untranslated_songs(lines, res["words"], spoken)
-    for i, j in found:
+    found, whole = _songs(lines, res["words"], spoken)
+    for i, j in found if whole else ():
         n, over = j - i, lines[j - 1][1] - lines[i][0]
         print(f"  {_clock(lines[i][0])}-{_clock(lines[j - 1][1])}: {n} lines no line of the translation overlaps, "
               "left out as a song", flush=True)
         for a, b, text, _ in lines[i:j]:
             _note_dropped(a, b, text, f"song: one of {n} lines over {over:.0f} s that no line of the translation overlaps")
-    if found:
+    if found and whole:
         trace.note("transcribe.untranslated", songs=[[_ms(lines[i][0]), _ms(lines[j - 1][1])] for i, j in found])
         lines = [l for k, l in enumerate(lines) if not any(i <= k < j for i, j in found)]
     # A sound the chunks cut off what it opens is joined to it first: 嗯 "mm" then 走啊！ "go!" is one line, and stays.
     lines = join_fragments(lines, getattr(lang, "joiner", ""), res["words"])
-    strays = stray_lines(lines, res["words"], spoken, lang)
+    strays = stray_lines(lines, res["words"], spoken, lang) if whole else []
     for k, why in strays:
         a, b, text, _ = lines[k]
         _note_dropped(a, b, text, STRAYS[why])
@@ -849,8 +849,15 @@ def untranslated_songs(lines, words, cues) -> list[tuple[int, int]]:
     stretches the translation isn't a whole one (forced subtitles, a part of the film) and says nothing of songs.
     A line is measured to WORD_S past its last word's start (`words`, the transcript's): its end can be the end of
     the music after it. None without a translation."""
+    found, whole = _songs(lines, words, cues)
+    return found if whole else []
+
+
+def _songs(lines, words, cues) -> tuple[list[tuple[int, int]], bool]:
+    """untranslated_songs' stretches, as it finds them before asking whether the translation is a whole one, and
+    whether it is (it says so when it isn't): stray_lines is asked of a whole one only. Neither without one."""
     if not cues or not lines:
-        return []
+        return [], False
     said, translated = _overlaps(words, cues)
     begins = sorted(c.start for c in cues)
     runs, run = [], []
@@ -868,9 +875,9 @@ def untranslated_songs(lines, words, cues) -> list[tuple[int, int]]:
              and lines[r[-1]][1] - lines[r[0]][0] <= MAX_SONG_S]
     if sum(j - i for i, j in found) > SONG_SHARE * len(lines):
         print(f"  {sum(j - i for i, j in found)} of the transcript's {len(lines)} lines are in long stretches the "
-              "translation has no line for: it isn't a whole one, and no song is told by it", flush=True)
-        return []
-    return found
+              "translation has no line for: it isn't a whole one, and no song or stray line is told by it", flush=True)
+        return found, False
+    return found, True
 
 
 def _overlaps(words, cues) -> tuple[Callable, Callable]:
@@ -904,8 +911,8 @@ STRAYS = {"cry": "cry: sounds alone that no line of the translation overlaps",
 
 def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     """The transcript's lines ([start, end, text, ...] s, in order) that no line of the translation (`cues`, its
-    spoken ones) overlaps, as untranslated_songs measures it, inside translated dialogue (a line of it ends within
-    STRAY_GAP_S before the line starts, and one starts within it after the line is said), and that nobody would
+    spoken ones) overlaps, as untranslated_songs measures it, inside translated dialogue (from the end of its line
+    before the line to the start of its line after the line is said is STRAY_GAP_S at most), and that nobody would
     subtitle: each line's place in `lines` and why, as STRAYS names it. "cry": sounds a voice makes alone (lang.cry:
     嗯 "mm", 啊！ "ah!"), but not one that asks (啊？ "what?", ending in a question mark), which is a reply. "latin": all
     in Latin letters, in a language whose script is another, which the transcriber invents ("Yes.", "I'm not afraid
@@ -916,7 +923,8 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     Chainsmoker Cat S01E01's "No." over a breath, against its English, is one. The translation is judged by its lines,
     which are here whoever runs this (the job's `trLanguage` can be "und", and the section runner knows none). Far
     from any line of the translation, it says nothing of what it leaves out: a part of the film it doesn't translate,
-    or a forced track.
+    or a forced track; and transcript_lines asks only of a whole translation (untranslated_songs), since a sparse track
+    can have its lines within STRAY_GAP_S of each other.
 
     In Another World's transcript of the whole film (Cantonese, 2026-11-24, against the Chinese translation), 104 of
     its 1,251 lines go: 101 sounds alone, 80 of them shown for 0.02 s, and 3 all in Latin letters ("Yes." 5 s, "I'm
@@ -933,9 +941,9 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     said, translated = _overlaps(words, cues)
     ends, starts = sorted(c.end / 1000 for c in cues), sorted(c.start / 1000 for c in cues)
 
-    def inside(line) -> bool:  # a line of the translation ends within STRAY_GAP_S before it, and one starts after it
+    def inside(line) -> bool:  # the gap between the translation's lines either side of it is STRAY_GAP_S at most
         k, j = bisect_right(ends, line[0]), bisect_left(starts, said(line))
-        return k > 0 and line[0] - ends[k - 1] <= STRAY_GAP_S and j < len(starts) and starts[j] - said(line) <= STRAY_GAP_S
+        return k > 0 and j < len(starts) and starts[j] - ends[k - 1] <= STRAY_GAP_S
 
     cry = getattr(lang, "cry", None)
     other = REGISTRY.get(getattr(lang, "code", ""), {}).get("script", "Latn") != "Latn" and not _latin_letters(cues)
