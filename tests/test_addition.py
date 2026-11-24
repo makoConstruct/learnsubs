@@ -479,6 +479,27 @@ class AddedTranslationTest(unittest.TestCase):
                 layer = uploaded["subtitles"]
                 self.assertEqual((layer["script"], layer["units"][0]["glosses"]), (script, ["后"]))
 
+    def test_a_short_traditional_track_s_layer_is_in_the_script_its_glosses_were_asked_for_in(self):
+        # Made-up lines, "does this country's economy make learning languages simple?" (14 characters only
+        # traditional writes) and "there is no door here" (4), shown twice, overlapping: the track has 22, which
+        # judges it traditional (han.JUDGED_ONLY 20); the layer's texts have the repeated line once (load_cues), 18,
+        # which alone would leave it in Chinese's default, simplified, with traditional glosses under it.
+        question, door = "這個國家的經濟發展讓學習語言變得簡單嗎", "這裡沒有門"
+        track = (f"1\n00:00:01,000 --> 00:00:01,600\n{question}\n\n2\n00:00:01,500 --> 00:00:01,800\n{door}\n\n"
+                 f"3\n00:00:01,700 --> 00:00:02,000\n{door}\n")
+        self.assertEqual(langs.han.script_of([question, door, door], "Hans"), "Hant")
+        self.assertEqual(langs.han.script_of([question, door], "Hans"), "Hans")
+        asked = []
+
+        async def glossing(units, lang, tr, spend=lambda usd: None):
+            asked.append(tr.script)
+            return {str(u["id"]): ["后"] * len(u["src_words"]) for u in units}, 0.0, 0
+
+        uploaded, _ = self.run_job(tr_subs=track, target="zh", glossing=glossing)
+        layer = uploaded["subtitles"]
+        self.assertEqual(len(layer["texts"]), 2)  # the repeated line once
+        self.assertEqual((asked, layer["script"], layer["units"][0]["glosses"]), (["Hant"], "Hant", ["后"]))
+
     def test_the_trace_counts_the_units_word_glosses_were_asked_for_and_none_for_a_translation_not_glossed(self):
         for trLanguage, units, words in (("de", 1, len(base()["words"])), ("und", 0, 0)):
             with self.subTest(trLanguage=trLanguage):

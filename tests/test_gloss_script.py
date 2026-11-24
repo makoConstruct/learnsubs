@@ -164,8 +164,11 @@ class WrongScriptTest(unittest.TestCase):
         # everywhere", "they say there is no door here": 27 characters only traditional writes.
         traditional = ["這個國家的經濟發展得很快。", "學習語言讓我們變得聰明。", "車輛與電話隨處可見。", "他們說這裡沒有門。"]
         simplified = [langs.han.to_hans(line) for line in traditional]
+        # A supplied Cantonese track keeps Cantonese's own script, traditional, whatever its lines: its notes are told
+        # and its glosses spelt in traditional (wordgloss._told, han.cantonese_spellings), and its layer stores them
+        # converted to the script it finds (layers._han_script).
         for code, lines, script in (("zh", traditional, "Hant"), ("zh", simplified, "Hans"), ("zh", ["你好"], "Hans"),
-                                    ("yue", simplified, "Hans"), ("yue", ["你好"], "Hant"), ("de", ["Guten Tag"], "Latn")):
+                                    ("yue", simplified, "Hant"), ("yue", ["你好"], "Hant"), ("de", ["Guten Tag"], "Latn")):
             with self.subTest(code=code, lines=lines[0]):
                 tr = langs.translation(code, lines=lines)
                 self.assertEqual((tr.code, tr.region, tr.script), (code, None, script))

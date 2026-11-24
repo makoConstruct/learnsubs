@@ -436,20 +436,35 @@ class HanScripts(unittest.TestCase):
     TRADITIONAL = ["跟著我們走吧", "提早拿到他們的核心財務數據", "接下來是社會時事", "就你廢話多", "連續3季全球遊戲線上人數第一",
                    "這裡沒有監視器嗎"]  # as above: a layer of these is traditional by its text
 
-    def test_supplied_subtitles_store_their_word_glosses_as_they_came_in_either_script(self):
-        # Their word glosses are asked for in the script their lines are in (job.add_translations), as the layer
-        # finds it: 后 "queen" stays, which s2tw would make 後 "after"; simplified ones, 发, stay too.
-        for texts, script, glossed, other in ((self.TRADITIONAL, "Hant", "后", "后"),
-                                               ([han.to_hans(t) for t in self.TRADITIONAL], "Hans", "发", "發")):
-            with self.subTest(script=script):
-                learnsub = exported_zh(texts)
-                learnsub["translations"][0]["kind"] = "subtitles"
-                learnsub["translations"][0]["units"][0]["glosses"] = [glossed]
-                layer = translation_layer(self.source, learnsub)
-                self.assertEqual((layer["kind"], layer["script"], layer["units"][0]["glosses"]),
-                                 ("subtitles", script, [glossed]))
-                [rendering] = layer["scripts"].values()
-                self.assertEqual(rendering["glosses"], [[other], None])
+    def test_supplied_subtitles_word_glosses_asked_for_in_their_lines_script_are_stored_as_they_came(self):
+        # Their word glosses are asked for in the script the job found their lines in, which it tells the layer
+        # (asked): 后 "queen" stays, which s2tw would make 後 "after".
+        learnsub = exported_zh(self.TRADITIONAL)
+        learnsub["translations"][0]["kind"] = "subtitles"
+        learnsub["translations"][0]["units"][0]["glosses"] = ["后"]
+        layer = translation_layer(self.source, learnsub, "Hant")
+        self.assertEqual((layer["kind"], layer["script"], layer["units"][0]["glosses"]), ("subtitles", "Hant", ["后"]))
+        self.assertEqual(layer["scripts"]["Hans"]["glosses"], [["后"], None])
+
+    def test_no_change_simplified_subtitles_glosses_asked_for_in_simplified_are_stored_as_they_came(self):
+        # Passes before and after supplied tracks' scripts were found from their lines: 发 stays, and is 發 in the
+        # traditional rendering.
+        learnsub = exported_zh([han.to_hans(t) for t in self.TRADITIONAL])
+        learnsub["translations"][0]["kind"] = "subtitles"
+        learnsub["translations"][0]["units"][0]["glosses"] = ["发"]
+        for asked in ("Hans", None):
+            with self.subTest(asked=asked):
+                layer = translation_layer(self.source, learnsub, asked)
+                self.assertEqual((layer["script"], layer["units"][0]["glosses"]), ("Hans", ["发"]))
+                self.assertEqual(layer["scripts"]["Hant"]["glosses"], [["發"], None])
+
+    def test_a_layer_is_in_the_script_its_glosses_were_asked_for_in_where_its_lines_don_t_tell(self):
+        # A line with 4 characters only traditional writes, "there is no door here": too few to judge (JUDGED_ONLY)
+        learnsub = exported_zh(["這裡沒有門", "我們走吧"])
+        learnsub["translations"][0]["kind"] = "subtitles"
+        learnsub["translations"][0]["units"][0]["glosses"] = ["后"]
+        self.assertEqual(translation_layer(self.source, learnsub, "Hant")["script"], "Hant")
+        self.assertEqual(translation_layer(self.source, learnsub)["script"], "Hans")
 
     def test_a_traditional_gloss_stores_its_word_glosses_traditional(self):
         # Our gloss without a region whose lines came traditional: its word glosses are asked for in Chinese's own

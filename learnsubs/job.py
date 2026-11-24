@@ -871,7 +871,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                                       region=regions[kind], groups=groups, glosses=glosses)
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
-            layers[kind] = translation_layer(source, exported)
+            layers[kind] = translation_layer(source, exported, trs[kind].script)
             if kind == "subtitles":
                 layers[kind] = with_signs(layers[kind], placed_signs(rep, stage[0], tr_signs["sets"],
                                                                      {"tr_subs": tr_signs["map"]}))

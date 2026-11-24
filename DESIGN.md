@@ -473,10 +473,12 @@ positions to its 193. Cantonese in simplified characters is made traditional by 
 (below). A word's gloss is converted on its own, as the lines are, and no conversion asks a model. A
 conversion that fails, or would change a line's length, leaves the layer in one script (neither changed one on all
 23,375 film and corpus lines measured, traditional and simplified, by every configuration): neither fails a job.
-Layers made before this record no script and are read as they always were. Supplied subtitles' word glosses are
-asked for, and checked, in the script their lines are in (`langs.translation` with their lines, as
-`layers._han_script` finds it), and stored as they came; a gloss's are asked for in its language's own script (a
-region's for its gloss), and a gloss layer whose lines came in the other stores them converted to its own. Until
+Layers made before this record no script and are read as they always were. Supplied Chinese subtitles' word glosses
+are asked for, and checked, in the script the job finds their lines in (`langs.translation` with their lines), and
+the layer is told that script (`translation_layer`'s `asked`), is in it where its own texts don't tell, and stores
+the glosses as they came; a gloss's are asked for in its language's own script (a region's for its gloss), as a
+supplied Cantonese track's are in Cantonese's traditional, and a layer whose lines came in the other stores them
+converted to its own. Until
 2026-11-24 a film's traditional Chinese subtitles had theirs asked for in simplified, stored simplified under
 traditional lines and then converted; and since the model mostly answered in traditional, the script check dropped
 whole batches (Another World: 140 of 1,061 lines without word glosses in one job, 40 of 1,148 in the other).
