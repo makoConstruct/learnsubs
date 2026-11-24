@@ -24,11 +24,12 @@ Ling) and 这新 ("this" and "new") into words that don't exist. What the film i
 5. With a translation in written Chinese (a Hong Kong film's standard-Chinese subtitles; for a language with
    Lang.sounds: Cantonese), the names and terms it writes, which it writes right: the names the model lists from its
    lines (NAMES again, told nothing; about as much as 2) and the terms it quotes twice or more (quoted: 人鬼
-   "human-ghost"), each taken as Chinese takes a name (accepted). In a transcript, once the model has answered about
-   the lines as they were heard, the one stretch near a line of the translation that sounds like a name the line
-   writes, and could be a name, is written as it writes it (heard_as), and so is a name of 1 or 2 at its places
-   (as_translated; rewrite): 鬼之牙 "ghost's fang" as 鬼之芽 "ghost's sprout". On the whole of Another World (heard_as)
-   that put 27 more of 483 places of its names right, and 1 wrong.
+   "human-ghost"), each taken as Chinese takes a name (accepted), and each a word of the film where its lines write
+   it. And in a transcript, once the model has answered about the lines as they were heard, the one stretch near a
+   line of the translation that sounds like a name the line writes, and could be a name, is written as it writes it
+   (heard_as), and so is a name of 1 or 2 at its places (as_translated; rewrite): 鬼之牙 "ghost's fang" as 鬼之芽
+   "ghost's sprout". On the whole of Another World (heard_as) that put 27 more of 483 places of its names right, and
+   1 wrong, and made 人鬼 a word at every place it stands in both of its sources.
 
 A guess is asked about alone, in Cantonese as in Mandarin: shown between the words either side of it, for the model
 to re-cut a confident cut beside it (司|機嚟 for 司機 "driver" and a particle), it was no better beyond noise on E8's
@@ -592,13 +593,16 @@ def judged(lang, word: str, verdicts: list, names) -> dict:
 def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", spend=lambda usd: None):
     """`lang` as it splits the lines of the film in `d` (src.srt, and the supplied translation's tr.srt when it was
     read, in `tr_language`): a Lang whose `tokenize` knows the film's own words (Lang.knowing). `lang` itself for a
-    language with no such rules. transcribed: the lines are a transcript's (with d/transcript.json), whose names are first written one way (respellings, rewrite), and,
+    language with no such rules. With a translation in written Chinese (written_as), the names and terms it writes (the
+    model's list of its names, and quoted) are words of the film where its lines write them. transcribed: the lines
+    are a transcript's (with d/transcript.json), whose names are first written one way (respellings, rewrite), and,
     with a translation in written Chinese, once the model has answered, as the translation writes them (heard_as,
     as_translated, rewrite); supplied subtitles are never rewritten. spend: called with each request's cost as it is
     paid.
 
     Writes d/vocabulary.json, and notes the same for the debugger: {"offset": {"ms", "pile", "rest"} (offset's),
-    "names": [{"name", "by": "translation" or "model", "spelt": as a Latin translation writes it, "places": how many lines spell it, or write it, "read": its pinyin, where the
+    "names": [{"name", "by": "translation" or "model", "spelt": as a Latin translation writes it, "how": how a Chinese
+    one gave it ("model", "quotes"), "places": how many lines spell it, or write it, "read": its pinyin, where the
     spelling makes it another than usual, "written": as the Chinese translation writes it, where some line was
     rewritten so}], "declined": [{"name", "why"}] (accepted's; a Chinese translation's with its "by" and "how"),
     "respelt" and "left" (rewrite's; a line written as the Chinese translation writes it with "by": "translation" and
@@ -636,7 +640,8 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
         record["names"].append({"name": name, "by": "model", "places": sum(name in text for text in texts)})
 
     # The names and terms its translation into written Chinese writes: those the model lists from the translation's
-    # lines, told nothing, and those it quotes (quoted), each taken as its reader takes a name (accepted)
+    # lines, told nothing, and those it quotes (quoted), each taken as its reader takes a name (accepted); a word of
+    # the film where its lines write it and it can be a name in their language
     written, from_tr, how = written_as(lang, d, tr_language), [], {}
     if written:
         reader = langs.in_script(langs.get(tr_language), lang.script or langs.REGISTRY[lang.code]["script"])
@@ -652,6 +657,23 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
                for n in [*once, *unfit, *({"name": name} for name in from_tr)]}
         declined += [{"name": n["name"], "by": "translation", "how": how[n["name"]], "why": n["why"]}
                      for n in [*once, *unfit]]
+    waiting = list(from_tr)
+
+    def take(texts):
+        """Each name or term of the translation's still waiting that the lines write, taken as a word of the film."""
+        for name in [n for n in waiting if any(n in text for text in texts)]:
+            waiting.remove(name)
+            if name in names:
+                continue
+            if not lang.nameable(name):
+                declined.append({"name": name, "by": "translation", "how": how[name],
+                                 "why": f"a dictionary word in {lang.name}"})
+                continue
+            names[name] = ""
+            record["names"].append({"name": name, "by": "translation", "how": how[name],
+                                    "places": sum(name in text for text in texts)})
+
+    take(texts)
     record.update(declined=declined, respelt=respelt, left=left)
 
     # The model's verdict on each word the tokenizer still guesses, with the first line it is in
@@ -699,6 +721,10 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
         respelt, left, translated = respelt + made, left + not_made, made
         src = load_cues(d / "src.srt", lang.clean)
         texts = [c.text for c in src]
+        take(texts)
+        for name in record["names"]:
+            if name.get("how"):  # a translation's name or term, in the lines as they are now
+                name["places"] = sum(name["name"] in text for text in texts)
         now = {old: new for line in made for old, new in line["names"]}
         for name in record["names"]:
             if name["name"] in now:
@@ -709,6 +735,8 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
                 if not any(old in text for text in texts):
                     del names[old]
         record.update(respelt=respelt, left=left)
+    declined += [{"name": name, "by": "translation", "how": how[name], "why": "not in the film's lines"}
+                 for name in waiting]
 
     # A name the translation spells is read as it spells it (单 as shàn in a name spelt "Shan"): said where that
     # isn't the name's usual reading
@@ -729,7 +757,8 @@ def film(lang, d: Path, *, transcribed: bool = False, tr_language: str = "en", s
     one_way = (f", written one way in {_n(len(respelt) - len(translated), 'line')}"
                if len(respelt) > len(translated) else "")
     as_written = f"; written as the translation writes them in {_n(len(translated), 'line')}" if translated else ""
-    its = f", {len(from_tr)} more its {reader.name} translation writes" if written else ""
+    its = (f", {sum(n['by'] == 'translation' for n in record['names']) - len(found['names'])} more its "
+           f"{reader.name} translation writes" if written else "")
     print(f"  the film's own words: {_n(len(found['names']), 'name')} the translation spells{one_way}, {len(listed)} "
           f"more the model lists{its}{as_written}; {_n(len(words), 'word')} guessed, {split} split; ${tally.cost:.5f}",
           flush=True)

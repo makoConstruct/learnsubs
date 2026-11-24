@@ -89,10 +89,11 @@ ENGINES = {
     # words-6 (here only): with a translation into written Chinese, a name of the transcript is written as a line of
     # the translation near it writes a stretch as long that sounds the same, toneless with n and l and codas by manner
     # one (鬼之牙 as 鬼之芽: vocab.as_translated, yue.sounds); for supplied subtitles words-6 is the particle table
-    # (below), and their names are as they were. words-7: with a translation into written Chinese, a stretch that
-    # sounds like a name or term it writes (the names the model lists from its lines and the terms it quotes twice or
-    # more: vocab.quoted, accepted) near a line of it that writes it is written so, whether or not the transcript's
-    # names held it (vocab.heard_as)
+    # (below), and their names are as they were. words-7 (here and for supplied subtitles): with a translation into
+    # written Chinese, the names the model lists from its lines and the terms it quotes twice or more are words of the
+    # film where its lines write them (人鬼 "human-ghost": vocab.quoted, accepted), and here a stretch that sounds like
+    # one of them near a line of the translation that writes it is written so, whether or not the transcript's names
+    # held it (vocab.heard_as)
     "align-chunks": "chunks-2 frames-1 words-7 han-1 letters-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
@@ -110,8 +111,9 @@ ENGINES = {
     # shift: ctc/engine.py estimate_offsets; 7: a last word the model didn't hear, found past its cue and into the next
     # line's cue, is looked for inside its own); words, han, letters: as for align-chunks (words-6: a supplied Cantonese
     # file that writes its particles as CantoCaptions' table does, job.source_table, has each of the table's particles
-    # closing a clause read as the table reads it, langs/yue.py follows_table)
-    "align-subtitles": "shown-5 frames-7 words-6 han-1 letters-1",
+    # closing a clause read as the table reads it, langs/yue.py follows_table; words-7: a written-Chinese
+    # translation's names and terms are words of the film, but the lines are never rewritten)
+    "align-subtitles": "shown-5 frames-7 words-7 han-1 letters-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under

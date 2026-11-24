@@ -353,8 +353,11 @@ def _vocabulary(r: Reading, v: str) -> list[dict]:
                                     "rest": note.get("rest"), "names": note.get("names")}))
     for note in r.notes(v, "vocab.names"):
         for n in note.get("names") or []:
+            # a name of a translation into written Chinese says how it gave it: the model's list of its names, or
+            # its corner quotes
             out.append(decision("name", v, reason=n.get("by"), text=n.get("name", ""),
-                                values={k: n.get(k) for k in ("spelt", "places", "read")},
+                                values={k: n.get(k) for k in ("spelt", "places", "read")}
+                                | ({"how": n["how"]} if n.get("how") else {}),
                                 english=[n["spelt"]] if n.get("spelt") else None))
         for n in note.get("declined") or []:
             out.append(decision("name", v, reason="declined", text=n.get("name", ""), why=n.get("why"),

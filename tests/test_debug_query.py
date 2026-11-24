@@ -451,13 +451,14 @@ class VocabularyTest(Temp):
 
 class RespeltByTranslationTest(Temp):
     """A Cantonese transcript's name written as its Chinese translation writes it (vocab.as_translated, heard_as), on
-    a made-up film: 雲牙村 heard for the village 雲芽村, and 堅持 "persist" for 健次 (Kenji) left as heard; with what the
-    translation quotes once, and is no term."""
+    a made-up film: 雲牙村 heard for the village 雲芽村, and 堅持 "persist" for 健次 (Kenji) left as heard; with the
+    names and terms the translation writes (人鬼 "human-ghost", which it quotes)."""
 
     def setUp(self):
         super().setUp()
         job = rich(self.run)
-        job.note("transcript", "vocab.names", names=[],
+        job.note("transcript", "vocab.names", names=[
+            {"name": "人鬼", "by": "translation", "how": ["model", "quotes"], "places": 2}],
             declined=[{"name": "好餓", "by": "translation", "how": ["quotes"], "why": "quoted once"}])
         job.note("transcript", "vocab.respelt", lines=[
             {"line": 0, "t0": 1100, "t1": 3000, "text": "我哋要去雲牙村。", "now": "我哋要去雲芽村。",
@@ -466,10 +467,12 @@ class RespeltByTranslationTest(Temp):
              "names": [["堅持", "健次"]], "by": "translation", "as": ["健次，你在哪裡？"], "why": "a dictionary word"}])
         job.write()
 
-    def test_what_the_translation_gave_and_was_declined_says_how_it_gave_it(self):
+    def test_a_name_or_term_of_the_translation_says_how_it_gave_it(self):
         found = [(d["reason"], d["text"], d["values"], d["why"])
                  for d in query.decisions(self.read()) if d["rule"] == "name"]
-        self.assertEqual(found, [("declined", "好餓", {"by": "translation", "how": ["quotes"]}, "quoted once")])
+        self.assertEqual(found, [
+            ("translation", "人鬼", {"spelt": None, "places": 2, "read": None, "how": ["model", "quotes"]}, None),
+            ("declined", "好餓", {"by": "translation", "how": ["quotes"]}, "quoted once")])
 
     def test_a_place_left_as_heard_says_why(self):
         (d,) = [d for d in query.decisions(self.read()) if d["rule"] == "respelt" and d["reason"] == "left"]

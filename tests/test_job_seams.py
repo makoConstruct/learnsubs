@@ -595,7 +595,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.checked, [2])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "subtitles")
-        self.assertEqual(source["engine"]["align"], "mms shown-5 frames-7 words-6 han-1 letters-1")
+        self.assertEqual(source["engine"]["align"], "mms shown-5 frames-7 words-7 han-1 letters-1")
 
     def test_what_the_film_s_own_words_cost_is_spent_as_readings(self):
         """vocab.film's requests (a Cantonese film's names and guessed words) are reported as `readings` spend, as

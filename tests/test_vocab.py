@@ -658,8 +658,27 @@ class FilmTest(unittest.TestCase):
             "0b671bb35fd95ffbdc75ebae3f7fa15ea8e5a7d769e4e1d1072f5f36926b24f2",
             "b0fc8287dd27c138716741df3581f89af8dc212361d84e62be913e1498344d6c"])
 
+    def test_a_cantonese_film_takes_the_names_and_terms_its_chinese_translation_writes(self):
+        """The names the model lists from the translation's lines and the terms it quotes twice or more, each a word
+        where the lines write it, here in supplied subtitles, which are never rewritten."""
+        self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
+        lang = self.film(GHOST, GHOST_WRITTEN, lang=YUE, tr_language="zh")
+        self.assertEqual([c.text for c in load_cues(self.d / "src.srt", YUE.clean)], [t for _, _, t in GHOST])
+        record = self.record()
+        self.assertEqual(record["names"],
+                         [{"name": "人鬼", "by": "translation", "how": ["model", "quotes"], "places": 2}])
+        self.assertEqual(record["declined"], [
+            {"name": "好餓", "by": "translation", "how": ["quotes"], "why": "quoted once"},
+            {"name": "健次", "by": "translation", "how": ["model"], "why": "not in the film's lines"},
+            {"name": "鬼之芽", "by": "translation", "how": ["model"], "why": "not in the film's lines"}])
+        self.assertEqual(cut(YUE.tokenize, "佢係人鬼嚟㗎。"), "佢|係|人鬼嚟㗎。")  # a guess, glued to 嚟㗎
+        self.assertEqual(cut(lang.tokenize, "佢係人鬼嚟㗎。"), "佢|係|人鬼|嚟㗎。")
+        self.assertEqual(self.notes[[n["kind"] for n in self.notes].index("vocab.names")]["names"], record["names"])
+        self.assertIn("0 more the model lists, 1 more its Chinese translation writes;", self.printed.getvalue())
+
     def test_what_the_model_is_asked_of_a_chinese_translation(self):
-        """The names in its lines, as the film's lines are asked about, with Chinese's name."""
+        """The names in its lines, as the film's lines are asked about, with Chinese's name; and the words still
+        guessed once its names are words."""
         self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
         self.film(GHOST, GHOST_WRITTEN, lang=YUE, tr_language="zh")
         prompts = self.prompts()
@@ -668,6 +687,7 @@ class FilmTest(unittest.TestCase):
         self.assertTrue(prompts[1].startswith("These are lines of a Chinese film, in order."))
         self.assertIn("\nLines:\n鬼之芽已經長出來了。\n他是「人鬼」。\n", prompts[1])
         self.assertNotIn("translation writes these names", prompts[1])
+        self.assertIn("The program already knows these names of the film: 人鬼.\n", prompts[2])
         self.assertEqual([b["max_tokens"] for b in self.asked], [3000, 3000, 8000, 8000])
 
     def test_a_cantonese_transcript_is_written_as_its_chinese_translation_writes_what_sounds_the_same(self):
@@ -675,7 +695,7 @@ class FilmTest(unittest.TestCase):
         same and could be a name is written so, though nobody listed it; a dictionary word stays as heard."""
         self.transcript(GHOST)
         self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, GHOST_LISTED
-        self.film(GHOST, GHOST_WRITTEN, lang=YUE, transcribed=True, tr_language="zh")
+        lang = self.film(GHOST, GHOST_WRITTEN, lang=YUE, transcribed=True, tr_language="zh")
         lines = [c.text for c in load_cues(self.d / "src.srt", YUE.clean)]
         self.assertEqual(lines, ["鬼之芽已經生咗出嚟。", *[t for _, _, t in GHOST[1:]]])
         record = self.record()
@@ -685,16 +705,23 @@ class FilmTest(unittest.TestCase):
         self.assertEqual(record["left"], [{"line": 2, "t0": 9000, "t1": 11000, "text": "堅持，你喺邊度？",
                                            "now": "健次，你喺邊度？", "names": [["堅持", "健次"]], "by": "translation",
                                            "as": ["健次，你在哪裡？"], "why": "a dictionary word"}])
-        self.assertEqual(record["declined"], [{"name": "好餓", "by": "translation", "how": ["quotes"], "why": "quoted once"}])
-        self.assertIn("0 more the model lists, 3 more its Chinese translation writes; written as the translation writes "
-                      "them in 1 line", self.printed.getvalue())
+        # a name or term is a word where the lines write it once they are rewritten
+        self.assertEqual(record["names"], [{"name": "人鬼", "by": "translation", "how": ["model", "quotes"], "places": 2},
+                                           {"name": "鬼之芽", "by": "translation", "how": ["model"], "places": 1}])
+        self.assertEqual([d["name"] for d in record["declined"]], ["好餓", "健次"])
+        self.assertEqual(cut(lang.tokenize, "人鬼都會喊。"), "人鬼|都|會|喊。")
+        self.assertIn("0 more the model lists, 2 more its Chinese translation writes; written as the translation "
+                      "writes them in 1 line", self.printed.getvalue())
 
     def test_a_chinese_translation_the_model_cant_be_asked_about_still_gives_its_quoted_terms(self):
         heard = [*GHOST, (21000, 23000, "人貴都會喊。")]  # 人貴 "people dear" (jan4 gwai3): made up as heard for 人鬼
         self.transcript(heard)
         self.listed, self.verdicts, self.written = [], GHOST_VERDICTS, False
-        self.film(heard, [*GHOST_WRITTEN, (21100, 22900, "「人鬼」也會哭。")], lang=YUE, transcribed=True, tr_language="zh")
+        lang = self.film(heard, [*GHOST_WRITTEN, (21100, 22900, "「人鬼」也會哭。")], lang=YUE, transcribed=True,
+                         tr_language="zh")
         self.assertEqual(load_cues(self.d / "src.srt", YUE.clean)[-1].text, "人鬼都會喊。")
+        self.assertEqual(self.record()["names"], [{"name": "人鬼", "by": "translation", "how": ["quotes"], "places": 3}])
+        self.assertEqual(cut(lang.tokenize, "人鬼都會喊。"), "人鬼|都|會|喊。")
         self.assertIn("the model wasn't asked about the names in its translation (RuntimeError: vocab: 503 busy, "
                       "5 times)", self.printed.getvalue())
 
