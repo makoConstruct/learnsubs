@@ -819,10 +819,12 @@ class StrayLineTest(unittest.TestCase):
     REST = [(20.0 * k + 5, 20.0 * k + 7, "我哋走啦。") for k in range(60)]  # "Let's go."
     REST_TR = [Cue(int(a * 1000), int(b * 1000), "我們走吧。") for a, b, _ in REST]
 
-    def lines(self, lines, cues, code="yue", rest=True):
+    def lines(self, lines, cues, code="yue", rest=True, rest_tr=None):
         """What transcript_lines keeps of `lines` (start, end s, text: one segment each) with the translation's `cues`
-        (and the rest of the film, translated, where `rest`), and its trace's transcribe.dropped notes and printing."""
-        lines, cues = (sorted([*lines, *self.REST]), [*cues, *self.REST_TR]) if rest else (lines, cues)
+        (and the rest of the film, translated by `rest_tr` or REST_TR, where `rest`), and its trace's
+        transcribe.dropped notes and printing."""
+        rest_tr = self.REST_TR if rest_tr is None else rest_tr
+        lines, cues = (sorted([*lines, *self.REST]), [*cues, *rest_tr]) if rest else (lines, cues)
         res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in lines], "words": [],
                "sound": [{"start": 0.0, "end": 9000.0}], "subtitle_support": []}
         with tempfile.TemporaryDirectory() as temp:
@@ -849,6 +851,15 @@ class StrayLineTest(unittest.TestCase):
         self.assertEqual([(n["text"], n["why"]) for n in dropped],
                          [(t, "latin: all in Latin letters, in a language not written in them, that no line of the "
                               "translation overlaps") for t in ("Yes.", "I'm not afraid to die.")])
+
+    def test_a_translation_in_latin_letters_keeps_the_lines_in_them(self):
+        """English subtitles leave English said in the film without a line ("Sorry.", "Thank you.", "Bye bye." in a
+        Hong Kong film): with them, a line all in Latin letters says nothing of being invented."""
+        english = [Cue(c.start, c.end, "Let's go.") for c in self.REST_TR]
+        lines = [(30.0, 31.0, "Yes."), (50.0, 52.0, "Sorry."), (10.0, 10.5, "嗯。")]
+        kept, dropped, _ = self.lines(lines, [], rest_tr=english)
+        self.assertEqual(kept, [(30.0, 31.0, "Yes."), (50.0, 52.0, "Sorry.")])
+        self.assertEqual([n["text"] for n in dropped], ["嗯。"])  # sounds alone go whatever the translation's letters
 
     def stray(self, line, cues, words=()):
         """Whether stray_lines leaves out `line` ([start, end, text] s) with the translation's `cues` and the

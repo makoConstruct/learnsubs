@@ -908,8 +908,13 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
     STRAY_GAP_S before the line starts, and one starts within it after the line is said), and that nobody would
     subtitle: each line's place in `lines` and why, as STRAYS names it. "cry": sounds a voice makes alone (lang.cry:
     嗯 "mm", 啊！ "ah!"); "latin": all in Latin letters, in a language whose script is another, which the transcriber
-    invents ("Yes.", "I'm not afraid to die."). A translation skips such sounds, and an English word said in the
-    language is translated, or is part of a line with the language's own letters ("OK，走啦。"). Far from any line of
+    invents ("Yes.", "I'm not afraid to die."), where the translation's own letters are mostly not Latin either. A
+    translation skips such sounds, and one in another script translates an English word said in the language, or the
+    word is part of a line with the language's own letters ("OK，走啦。"); but English subtitles leave English said in
+    the film without a line ("Sorry.", "Thank you." in a Hong Kong film), so with a translation in Latin letters such
+    a line stays: Chainsmoker Cat S01E01's "No." over a breath, against its English, is one. The translation is judged
+    by its lines, which are here whoever runs this (the job's own `trLanguage` can be "und", and the section runner
+    knows none). Far from any line of
     the translation, it says nothing of what it leaves out: a part of the film it doesn't translate, or a forced track.
     The words of a line left out stay in transcript.json, as a song's do.
 
@@ -932,7 +937,7 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
         return k > 0 and line[0] - ends[k - 1] <= STRAY_GAP_S and j < len(starts) and starts[j] - said(line) <= STRAY_GAP_S
 
     cry = getattr(lang, "cry", None)
-    other = REGISTRY.get(getattr(lang, "code", ""), {}).get("script", "Latn") != "Latn"
+    other = REGISTRY.get(getattr(lang, "code", ""), {}).get("script", "Latn") != "Latn" and not _latin_letters(cues)
     out = []
     for k, line in enumerate(lines):
         if translated(line) or not inside(line):
@@ -942,6 +947,12 @@ def stray_lines(lines, words, cues, lang) -> list[tuple[int, str]]:
         elif other and _latin(line[2]):
             out.append((k, "latin"))
     return out
+
+
+def _latin_letters(cues) -> bool:
+    """Whether most of the letters of `cues`' lines are Latin (full-width ones too)."""
+    letters = [c for cue in cues for c in unicodedata.normalize("NFKC", cue.text) if unicodedata.category(c)[0] == "L"]
+    return sum(unicodedata.name(c, "").startswith("LATIN") for c in letters) * 2 > len(letters)
 
 
 def _latin(text: str) -> bool:
