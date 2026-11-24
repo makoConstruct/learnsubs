@@ -1,6 +1,6 @@
 /** The series is already chosen; filenames supply numbering, never a replacement identity. */
 import { t } from '../i18n/index.svelte';
-import { SPOKEN, isSpoken, languageList, normalizeLanguage } from '../languages';
+import { SPOKEN, isSpoken, normalizeLanguage, spokenList } from '../languages';
 export interface SeriesForCreation {
  seasons: { seasonNumber: number; episodes: { entries: { minutes: number }[] }[] }[];
 }
@@ -38,7 +38,7 @@ export function prepareSeriesFile(series: SeriesForCreation, file: FileEvidence)
   const referenceSeasons = series.seasons.filter(s => seasonNumber === 0 ? s.seasonNumber === 0 : seasonNumber === undefined ? s.seasonNumber > 0 : s.seasonNumber === seasonNumber);
   const runtimes = referenceSeasons.flatMap(s => s.episodes.flatMap(e => e.entries.map(e => e.minutes * 60))).filter(n => Number.isFinite(n) && n > 0);
   if (runtimes.length && !runtimes.some(n => Math.abs(n - file.durationSeconds!) <= Math.max(300, n * .25))) warnings.push(t('site.series.runtime'));
-  if (!file.audio.some(t => isSpoken(normalizeLanguage(t.language)))) warnings.push(t('site.series.language', { languages: languageList(SPOKEN, 'disjunction') }));
+  if (!file.audio.some(t => isSpoken(normalizeLanguage(t.language)))) warnings.push(t('site.series.language', { languages: spokenList(SPOKEN, 'disjunction') }));
  }
  return { seasonNumber, episodeNumber: parsed.episodeNumber, warnings, blocking };
 }

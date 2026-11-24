@@ -9,7 +9,7 @@
 	import TranslationCell from '#lib/library/TranslationCell.svelte';
 	import SpokenList from '#lib/library/SpokenList.svelte';
 	import { displayTitles, entityLabel } from '#lib/library/metadata.ts';
-	import { LANGUAGES, displayLocales, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, displayLocales, languageName, spokenName } from '#lib/languages.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
@@ -42,7 +42,7 @@
 	<form role="search" onsubmit={filter}>
 		<div class="search"><input name="q" type="search" value={args.q ?? ''} placeholder={t('site.listings.searchPlaceholder')} autocomplete="off" maxlength="200" aria-label={t('site.listings.searchLabel')} /><button class="btn small" type="submit">{t('site.listings.search')}</button></div>
 		<div class="filters">
-			<label>{t('site.entry.spoken')}<select name="lang" value={args.lang ?? ''}><option value="">{t('site.listings.allLangs')}</option>{#each languageOptions as lang}<option value={lang}>{languageName(lang)}</option>{/each}</select></label>
+			<label>{t('site.entry.spoken')}<select name="lang" value={args.lang ?? ''}><option value="">{t('site.listings.allLangs')}</option>{#each languageOptions as lang}<option value={lang}>{spokenName(lang)}</option>{/each}</select></label>
 			<label>{t('site.listings.genre')}<select name="genre" value={args.genre ?? ''}><option value="">{t('site.listings.allGenres')}</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre, nativeLanguage.code)}</option>{/each}</select></label>
 		</div>
 		<div class="filters">

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import LevelMark from './LevelMark.svelte';
-	import { languageName } from '../languages';
+	import { spokenName } from '../languages';
 	import { t } from '../i18n/index.svelte';
 
 	/** Says that the viewer's video has subtitles in the family's spoken language (`language`) that a better version could
@@ -11,7 +11,7 @@
 </script>
 
 <div class="better-version measure">
-	<p><LevelMark level={3} />{t('make.get.betterVersion', { language: languageName(language) })}</p>
+	<p><LevelMark level={3} />{t('make.get.betterVersion', { language: spokenName(language, 'short') })}</p>
 	{#if children}{@render children()}{:else}<button type="button" class="btn" onclick={onmake}>{t('make.get.makeFromSubtitles')}</button>{/if}
 </div>
 

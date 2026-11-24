@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { SPOKEN, textDir } from '#lib/languages.ts';
 	import { i18n, loadCatalogue, messagesIn, t, tAround } from '#lib/i18n/index.svelte.ts';
-	import { languageNames, learningLanguage, nativeLanguage, setLearningLanguage, setNativeLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage, setLearningLanguage, setNativeLanguage, spokenNames } from '#lib/native-language.svelte.ts';
 
-	// The languages learnsubs can be made in, each named in its own script. Choosing one sets it as the viewer's native
-	// or learning language (kept in this browser, as on /you).
-	const languages = SPOKEN.map((code) => ({ code, ...languageNames(code) }));
+	// The languages learnsubs can be made in, each named in its own script as the language a film's speech is in, short
+	// (spokenNames: 普通话 "Putonghua", in the script the viewer reads Chinese in), its title in the site's language.
+	// Choosing one sets it as the viewer's native or learning language (kept in this browser, as on /you).
+	const languages = $derived((i18n.tag, SPOKEN.map((code) => ({ code, ...spokenNames(code) }))));
 	let dialog: HTMLDialogElement;
 	let open = $state<(typeof languages)[number] | null>(null);
 
@@ -33,7 +34,7 @@
 <ul class="langs">
 	{#each languages as l (l.code)}
 		<li>
-			<button type="button" onclick={(e) => show(l, e.currentTarget)} title={l.english}>
+			<button type="button" onclick={(e) => show(l, e.currentTarget)} title={l.site}>
 				<span lang={l.code} dir={textDir(l.code)}>{l.own}</span>
 				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">{t('site.langs.native')}</span>
 				{:else if learningLanguage.code === l.code}<span class="tag">{t('site.langs.learning')}</span>{/if}
@@ -49,7 +50,7 @@
 {/snippet}
 
 <svelte:window onresize={place} />
-<dialog bind:this={dialog} aria-label={open?.english} onclose={() => { open = null; under = null; }} onclick={outside}>
+<dialog bind:this={dialog} aria-label={open?.site} onclose={() => { open = null; under = null; }} onclick={outside}>
 	{#if open}
 		<h2 lang={open.code} dir={textDir(open.code)}>{open.own}</h2>
 		{#if open.own !== open.english}<p class="dim">{open.english}</p>{/if}

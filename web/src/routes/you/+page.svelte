@@ -7,7 +7,7 @@
 	import { checkRelay } from '../../../convex/cowatchIce';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
-	import { LANGUAGES, SPOKEN, displayLocales, languageList, languageName } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, displayLocales, languageName, spokenList, spokenName, spokenNameIn } from '#lib/languages.ts';
 	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
@@ -114,8 +114,10 @@
 	}
 	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
-	// Derived: a language with a second script names itself in the one the viewer reads, which a switch below changes.
-	const options = $derived(LANGUAGES.map((code) => ({ code, ...languageNames(code) })).sort((a, b) => a.english.localeCompare(b.english, 'en')));
+	// The learning list. Derived: a language with a second script names itself in the one the viewer reads, which a switch
+	// below changes. Its English name is the long one as a spoken language (languages.ts spokenNameIn: 'Chinese (Mandarin)').
+	const options = $derived(LANGUAGES.map((code) => { const names = languageNames(code); return { code, ...names, english: spokenNameIn(code, 'en', 'long') ?? names.english }; })
+		.sort((a, b) => a.english.localeCompare(b.english, 'en')));
 	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions).
 	const natives = $derived(nativeOptions());
 	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
@@ -224,7 +226,7 @@
 	<p class="dim small" style="margin-top:10px">
 		{t('site.you.learningHelp')}
 		{#if learningLanguage.code && !SPOKEN.includes(learningLanguage.code as never)}
-			{t('site.you.notYet', { spoken: languageList(SPOKEN), language: languageName(learningLanguage.code) })}
+			{t('site.you.notYet', { spoken: spokenList(SPOKEN), language: spokenName(learningLanguage.code, 'short') })}
 		{/if}
 	</p>
 </section>

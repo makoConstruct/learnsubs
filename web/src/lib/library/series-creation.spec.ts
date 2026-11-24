@@ -39,3 +39,8 @@ it('uses actual video and audio data before permitting series preselection', () 
 it('checks special runtimes against specials rather than ordinary episodes', () => {
  expect(prepareSeriesFile(series, { ...media, filename: 'S00E01.mkv', durationSeconds: 5400 }).warnings).toEqual([]);
 });
+it('names the spoken languages in its audio warning as the languages a film\'s speech is in: Mandarin, not Chinese', () => {
+ const [warning] = prepareSeriesFile(series, { ...media, filename: 'S01E02.mkv', audio: [{ language: 'und', seconds: 1380 }] }).warnings;
+ expect(warning).toContain('Mandarin');
+ expect(warning).not.toMatch(/Chinese/);
+});

@@ -25,7 +25,7 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, fitsAsTranslation, isSpoken, isTranslationLanguage, languageList, languageName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { SPOKEN, displayLocales, fitsAsTranslation, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -51,7 +51,7 @@
 	import { provide, watchErrors, type HeldFile } from '#lib/report/context.svelte.ts';
 	import { streamSummary } from '#lib/report/streams.ts';
 
-	const spokenNames = $derived((i18n.tag, languageList(SPOKEN, 'disjunction')));
+	const spokenNames = $derived((i18n.tag, spokenList(SPOKEN, 'disjunction')));
 	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
@@ -653,7 +653,7 @@
 {#snippet languageSelect(id: string)}
 	<select {id} bind:value={lang} onchange={followLanguage} disabled={!!makingFor} class:needs={!lang} aria-invalid={!lang}>
 		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
-		{#each spokenOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}
+		{#each spokenOptions as code (code)}<option value={code}>{spokenName(code)}</option>{/each}
 	</select>
 {/snippet}
 {#snippet audioSelect(id: string)}
@@ -701,7 +701,7 @@
 		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
 			{#each foundVersions as version (version._id)}<div class="version"><LevelMark level={version.level} />{versionLabel(version)}</div>{/each}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
-		{#if betterTrack === null && addable.length}<dt>{t('make.get.subsIn', { language: languageName(found.entry.lang) })}</dt><dd>{@render versionRowList(found)}</dd>{/if}
+		{#if betterTrack === null && addable.length}<dt>{t('make.get.subsIn', { language: spokenName(found.entry.lang, 'short') })}</dt><dd>{@render versionRowList(found)}</dd>{/if}
 	</dl>
 	<!-- What this file can add a version from (addable), each opening the form on it. With the notice, its sentence heads
 	     them and the track's row is the one filled: Watch it is drawn as the others are (mockup 4). Make another
@@ -753,7 +753,7 @@
 				{#if tooShort}<span class="error small needs" style="display:block">{t('error.make.tooShort')}</span>{/if}
 			{:else}<span class="error needs">{t('make.get.noAudio')}</span>{/if}
 		</span>
-		{#each [['src', lang ? t('make.get.subsIn', { language: languageName(lang) }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
+		{#each [['src', lang ? t('make.get.subsIn', { language: spokenName(lang, 'short') }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
 			{@const cur = side === 'src' ? srcSubs : trSubs}
 			<label class="dt" for="subs-{side}">{label}</label>
 			<span class="dd">

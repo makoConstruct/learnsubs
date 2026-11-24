@@ -4,7 +4,7 @@
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { LANGUAGES, displayLocales, info, isChinese, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
+import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
 import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -99,11 +99,14 @@ export function languageNames(tag: string): { own: string; english: string } {
 }
 
 /** A spoken language's names as the language a film's speech is in, all short: in itself, in English and in the site's
- * language ('普通话' "Putonghua", 'Mandarin' and 'Mandarin' for `zh`; languages.ts spokenName). Its own and English names
- * are spoken-names.json's entries keyed by `code` and 'en' where it has them, else languageNames'. */
+ * language ('普通话' "Putonghua", 'Mandarin' and 'Mandarin' for `zh`; languages.ts spokenName). Its own name is
+ * spoken-names.json's entry for the catalogue the viewer would read the language in (catalogueOf with readerScript: a
+ * reader of traditional Chinese gets 普通話, of simplified or of no Chinese 普通话), else its entry keyed by `code`; its
+ * English name the entry keyed 'en'; else languageNames'. Reactive as readerScript is. */
 export function spokenNames(code: string): { own: string; english: string; site: string } {
 	const names = languageNames(code);
-	return { own: spokenNameIn(code, code, 'short') ?? names.own, english: spokenNameIn(code, 'en', 'short') ?? names.english, site: spokenName(code, 'short') };
+	const own = spokenNameIn(code, catalogueOf(code, readerScript()), 'short') ?? spokenNameIn(code, code, 'short') ?? names.own;
+	return { own, english: spokenNameIn(code, 'en', 'short') ?? names.english, site: spokenName(code, 'short') };
 }
 
 /** The choices of the viewer's own language on /you: one for each language, but one for each of its scripts where it

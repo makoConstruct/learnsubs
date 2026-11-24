@@ -12,7 +12,7 @@
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import { languageName, parseTranslationTag } from '#lib/languages.ts';
+	import { languageName, parseTranslationTag, spokenName } from '#lib/languages.ts';
 	import { nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	// A gloss language carried from the listing (a translationTag: 'zh-TW') goes on to the versions, and from them to
@@ -238,7 +238,7 @@
 						{#if mine.readable && !mine.rows.some((r) => r.kind === 'track')}<button class="btn alt small" type="button" onclick={() => make(entry.no)}>{t('make.get.makeAnother')}</button>{/if}
 					</div>
 					{#if mine.better !== null}<div class="can-add"><BetterVersionNotice language={entry.lang}>{@render rowList(entry.no, mine.rows)}</BetterVersionNotice></div>
-					{:else if mine.rows.length}<div class="can-add labelled"><span class="dt">{t('make.get.subsIn', { language: languageName(entry.lang) })}</span>{@render rowList(entry.no, mine.rows)}</div>{/if}
+					{:else if mine.rows.length}<div class="can-add labelled"><span class="dt">{t('make.get.subsIn', { language: spokenName(entry.lang, 'short') })}</span>{@render rowList(entry.no, mine.rows)}</div>{/if}
 					<!-- A match made by comparing audio, not the exact file, can be wrong: reported from here as from under the player. -->
 					{#if mine.compatible}<p class="small report"><ReportButton label="wrongMatch" category="match" /></p>{/if}
 				</div></td></tr>{/if}

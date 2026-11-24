@@ -117,6 +117,15 @@ describe('the script a viewer reads Chinese in', () => {
 		expect(v.nativeOption()).toBe('yue');
 		expect(kept).toEqual({ 'native-language': 'yue', chineseScript: 'Hans' });
 	});
+	it.each([
+		[['zh-TW'], {}, '普通話'], [['yue-HK'], {}, '普通話'], [['en-US'], { chineseScript: 'Hant' }, '普通話'],
+		[['zh-CN'], {}, '普通话'], [['en-US'], {}, '普通话'], [['zh-TW'], { chineseScript: 'Hans' }, '普通话'],
+	] as const)('names Mandarin in it for a browser that prefers %j and keeps %j', async (languages, kept, own) => {
+		// 普通話 and 普通话 "Putonghua": the table's name for Mandarin in the catalogue of the script the viewer reads Chinese in.
+		const v = await viewer([...languages], { ...kept });
+		expect(v.spokenNames('zh').own).toBe(own);
+		expect(v.spokenNames('ja').own).toBe('日本語');
+	});
 	it('joins the Latin choice in what the player reads in', async () => {
 		expect((await viewer(['zh-TW'])).scriptsRead()).toEqual(['Latn', 'Hant']);
 		expect((await viewer(['en-US'])).scriptsRead()).toEqual(['Latn']);

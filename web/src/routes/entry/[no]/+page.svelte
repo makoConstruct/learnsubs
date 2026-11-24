@@ -13,7 +13,7 @@
 	import { fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
-	import { displayLocales, languageName } from '#lib/languages.ts';
+	import { displayLocales, languageName, spokenName } from '#lib/languages.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 
@@ -84,7 +84,7 @@
 		{:else if sources[0]}{@const source = sources[0]}
 			<dt>{t('site.entry.cues')}</dt><dd>{cueCounts(source)}</dd>
 			<dt>{t('site.entry.words')}</dt><dd>{fmtN(source.words)}</dd>
-			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: languageName(e.lang) })}</dd>{/if}
+			{#if source.kind === 'transcript'}<dt>{t('site.entry.transcript')}</dt><dd>{t('site.entry.recognition', { language: spokenName(e.lang, 'short') })}</dd>{/if}
 		{/if}
 		<dt>{t('site.entry.added')}</dt><dd>{day(e._creationTime)}</dd>
 	</dl>
