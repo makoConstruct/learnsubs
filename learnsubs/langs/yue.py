@@ -627,7 +627,14 @@ def _named(text: str, a: str, start: int, end: int, forms) -> list[list]:
     cut inside a word of PyCantonese's that is a lexicon word of 2 characters or more (大家|明白 "everyone understands"
     keeps the name 家明 out). Fixed by the line and the names, whatever order they come in. A word PyCantonese guessed
     is cut at the name's edges (郭文|玥嗎 with 郭文玥: 郭文玥|嗎). Positions, not a search for each word in the line:
-    E8's `with_names` searched, and gave the words back unchanged where one wasn't found."""
+    E8's `with_names` searched, and gave the words back unchanged where one wasn't found.
+
+    A blind spot, known and left (2026-11-24, a review's made-up lines with Another World's terms 人鬼 "human-ghost"
+    and 靈守 "spirit guardian", which a Chinese translation's quotes now make names): only PyCantonese's own cut guards
+    a word, so a name is forced where its characters stand as other words. 呢個人鬼咁衰 "this person is damn nasty",
+    which PyCantonese cuts 呢|個|人|鬼|咁|衰, gives 人鬼|咁 where 人 "person" and 鬼咁 "damn" are meant; 心靈守護
+    "guardian of the soul", one guess, gives 心|靈守|護. Guarding every lexicon word across a name's edge would also
+    keep out 變成|人鬼 "become a human-ghost" (成人 "adult" is a lexicon word), so there is no cheap general fix."""
     bounds, k = [start], start
     for word in _segment(text, a, start, end):
         k += len(word)

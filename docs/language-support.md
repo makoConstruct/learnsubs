@@ -627,7 +627,17 @@ measured on real lines and removed:
   translation's own word (父皇 "Father Emperor" where the speaker said 父王 "Father King"); names right at 334 of 483;
   人鬼 a word at all its places in both sources (71 and 65, 6 of the transcript's inside the name 人鬼大神), from 41
   and 35. Left as heard, as dictionary words: 堅持 "persist" for 健次 3 times and 阿姨 "auntie" for 雅兒 twice, all
-  five the name.
+  five the name. The paid run (job.4, the model's own list: 9 of its names the transcript writes) rewrote 48 lines,
+  every pair one the hand table judged right (父王 was not on its list), with names right at 335 of 483 and 人鬼 a
+  word at its 71 and 65 places. Since a review, the stretch rewritten is never a word the splitter knows nor cuts
+  into one (零售 "retail" and the 零收 of 零|收入 "zero income" stay beside a line writing 靈守; none of the 48 lost),
+  and a name of the translation's list holding another of it is declined only where one character remains (人鬼大神
+  "Human-Ghost Great God" a name like 小鬼大神; no change on job.4's lists). A known blind spot (`yue._named`): a name or term is a word wherever its characters stand unless
+  PyCantonese's own cut has a lexicon word across its edge, so a review's made-up lines 呢個人鬼咁衰 "this person is
+  damn nasty" (cut 呢|個|人|鬼|咁|衰) give 人鬼|咁, and 心靈守護 "guardian of the soul" (one guess) gives 心|靈守|護.
+  Guarding every lexicon word across a name's edge would also keep out 變成|人鬼 "become a human-ghost" (成人
+  "adult" is a word), so there is no cheap general fix; on Another World every place 人鬼 was made a word is the
+  term.
 
 **Readings and numbers.** 30 lines of the first two excerpts read: 1 sure and 1 doubtful wrong Jyutping in 244 Han
 characters (0.4 per 100, 0.8 with the doubtful one), where the experiment expected about 1.3; a small sample, one
