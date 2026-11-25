@@ -13,14 +13,15 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
-	import { ownFirstInOrder } from '#lib/language-order.ts';
+	import { ownFirst } from '#lib/language-order.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
 	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code, nativeLanguage.code));
 	let tr = $derived(translationFilter(page.url.searchParams, nativeLanguage.code));
-	// "Translated into": the viewer's own languages first, then the rest (language-order.ts), each part by name in the site's language.
-	const translationOptions = $derived(ownFirstInOrder((i18n.tag, [...LANGUAGES]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
+	// "Translated into": the viewer's own language, then the browser's others in its order (native-language.svelte.ts
+	// ownLanguages), then the rest by name in the site's language (language-order.ts ownFirst).
+	const translationOptions = $derived(ownFirst((i18n.tag, [...LANGUAGES]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
 	// The language filtered by has an option even when no row has it (a learning language with no learnsubs yet).
 	const languageOptions = $derived([...new Set([...(facets.data?.languages ?? []), ...(args.lang ? [args.lang] : [])])].sort());
 	const results = useQuery(api.library.browse, () => ({ ...args, display: nativeLanguage.code }));

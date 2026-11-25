@@ -26,6 +26,15 @@ describe('a long list with the viewer\'s own languages first', () => {
 		const options = [{ value: 'zh-Hant', code: 'zh' }, { value: 'de', code: 'de' }, { value: 'zh-Hans', code: 'zh' }];
 		expect(ownFirst(options, ['zh'], (o) => o.code).first.map((o) => o.value)).toEqual(['zh-Hant', 'zh-Hans']);
 	});
+	it('leads a list ordered by name with the own languages in their order, each with its regions', () => {
+		// Translated into, by name: the viewer's Swedish, then their browser's English, though English sorts first.
+		const byName = ['en', 'en-GB', 'de', 'sv', 'zh', 'zh-TW'], language = (tag: string) => tag.split('-')[0];
+		expect(ownFirst(byName, ['sv', 'en'], language)).toEqual({ first: ['sv', 'en', 'en-GB'], rest: ['de', 'zh', 'zh-TW'] });
+	});
+	it('takes the own codes in the order each first appears in the list when asked to', () => {
+		const language = (tag: string) => tag.split('-')[0];
+		expect(ownFirstInOrder(['zh', 'en', 'zh-TW', 'de'], ['en', 'zh'], language)).toEqual({ first: ['zh', 'zh-TW', 'en'], rest: ['de'] });
+	});
 	it('keeps the first group in the list\'s order when asked to', () => {
 		expect(ownFirstInOrder(['en', 'fr', 'de'], ['de', 'en'], same)).toEqual({ first: ['en', 'de'], rest: ['fr'] });
 		expect(ownFirstInOrder(['en', 'fr', 'de'], ['de', 'en', 'fr'], same)).toEqual({ first: [], rest: ['en', 'fr', 'de'] });

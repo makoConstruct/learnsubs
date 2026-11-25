@@ -460,6 +460,20 @@ test('a row says what each recording has in the chosen language, and the choice 
 	await page.screenshot({ path: `${process.env.SHOT_DIR ?? '/tmp'}/listings.png`, fullPage: true });
 });
 
+test.describe('an en-US browser whose viewer reads Swedish', () => {
+	test.use({ locale: 'en-US' });
+	test('finds Swedish, then English, then a separator, at the head of the archive\'s Translated into list', async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('native-language', 'sv'));
+		await page.goto(`${base}listings`);
+		const list = page.locator('select[name="tr"]');
+		await expect(list.locator('hr')).toHaveCount(1);
+		// The viewer's own language, then the browser's other, though by name (English, Swedish; engelska, svenska) English
+		// would come first; the separator after exactly those two.
+		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 2).map((o) => (o as HTMLOptionElement).value))).toEqual(['sv', 'en']);
+		expect(await list.evaluate((s) => [...s.children].findIndex((c) => c.tagName === 'HR'))).toBe(2);
+	});
+});
+
 test('the home page lists what was added last, in the language being learned', async ({ page }) => {
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });

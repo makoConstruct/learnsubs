@@ -12,7 +12,8 @@ export function ownFirst<T>(all: readonly T[], own: readonly string[], code: (it
 	return { first, rest: all.filter((item) => !first.includes(item)) };
 }
 
-/** ownFirst with the first group in `all`'s order too: for a list ordered by name throughout, whose own group says only
- * which languages come first. */
+/** ownFirst with the own codes taken in the order each first appears in `all` rather than in `own`'s: the first group
+ * is grouped by code, each code's items in `all`'s order ('zh', 'en', 'zh-TW' by language with own ['en', 'zh'] gives zh,
+ * zh-TW, en). For a list ordered by name, whose own group says only which come first (the Get form's spoken list). */
 export const ownFirstInOrder = <T>(all: readonly T[], own: readonly string[], code: (item: T) => string) =>
 	ownFirst(all, all.map(code).filter((c) => own.includes(c)), code);

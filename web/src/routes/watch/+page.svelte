@@ -23,7 +23,7 @@
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages, readerRegion } from '#lib/native-language.svelte.ts';
-	import { ownFirstInOrder } from '#lib/language-order.ts';
+	import { ownFirst } from '#lib/language-order.ts';
 	import { AnotherCopyError, openEntry, openForViewer } from '#lib/learnsub/open-entry.ts';
 	import { chosenAt, opening, rememberedSource, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { levelGlyphs } from '#lib/learnsub/level.ts';
@@ -233,9 +233,10 @@
 	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it has no translation in
 	// that language at all (a Taiwan gloss is one in Chinese), and in another, or a region, on request.
 	const glossOptions = $derived(entryKey && timings ? (i18n.tag, glossLanguages(timings.translations)) : []);
-	// The list of them: the viewer's own languages first, every region of one with it, then the rest (language-order.ts),
-	// each part by name in the site's language as glossLanguages gives them.
-	const glossList = $derived(ownFirstInOrder(glossOptions, ownLanguages(), (tag) => parseTranslationTag(tag)!.language));
+	// The list of them: the viewer's own language, then the browser's others in its order (native-language.svelte.ts
+	// ownLanguages), each with its regions, by name within the language, then the rest by name in the site's language as
+	// glossLanguages gives them (language-order.ts ownFirst by the tag's language).
+	const glossList = $derived(ownFirst(glossOptions, ownLanguages(), (tag) => parseTranslationTag(tag)!.language));
 	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && offeredUnasked(timings!.translations, nativeLanguage.code));
 	// A tag carried from the listing (`gloss`) starts chosen.
 	const carried = glossParam(page.url.searchParams);
@@ -395,9 +396,9 @@
 	// The language they're added in: what the track or its text says, until the viewer says otherwise.
 	let subsLanguagePick = $state<string | null>(null);
 	const subsLanguage = $derived(subsLanguagePick ?? chosenSubs?.language ?? null);
-	// The languages they may be added in, the viewer's own first, then the rest (language-order.ts), each part by name in
-	// the site's language.
-	const subsLanguages = $derived(ownFirstInOrder(subsContext ? (i18n.tag, LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code)))
+	// The languages they may be added in: the viewer's own, then the browser's others in its order (native-language.svelte.ts
+	// ownLanguages), then the rest by name in the site's language (language-order.ts ownFirst).
+	const subsLanguages = $derived(ownFirst(subsContext ? (i18n.tag, LANGUAGES.filter((code) => code !== subsContext.spoken && !subsContext.has.includes(code)))
 		.sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())) : [], ownLanguages(), (code) => code));
 	const subsOffer = useQuery(api.economy.offer, () => (chosenSubs && entry.data
 		? { lang: entry.data.lang, minutes: entry.data.minutes, srcChars, trChars: chosenSubs.analysis.chars, hasSrcSubs: false, hasTrSubs: true, addition: true } : 'skip'));
@@ -693,7 +694,7 @@
 		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingTag ?? ''} disabled={adding}
 			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
 			{#if !missingTag}<option value="">—</option>{/if}
-			{#each glossList.first as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}{#if glossList.first.length}<!-- svelte-ignore node_invalid_placement_ssr: the parser keeps an <hr> inside a <select>, and the site isn't server-rendered --><hr />{/if}
+			{#each glossList.first as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}{#if glossList.first.length}<!-- svelte-ignore node_invalid_placement_ssr: the <hr> is built as a template of its own and put in the <select> by DOM insertion, and the site isn't server-rendered (ssr = false, routes/+layout.ts), so no HTML parser ever reads it inside the <p> --><hr />{/if}
 			{#each glossList.rest as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}
 		</select></p>
 		{#if missing}
@@ -714,7 +715,7 @@
 				<button type="button" class="btn alt small" disabled={addingSubs || !chosenSubs || !subsOffer.data || subsOffer.data.kind === 'signIn' || subsOffer.data.kind === 'credit' && !subsTopUp} onclick={addSubtitles}>{t('watch.subs.add')}{#if chosenSubs && (subsOffer.data?.kind === 'paid' || subsOffer.data?.kind === 'credit')}<Price low={subsOffer.data.low} high={subsOffer.data.high} />{/if}</button></p>
 			{#if chosenSubs && subsOffer.data?.kind === 'credit'}<ShortCredit need={subsOffer.data.need} bind:choice={subsTopUp} />{/if}
 			{#if chosenSubs}<p class="small"><label for="subs-language">{t('site.listings.translatedInto')}</label> <select id="subs-language" value={subsLanguage} disabled={addingSubs} onchange={(e) => (subsLanguagePick = e.currentTarget.value)}>
-				{#each subsLanguages.first as code (code)}<option value={code}>{(i18n.tag, languageName(code))}</option>{/each}{#if subsLanguages.first.length}<!-- svelte-ignore node_invalid_placement_ssr: the parser keeps an <hr> inside a <select>, and the site isn't server-rendered --><hr />{/if}
+				{#each subsLanguages.first as code (code)}<option value={code}>{(i18n.tag, languageName(code))}</option>{/each}{#if subsLanguages.first.length}<!-- svelte-ignore node_invalid_placement_ssr: the <hr> is built as a template of its own and put in the <select> by DOM insertion, and the site isn't server-rendered (ssr = false, routes/+layout.ts), so no HTML parser ever reads it inside the <p> --><hr />{/if}
 				{#each subsLanguages.rest as code (code)}<option value={code}>{(i18n.tag, languageName(code))}</option>{/each}</select></p>{/if}
 			{#if chosenSubs && subsOffer.data}{@render offerLine(subsOffer.data, t('watch.subs.signIn'))}{/if}
 		{:else if subsReading}

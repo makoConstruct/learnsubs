@@ -27,7 +27,7 @@
 	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
 	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
-	import { ownFirstInOrder } from '#lib/language-order.ts';
+	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
@@ -453,8 +453,9 @@
 		return subtitleLanguage({ tag: t?.language, name: t?.name, fileName: s.kind === 'file' ? s.file.name : undefined },
 			text ? dialogueTexts(text) : undefined, nativeLanguage.code);
 	});
-	// "Translated into": the viewer's own languages first, then the rest (language-order.ts), each part by name in the site's language.
-	const translationLanguages = $derived(ownFirstInOrder((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
+	// "Translated into": the viewer's own language, then the browser's others in its order (native-language.svelte.ts
+	// ownLanguages), then the rest by name in the site's language (language-order.ts ownFirst).
+	const translationLanguages = $derived(ownFirst((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
 
 	/** A subtitle track's label, its language named by what the track is (design part 2): as its text was read, where that
 	 * decides between Chinese and Cantonese (textChoices, trackLanguage), else as its tag or name says, not the raw tag. */
