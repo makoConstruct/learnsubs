@@ -452,7 +452,11 @@ agent, who corrected 57 messages, most of them for two faults repeated: the gene
 (29) and the mainland's 會話 for "session" (21). Its least sure terms are listed in
 `work/chinese-varieties-3/second-reading.md`; no fluent reader has seen it. The reader's script, its switch and the
 `/you` list were checked by browser tests and screenshots of fixtures, a 390 px phone width included, but not in Noto
-Sans TC (not installed), and the Get page's Found view with a found family was not tried.
+Sans TC (not installed), and the Get page's Found view with a found family was not tried. Since 2026-11-25 there are
+two scripts (DESIGN.md, "Two scripts"): the one the viewer reads their own language in (`chineseScript`: the site, the
+translations, the word glosses) and the one a film's spoken Chinese or Cantonese line is drawn in
+(`spokenChineseScript`, which follows the first until the player's switch on such a film sets it), so a Mandarin reader
+can read a Cantonese line in traditional under a simplified translation.
 
 **The Taiwan gloss.** On the 187 Alice and Steve lines:
 

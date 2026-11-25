@@ -555,6 +555,23 @@ its own script, from the words the host sends on, and an older peer in the store
 Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between two Chinese subtitle tracks of a film
 without a learnsub stays simplified.
 
+**Two scripts** (2026-11-25; `docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md`, part 7). The one
+preference above became two, since a Mandarin reader learning Cantonese who pressed 繁体 "Traditional" to read the
+Cantonese line as Hong Kong writes it also turned their Chinese translation and the whole site traditional.
+`chineseScript` is still the script the viewer reads their own language in: the site's catalogue, every Chinese
+translation line and the word glosses under spoken words (`scriptsRead`). `spokenChineseScript` is the script a film's
+spoken Chinese or Cantonese line is drawn in (`spokenLineScript`, `spokenScriptsRead`); unset, it follows the reader's,
+so a browser that kept only `chineseScript` draws every line as it did. `inScript(units, reader, spoken)` takes the two
+lists, and the player, its `sideScript` tags and fonts, and the saved `.ass` (player and job page) all pass both, so a
+saved file matches the screen. On a film in Chinese or Cantonese the player's switch is the spoken line's alone: shown
+while the spoken line is shown and has a rendering, drawn from that line's script only (so never mixed), and it sets
+`spokenChineseScript`; the translations and the site do not move, and with the spoken line hidden there is no switch,
+whatever the translations have. On any other film it is the reader's, as above. The reader's script is chosen on `/you`:
+a Chinese reader by the list's two Chinese, a Cantonese reader (one catalogue, no such pair) by the same switch under
+the list, where a Serbian reader's Latin one is. Following the browser again forgets `chineseScript` as before and
+leaves `spokenChineseScript`. A cowatch host still sends every rendering (nothing on that path calls `inScript`), and
+each viewer draws with their own two.
+
 **Cantonese is a spoken language** (2026-11-24; `yue` in `languages.json`, `learnsubs/langs/yue.py`; the same design).
 Its source layer is always traditional, with a simplified rendering; a supplied simplified Cantonese translation is
 stored as written and rendered traditional the same way as a transcript is made traditional.
