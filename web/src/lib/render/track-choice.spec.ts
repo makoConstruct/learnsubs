@@ -696,7 +696,7 @@ describe('an audio track that says only Chinese (design part 1)', () => {
 
 describe('an audio track\'s language on the Get page (design part 2)', () => {
 	it('is named by what the track says it is, not by its tag', () => {
-		const name = (language: string, name = '') => audioName({ number: 1, language, name });
+		const name = (language: string, name = '') => audioName({ language, name });
 		expect(name('chi', '粤语')).toBe('Cantonese');  // "Cantonese"
 		expect(name('chi', '国语')).toBe('Mandarin');   // "Mandarin"
 		expect(name('cmn')).toBe('Mandarin');
