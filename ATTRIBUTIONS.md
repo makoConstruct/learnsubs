@@ -84,3 +84,16 @@ its licence asks for.
 - Source: CantoCaptions (粵文字幕), <https://github.com/notHulK11/CantoCaptions>: its README ("Character Conventions")
   and `standards/particle-usage`, read 2026-11-24.
 - Licence: the project states none.
+
+## Omnilingual ASR
+
+- What: the model of the forced aligner, which times the words of every spoken language's supplied subtitles, and of
+  Cantonese transcripts, against the audio (`omniasr-300m-v2` in `learnsubs/ctc/models.py`). Its weights and
+  vocabulary are downloaded at a pinned commit and baked into the image of the CTC app (`learnsubs/ctc/remote.py`), or
+  downloaded for `--local`, and the weights are read from their safetensors into transformers' `Wav2Vec2ForCTC` by
+  renaming the tensors (`learnsubs/ctc/omniasr.py`); they are not copied into learnsubs or sent to viewers.
+- Source: `hf-audio/omniasr-ctc-300m-v2` at commit `fb9c4942543c9f3dbfa09df7d448618dd47cd1b5`,
+  <https://huggingface.co/hf-audio/omniasr-ctc-300m-v2>, the transformers port of Meta's `omniASR_CTC_300M_v2` from
+  Omnilingual ASR. Paper: arXiv:2511.09690, <https://arxiv.org/abs/2511.09690>.
+- Licence: Apache License 2.0, <https://www.apache.org/licenses/LICENSE-2.0>, Copyright (c) Meta Platforms, Inc. and
+  affiliates.

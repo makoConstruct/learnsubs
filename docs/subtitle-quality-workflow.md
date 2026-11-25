@@ -3,7 +3,8 @@
 `learnsubs.quality` is a separate, experimental path. Production creation does not
 import it. Production uses its language-selected transcriber and retains its word
 timestamps for generated transcripts. Supplied native subtitles still use CTC
-alignment (the language's model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language). This choice is automatic, with no UI toggle.
+alignment, by one model for every language (`omniasr-300m-v2` in
+`learnsubs/ctc/models.py`), with nothing to choose and no UI toggle.
 
 The reusable tools support two different tasks:
 
@@ -142,7 +143,7 @@ are not acoustic boundaries and are not passed to the ASR-first policy.
 explicit occurrence mapping and missing/unresolved counts. Its analysis-only
 `paginate` helper is separate from production's rendered-layout pagination.
 
-## ASR-first timing and optional bounded MMS
+## ASR-first timing and optional bounded alignment
 
 ```sh
 # Exact ASR intervals, no acoustic model loading and no API request:
@@ -176,10 +177,10 @@ and receive no Japanese reading rules.
 For optional acoustic refinement, append `--strategy bounded --audio AUDIO.wav
 --max-shift SECONDS --min-score SCORE`, using new output filenames. Both limits
 must be chosen explicitly (shift: 0–1 seconds; score: 0–1). No universal values
-are prescribed. MMS runs **locally** only in this mode, with the exact WAV
-fingerprinted by the transcript. It searches ASR-owned expression windows and
-records model/code provenance. Low confidence, excessive movement, missing
-pronunciation or introduced overlap fall back to the original ASR interval.
+are prescribed. The aligner's model runs **locally** only in this mode, with the
+exact WAV fingerprinted by the transcript. It searches ASR-owned expression
+windows and records model/code provenance. Low confidence, excessive movement,
+missing pronunciation or introduced overlap fall back to the original ASR interval.
 The same policy supports MAI and Scribe. For other languages, pronunciation
 targets come from the existing production language tokenizer; native enrichment
 is still unsupported. Japanese bounded alignment needs supported readings.
@@ -215,11 +216,11 @@ keeps the existing transcription text and language tokenizer. Exact written-text
 matches inside a cue's time window transfer MAI/Scribe word intervals to learner
 words. A learner word spanning several ASR tokens takes their interval union;
 several learner words inside one ASR token share that token's complete interval.
-It does not interpolate, estimate offsets or call MMS. Missing/ambiguous matches
+It does not interpolate, estimate offsets or call the aligner. Missing/ambiguous matches
 remain untimed and are counted in the job log; a transcript with no usable
 matching word timestamps fails explicitly. Reading aids remain available.
 
 Both the hosted pipeline and default section runner retain CTC alignment for
 supplied native subtitles, as does the standalone `python -m learnsubs.align`
-command. The optional bounded experimental tool described above always uses
-MMS. Existing archived files are not regenerated.
+command. The optional bounded experimental tool described above uses the same
+model, locally. Existing archived files are not regenerated.

@@ -301,13 +301,35 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
 
 - A word's score doesn't choose between the words and the cue. Where a transcript of that episode heard a line's first
   word (219 lines), the aligned word's start was nearer to it than the cue's in 202, and in 54 of the 61 whose word
-  scored under 0.05 (a median 0.06 s from it, the cue 0.42 s). The cue still bounds every line: a word is looked for
-  no further than 0.6 s outside it. The score says whether the aligner's model itself wrote that character there (it
-  writes おとな for 大人, nothing for cat-speech), not how good the time is: on four episodes words under 0.01 were as
-  near a transcript's times as words over 0.9, so no warning is made of it (`alignment.unwritten` is only noted).
+  scored under 0.05 (a median 0.06 s from it, the cue 0.42 s; measured with the aligners of 2026-11-15, MMS and
+  `reazon-ja`). The cue still bounds every line: a word is looked for no further than 0.6 s outside it.
+- A word's score is the mean of its letters' probabilities on its path, each letter's taken among the film's own
+  letters with the blank left out (`ctc/engine.py` `renormalised`; decided 2026-11-25), and the path is found on the
+  same table. The Omnilingual model is peaky: it gives a letter it writes a small share of a frame the blank mostly
+  takes, so on its raw table 47% of an English episode's judged lines were heard. A word scoring `HEARD` (0.1) or more
+  is one the model itself wrote where the word was put: 86.1 to 99.8% of a film's words on 14 films. It says whose the
+  audio is, not how good the time is: on four episodes words under 0.01 were as near a transcript's times as words
+  over 0.9 (2026-11, with the aligners then in use, which wrote おとな "adult" for 大人 and nothing for cat-speech), so
+  no warning is made of it (`alignment.unwritten` is only noted). Wrong text is still heard in the alphabetic
+  languages: with each line given the text of the line 7 places on, 63 to 67% of words score `HEARD` or more in
+  English, 66 to 72% in Russian and 75 to 78% in Hebrew, against 17 to 26% in Korean, 12 to 13% in Chinese and 17 to 29%
+  in Japanese (the aligner before it: 27% in English, 63% in Russian, 71% in Hebrew, 72% in Korean, 48% in Chinese).
+- A character the model's vocabulary lacks is an any-letter token (decided 2026-11-25; `ctc/streams/written.py`,
+  `ctc/engine.py`): a column of log(1 - p_blank), any letter the model writes there, two such columns taken in turn so
+  that two in a row are not a repeat. A Han character is first tried in the other script (学 for 學). The word is timed
+  from the audio, not put between its neighbours, and its any-letter tokens are left out of its score, so a word of
+  only those scores 0.0. With a tenth of the words hidden from the model this way, 84.6% (Alice and Steve S01E01),
+  93.3% (Link Click S01E01) and 92.9% (Sebasi Talk) of their starts were within 100 ms of the transcriber's, where the
+  same words unhidden were 94.9, 94.0 and 97.9%, and the other words moved by 0.3 points at most; given no tokens, a
+  word started where the one before it ended, and 55.5, 18.2 and 15.8% did.
 - A line's shift is the middle of the shifts that fit it equally well (`ctc/engine.py` `plateau_middle`; decided
   2026-11-16). A cue is longer than its speech, so its text fits over a stretch of shifts a median 0.7 to 0.9 s wide;
-  the first of them, which was taken until then, made the shifts of files in sync wander from -0.8 to +0.25 s.
+  the first of them, which was taken until then, made the shifts of files in sync wander from -0.8 to +0.25 s. The
+  search runs on the renormalised table (2026-11-25): on the raw one it sat late on films whose cues are as short as
+  their speech (+0.146 s on a Hebrew talk, +0.095 and +0.056 s on the Russian films, with 80%, 41% and 36% of lines
+  first found before their cue), and on the renormalised one it does not (-0.024, -0.024 and -0.025 s; 0.6%, 13.5% and
+  15.3%). The median of a line's shift less the shift that centres the transcriber's words in its cue is within
+  0.045 s on 13 of 14 films and -0.085 s on Replay E01 (the aligner before it: within 0.036 s, and -0.076 s).
 - A line is held to its cue where what put it outside is no evidence (`CtcAligner.align_lines`; decided 2026-11-16).
   A subtitle doesn't start after its speech: of the lines found before their own cue on three episodes, 17 of the 18
   a transcript could check were wrong. So a line whose first word was found in audio the model heard (0.1 or more) as
@@ -321,11 +343,22 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
   found before the earlier cue's end it had 34 nearer held and 5 farther. A heard word outside its cue that is
   nobody else's stays (speech does run on past a cue's end, and a late-timed file's starts before it), and lines the
   file shows together may share audio. The share of lines first found before their cue is the alignment's warning
-  (`job.check_alignment`, above 15%): a few percent in files that fit, a quarter and more when half a file is for
-  another cut.
+  (`job.check_alignment`, above 40% since 2026-11-18): 0.6% (TEDx, Sunny Yanai) to 26.4% (Underground Mea Shearim
+  E01) on 14 films as they are (2026-11-25), and 46 to 61% when half a file is put 4 s late (2026-11-18).
+- Subtitles for other speech fail the job when under a quarter of their judged lines fit as their neighbours do and
+  their words' mean score is under 0.46 (`job.MIN_CONFIDENCE`, set on the renormalised score 2026-11-25; 0.30 before).
+  On 14 films as they are the mean is 0.575 (Replay E01) to 0.929 (TEDx, Nyuta Federmesser); another film's or
+  episode's subtitles on a film's audio gave 0.047 (Link Click S01E02's on S01E01) to 0.340 (Russian), each with under
+  22% of lines fitting, and at 0.30 the Hebrew (0.308) and Russian ones passed with a warning. With a quarter of a
+  film's lines put 5 s late, the least share of 40 lines in a row that fit is 0.05 to 0.15 on six films, which warns.
 - An aligned line lasts at least as long as its last word takes to say, 30 ms a letter of its a-z pronunciation,
   within its cue and short of the next line's first found word (`frames.shortest`): the aligner times a word the
   model writes as one token at one 20 ms frame, so a line ended with its last word's start. Words keep their times.
+- A word ends 0.08 s after its path end (the spec's `tail_s`; decided 2026-11-25), added when its line is finished, no
+  later than the next timed word or the next line's first found word: a CTC spike sits where a letter starts, so the
+  path ends a word at its last letter's start. On average over 14 films the last words of lines end within 100 ms of
+  the transcriber's ends 84.1% of the time, from 62.7% with the aligners before it, and word ends as stored 79.0%, from
+  74.2%.
 - A line none of whose words was found keeps the time it has. An end whose own word wasn't found (the line's first, or
   last) keeps the cue's, unless a found word is past it.
 - Two lines in a row that read the same keep their cues if their words would overlap: `load_cues` reads such a pair as
@@ -354,10 +387,10 @@ Noto font for each script, and which characters are drawn two columns wide for l
 
 **One record per language** (2026-11-11). Everything about a language is written once, in its entry there, and the
 three runtimes read it. A spoken language's `spoken` record holds what the pipeline needs: its tags and quote marks,
-its transcriber and aligner where they aren't the usual ones, how its numbers are spelled, the stock phrases an ASR
-model invents over music, and its reading aids. A language written with spaces between words needs nothing else
-(`langs/spaced.py` reads the record); Japanese, Chinese and Cantonese also bring a module with their tokenizer and
-cleaning.
+its transcriber where it isn't the usual one and whether the aligner times its transcript, how its numbers are
+spelled, the stock phrases an ASR model invents over music, and its reading aids. A language written with spaces
+between words needs nothing else (`langs/spaced.py` reads the record); Japanese, Chinese and Cantonese also bring a
+module with their tokenizer and cleaning.
 The cost estimate and the player's reading switches are derived from the same
 record, and a fixture for each spoken language (`tests/langs/<code>.json`) holds what it does. Adding a spaced
 language is a record, its place in the `spoken` list and a fixture.
@@ -598,16 +631,18 @@ stored as written and rendered traditional the same way as a transcript is made 
   (`docs/language-support.md`). Then a fourth guard: a chunk with a word only Mandarin writes (了 closing a clause, 別 "don't",
   過來 "come over"...) and none only Cantonese writes is dropped whole, as a too dense one is (Qwen wrote invented
   Mandarin over crying and shouting: `yue._MANDARIN`).
-- **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are
-  aligned inside its span before any line is cut (`align.chunk_words`), MMS reading toneless pinyin; a word the aligner
-  has no letters for (an English word; a character pypinyin can't read, 㗎 or 嗰, is given letters in pinyin's:
-  `yue._unread`) is put beside its timed neighbours, and no word lasts over 1.0 s plus 0.3 s for each further
-  character. The transcript's lines are then cut and timed as any transcript's; one that no line of the translation
-  overlaps, inside the dialogue of a whole translation, is left out when it is sounds alone (`yue.cry`: 嗯 "mm", 啊
-  "ah", repeated or mixed; not a call, 喂 or 嘿 "hey", nor a sound that asks, 啊？) or all in Latin letters ("Yes.",
-  which Qwen invents) where the translation is not: `transcribe.stray_lines`, 2026-11-24, 104 of the 1,251 lines of
-  Another World's transcript. Mandarin leaves out its sounds alone too (`zh.cry`), and every language not written in
-  Latin letters its lines all in them.
+- **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are aligned
+  inside its span before any line is cut (`align.chunk_words`), each word as written (its characters, its numbers as
+  Hong Kong speech says them), a character the model lacks an any-letter token. On two 300 s excerpts 98.8% (Another
+  World) and 91.8% (The Last Dance) of word starts were within 100 ms of the transcriber's character times, every word
+  timed, where MMS, given toneless pinyin until 2026-11-25, had 98.3% and 89.1%, with 0.9% and 3.5% untimed. A word
+  still found outside its chunk, or with nothing written (a number span's words after its first), is put beside its
+  timed neighbours, and no word lasts over 1.0 s plus 0.3 s for each further character. The transcript's lines are then
+  cut and timed as any transcript's; one that no line of the translation overlaps, inside the dialogue of a whole
+  translation, is left out when it is sounds alone (`yue.cry`: 嗯 "mm", 啊 "ah", repeated or mixed; not a call, 喂 or 嘿
+  "hey", nor a sound that asks, 啊？) or all in Latin letters ("Yes.", which Qwen invents) where the translation is not:
+  `transcribe.stray_lines`, 2026-11-24, 104 of the 1,251 lines of Another World's transcript. Mandarin leaves out its
+  sounds alone too (`zh.cry`), and every language not written in Latin letters its lines all in them.
 - **Split** by PyCantonese, Latin words and numbers kept whole, and then knowing the film's own words (above).
 - **Read** in Jyutping by ToJyutping, with overrides for words it reads wrong (返 "back" faan1, 下 "a bit" haa5 after a
   verb, the particle 咯 lo3, four particles closing a clause as CantoCaptions' table reads them: 嚕 lu3; and in a

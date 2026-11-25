@@ -226,7 +226,9 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
 - A **transcript** keeps the word timestamps that came with it (`learnsubs/source_timing.py`), except where the
   language's transcriber gives none (Cantonese, `times: aligner` in its record): its words are timed by the aligner
   inside each transcribed chunk before its lines are cut (`align.chunk_words`).
-- **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`, the language's CTC model in `learnsubs/ctc/models.py`; `reazon-ja` for Japanese, MMS for every other language).
+- **Supplied spoken subtitles** are timed against the audio by acoustic alignment (`learnsubs/align.py`), by one CTC
+  model for every language, Meta's Omnilingual ASR (`omniasr-300m-v2` in `learnsubs/ctc/models.py`), each word given
+  to it as written.
 - **Supplied subtitles that are off the audio are re-timed first** (`learnsubs/sync.py`; `coarse_sync` and
   `sync_translation` in `ingest.py`): a constant delay, another frame rate, drift, and steps such as a cut or an inserted
   promo. The spoken side goes by the audio; a translation goes by the source's own lines, in the translation step, so
@@ -240,7 +242,8 @@ Before a job starts, the browser shows what the pipeline will keep (`web/src/lib
   written on the source's own lines and always moves with them; a transcript has no shifts, so nothing is chosen.
 - **Supplied spoken subtitles that don't fit the audio fail the job** after alignment, before the costly pairing
   (`check_alignment`): with at least 20 lines used, under a quarter within 0.3 s of their speech, and low recognition
-  confidence. They may be for another cut or episode.
+  confidence (their words' mean score under 0.46, `MIN_CONFIDENCE`; 0.30 until 2026-11-25). They may be for another
+  cut or episode.
 
 Each language's transcriber was chosen by measurement (`docs/language-support.md`). There's no viewer setting for it.
 

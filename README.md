@@ -28,20 +28,20 @@ and their separation from production are documented in
 and ASS downloads now paginate long semantic groups without changing stored
 timings or word associations.
 
-Generated transcripts retain MAI/Scribe word timestamps without acoustic alignment.
-Supplied native subtitles are aligned by a CTC model chosen per language in `learnsubs/ctc/models.py`, on a Modal T4 GPU
-(about 2 cents per movie with MMS): run `uv run modal setup` once, and add a payment method on modal.com (needed for GPUs).
-It deploys with the pipeline as the Modal app `learnsubs-ctc` (`./deploy pipeline`, or CI). `--local` runs it in-process
-on the CPU instead (about 2x realtime with MMS, so ~1 h for a movie). Two models are registered: `mms` (MMS-300m) and
-`reazon-ja` (ReazonSpeech wav2vec2, for Japanese; it writes less the longer its input, so it hears the audio in 5 s
-pieces with 2 s of context and half a second of silence either side, where MMS hears 30 s ones). Japanese defaults to
-`reazon-ja`: its weights are Apache-2.0, and it
-was trained on ReazonSpeech, whose dataset terms are CDLA-Sharing-1.0 with a use clause under Article 30-4 of the
-Japanese Copyright Act. MMS's weights are CC-BY-NC-4.0, so not for commercial use, and the other spoken languages still
-default to it: Arabic, Cantonese, Chinese, English, French, German, Hebrew, Hindi, Indonesian, Korean, Māori, Persian,
-Portuguese, Russian, Spanish, Swahili, Turkish, Ukrainian and Urdu (`models.non_commercial_languages`). `--model=KEY`
-(`python -m learnsubs`) or `LEARNSUBS_ALIGNER=KEY` uses that model for every language. MMS stays registered for testing
-and development whatever the defaults.
+Generated transcripts retain MAI/Scribe word timestamps without acoustic alignment; Cantonese's, whose transcriber
+gives no word times, are timed by the aligner below.
+Supplied native subtitles are aligned by one CTC model for every spoken language, Meta's Omnilingual ASR 300M CTC model
+(`omniasr-300m-v2` in `learnsubs/ctc/models.py`; weights `hf-audio/omniasr-ctc-300m-v2`, Apache-2.0, pinned by commit
+and read from their safetensors), on a Modal T4 GPU: run `uv run modal setup` once, and add a payment method on
+modal.com (needed for GPUs). What a movie costs on the GPU with it is measured after its first GPU run; with MMS,
+the aligner before it, it was about 2 cents. It deploys with the pipeline as the Modal app `learnsubs-ctc`
+(`./deploy pipeline`, or CI). `--local` runs it in-process on the CPU instead (about 16 times real time on an Apple
+M4's CPU: 121 s for a 32-minute episode). It writes native-script characters and takes no language hint, so each word is given to it as
+written (`Word.written`: lowercased, numbers spelled out, letters and marks only; Japanese with its readings and a kana
+fallback), and a character its vocabulary lacks is timed from the audio as any letter. No other model is registered
+and nothing chooses one: MMS (CC-BY-NC-4.0 weights, not for commercial use) and `reazon-ja` were removed on
+2026-11-25, with `--model`, `LEARNSUBS_ALIGNER` and the list of languages whose aligner was non-commercial; see
+[Language support](docs/language-support.md) for what was measured.
 
 ## Sources (`sections.json`)
 
@@ -84,7 +84,7 @@ ASR-first development path described above.
 |---|---|---|
 | extract | cut a 720p clip, the spoken-language audio, and the src and translation subtitles (ASR transcript when there are no src subtitles) | `clip.mkv src_full.wav src.srt tr.srt` |
 | separate | isolate the dialogue with Kim's MelBand RoFormer (best vocal SDR in audio-separator). Slow on CPU, about 10x realtime. Off by default (`--separate`): word timings on the raw mix were as good on our test clips | `vocals.wav` |
-| align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the language's model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
+| align | prepare learner-word timing and reading aids. Generated transcripts inherit ASR timestamps directly. Supplied native subtitles use CTC alignment (the one model in `learnsubs/ctc/models.py`) and subtitle offset estimation on the raw mix, on Modal or locally with `--local`; `--separate` optionally uses vocals for that path | `src_aligned.json` |
 | transcribe | MAI-Transcribe-2 via OpenRouter (Scribe v2 for Persian). Reports how much of each cue was heard, to flag subtitle text that doesn't match the speech | transcription cache and `compare.json` |
 | pair | group src and translation cues that overlap in time into units. Translation cues are kept as written, with their line breaks, dialogue dashes and sound cues; what isn't spoken is shown but never asked about. A gloss keeps a line for each source line | `units.json` |
 | influence | Jev merges neighbouring units whose translations cross (asked each way: one answer likely, and the two adding up to 0.8, so one barely likely answer alone merges nothing), then asks each spoken translated word which src word it is aligned with, and each src word which translated word ("in a word-by-word alignment of this translation, which Japanese word is the English word \"Y\" aligned with?"), offering the words whose cues overlap in time and a no-word option, and keeps the pairs the answers claim (`claims` mode, `learnsubs/claims.py`). A word left with no pair is then given a host, a word of its own side it serves (the word before it in Japanese, a short list of Chinese particles by direction, otherwise one more question a word), and the hosts it is sure of join words into the unit's groups: the words that go together, which the player shows in colours of their own when the film is paused, or the whole time in its Advanced view (`learnsubs/groups.py`). Then, still within the stage, the line gloss's model writes a short gloss of each spoken word in the translation's language, which the player shows under the word in the same views (`learnsubs/wordgloss.py`: batches of 20 lines, a Japanese or Chinese word that plays several roles asked about with the roles to choose between (told in the translation's own language: `learnsubs/langs/noted/`), best effort, so a translation whose glosses fail is published without them; about a fifth of a cent a translation on a 1,300-word film, which took 72 s with them against 40 s without, its scores already made). On the hand-annotated sets' unseen parts, as the player shows them, it lights 8.9% of the translated words that have no source where a Score question for every pair lit 38.9%, and 94.7% of sure links where that lit 97.8%, at a little over half its cost with the host questions (56% over the twelve sets' units, 61% on a whole film) (that mode is still selectable as `ctx_srconly_aligned`; see Evaluation below). Each word is quoted with its neighbours (`ctx` mode) so look-alikes ("1" vs "01") stay apart | `units_merged.json influence_jev_ctx_claims.json groups_jev_ctx_claims.json glosses.json` |
@@ -118,9 +118,9 @@ Wikidata states it was made in, which decide over `--originals`) and `--made-in=
 Wikidata id, which choose between a simplified and a traditional Chinese track). Before choosing, the debugger reads
 the text of every text subtitle track, as the Get page does, so a Chinese track's text decides whether it is written
 Chinese or written Cantonese; an image track, or one that can't be extracted, is chosen by its tag. Supplied
-subtitles are aligned on the CPU (about half the audio's length). A run prints the choice it starts on and, at a
-terminal, asks first (`--yes` doesn't); then it prints its stages as they change, its bundle, whether it is sound and
-what it spent.
+subtitles are aligned on the CPU (about a sixteenth of the audio's length on an Apple M4). A run prints the choice it
+starts on and, at a terminal, asks first (`--yes` doesn't); then it prints its stages as they change, its bundle,
+whether it is sound and what it spent.
 
 `--offline` pays for nothing, and needs no key: a paid answer is taken from the run's cache (`paid/`: one file an
 answer, by its whole request), and a request that isn't there is not sent. The stage that needed it fails, saying how
