@@ -473,13 +473,24 @@ test('offers a gloss in another language, on request, when the entry has the vie
 	await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
 	const language = page.getByRole('combobox', { name: 'Translated into' });
 	await expect(language).toHaveValue('');
-	await expect(language.locator('option', { hasText: 'English' })).toHaveCount(0); // it has English already
+	// Its English is subtitles, not a gloss: an English gloss is in the list, to be had beside them (design part 4), but
+	// isn't offered unasked.
+	await expect(language.locator('option[value="en"]')).toHaveCount(1);
 	await expect(page.getByRole('button', { name: /^Add a gloss in (?!another)/ })).toHaveCount(0);
 	await language.selectOption('ko');
 	await page.getByRole('button', { name: 'Add a gloss in Korean' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 	expect((await addCalls(page))[0]?.args).toMatchObject({ sourceId: 'source-1', target: 'ko', upTo: 0 });
 	if (process.env.SHOT_DIR) await page.locator('.add-gloss').screenshot({ path: `${process.env.SHOT_DIR}/other-gloss.png` });
+});
+
+test('leaves out of the list of glosses to add a language the entry has a gloss in', async ({ page }) => {
+	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); });
+	await open(page, { ...timings, translations: [subtitles, { ...subtitles, kind: 'gloss', texts: ['Howdy', 'Thanks'] }] });
+	await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
+	const language = page.getByRole('combobox', { name: 'Translated into' });
+	await expect(language.locator('option[value="ko"]')).toHaveCount(1);
+	await expect(language.locator('option[value="en"]')).toHaveCount(0); // it has an English gloss already
 });
 
 test('a gloss language carried from the listing starts chosen', async ({ page }) => {
