@@ -329,6 +329,27 @@ test('people can chat with no film on', async ({ browser }) => {
 
 // A split that heals: every room link of one peer drops and its dials fail a while. Once they can work again, it finds its
 // way back through the door (links.ts rescue, on the next tick past its backoff) and gets what was said meanwhile.
+test('C goes to the chat from anywhere, and in fullscreen Escape leaves the chat first, then fullscreen', async ({ browser }) => {
+	test.setTimeout(60_000);
+	const { page } = await start(browser, 'Ana');
+	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
+	const box = page.getByLabel('Message', { exact: true }), expanded = page.locator('media-container.expanded');
+	await expect(box).toHaveAttribute('placeholder', 'chat (C)');
+	await page.locator('.chat-toggle').click(); // C shows it too
+	await expect(box).toHaveCount(0);
+	await page.keyboard.press('f');
+	await expect(expanded).toHaveCount(1);
+	await page.keyboard.press('c');
+	await expect(box).toBeFocused();
+	await page.keyboard.type('ck');
+	await expect(box).toHaveValue('ck');
+	await page.keyboard.press('Escape');
+	await expect(box).not.toBeFocused();
+	await expect(expanded).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(expanded).toHaveCount(0);
+});
+
 test('a peer cut off from the room finds its way back, and gets what was said meanwhile', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { ana, bo, link } = await emptyRoom(browser);

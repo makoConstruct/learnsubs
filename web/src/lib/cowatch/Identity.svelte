@@ -6,7 +6,7 @@
 	import Knob from './Knob.svelte';
 	import { t, tAround } from '../i18n/index.svelte';
 	import { INFO, SHIFT } from '../../../convex/cowatchRules';
-	import { facing, randomMark } from './look';
+	import { facing, randomMark, unfacing } from './look';
 	import { identity, keepIdentity } from './session.svelte';
 
 	// Name, mark and bio for the chat, kept on the account this browser is signed in to, else in this browser, and used in
@@ -30,16 +30,20 @@
 	onDestroy(() => { if (pending) { clearTimeout(pending); void keep(); } });
 	const nudge = $derived(tAround('cowatch.identity.nudge', 'name'));
 	let keeping = $state(false);
-	// The mark faces wherever it's dragged to from its centre, and turns a degree an arrow key (a compass direction with
-	// Page Up and Down).
+	// A drag turns the mark as far as the pointer turns round its centre, and an arrow key turns it a degree (to a compass
+	// direction with Page Up and Down).
 	const hold = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mark-hold')) || 0;
-	function aim(e: PointerEvent) {
+	const pointer = (e: PointerEvent) => {
 		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		identity.angle = facing((Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180) / Math.PI, hold());
+		return (Math.atan2(r.top + r.height / 2 - e.clientY, e.clientX - r.left - r.width / 2) * 180) / Math.PI;
+	};
+	let from = 0; // the pointer direction that faces the mark as it is, less the pointer's at the grab
+	function aim(e: PointerEvent) {
+		identity.angle = facing(from + pointer(e), hold());
 	}
 	function grab(e: PointerEvent) {
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-		aim(e);
+		from = unfacing(identity.angle, hold()) - pointer(e);
 	}
 	function turn(e: KeyboardEvent) {
 		const a = identity.angle, by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];

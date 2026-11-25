@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { facing, generatedLook, randomMark } from './look';
+import { facing, generatedLook, randomMark, unfacing } from './look';
 import { cleanAngle, cleanHue, cleanSat, cleanShift } from '../../../convex/cowatchRules';
 
 it('makes the same look from the same seed, and looks that vary between seeds', () => {
@@ -18,6 +18,8 @@ it('makes the same look from the same seed, and looks that vary between seeds', 
 it('holds to a compass direction within 2.5 degrees of it, and stretches the rest over the whole way between', () => {
 	expect([44, 42.5, 47.5, -2.5, 357.6, 360, 719.5, -92.4].map((a) => facing(a, 2.5))).toEqual([45, 45, 45, 0, 0, 0, 0, 270]);
 	expect([47.6, 42.4, 22.5, 67.5, 12.5, -12.5].map((a) => facing(a, 2.5))).toEqual([45.1, 44.9, 22.5, 67.5, 11.3, 348.8]);
+	// A drag starts from where the mark faces: facing undoes unfacing.
+	for (let i = 0; i < 3600; i++) expect(facing(unfacing(i / 10, 2.5), 2.5)).toBeCloseTo(i / 10, 5);
 	// Without a jump: a tenth of a degree of pointer never turns it more than a little over that.
 	for (let i = 0; i < 3600; i++) {
 		const d = Math.abs(facing((i + 1) / 10, 2.5) - facing(i / 10, 2.5));

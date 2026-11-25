@@ -141,7 +141,7 @@
 	"make.get.make": "Make the learnsub",
 	"make.get.credit": "Publicly credit me for having created this learnsub",
 	"make.get.makeAnother": "Make another version",
-	"make.get.betterVersion": "Your video has {language} subtitles. A version made from them would be more accurate than the transcribed one.",
+	"make.get.betterVersion": "This learnsub was produced from audio transcription, which can be inaccurate. There are {language} subtitles present, which we could use to make a better learnsub.",
 	"make.get.makeFromSubtitles": "Make a version from the subtitles",
 	"make.get.notMyVideo": "This doesn't match my video: make a separate learnsub",
 	"make.get.chooseAnother": "Choose another file",

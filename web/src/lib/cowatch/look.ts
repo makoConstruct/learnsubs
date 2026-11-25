@@ -12,6 +12,12 @@ export function facing(degrees: number, hold: number) {
 	const out = near + Math.sign(off) * Math.max(0, Math.abs(off) - hold) * (22.5 / (22.5 - hold));
 	return ((Math.round(out * 10) % 3600) + 3600) % 3600 / 10;
 }
+/** A pointer direction `facing` turns into `angle`: on a compass direction, its middle of the hold. */
+export function unfacing(angle: number, hold: number) {
+	hold = Math.min(Math.max(hold, 0), 22);
+	const near = Math.round(angle / 45) * 45, off = angle - near;
+	return near + Math.sign(off) * (Math.abs(off) * ((22.5 - hold) / 22.5) + hold);
+}
 const ADJECTIVES = ['Quiet', 'Amber', 'Curious', 'Gentle', 'Rapid', 'Velvet', 'Lucky', 'Misty', 'Brave', 'Sleepy', 'Silver', 'Merry', 'Wandering', 'Cosmic', 'Patient', 'Nimble'];
 const NOUNS = ['Heron', 'Otter', 'Lantern', 'Comet', 'Fox', 'Teapot', 'Badger', 'Harbor', 'Moth', 'Kestrel', 'Pebble', 'Walrus', 'Maple', 'Narwhal', 'Lynx', 'Tram'];
 
