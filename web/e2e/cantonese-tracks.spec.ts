@@ -178,6 +178,9 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await page.locator('#lang').selectOption('zh');
 		await expect(caution).toBeHidden();
 		await expect(page.locator('#audio')).toHaveValue(track);
+		// Mandarin by the names the owner asked for: long where it is chosen, short in the subtitles row's label.
+		await expect(page.locator('#lang option[value="zh"]')).toHaveText('Chinese (Mandarin)');
+		await expect(page.locator('label[for="subs-src"]')).toHaveText('Mandarin subtitles');
 		await page.locator('#lang').selectOption('yue');
 		await expect(page.locator('#audio')).toHaveValue(track);
 		await expect(page.locator('#lang')).toHaveValue('yue');

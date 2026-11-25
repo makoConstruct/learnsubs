@@ -1445,7 +1445,7 @@ test.describe('subtitles whose text arrives late', () => {
   await page.addInitScript(([srt, track]) => {
    localStorage.setItem('native-language', 'yue'); localStorage.removeItem('learning-language');
    Object.assign(window, { failReference: true, filename: 'Film.2001.mkv', subtitleTracks: [track], subtitleTexts: { 3: srt },
-    audioTracks: [{ number: 1, language: 'chi', name: '国语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: '粤语', channels: 2, seconds: 600 }, { number: 3, language: 'eng', name: '', channels: 2, seconds: 600 }], // "Mandarin", "Cantonese"
+    audioTracks: [{ number: 1, language: 'chi', name: '国语', channels: 2, seconds: 600 }, { number: 2, language: 'chi', name: '粤语', channels: 2, seconds: 600 }, { number: 4, language: 'eng', name: '', channels: 2, seconds: 600 }], // "Mandarin", "Cantonese", and English (4, as 3 is the subtitle track)
     subsGate: new Promise((r) => { (window as any).releaseSubs = r; }), offerGate: new Promise((r) => { (window as any).releaseOffer = r; }) });
   }, [srt, chineseTrack] as const);
   await page.reload();
