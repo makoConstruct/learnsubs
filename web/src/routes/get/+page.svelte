@@ -24,7 +24,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
+	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, repeatsLanguage, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
 	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
 	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
@@ -470,10 +470,12 @@
 	const translationLanguages = $derived(ownFirst((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
 
 	/** A subtitle track's label, its language named by what the track is (design part 2): as its text was read, where that
-	 * decides between Chinese and Cantonese (textChoices, trackLanguage), else as its tag or name says, not the raw tag. */
+	 * decides between Chinese and Cantonese (textChoices, trackLanguage), else as its tag or name says, not the raw tag;
+	 * its name left out where it only names that language over again (track-choice.ts repeatsLanguage: "#6 · English"). */
 	const trackLabel = (track: MkvSubTrack) => {
 		const choice = textChoices.find((c) => c.number === track.number) ?? { ...track, name: track.name ?? '' };
-		return t('make.get.track', { number: track.number, language: languageName(trackLanguage(choice)), name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
+		const code = trackLanguage(choice), language = languageName(code);
+		return t('make.get.track', { number: track.number, language, name: track.name ?? '', named: repeatsLanguage(track.name, code, language) ? 'no' : 'yes', forced: track.isForced ? 'yes' : 'no' });
 	};
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
 	const setSub = (side: 'src' | 'tr', v: string) => {

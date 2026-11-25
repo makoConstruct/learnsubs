@@ -91,8 +91,9 @@ async function lastDanceDefaults(page: Page) {
 	await expect(page.locator('#lang')).toHaveValue('yue');
 	const audio = await page.locator('#audio option').allTextContents();
 	expect(audio).toHaveLength(2);
-	expect(audio[0]).toMatch(/^#\d+ · Cantonese · .* · 粤语$/); // "Cantonese": named by its title, which is shown
-	expect(audio[1]).toMatch(/^#\d+ · Mandarin · .* · 国语$/); // "Mandarin"
+	// Told apart by their titles, 粤语 "Cantonese" and 国语 "Mandarin", which the labels name and so leave out.
+	expect(audio[0]).toMatch(/^#\d+ · Cantonese · \d+ ch$/);
+	expect(audio[1]).toMatch(/^#\d+ · Mandarin · \d+ ch$/);
 	await expect(page.locator('#audio')).toHaveValue((await page.locator('#audio option').first().getAttribute('value'))!);
 	await expect(page.locator('#subs-src')).toHaveValue('none');
 	expect(await selected(page, 'subs-tr')).toContain('繁体'); // "traditional"

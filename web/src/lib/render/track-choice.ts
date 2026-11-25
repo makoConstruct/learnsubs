@@ -69,11 +69,27 @@ export function reportedAudioLanguage(t: { language: string; name?: string }): s
 }
 
 /** What the Get page adds to an audio track's label (`#1 · Cantonese · 6 ch`, its language as audioName names it): its
- * title, where another of the file's tracks has the same tag (normalised), so the two can be told apart. The Last Dance's two tracks, both
- * tagged Chinese, are titled 粤语 "Cantonese" and 国语 "Mandarin". Undefined for a track alone in its language, or untitled. */
+ * title, where another of the file's tracks has the same tag (normalised), so the two can be told apart, unless the
+ * title only names the language the label names (repeatsLanguage): The Last Dance's two tracks, both tagged Chinese and
+ * titled 粤语 "Cantonese" and 国语 "Mandarin", are told apart by their labels' "Cantonese" and "Mandarin". Undefined for
+ * a track alone in its language, untitled, or titled only with its language. */
 export function audioTitle(track: { language: string; name?: string }, audio: readonly { language: string; name?: string }[]): string | undefined {
 	const name = track.name?.trim(), language = normalizeLanguage(track.language);
-	return name && audio.some((a) => a !== track && normalizeLanguage(a.language) === language) ? name : undefined;
+	return name && audio.some((a) => a !== track && normalizeLanguage(a.language) === language) && !repeatsLanguage(name, audioIn(track), audioName(track), true) ? name : undefined;
+}
+/** A name as a track's is compared with a language's names: NFKC, lower-case, trimmed, without diacritics. */
+const asName = (s: string) => fold(s.normalize('NFKC').toLowerCase().trim());
+/** Whether a track's name or title only names its language over again, so the Get page's label, which names it already
+ * as `shown`, leaves it out (design part 2: "#6 · English", not "#6 · English · English"): it is empty, or, whole and with
+ * case and accents aside, one of `code`'s names (languages.ts languageNames: its English and own names and the
+ * registry's), or `shown`, or on an `audio` track of Mandarin one of MANDARIN_WORDS (Cantonese's words are its names).
+ * A name that says more stays: "English (SDH)", "Commentary", and a script, 繁体 "Traditional" or 简中 "simplified
+ * Chinese" (trackScript), though the registry lists 简中 among Chinese's names, so a file's two scripts stay apart. */
+export function repeatsLanguage(name: string | undefined, code: string, shown: string, audio = false): boolean {
+	const label = asName(name ?? '');
+	if (!label) return true;
+	if (trackScript({ language: '', name })) return false;
+	return [...(code ? languageNames(code) : []), shown, ...(audio && code === 'zh' ? MANDARIN_WORDS : [])].some((n) => asName(n) === label);
 }
 
 function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number): number | null {
@@ -400,7 +416,7 @@ const UNTAGGED = ['', ...NO_LANGUAGE_CODES];
 /** An audio track's language as chooseTracks reads it, and the Get page when the viewer chooses a track or a language: an
  * untagged track's tag as it is ('und', ''), so that it is in no language and only the one being learned claims it; a
  * tagged one's audioTrackLanguage, its title read when the tag says only Chinese. */
-export const audioIn = (a: AudioChoice) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
+export const audioIn = (a: Pick<AudioChoice, 'language' | 'name'>) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
 /** Whether an audio track says only Chinese: read as `zh` (audioIn) while neither its tag (`cmn`) nor its title
  * (namedVariety) names Mandarin or Cantonese, as reportedAudioLanguage reports it. Hong Kong files often tag their
  * Cantonese audio so, so such a track may be either (design part 1). */
@@ -434,7 +450,7 @@ export function trackForChosen(audio: readonly AudioChoice[], current: number, l
  * says; any other in a spoken language (audioIn: a tag `cmn`, or a title 国语 "Mandarin" on a Chinese tag, reads as
  * `zh`, a title 粤语 "Cantonese" as Cantonese) is that language's short spoken name ("Mandarin", spokenName); any other
  * tag is its languageName ("Unknown language" for none). */
-export function audioName(a: AudioChoice): string {
+export function audioName(a: Pick<AudioChoice, 'language' | 'name'>): string {
 	const code = audioIn(a);
 	return saysOnlyChinese(a) ? languageName('zh') : isSpoken(code) ? spokenName(code, 'short') : languageName(normalizeLanguage(a.language) || 'und');
 }
