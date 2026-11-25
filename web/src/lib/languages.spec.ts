@@ -229,7 +229,7 @@ describe('a spoken language\'s name (spoken-names.json)', () => {
 		// Chinesisch "Chinese"; 中文（普通话）"Chinese (Putonghua)" simplified, then traditional; mandarinski kineski
 		// "Mandarin Chinese" in Latin, then Cyrillic; 'xx', a tag the table has no entry for, falls back to English.
 		for (const [tag, long, short] of [['de', 'Chinesisch (Mandarin)', 'Mandarin'], ['zh-Hans', '中文（普通话）', '普通话'],
-			['zh-Hant', '中文（普通話）', '普通話'], ['yue-Hant', '中文 (普通話)', '普通話'], ['sr-Latn', 'mandarinski kineski', 'mandarinski kineski'],
+			['zh-Hant', '中文（普通話）', '普通話'], ['zh-Hant-HK', '中文（普通話）', '普通話'], ['yue-Hant', '中文 (普通話)', '普通話'], ['sr-Latn', 'mandarinski kineski', 'mandarinski kineski'],
 			['sr', 'мандарински кинески', 'мандарински кинески'], ['xx', 'Chinese (Mandarin)', 'Mandarin']] as const) {
 			setDisplayLocale(tag);
 			expect(spokenName('zh'), tag).toBe(long);

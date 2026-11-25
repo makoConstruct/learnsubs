@@ -23,7 +23,7 @@ export const browserTag = (code: string): string | undefined => {
 };
 const fromBrowser = () => browserLanguages().find(isTranslationLanguage) ?? 'en';
 /** The languages a list of translation languages ("Translated into") puts first (language-order.ts): the viewer's own,
- * then the browser's others. Reactive through nativeLanguage. */
+ * then the browser's others in the browser's order, which ownFirst keeps. Reactive through nativeLanguage. */
 export const ownLanguages = (): string[] => [...new Set([nativeLanguage.code, ...browserLanguages()])];
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };

@@ -226,7 +226,7 @@ export type NameForm = 'long' | 'short';
 const SPOKEN_NAMES: Record<string, Record<string, Record<NameForm, string>>> = spokenNamesTable.names;
 /** The table's name of spoken `code` in the language of `tag` ('zh-Hant', 'yue-Hant', 'sr-Latn'): `tag`'s entry, else
  * that of `tag` without its last subtag, repeatedly ('zh-Hans' → 'zh', 'yue-Hant' → 'yue'). Undefined where the table
- * has no entry for either: no English fallback, which spokenName adds. */
+ * has no entry for any of them: no English fallback, which spokenName adds. */
 export function spokenNameIn(code: string, tag: string, form: NameForm): string | undefined {
 	const names = Object.hasOwn(SPOKEN_NAMES, code) ? SPOKEN_NAMES[code] : undefined;
 	if (!names) return undefined;

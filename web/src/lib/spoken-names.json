@@ -1,5 +1,5 @@
 {
-	"source": "Unicode CLDR 49 (cldr-localenames-full, languages, zh-alt-menu), read 2026-11-25. long: its name, a comma form written with parentheses, a lone word put in parentheses after the language's name for Chinese. short: the word for Mandarin where CLDR's name holds it apart, else the long form. en, ar and zh-Hant are written by hand. Design: docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md, part 6.",
+	"source": "Unicode CLDR 49 (cldr-localenames-full, languages, zh-alt-menu), read 2026-11-25. long: its name, a comma form written with parentheses, a lone word put in parentheses after the language's name for Chinese. short: the word for Mandarin where CLDR's name holds it apart, else the long form. es, fr and gl: short is the noun of CLDR's phrase itself (chino mandarín, chinois mandarin, chinés mandarín), not a word after a comma or in parentheses, as each language uses it alone. en, ar and zh-Hant are written by hand. Design: docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md, part 6.",
 	"names": {
 		"zh": {
 			"af": {
