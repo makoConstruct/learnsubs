@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES, info } from '../languages';
-import { glossLanguages, offeredUnasked } from './gloss-languages';
+import { glossLanguages, offeredTag, offeredUnasked } from './gloss-languages';
 
 describe('glossLanguages', () => {
 	it('offers every gloss language the source has no translation in, by name', () => {
@@ -50,5 +50,14 @@ describe('offeredUnasked', () => {
 		const subtitles = [{ kind: 'subtitles', language: 'zh' }];
 		expect(offeredUnasked(subtitles, 'zh')).toBe(false); // subtitles in it and no gloss, as before regions
 		expect(offeredUnasked([], 'xx')).toBe(false); // no gloss is made in it
+	});
+});
+
+describe('offeredTag', () => {
+	it('offers the gloss in the reader\'s region where the list has it, else the language\'s', () => {
+		expect(offeredTag(['zh', 'zh-TW', 'ko'], 'zh', 'TW')).toBe('zh-TW');
+		expect(offeredTag(['zh', 'ko'], 'zh', 'TW')).toBe('zh'); // the Taiwan gloss is not offered
+		expect(offeredTag(['zh', 'zh-TW'], 'zh')).toBe('zh'); // a reader with no region
+		expect(offeredTag(['en', 'zh-TW'], 'en', undefined)).toBe('en');
 	});
 });

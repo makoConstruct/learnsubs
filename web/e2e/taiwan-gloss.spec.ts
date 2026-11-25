@@ -92,6 +92,43 @@ for (const locale of ['zh-TW', 'zh-CN']) {
 	});
 }
 
+const noChinese = () => timings((x) => x.language !== 'zh');
+/** The two ways to be a Taiwan reader: a browser that names Taiwan and has chosen nothing, or one that chose Taiwan's
+ * wording on the profile page (native-language.svelte.ts: the language, its script and the region kept). */
+const taiwanReaders = [
+	{ name: 'a zh-TW browser that chose nothing', locale: 'zh-TW', kept: {} },
+	{ name: 'an en-US browser that chose Taiwan\'s wording', locale: 'en-US', kept: { 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'TW' } },
+];
+const keep = (page: Page, kept: Record<string, string>) => page.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, kept);
+
+for (const reader of taiwanReaders) {
+	test.describe(`as ${reader.name}`, () => {
+		test.use({ locale: reader.locale });
+
+		test('a film with nothing in Chinese is offered the Taiwan gloss unasked, and asks for it with its region', async ({ page }) => {
+			await keep(page, reader.kept);
+			const errors = await open(page, noChinese());
+			const name = await intlName(page, 'zh-TW');
+			await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh-TW');
+			await page.getByRole('button', { name: `Add a gloss in ${name}`, exact: true }).click();
+			await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click(); // Chinese into Chinese is asked about
+			await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+			expect((await added(page))[0]).toMatchObject({ target: 'zh', targetRegion: 'TW' });
+			expect(errors).toEqual([]);
+		});
+	});
+}
+
+test.describe('a zh-CN browser on a film with nothing in Chinese', () => {
+	test.use({ locale: 'zh-CN' });
+	test('is offered the mainland gloss unasked', async ({ page }) => {
+		const errors = await open(page, noChinese());
+		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh');
+		await expect(page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+});
+
 test.describe('an English browser', () => {
 	test.use({ locale: 'en-US' });
 

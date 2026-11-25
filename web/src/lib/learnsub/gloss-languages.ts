@@ -11,8 +11,16 @@ export function glossLanguages(present: readonly { kind?: string; language: stri
 	return LANGUAGES.flatMap((code) => [code, ...Object.keys(info(code)?.regions ?? {}).map((region) => translationTag(code, region))])
 		.filter((tag) => !has.has(tag)).sort((a, b) => name(a).localeCompare(name(b), displayLocales()));
 }
-/** Whether a source is offered a gloss in the viewer's `language` unasked, without a region: when a gloss can be made in
- * it and none of the source's translations, of either kind or any region, is in it. A Taiwan gloss is one in Chinese, so
- * a Chinese reader is offered a mainland one only from the list (glossLanguages), as any other. */
+/** Whether a source is offered a gloss in the viewer's `language` unasked: when a gloss can be made in it and none of the
+ * source's translations, of either kind or any region, is in it. A Taiwan gloss is one in Chinese, so a Chinese reader of
+ * a film that has either wording is offered the other only from the list (glossLanguages), as any other. Which gloss is
+ * offered is offeredTag's. */
 export const offeredUnasked = (present: readonly { language: string; region?: string | null }[], language: string) =>
 	LANGUAGES.includes(language) && !present.some((x) => x.language === language);
+/** The translationTag of the gloss offered unasked (offeredUnasked) in the viewer's `language`: the one in the `region`
+ * whose words they read (native-language.svelte.ts readerRegion: 'zh-TW' for a Taiwan reader) where `options`
+ * (glossLanguages) has it, else the language's, so that what is offered, and paid for, is in the reader's wording. */
+export function offeredTag(options: readonly string[], language: string, region?: string): string {
+	const regional = translationTag(language, region);
+	return options.includes(regional) ? regional : language;
+}

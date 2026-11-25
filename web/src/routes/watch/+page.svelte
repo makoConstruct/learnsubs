@@ -36,7 +36,7 @@
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
 	import SameLanguage from '#lib/SameLanguage.svelte';
-	import { glossLanguages, offeredUnasked } from '#lib/learnsub/gloss-languages.ts';
+	import { glossLanguages, offeredTag, offeredUnasked } from '#lib/learnsub/gloss-languages.ts';
 	import { glossParam } from '#lib/library/library.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack } from '#lib/render/track-choice.ts';
@@ -230,8 +230,9 @@
 	}
 
 	// A source can have a gloss added in any language, or region of one, it has no translation in (glossOptions are
-	// translationTags: 'zh-TW'): offered in the viewer's own language, without a region, when it has no translation in
-	// that language at all (a Taiwan gloss is one in Chinese), and in another, or a region, on request.
+	// translationTags: 'zh-TW'): offered in the viewer's own language, in the words of the region they read it in where
+	// there is one (readerRegion), when it has no translation in that language at all (a Taiwan gloss is one in Chinese),
+	// and in another, or another region, on request.
 	const glossOptions = $derived(entryKey && timings ? (i18n.tag, glossLanguages(timings.translations)) : []);
 	// The list of them: the viewer's own language, then the browser's others in its order (native-language.svelte.ts
 	// ownLanguages), each with its regions, by name within the language, then the rest by name in the site's language as
@@ -241,8 +242,9 @@
 	// A tag carried from the listing (`gloss`) starts chosen.
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
-	// The tag of the gloss offered, its language and region, and its name.
-	const missingTag = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? nativeLanguage.code : null);
+	// The tag of the gloss offered, its language and region, and its name: the one chosen, else the one offered unasked,
+	// in the reader's region's words where the list has it ("Chinese (Taiwan)" for a Taiwan reader, offeredTag).
+	const missingTag = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? offeredTag(glossOptions, nativeLanguage.code, readerRegion()) : null);
 	const missing = $derived(missingTag ? parseTranslationTag(missingTag) : null);
 	const missingName = $derived(missing ? (i18n.tag, languageName(missing.language, missing.region)) : '');
 	// While the job that made the source shown is queued or running, its translations may be on their way: the missing one
