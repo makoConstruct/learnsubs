@@ -250,12 +250,16 @@ export const spokenList = (codes: readonly string[], type: 'conjunction' | 'disj
 const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC');
 
 const NAMES = new Map<string, string[]>();
-/** What a track may call language `code`, lower-case: its English and own names ('japanese', '日本語') and languages.json's
- * `names` ('nihongo'). Not its codes (`info(code).aliases`). */
+/** Language `code`'s names as Intl gives them, lower-case: in English and in itself ('japanese', '日本語'), without
+ * languages.json's `names`, which also hold a variety's or region's words ('latino', 'brazilian'). */
+export const intlLanguageNames = (code: string): string[] =>
+	[displayNames('en')?.of(code), displayNames(code)?.of(code)].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+/** What a track may call language `code`, lower-case: its English and own names ('japanese', '日本語': intlLanguageNames)
+ * and languages.json's `names` ('nihongo'). Not its codes (`info(code).aliases`). */
 export function languageNames(code: string): string[] {
 	let names = NAMES.get(code);
 	if (!names) {
-		names = [displayNames('en')?.of(code), displayNames(code)?.of(code), ...(info(code)?.names ?? [])].filter((n): n is string => !!n).map((n) => n.toLowerCase());
+		names = [...intlLanguageNames(code), ...(info(code)?.names ?? []).map((n) => n.toLowerCase())];
 		NAMES.set(code, names);
 	}
 	return names;

@@ -726,6 +726,16 @@ describe('a track\'s name that only names its language', () => {
 		expect(repeatsLanguage('国语', 'zh', 'Mandarin', true)).toBe(true);   // "Mandarin"
 		expect(repeatsLanguage('普通話', 'zh', 'Mandarin', true)).toBe(true); // "Putonghua"
 	});
+	it('is, for a language other than Chinese, only its English or own name, not a word the registry also reads it by', () => {
+		expect(repeatsLanguage('Español', 'es', 'Spanish')).toBe(true);
+		expect(repeatsLanguage('Spanish', 'es', 'Spanish')).toBe(true);
+		expect(repeatsLanguage('Português', 'pt', 'Portuguese')).toBe(true);
+		// Which dub or variety: a file's two Spanish or two Portuguese tracks are told apart by these.
+		expect(repeatsLanguage('Latino', 'es', 'Spanish', true)).toBe(false);
+		expect(repeatsLanguage('Castellano', 'es', 'Spanish', true)).toBe(false);
+		expect(repeatsLanguage('Castilian', 'es', 'Spanish')).toBe(false);
+		expect(repeatsLanguage('Brazilian', 'pt', 'Portuguese', true)).toBe(false);
+	});
 	it('stays where it says more: a kind of subtitles, a script, a role', () => {
 		expect(repeatsLanguage('English (SDH)', 'en', 'English')).toBe(false);
 		expect(repeatsLanguage('繁体', 'zh', 'Chinese')).toBe(false);  // "Traditional"

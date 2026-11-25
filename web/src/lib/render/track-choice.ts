@@ -1,4 +1,4 @@
-import { holdsName, info, isChinese, isOriginalLanguage, isSpoken, languageFromName, languageName, languageNames, NO_LANGUAGE_CODES, normalizeLanguage, primarySubtag, scriptOfTag, spokenName, statedLanguage } from '../languages';
+import { holdsName, info, intlLanguageNames, isChinese, isOriginalLanguage, isSpoken, languageFromName, languageName, languageNames, NO_LANGUAGE_CODES, normalizeLanguage, primarySubtag, scriptOfTag, spokenName, statedLanguage } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -81,15 +81,19 @@ export function audioTitle(track: { language: string; name?: string }, audio: re
 const asName = (s: string) => fold(s.normalize('NFKC').toLowerCase().trim());
 /** Whether a track's name or title only names its language over again, so the Get page's label, which names it already
  * as `shown`, leaves it out (design part 2: "#6 · English", not "#6 · English · English"): it is empty, or, whole and with
- * case and accents aside, one of `code`'s names (languages.ts languageNames: its English and own names and the
- * registry's), or `shown`, or on an `audio` track of Mandarin one of MANDARIN_WORDS (Cantonese's words are its names).
- * A name that says more stays: "English (SDH)", "Commentary", and a script, 繁体 "Traditional" or 简中 "simplified
- * Chinese" (trackScript), though the registry lists 简中 among Chinese's names, so a file's two scripts stay apart. */
+ * case and accents aside, `shown` or one of `code`'s names. For a language other than Chinese those are its English and
+ * own names alone (languages.ts intlLanguageNames): the registry's also hold a variety's or region's words, which tell a
+ * file's two Spanish tracks, "Latino" and "Castellano", or "Brazilian" Portuguese apart. For Chinese or Cantonese they
+ * are languageNames, the registry's included (中文 "Chinese", 粤语 "Cantonese"), and on an `audio` track of Mandarin
+ * MANDARIN_WORDS. A name that says more stays: "English (SDH)", "Commentary", and a script, 繁体 "Traditional" or 简中
+ * "simplified Chinese" (trackScript), though the registry lists 简中 among Chinese's names, so a file's two scripts stay
+ * apart. */
 export function repeatsLanguage(name: string | undefined, code: string, shown: string, audio = false): boolean {
 	const label = asName(name ?? '');
 	if (!label) return true;
 	if (trackScript({ language: '', name })) return false;
-	return [...(code ? languageNames(code) : []), shown, ...(audio && code === 'zh' ? MANDARIN_WORDS : [])].some((n) => asName(n) === label);
+	const names = !code ? [] : isChinese(code) ? languageNames(code) : intlLanguageNames(code);
+	return [...names, shown, ...(audio && code === 'zh' ? MANDARIN_WORDS : [])].some((n) => asName(n) === label);
 }
 
 function best(tracks: readonly TrackChoice[], score: (t: TrackChoice) => number): number | null {
