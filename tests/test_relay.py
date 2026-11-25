@@ -229,10 +229,15 @@ class CtcRequestTest(unittest.TestCase):
         def body(columns):
             return json.dumps({"batch": [["AA==", 0, 1]], "columns": columns}).encode()
         self.assertEqual(relay.ctc_request(body(list(range(31))), 31)[1], list(range(31)))
-        self.assertIsNone(relay.ctc_request(body(None), 31)[1])
         for columns in ([31], [0, 40], list(range(32)), [1, 1], [0] * 1000, [True], [2.0]):
             with self.subTest(columns), self.assertRaises(ValueError):
                 relay.ctc_request(body(columns), 31)
+
+    def test_a_request_for_the_whole_table_is_refused(self):
+        # the engine always names its columns; the whole table is 10,288 columns, about 35 MB a piece
+        for body in (b'{"batch": [["AA==", 0, 1]], "columns": null}', b'{"batch": [["AA==", 0, 1]]}'):
+            with self.subTest(body), self.assertRaises(ValueError):
+                relay.ctc_request(body, 31)
 
 
 class HandleTest(unittest.TestCase):
@@ -782,10 +787,12 @@ class RoutesTest(unittest.TestCase):
             self.assertEqual(self.spawned(fake).status_code, 402)
         from learnsubs.ctc.models import REGISTRY
         outputs = REGISTRY[MODEL].outputs
-        for columns in ([0, outputs], list(range(outputs + 1)), [4, 4]):
+        for columns in ([0, outputs], list(range(outputs + 1)), [4, 4], None):
             with self.subTest(columns):
                 body = json.dumps({"batch": [[base64.b64encode(PIECES[1]).decode(), 0, 1]], "columns": columns})
                 self.assertEqual(self.spawned(Fake(), body=body.encode()).status_code, 400)
+        body = json.dumps({"batch": [[base64.b64encode(PIECES[1]).decode(), 0, 1]]})  # no columns: the whole table
+        self.assertEqual(self.spawned(Fake(), body=body.encode()).status_code, 400)
         fake = Fake()
         self.assertEqual(self.spawned(fake, tok=TOKEN).status_code, 401)
         self.assertEqual(self.spawned(fake, model="whisper").status_code, 404)

@@ -347,7 +347,7 @@ class RelayedAlignerTest(unittest.TestCase):
         fake, _ = ctc_relay(polls=0)
         a = self.aligner()
         with through(fake):
-            list(a.remote_results([[(piece(10), 0, 160000), (piece(5), 0, 80000)], [(piece(3), 0, 48000)]], None))
+            list(a.remote_results([[(piece(10), 0, 160000), (piece(5), 0, 80000)], [(piece(3), 0, 48000)]], [0, 3, 7]))
         want = relay.ctc_estimate(SPEC, 15) + relay.ctc_estimate(SPEC, 3)
         self.assertAlmostEqual(a.gpu_seconds * a.usd_per_s, want)  # what the job's align spend is
         self.assertAlmostEqual(a.estimated_usd, want)
@@ -357,7 +357,7 @@ class RelayedAlignerTest(unittest.TestCase):
         fake, _ = ctc_relay(status=402)
         a = self.aligner()
         with through(fake), self.assertRaises(RuntimeError) as raised:
-            list(a.remote_results([[(piece(1), 0, 16000)]], None))
+            list(a.remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))
         self.assertIn("relayed alignment: 402", str(raised.exception))
         self.assertIn("the grant's cap is spent", str(raised.exception))
         self.assertEqual((len(fake.seen), a.gpu_seconds), (1, 0))  # nothing spawned, nothing counted
@@ -365,19 +365,19 @@ class RelayedAlignerTest(unittest.TestCase):
         fake, _ = ctc_relay(polls=10 ** 6)
         with through(fake), patch.object(remote, "TIMEOUT_S", 0), patch.object(relay_client, "CTC_MARGIN_S", 0), \
                 self.assertRaises(TimeoutError) as raised:
-            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))
         self.assertIn("a CTC call wasn't done 0 s after it was spawned", str(raised.exception))
 
     def test_a_call_that_failed_ends_alignment_after_a_few_polls_with_the_relays_answer(self):
         fake, state = ctc_relay(polls=1, failing=10 ** 6)
         with through(fake), self.assertRaises(RuntimeError) as raised:
-            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))
         self.assertEqual(str(raised.exception), 'relayed alignment: a CTC call\'s result: 502 {"detail":"Bad Gateway"}, '
                                                 f"{relay_client.ATTEMPTS} times in a row")
         self.assertEqual(state.polled, {0: 1 + relay_client.ATTEMPTS})
         fake, state = ctc_relay(polls=1, failing=relay_client.ATTEMPTS - 1)  # fewer in a row: it goes on
         with through(fake):
-            self.assertEqual(len(list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))), 1)
+            self.assertEqual(len(list(self.aligner().remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))), 1)
 
     def test_a_spawn_is_retried_only_when_the_relay_cant_have_spawned_it(self):
         def failing(error):
@@ -394,12 +394,12 @@ class RelayedAlignerTest(unittest.TestCase):
                                     ("no answer", failing(httpx.ReadTimeout("slow")), 1)):
             fake, _ = ctc_relay(status=status)
             with self.subTest(name), through(fake), self.assertRaises(RuntimeError) as raised:
-                list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+                list(self.aligner().remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))
             self.assertEqual(len(fake.seen), tries)
             self.assertIn("relayed alignment: 502", str(raised.exception))
         fake = FakeRelay(lost)
         with through(fake), self.assertRaises(RuntimeError) as raised:
-            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], None))
+            list(self.aligner().remote_results([[(piece(1), 0, 16000)]], [0, 3, 7]))
         self.assertEqual([m for m, *_ in fake.seen], ["POST", "GET"])  # spawned once, not again
         self.assertIn("relayed alignment: 502", str(raised.exception))
 

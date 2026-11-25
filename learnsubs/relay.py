@@ -207,10 +207,12 @@ def open_handle(secret: str, grant: str, handle: str) -> tuple[str, str]:
     return m[1], m[2]
 
 
-def ctc_request(body: bytes, outputs: int) -> tuple[list[tuple[bytes, int, int]], list[int] | None]:
+def ctc_request(body: bytes, outputs: int) -> tuple[list[tuple[bytes, int, int]], list[int]]:
     """A CTC request's (batch, columns), as remote's logprobs takes them, from its JSON {"batch": [[FLAC in base64, pre,
-    keep], ...], "columns": [ids] or null}; ValueError if it isn't that, or if the columns aren't distinct ids of the
-    model's `outputs` (ctc.models.ModelSpec.outputs), which bounds what a call computes and sends back."""
+    keep], ...], "columns": [ids]}; ValueError if it isn't that, or if the columns aren't distinct ids of the model's
+    `outputs` (ctc.models.ModelSpec.outputs), which bounds what a call computes and sends back. Columns null or left
+    out, the whole table, are refused: the engine always names its columns, and a piece's whole table is about 35 MB
+    over the registered model's 10,288 outputs (2026-11-25)."""
     def count(x):
         return type(x) is int and x >= 0
     req = json.loads(body)
@@ -218,7 +220,7 @@ def ctc_request(body: bytes, outputs: int) -> tuple[list[tuple[bytes, int, int]]
     if not (isinstance(batch, list) and batch and all(isinstance(p, list) and len(p) == 3 and isinstance(p[0], str)
                                                       and count(p[1]) and count(p[2]) for p in batch)):
         raise ValueError("batch")
-    if not (columns is None or isinstance(columns, list) and all(count(c) and c < outputs for c in columns)
+    if not (isinstance(columns, list) and all(count(c) and c < outputs for c in columns)
             and len(set(columns)) == len(columns)):
         raise ValueError("columns")
     return [(base64.b64decode(f, validate=True), pre, keep) for f, pre, keep in batch], columns
