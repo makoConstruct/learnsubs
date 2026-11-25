@@ -317,6 +317,11 @@ Not built unless asked; each is a new translatable message.
 - Letting an identified film's stated language (Wikidata: Cantonese) choose the spoken language for every viewer. The
   form chooses the language before the film is identified and would have to re-choose it; worth its own change.
 - Cantonese's own name differs by browser (廣東話 in Chromium, 粵語 where the browser has Cantonese data).
+- `languagesAgree` (`web/src/lib/media/compatibility.ts`) accepts audio reported as plain Chinese against Cantonese by
+  the literal `yue`. Convex uses it and it behaves the same today; whoever adds a spoken Chinese language adds it there.
+- On the Found view, cancelling a new version after choosing another language by hand can again show that language
+  beside the entry; choosing a language by hand there did so before this work, and nothing wrong is sent.
+- The player's add-subtitles list still labels tracks by their raw tag; part 2 covers the Get page only.
 
 ## Left to the builder
 
