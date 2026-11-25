@@ -49,7 +49,7 @@ A Chinese gloss comes in two wordings: the mainland one (出租车 "taxi"), and 
 **Where the viewer chooses.**
 
 - *A third option in the profile's native-language list* (chosen): beside 简体中文 "Simplified Chinese" and 繁體中文
-  "Traditional Chinese", 繁體中文（台灣） "Traditional Chinese (Taiwan)". One control, where the script is already
+  "Traditional Chinese", 中文（繁體，台灣） "Chinese (Traditional, Taiwan)". One control, where the script is already
   chosen, named by the browser in every site language.
 - *A separate switch on the profile page.* The only browser-given label for it is the region's name, "Taiwan": a bare
   checkbox saying "Taiwan" explains nothing without a new sentence.
@@ -86,11 +86,14 @@ one the profile's list shows selected.
 
 `nativeOptions()` gives, for a language with a catalogue per script and `regions` (Chinese), one more option per
 region after its script options: value and tag `zh-Hant-TW` (the region's script, then the region), named as the
-others are (its own name and the site-language name, from `Intl` for that tag: 繁體中文（台灣）, "Traditional Chinese
-(Taiwan)"). The three Chinese options stay together wherever the list puts Chinese.
+others are (its own name and the site-language name, from `Intl` for that tag: 中文（繁體，台灣）, "Chinese (Traditional,
+Taiwan)"). The three Chinese options stay together wherever the list puts Chinese.
+
+As built: the name is `Intl`'s for the tag `zh-Hant-TW`, "Chinese (Traditional, Taiwan)", the same form in every site
+language; building "Traditional Chinese (Taiwan)" from parts would need a bracket pattern per language.
 
 - `nativeOption()`, the option shown selected: the region's option when `readerRegion()` gives one, else the script's.
-  A `zh-TW` browser that has chosen nothing therefore shows 繁體中文（台灣） selected, which is what the site already
+  A `zh-TW` browser that has chosen nothing therefore shows 中文（繁體，台灣） selected, which is what the site already
   does for it.
 - `chooseNative(option)`: a region's option sets the language, the script and the region. A script option of a
   language that has regions sets the language, the script and `none`. Any other language's option leaves the region
