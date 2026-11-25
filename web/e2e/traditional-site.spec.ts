@@ -141,9 +141,10 @@ test.describe('the player\'s Traditional switch', () => {
 	}
 	// The switch is named by Intl for 'Hant' in the site's language (languages.ts scriptLabel).
 	const label = (page: Page) => page.evaluate(() => new Intl.DisplayNames([document.documentElement.lang], { type: 'script' }).of('Hant')!);
-	/** The spoken line drawn in `lang`: its words carry pinyin over them (<rt>), the translation's don't. */
-	const spokenLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ has: page.locator('rt') });
-	const translationLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ hasNot: page.locator('rt') });
+	/** The spoken line drawn in `lang`: paused, its words carry the gloss's word glosses under them (.gl), the
+	 * translation's don't. (Not its readings: they are off for a Chinese reader on a Chinese film.) */
+	const spokenLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ has: page.locator('.gl') });
+	const translationLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ hasNot: page.locator('.gl') });
 	test.beforeAll(() => {
 		directory = mkdtempSync(join(tmpdir(), 'learnsubs-traditional-site-'));
 		film = join(directory, 'test.mp4');
@@ -246,7 +247,6 @@ test.describe('a browser that names Cantonese in Hong Kong', () => {
 		expect(errors).toEqual([]);
 	});
 });
-
 
 test.describe('screenshots', () => {
 	test.skip(!shots, 'TRADITIONAL_SITE_SHOTS names a folder for them');

@@ -17,6 +17,7 @@ import { fakeEntry } from './fake-entry';
 // test waits until what it checks is drawn as it expects (toHaveCSS retries), not on the page or the site's font.
 let directory: string, film: string;
 const fixture = JSON.parse(readFileSync(new URL('../src/lib/render/fixtures/layers-han.json', import.meta.url), 'utf8'));
+const taiwan = JSON.parse(readFileSync(new URL('../src/lib/render/fixtures/layers-taiwan.json', import.meta.url), 'utf8'));
 const timings = () => assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations) } as Layers);
 /** The same layers as a film in another language, Japanese, whose spoken words stand in for its own: its spoken line has
  * no script and no rendering, as no film but a Chinese or Cantonese one has; its Chinese gloss is simplified with its
@@ -25,6 +26,21 @@ const japanese = () => {
 	const source = { ...structuredClone(fixture.layers.source), lang: 'ja' };
 	delete source.script; delete source.scripts;
 	return assembleTimings({ lang: 'ja', source, translations: structuredClone(fixture.layers.translations) } as Layers);
+};
+/** The Japanese stand-in with Chinese subtitles beside the Chinese gloss, so that the dual view draws two Chinese
+ * translations: the subtitles stored traditional (layers-taiwan.json's second gloss, as subtitles without word glosses),
+ * the gloss simplified. Only the one named by `rendered` keeps its rendering in the other script: with the gloss's, a
+ * viewer who reads simplified or neither sees the two drawn in different scripts, and with the subtitles', so does one
+ * who reads traditional. An English viewer opens on the subtitles, the gloss above them once "both" is pressed. */
+const both = (rendered: 'gloss' | 'subtitles') => {
+	const source = { ...structuredClone(fixture.layers.source), lang: 'ja' };
+	delete source.script; delete source.scripts;
+	const [gloss, serbian] = structuredClone(fixture.layers.translations), subtitles = structuredClone(taiwan.layers.translations[1]);
+	subtitles.kind = 'subtitles'; delete subtitles.region;
+	for (const u of subtitles.units) delete u.glosses;
+	delete subtitles.scripts.Hans.glosses;
+	if (rendered === 'gloss') delete subtitles.scripts; else delete gloss.scripts;
+	return assembleTimings({ lang: 'ja', source, translations: [gloss, subtitles, serbian] } as Layers);
 };
 const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
 const shots = process.env.HAN_SCRIPT_SHOTS;
@@ -68,10 +84,16 @@ async function open(page: Page, learnsub: object, chosen?: 'Hans' | 'Hant', lang
 	return errors;
 }
 const line = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`);
-/** The spoken line drawn in `lang`: its words carry pinyin over them (<rt>), a translation's don't. */
-const spokenLine = (page: Page, lang: string) => line(page, lang).filter({ has: page.locator('rt') });
+/** The spoken line drawn in `lang`: paused, its words carry the gloss's word glosses under them (.gl), a translation's
+ * don't. (Not its readings: they are off for a film in the viewer's own language.) */
+const spokenLine = (page: Page, lang: string) => line(page, lang).filter({ has: page.locator('.gl') });
 /** The translation's line drawn in `lang`. */
-const translationLine = (page: Page, lang: string) => line(page, lang).filter({ hasNot: page.locator('rt') });
+const translationLine = (page: Page, lang: string) => line(page, lang).filter({ hasNot: page.locator('.gl') });
+/** The translation line drawn in `lang` at the picture's bottom (the lower translation) or top (the upper). */
+const placed = (page: Page, position: 'top' | 'bottom', lang: string) =>
+	page.locator(`.subs-layer[data-position="${position}"] .ln[lang="${lang}"]`).filter({ hasNot: page.locator('.gl') });
+/** Shows the upper translation, or takes it away. */
+const toggleUpper = (page: Page) => page.locator('.player-bar button[aria-pressed]').click();
 /** What this browser keeps of the two scripts: the reader's and the spoken line's. */
 const kept = (page: Page) => page.evaluate(() => ({ reader: localStorage.getItem('chineseScript'), spoken: localStorage.getItem('spokenChineseScript') }));
 const gloss = (page: Page, lang: string, text: string) => page.locator(`.subs-layer .gl[lang="${lang}"]`, { hasText: text });
@@ -191,25 +213,78 @@ test('on a Chinese film a gloss with no rendering does not make the switch mixed
 	expect(errors).toEqual([]);
 });
 
-test('with no Chinese line on screen there is no switch', async ({ page }) => {
-	const errors = await open(page, timings());
+test('on a film in another language, with no Chinese line on screen there is no switch', async ({ page }) => {
+	const errors = await open(page, japanese(), undefined, 'ja');
+	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();   // over the Chinese gloss
 	await page.locator('.player-bar .swap').click();   // the Serbian gloss as the lower translation
-	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();   // over the spoken line
-	await page.getByLabel('Spoken words', { exact: true }).uncheck();
+	await expect(page.getByText('Prati', { exact: true }).first()).toBeVisible();
 	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
 	expect(errors).toEqual([]);
 });
 
-test('with no line on screen that has a rendering there is no switch', async ({ page }) => {
-	const partial = timings();
-	delete partial.translations[0].scripts;   // the Chinese gloss, simplified, with no traditional rendering
-	const errors = await open(page, partial);
-	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();   // over the spoken line, which has one
-	await page.getByLabel('Spoken words', { exact: true }).uncheck();   // the spoken line hidden: only the gloss is drawn
-	await expect(line(page, 'zh-Hans').first()).toContainText('跟着');
+test('on a film in another language, with no line on screen that has a rendering there is no switch', async ({ page }) => {
+	const errors = await open(page, both('gloss'), undefined, 'ja');
+	await expect(placed(page, 'bottom', 'zh-Hant').first()).toContainText('跟著');   // the subtitles, with no rendering
 	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
-	await page.getByLabel('Spoken words', { exact: true }).check();
+	await toggleUpper(page);   // the gloss above them, which has one
+	await expect(placed(page, 'top', 'zh-Hans').first()).toContainText('跟着');
 	await expect(page.getByLabel('Traditional', { exact: true })).toBeVisible();
+	await toggleUpper(page);
+	await expect(page.getByLabel('Traditional', { exact: true })).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
+test('on a film in another language a viewer who reads no Chinese sees two translations as written, and the switch mixed', async ({ page }) => {
+	const errors = await open(page, both('gloss'), undefined, 'ja');
+	await toggleUpper(page);
+	await expect(placed(page, 'bottom', 'zh-Hant').first()).toContainText('跟著');   // the subtitles, traditional as stored
+	await expect(placed(page, 'top', 'zh-Hans').first()).toContainText('跟着');   // the gloss, simplified as stored
+	const choice = page.getByLabel('Traditional', { exact: true });
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await expect(choice).toHaveAttribute('data-state', 'mixed');
+	// Pressed mixed by a viewer who reads neither script, it chooses traditional, and the gloss's rendering is drawn.
+	await choice.click();
+	await expect(placed(page, 'top', 'zh-Hant').first()).toContainText('跟著');
+	await expect(placed(page, 'top', 'zh-Hans')).toHaveCount(0);
+	await expect(choice).toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	expect(await kept(page)).toEqual({ reader: 'Hant', spoken: null });
+	if (shots) await page.screenshot({ path: join(shots, 'mixed-pressed-neither.png'), fullPage: true });
+	expect(errors).toEqual([]);
+});
+
+test('on a film in another language a mixed switch, pressed by a viewer who reads traditional, reads simplified', async ({ page }) => {
+	const errors = await open(page, both('subtitles'), 'Hant', 'ja');
+	await toggleUpper(page);
+	const choice = page.getByLabel('Traditional', { exact: true });
+	await expect(placed(page, 'bottom', 'zh-Hant').first()).toContainText('跟著');   // the subtitles, traditional as the viewer reads it
+	await expect(placed(page, 'top', 'zh-Hans').first()).toContainText('跟着');   // the gloss, with no traditional rendering
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await choice.click();
+	await expect(line(page, 'zh-Hant')).toHaveCount(0);
+	await expect(placed(page, 'bottom', 'zh-Hans').first()).toContainText('跟着');   // the subtitles' simplified rendering
+	await expect(choice).not.toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', false);
+	expect(await kept(page)).toEqual({ reader: 'Hans', spoken: null });
+	await drawnIn(page, 'zh-Hans');
+	if (shots) await page.screenshot({ path: join(shots, 'mixed-pressed.png'), fullPage: true });
+	expect(errors).toEqual([]);
+});
+
+test('on a film in another language a press that changes no line drawn leaves the switch as drawn', async ({ page }) => {
+	// A viewer who reads neither script (the English interface, no choice): the subtitles are drawn traditional as stored,
+	// under the simplified gloss, so the switch is mixed, and pressing it chooses traditional, which the subtitles are
+	// already drawn in and the gloss has no rendering in.
+	const errors = await open(page, both('subtitles'), undefined, 'ja');
+	await toggleUpper(page);
+	const choice = page.getByLabel('Traditional', { exact: true });
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await choice.click();
+	expect(await kept(page)).toEqual({ reader: 'Hant', spoken: null });
+	await expect(placed(page, 'bottom', 'zh-Hant').first()).toContainText('跟著');   // "following"
+	await expect(placed(page, 'top', 'zh-Hans').first()).toContainText('跟着');
+	await expect(choice).not.toBeChecked();
+	await expect(choice).toHaveJSProperty('indeterminate', true);
 	expect(errors).toEqual([]);
 });
 
@@ -224,20 +299,22 @@ test('on a Chinese film with the spoken line hidden there is no switch, though t
 });
 
 test('a switch the lines turn on without a press is drawn on', async ({ page }) => {
-	// A viewer who reads neither script sees the spoken line drawn traditional as stored, and the component checks the
-	// box itself; with the Serbian gloss swapped in it stays so. The chip is then drawn as the Latin one beside it, which
-	// is on: LineChip.svelte's off look is a dim colour and the label's fill and hatching.
-	const errors = await open(page, timings());
+	// A viewer who reads neither script, on a film in another language, sees the switch mixed under the traditional
+	// subtitles and the simplified gloss above them; with the gloss taken away every Chinese line drawn is traditional and
+	// the component checks the box itself. The chip is then drawn as the spoken words' beside it, which is on:
+	// LineChip.svelte's off look is a dim colour and the label's fill and hatching.
+	const errors = await open(page, both('subtitles'), undefined, 'ja');
+	await toggleUpper(page);
 	const choice = page.getByLabel('Traditional', { exact: true });
-	await expect(choice).toBeChecked();
-	await page.locator('.player-bar .swap').click();   // the Serbian gloss as the lower translation
+	await expect(choice).toHaveJSProperty('indeterminate', true);
+	await toggleUpper(page);
 	await expect(choice).toBeChecked();
 	await expect(choice).toHaveJSProperty('indeterminate', false);
 	const look = (label: string) => page.getByLabel(label, { exact: true }).evaluate((input) => {
 		const name = input.closest('label')!, chip = name.parentElement!;
 		return { color: getComputedStyle(chip).color, fill: getComputedStyle(name).backgroundColor, hatching: getComputedStyle(name).backgroundImage };
 	});
-	await expect.poll(async () => (await look('Latin script')).fill).not.toBe('rgba(0, 0, 0, 0)');   // the stylesheet is in
-	await expect.poll(() => look('Traditional')).toEqual(await look('Latin script'));
+	await expect.poll(async () => (await look('Spoken words')).fill).not.toBe('rgba(0, 0, 0, 0)');   // the stylesheet is in
+	await expect.poll(() => look('Traditional')).toEqual(await look('Spoken words'));
 	expect(errors).toEqual([]);
 });

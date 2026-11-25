@@ -10,10 +10,11 @@
 	// traditional, and off, simplified; pressed mixed, the script other than the one the preference it sets gives now
 	// (native-language.svelte.ts spokenLineScript or readerScript), so that the lines with a rendering in it change (a
 	// viewer who reads traditional, under an older simplified gloss with none, would otherwise press again and again to no
-	// effect), and traditional for one who reads neither. The player offers it only where a line it sets has a rendering
-	// in another script. Its chip is drawn on or off from `data-state`, rendered from what is drawn, not from :checked
-	// (LineChip.svelte says why). Named by Intl for 'Hant' (languages.ts scriptLabel) in the site's language, so it adds
-	// no message to the catalogues.
+	// effect), and traditional for one who reads neither. The spoken switch is never mixed: the player gives it the spoken
+	// line's script alone, so its mixed press is there only for a caller that would give it more. The player offers it
+	// only where a line it sets has a rendering in another script. Its chip is drawn on or off from `data-state`, rendered
+	// from what is drawn, not from :checked (LineChip.svelte says why). Named by Intl for 'Hant' (languages.ts
+	// scriptLabel) in the site's language, so it adds no message to the catalogues.
 	import type { HanScript } from './learnsub/v3';
 	import { i18n } from './i18n/index.svelte.ts';
 	import { scriptLabel } from './languages';
