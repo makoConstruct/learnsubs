@@ -91,8 +91,11 @@
 	let choosing = $state<Id<'sources'> | null>(null), sourceError = $state(''); // a chosen source on its way, or why it didn't come
 	let choice = 0;
 	let error = $state('');
-	// A source with no translation yet plays as its video, with a gloss on offer below.
-	const learnsub = $derived(timings && hasTranslation(timings) ? rebuild(timings, defaultTranslation(timings, nativeLanguage.code, undefined, readerRegion())).learnsub : null);
+	// A source with no translation yet plays as its video, with a gloss on offer below. The translation it is built on is
+	// a number of its own, so that a change of the reader's region that picks the same one (the player's script switch, on
+	// a film with one Chinese translation) builds no new learnsub: given one, the Player chooses its translation again.
+	const firstTranslation = $derived(timings ? defaultTranslation(timings, nativeLanguage.code, undefined, readerRegion()) : 0);
+	const learnsub = $derived(timings && hasTranslation(timings) ? rebuild(timings, firstTranslation).learnsub : null);
 	const ready = $derived(timings !== null);
 	const fail = (message: (reason: string) => string, err: unknown) => (error = message(errorText(err)));
 	const plain = $derived(no === null);

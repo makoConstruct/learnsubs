@@ -29,6 +29,15 @@ export function upperTranslation(t: { translations: readonly Pick<Translation, '
 	return (inLanguage.find((x) => (x.region ?? undefined) === region) ?? inLanguage[0]
 		?? others.find((x) => x.kind !== below?.kind) ?? others[0])?.index ?? 0;
 }
+/** The viewer's `region` where it changes which translation defaultTranslation or upperTranslation picks for them, of
+ * either kind (a Taiwan reader's on a film with a mainland and a Taiwan gloss), else none, which picks the same. What
+ * reads readerRegion() for those reads it through this, so that a change of the region that changes no pick (the
+ * player's script switch, which changes the script the viewer reads, on a film with one Chinese translation) gives the
+ * same value and changes nothing that follows from it, and only a film where it picks has its translation chosen again. */
+export function pickingRegion(t: { translations: readonly Pick<Translation, 'kind' | 'language' | 'region'>[] }, viewer: string, region: string | undefined): string | undefined {
+	const picks = (r?: string) => [...(['subtitles', 'gloss'] as const).map((kind) => defaultTranslation(t, viewer, kind, r)), ...t.translations.map((_, i) => upperTranslation(t, i, r))].join();
+	return region !== undefined && picks(region) !== picks() ? region : undefined;
+}
 /** Whether the viewer has both kinds in their language: our gloss and the maker's subtitles. Only then are two shown by default. */
 export function hasBothKinds(t: { translations: readonly Pick<Translation, 'kind' | 'language'>[] }, viewer: string): boolean {
 	const has = (kind: Translation['kind']) => t.translations.some((x) => x.kind === kind && x.language === viewer);

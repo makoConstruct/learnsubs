@@ -25,7 +25,7 @@
 	import type { VideoPlayerElement } from '@videojs/html/video';
 	import type { Shared } from '../cowatch/telemetry';
 	import { DEFAULT_THEME, hasScript, inScript, type Learnsub, type Theme, type Unit } from './learnsub';
-	import { defaultTranslation, hasBothKinds, upperTranslation } from '../learnsub/versions';
+	import { defaultTranslation, hasBothKinds, pickingRegion, upperTranslation } from '../learnsub/versions';
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { isChinese, languageName, readingAids as aidsOf, readingTheme } from '../languages';
@@ -128,8 +128,12 @@
 	// Not reactive: read when a film opens or "Show both" changes, written when the viewer picks.
 	const preference = loadTranslationPreference();
 	const bothKinds = $derived(!!learnsub && hasBothKinds(learnsub, nativeLanguage.code));
-	// The region whose words the viewer reads their language in: a Taiwan reader opens on the Taiwan gloss.
-	const region = $derived(readerRegion());
+	// The region whose words the viewer reads their language in: a Taiwan reader opens on the Taiwan gloss. It changes with
+	// the script the viewer reads (the switch below), and the effect below then chooses the translation again by the rule a
+	// film opens with; so it is taken only where it picks a translation (versions.ts pickingRegion), since on any other
+	// film that would undo what the viewer chose for this viewing (a translation, or both shown) for a press that changes
+	// nothing else.
+	const region = $derived(learnsub ? pickingRegion(learnsub, nativeLanguage.code, readerRegion()) : undefined);
 	function showTranslations(both: boolean) {
 		selectedTranslation = learnsub ? defaultTranslation(learnsub, nativeLanguage.code, both ? preference.lower : preference.alone, region) : 0;
 		showBoth = both;

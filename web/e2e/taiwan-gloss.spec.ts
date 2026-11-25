@@ -92,6 +92,13 @@ for (const locale of ['zh-TW', 'zh-CN']) {
 	});
 }
 
+/** The fixture's translations, as a film in another language (Japanese): there the player's script switch is the
+ * reader's (HanScript.svelte `sets`), so pressing it changes the region whose words they read (readerRegion). */
+const japanese = (keep: (x: { language: string; region?: string }) => boolean = () => true) => {
+	const source = { ...structuredClone(fixture.layers.source), lang: 'ja' };
+	delete source.script; delete source.scripts;
+	return assembleTimings({ lang: 'ja', source, translations: structuredClone(fixture.layers.translations).filter(keep) } as Layers);
+};
 const noChinese = () => timings((x) => x.language !== 'zh');
 /** The two ways to be a Taiwan reader: a browser that names Taiwan and has chosen nothing, or one that chose Taiwan's
  * wording on the profile page (native-language.svelte.ts: the language, its script and the region kept). */
@@ -100,6 +107,8 @@ const taiwanReaders = [
 	{ name: 'an en-US browser that chose Taiwan\'s wording', locale: 'en-US', kept: { 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'TW' } },
 ];
 const keep = (page: Page, kept: Record<string, string>) => page.addInitScript((kept) => { for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v); }, kept);
+/** The script switch (HanScript.svelte), named by Intl in the site's language, which for these readers is Chinese. */
+const traditional = (page: Page) => page.locator('.player-bar input[type=checkbox][data-state]');
 
 for (const reader of taiwanReaders) {
 	test.describe(`as ${reader.name}`, () => {
@@ -114,6 +123,51 @@ for (const reader of taiwanReaders) {
 			await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click(); // Chinese into Chinese is asked about
 			await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
 			expect((await added(page))[0]).toMatchObject({ target: 'zh', targetRegion: 'TW' });
+			expect(errors).toEqual([]);
+		});
+
+		test('the script switch on a film with both Chinese glosses shows the one in the script chosen, and the kept preference stands', async ({ page }) => {
+			const preference = JSON.stringify({ both: false, alone: 'gloss', lower: 'subtitles' });
+			await keep(page, { ...reader.kept, 'translation-preference': preference });
+			const errors = await open(page, japanese());
+			const [taiwan, mainland] = [await intlName(page, 'zh-TW'), await intlName(page, 'zh')];
+			await expect(chooser(page).locator('option:checked')).toHaveText(`${taiwan} gloss`);
+			await expect.poll(() => glossLang(page)).toBe('zh-Hant');
+			await traditional(page).uncheck();
+			await expect(chooser(page).locator('option:checked')).toHaveText(`${mainland} gloss`);
+			await expect.poll(() => glossLang(page)).toBe('zh-Hans');
+			await traditional(page).check();
+			await expect(chooser(page).locator('option:checked')).toHaveText(`${taiwan} gloss`);
+			await expect.poll(() => glossLang(page)).toBe('zh-Hant');
+			expect(await page.evaluate(() => localStorage.getItem('translation-preference'))).toBe(preference);
+			expect(errors).toEqual([]);
+		});
+
+		test('the script switch on a film with one Chinese gloss changes its script alone: what the viewer chose stays, and nothing is opened again', async ({ page }) => {
+			await keep(page, reader.kept);
+			const layers: string[] = [];
+			page.on('request', (r) => { if (r.url().includes('/fake-entry-layer/')) layers.push(r.url()); });
+			const errors = await open(page, japanese((x) => x.language !== 'zh' || x.region === 'TW'));
+			const upper = page.locator('.player-bar button[aria-pressed]');
+			// Both translations still shown, each where it was: named in the site's language, which follows the script the
+			// viewer reads (so the press renames them), and read anew for each look.
+			const shown = async () => ({ pressed: await upper.getAttribute('aria-pressed'), upper: await upper.textContent(),
+				lower: await page.locator('.player-bar').getByText(`${await intlName(page, 'sr')} gloss`, { exact: true }).count(), taiwan: `${await intlName(page, 'zh-TW')} gloss` });
+			const asChosen = async () => { const x = await shown(); return x.pressed === 'true' && x.upper === x.taiwan && x.lower === 1; };
+			// Chosen by hand for this viewing: Serbian below, the Taiwan gloss over it.
+			await page.locator('.player-bar button.swap').click();
+			await upper.click();
+			await expect.poll(asChosen).toBe(true);
+			const opened = layers.length;
+			expect(opened).toBeGreaterThan(0);
+			const top = page.locator('.subs-layer .ln[lang^="zh"]');
+			await expect(top.first()).toHaveAttribute('lang', 'zh-Hant');
+			await traditional(page).uncheck();
+			// The Taiwan gloss, drawn in its simplified rendering; a translation chosen again would have come in the same update.
+			await expect(top.first()).toHaveAttribute('lang', 'zh-Hans');
+			await expect.poll(asChosen).toBe(true);
+			expect(await page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(1.5);
+			expect(layers.length).toBe(opened);
 			expect(errors).toEqual([]);
 		});
 	});

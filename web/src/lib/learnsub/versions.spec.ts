@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateTimings, defaultTranslation, upperTranslation, hasBothKinds, hasTranslation, type Timings, type Translation } from './versions';
+import { validateTimings, defaultTranslation, upperTranslation, hasBothKinds, hasTranslation, pickingRegion, type Timings, type Translation } from './versions';
 
 const current = (): Timings => ({ format: 'learnsub-timings', version: 3, lang: 'ja', audioTrack: 2, subtitleOffsetSeconds: -0.124,
 	source: { cues: [[1000, 3000, 'src']], texts: ['猫'] },
@@ -239,5 +239,34 @@ describe('hasBothKinds', () => {
 		expect(hasBothKinds(en, 'de')).toBe(false);
 		expect(hasBothKinds({ translations: [{ kind: 'gloss', language: 'de' }, { kind: 'gloss', language: 'zh' }] }, 'zh')).toBe(false);
 		expect(hasBothKinds({ translations: [{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'de' }] }, 'en')).toBe(false);
+	});
+});
+
+describe('pickingRegion', () => {
+	const both = [{ kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'gloss', language: 'sr' }] as const;
+	const films: readonly (readonly Pick<Translation, 'kind' | 'language' | 'region'>[])[] = [
+		both,
+		[{ kind: 'subtitles', language: 'zh' }, { kind: 'gloss', language: 'zh' }, { kind: 'gloss', language: 'zh', region: 'TW' }],
+		[{ kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'gloss', language: 'sr' }], // one Chinese gloss
+		[{ kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'subtitles', language: 'zh' }, { kind: 'gloss', language: 'sr' }],
+		[{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'zh' }],
+		[],
+	];
+	it('gives the region only where it picks another translation than none would', () => {
+		expect(pickingRegion({ translations: both }, 'zh', 'TW')).toBe('TW');
+		expect(pickingRegion({ translations: films[1] }, 'zh', 'TW')).toBe('TW'); // the upper gloss over the subtitles
+		expect(pickingRegion({ translations: films[2] }, 'zh', 'TW')).toBeUndefined();
+		expect(pickingRegion({ translations: films[3] }, 'zh', 'TW')).toBeUndefined();
+		expect(pickingRegion({ translations: films[4] }, 'zh', 'TW')).toBeUndefined();
+		expect(pickingRegion({ translations: [] }, 'zh', 'TW')).toBeUndefined();
+		expect(pickingRegion({ translations: both }, 'zh', undefined)).toBeUndefined();
+	});
+	it('picks as the region itself does, for every kind and lower translation', () => {
+		for (const translations of films) for (const viewer of ['zh', 'en']) {
+			const region = pickingRegion({ translations }, viewer, 'TW');
+			for (const kind of ['gloss', 'subtitles'] as const)
+				expect(defaultTranslation({ translations }, viewer, kind, region)).toBe(defaultTranslation({ translations }, viewer, kind, 'TW'));
+			translations.forEach((_, lower) => expect(upperTranslation({ translations }, lower, region)).toBe(upperTranslation({ translations }, lower, 'TW')));
+		}
 	});
 });
