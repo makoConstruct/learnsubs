@@ -4,7 +4,8 @@
 	import { learningLanguage, nativeLanguage, setLearningLanguage, setNativeLanguage, spokenNames } from '#lib/native-language.svelte.ts';
 
 	// The languages learnsubs can be made in, each named in its own script as the language a film's speech is in, short
-	// (spokenNames: 普通话 "Putonghua", in the script the viewer reads Chinese in), its title in the site's language.
+	// (spokenNames: 普通话 "Putonghua", in the script the viewer reads Chinese in, and tagged with it, ownLang), its title in
+	// the site's language.
 	// Choosing one sets it as the viewer's native or learning language (kept in this browser, as on /you).
 	const languages = $derived((i18n.tag, SPOKEN.map((code) => ({ code, ...spokenNames(code) }))));
 	let dialog: HTMLDialogElement;
@@ -35,7 +36,7 @@
 	{#each languages as l (l.code)}
 		<li>
 			<button type="button" onclick={(e) => show(l, e.currentTarget)} title={l.site}>
-				<span lang={l.code} dir={textDir(l.code)}>{l.own}</span>
+				<span lang={l.ownLang} dir={textDir(l.code)}>{l.own}</span>
 				{#if nativeLanguage.chosen && nativeLanguage.code === l.code}<span class="tag">{t('site.langs.native')}</span>
 				{:else if learningLanguage.code === l.code}<span class="tag">{t('site.langs.learning')}</span>{/if}
 			</button>
@@ -52,7 +53,7 @@
 <svelte:window onresize={place} />
 <dialog bind:this={dialog} aria-label={open?.site} onclose={() => { open = null; under = null; }} onclick={outside}>
 	{#if open}
-		<h2 lang={open.code} dir={textDir(open.code)}>{open.own}</h2>
+		<h2 lang={open.ownLang} dir={textDir(open.code)}>{open.own}</h2>
 		{#if open.own !== open.english}<p class="dim">{open.english}</p>{/if}
 		<div class="actions">
 			{#if nativeLanguage.chosen && nativeLanguage.code === open.code}

@@ -6,7 +6,7 @@ import { setLatinScript } from './picked.svelte.ts';
 describe('a language\'s own name', () => {
 	it('is in its second script when the viewer reads Latin, and in its stored one when not', () => {
 		setLatinScript(true);
-		expect(languageNames('sr')).toEqual({ own: 'Srpski', english: 'Serbian' });
+		expect(languageNames('sr')).toEqual({ own: 'Srpski', english: 'Serbian', ownKnown: true });
 		expect(languageNames('ru').own).toBe('Русский'); // a language with one script is as it was
 		setLatinScript(false);
 		expect(languageNames('sr').own).toBe('Српски');
@@ -14,10 +14,10 @@ describe('a language\'s own name', () => {
 	});
 	it('is named for a tag\'s script where one is given, and as before where not', () => {
 		const zh = languageNames('zh'), hans = languageNames('zh-Hans'), hant = languageNames('zh-Hant');
-		expect(hans).toEqual({ own: '简体中文', english: 'Simplified Chinese' });
-		expect(hant).toEqual({ own: '繁體中文', english: 'Traditional Chinese' });
+		expect(hans).toEqual({ own: '简体中文', english: 'Simplified Chinese', ownKnown: true });
+		expect(hant).toEqual({ own: '繁體中文', english: 'Traditional Chinese', ownKnown: true });
 		for (const name of ['own', 'english'] as const) expect(new Set([zh[name], hans[name], hant[name]]).size).toBe(3);
-		expect(languageNames('de')).toEqual({ own: 'Deutsch', english: 'German' });
+		expect(languageNames('de')).toEqual({ own: 'Deutsch', english: 'German', ownKnown: true });
 	});
 	it('comes in the fallback displayLocales gives a language the runtime has no data for, not in English', () => {
 		// A runtime without Cantonese, as Chromium is: a locale list's 'yue' entries are passed over, as there.
@@ -28,16 +28,35 @@ describe('a language\'s own name', () => {
 		// Engines name it differently (Node 粵語, Chromium 廣東話): Hong Kong's name, whatever it is, in Han characters.
 		const hongKong = new Real(['zh-Hant-HK'], { type: 'language' }).of('yue');
 		expect(hongKong).toMatch(/^\p{Script=Han}+$/u);
-		expect(languageNames('yue')).toEqual({ own: hongKong, english: 'Cantonese' });
+		expect(languageNames('yue')).toEqual({ own: hongKong, english: 'Cantonese', ownKnown: true });
 		expect(languageNames('de').own).toBe('Deutsch');
+	});
+	it('is English\'s, and said to be, where the runtime has no data for the language at all', () => {
+		// A runtime without Albanian, as a browser may be: its own name falls back to English, which a label shouldn't
+		// show as if it were Albanian's own ("阿尔巴尼亚语 · Albanian" "Albanian · Albanian" on a Chinese page).
+		const Real = Intl.DisplayNames;
+		vi.stubGlobal('Intl', { ...Intl, DisplayNames: class extends Real {
+			constructor(locales: string | string[], options: Intl.DisplayNamesOptions) { super([locales].flat().filter((l) => !l.startsWith('sq')), options); }
+		} });
+		expect(languageNames('sq')).toEqual({ own: 'Albanian', english: 'Albanian', ownKnown: false });
+		// English's own name is English's, known, though it is the same as its English one.
+		expect(languageNames('en')).toEqual({ own: 'English', english: 'English', ownKnown: true });
 	});
 });
 
 describe('a spoken language\'s own name', () => {
 	it('is the table\'s for Mandarin, and languageNames\' for the rest', () => {
 		// 普通话 "Putonghua", Mandarin's name in simplified Chinese; the site is in English.
-		expect(spokenNames('zh')).toEqual({ own: '普通话', english: 'Mandarin', site: 'Mandarin' });
-		expect(spokenNames('ja')).toEqual({ ...languageNames('ja'), site: 'Japanese' });
+		expect(spokenNames('zh')).toEqual({ own: '普通话', english: 'Mandarin', site: 'Mandarin', ownKnown: true, ownLang: 'zh-Hans' });
+		expect(spokenNames('ja')).toEqual({ ...languageNames('ja'), site: 'Japanese', ownLang: 'ja' });
+	});
+	it('is known where the table gives it, and else where the runtime does', () => {
+		const Real = Intl.DisplayNames;
+		vi.stubGlobal('Intl', { ...Intl, DisplayNames: class extends Real {
+			constructor(locales: string | string[], options: Intl.DisplayNamesOptions) { super([locales].flat().filter((l) => !/^(zh|ja)/.test(l)), options); }
+		} });
+		expect(spokenNames('zh')).toMatchObject({ own: '普通话', ownKnown: true });
+		expect(spokenNames('ja')).toMatchObject({ own: 'Japanese', ownKnown: false });
 	});
 });
 
@@ -167,6 +186,15 @@ describe('the script a viewer reads Chinese in', () => {
 		const v = await viewer([...languages], { ...kept });
 		expect(v.spokenNames('zh').own).toBe(own);
 		expect(v.spokenNames('ja').own).toBe('日本語');
+	});
+	it.each([
+		[['zh-TW'], {}, 'zh-Hant'], [['en-US'], { chineseScript: 'Hant' }, 'zh-Hant'], [['zh-CN'], {}, 'zh-Hans'], [['en-US'], {}, 'zh-Hans'],
+	] as const)('tags Mandarin\'s own name with the script it is written in for a browser that prefers %j and keeps %j', async (languages, kept, tag) => {
+		// The home strip's lang attribute: a bare 'zh' would draw 普通話 "Putonghua" with simplified glyph shapes.
+		const v = await viewer([...languages], { ...kept });
+		expect(v.spokenNames('zh').ownLang).toBe(tag);
+		expect(v.spokenNames('yue').ownLang).toBe('yue-Hant'); // Intl's own name for Cantonese is traditional
+		expect(v.spokenNames('ja').ownLang).toBe('ja');
 	});
 	it('joins the Latin choice in what the player reads in', async () => {
 		expect((await viewer(['zh-TW'])).scriptsRead()).toEqual(['Latn', 'Hant']);

@@ -120,7 +120,10 @@
 	// language. Derived, and from i18n.tag: a language with a second script names itself in the one the viewer reads, which
 	// a switch below changes, and the site's language names them all. A spoken language is named as one (languages.ts
 	// spokenName, long: 'Chinese (Mandarin)'; native-language.svelte.ts spokenNames: 普通话 "Putonghua"), any other as a language.
-	const learnables = $derived((i18n.tag, LANGUAGES.map((code) => isSpoken(code) ? { code, site: spokenName(code), own: spokenNames(code).own } : { code, site: languageName(code), own: languageNames(code).own }))
+	const learnables = $derived((i18n.tag, LANGUAGES.map((code) => {
+		const { own, ownKnown } = isSpoken(code) ? spokenNames(code) : languageNames(code);
+		return { code, site: isSpoken(code) ? spokenName(code) : languageName(code), own, ownKnown };
+	}))
 		.sort((a, b) => a.site.localeCompare(b.site, displayLocales())));
 	const learning = $derived(ownFirstInOrder(learnables, SPOKEN, (o) => o.code));
 	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions), the browser's
@@ -128,8 +131,9 @@
 	const natives = $derived((i18n.tag, nativeOptions()));
 	const native = $derived(ownFirst(natives, fromBrowser, (o) => o.code));
 	/** An option's label: its name in the site's language, then its own name, one name where the two differ only in case
-	 * ('français' and 'Français' on a French page). */
-	const label = (o: { site: string; own: string }) => (o.site.localeCompare(o.own, displayLocales(), { sensitivity: 'accent' }) ? `${o.site} · ${o.own}` : o.site);
+	 * ('français' and 'Français' on a French page) or where the browser doesn't know its own name (ownKnown), which is then
+	 * the English one ("Albanisch · Albanian" on a German page). */
+	const label = (o: { site: string; own: string; ownKnown: boolean }) => (o.ownKnown && o.site.localeCompare(o.own, displayLocales(), { sensitivity: 'accent' }) ? `${o.site} · ${o.own}` : o.site);
 	let forgetting = $state<'' | 'busy' | 'done'>('');
 	async function forget() {
 		forgetting = 'busy';

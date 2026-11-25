@@ -94,8 +94,10 @@ export const scriptsRead = (): string[] => scriptsWith(readerScript());
 export const spokenScriptsRead = (): string[] => scriptsWith(spokenLineScript());
 
 /** A language's name in itself and in English, e.g. 'Deutsch' and 'German'; given a tag with a script, that tag's
- * ('繁體中文' and 'Traditional Chinese' for 'zh-Hant'). */
-export function languageNames(tag: string): { own: string; english: string } {
+ * ('繁體中文' and 'Traditional Chinese' for 'zh-Hant'). Where the runtime has no data for the language, its own name is
+ * the English one, and `ownKnown` is false, so a label doesn't show English as the language's own ("Albanian" beside
+ * 阿尔巴尼亚语 on a Chinese page); "English" is English's own name, known. */
+export function languageNames(tag: string): { own: string; english: string; ownKnown: boolean } {
 	// Where the runtime lacks the locale data asked for, DisplayNames falls back to its own default locale: a name is taken
 	// only in the language asked for, or in the fallback displayLocales gives it (Hong Kong's traditional Chinese for
 	// Cantonese, which Chromium has no data for), else English is.
@@ -105,21 +107,27 @@ export function languageNames(tag: string): { own: string; english: string } {
 			return normalizeLanguage(resolved) === normalizeLanguage(locales[0]) || locales.slice(1).includes(resolved) ? d.of(tag) : undefined;
 		} catch { return undefined; }
 	};
-	const english = names(['en']) ?? tag, stored = names(displayLocales(tag)) ?? english;
+	const english = names(['en']) ?? tag, known = names(displayLocales(tag)), stored = known ?? english;
 	// A language with a second script names itself in the one the viewer reads (picked.svelte.ts latinScript).
 	const second = latinScript() ? secondScript(normalizeLanguage(tag)) : undefined, own = second ? convert(second.by, stored).text : stored;
-	return { own: own.charAt(0).toLocaleUpperCase(tag) + own.slice(1), english };
+	return { own: own.charAt(0).toLocaleUpperCase(tag) + own.slice(1), english, ownKnown: known !== undefined };
 }
 
 /** A spoken language's names as the language a film's speech is in, all short: in itself, in English and in the site's
  * language ('普通话' "Putonghua", 'Mandarin' and 'Mandarin' for `zh`; languages.ts spokenName). Its own name is
  * spoken-names.json's entry for the catalogue the viewer would read the language in (catalogueOf with readerScript: a
  * reader of traditional Chinese gets 普通話, of simplified or of no Chinese 普通话), else its entry keyed by `code`; its
- * English name the entry keyed 'en'; else languageNames'. Reactive as readerScript is. */
-export function spokenNames(code: string): { own: string; english: string; site: string } {
-	const names = languageNames(code);
-	const own = spokenNameIn(code, catalogueOf(code, readerScript()), 'short') ?? spokenNameIn(code, code, 'short') ?? names.own;
-	return { own, english: spokenNameIn(code, 'en', 'short') ?? names.english, site: spokenName(code, 'short') };
+ * English name the entry keyed 'en'; else languageNames', and `ownKnown` as languageNames gives it (true where the
+ * table gives the own name). `ownLang` is the tag the own name is written in, for its lang attribute: a Chinese
+ * language's with the script it is in (languages.ts langTag: 'zh-Hant' for 普通話, which a bare 'zh' would draw with
+ * simplified glyph shapes), the catalogue's where the table named it for one, else its record's; any other's code.
+ * Reactive as readerScript is. */
+export function spokenNames(code: string): { own: string; english: string; site: string; ownKnown: boolean; ownLang: string } {
+	const names = languageNames(code), catalogue = catalogueOf(code, readerScript());
+	const read = spokenNameIn(code, catalogue, 'short'), own = read ?? spokenNameIn(code, code, 'short');
+	const script = (read !== undefined && scriptOfTag(catalogue)) || info(code)?.script;
+	return { own: own ?? names.own, english: spokenNameIn(code, 'en', 'short') ?? names.english, site: spokenName(code, 'short'),
+		ownKnown: own !== undefined || names.ownKnown, ownLang: isChinese(code) ? langTag(code, script) : code };
 }
 
 /** The choices of the viewer's own language on /you: one for each language, but one for each of its scripts where it
@@ -129,7 +137,7 @@ export function spokenNames(code: string): { own: string; english: string; site:
  * `site`, a language's scripts together where the language's own site-language name would be, the script the browser's
  * tag reads first (languages.ts readerScriptOf: traditional for 'zh-TW', else simplified) ahead. The page puts the
  * browser's languages first (language-order.ts ownFirst by `code`), which takes a language's scripts together. */
-export function nativeOptions(): { value: string; code: string; script?: HanScript; site: string; own: string; english: string }[] {
+export function nativeOptions(): { value: string; code: string; script?: HanScript; site: string; own: string; english: string; ownKnown: boolean }[] {
 	return LANGUAGES.map((code) => ({ code, site: languageName(code) })).sort((a, b) => a.site.localeCompare(b.site, displayLocales()))
 		.flatMap(({ code, site }) => {
 			const l = info(code), scripts = l?.catalogues ? (l.scripts ?? []).filter((s): s is HanScript => HAN_SCRIPTS.includes(s as HanScript)) : [];
