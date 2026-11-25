@@ -21,9 +21,10 @@ STARTED = time.time()
 APP_NAME = "learnsubs-ctc"
 TIMEOUT_S = 900  # a call's most, on its GPU (the debugger's relayed aligner waits this long for one, and a margin)
 # uv.lock's versions; certifi is pinned so the image is rebuilt when its CA bundle changes, pysubs2 because the engine
-# the container loads models with imports learnsubs.text
+# the container loads models with imports learnsubs.text, safetensors because omniasr.load reads the weights with it
+# (transformers would otherwise bring whichever version it allows)
 PACKAGES = ("torch==2.14.1", "transformers==5.18.0", "soundfile==0.14.0", "numpy==2.5.3", "certifi==2026.10.19",
-            "huggingface-hub==1.33.0", "pysubs2==1.9.0")
+            "huggingface-hub==1.33.0", "pysubs2==1.9.0", "safetensors==0.8.0")
 
 
 def class_name(spec: ModelSpec) -> str:

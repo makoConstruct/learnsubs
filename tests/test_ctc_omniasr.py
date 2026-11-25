@@ -72,6 +72,14 @@ class RenameTest(unittest.TestCase):
         self.assertEqual(kw["conv_kernel"], list(KERNELS))
         self.assertEqual(kw["mask_time_prob"], 0.0)
 
+    def test_a_file_without_a_tensor_the_shape_is_read_off_is_an_error(self):
+        for name in ("ctc_head.weight", "model.audio_tower.encode_positions.conv.weight",
+                     "model.audio_tower.layers.0.feed_forward.intermediate_dense.weight"):
+            shapes = port_shapes(**SMALL)
+            del shapes[name]
+            with self.subTest(name), self.assertRaisesRegex(KeyError, name):
+                omniasr.shape(shapes)
+
     def test_the_real_shape_is_the_repositorys_config(self):
         # the values hf-audio/omniasr-ctc-300m-v2's config.json gives at the pinned revision
         kw = omniasr.shape(port_shapes())
@@ -117,6 +125,27 @@ class LoadTest(unittest.TestCase):
         del self.tensors["ctc_head.bias"]
         with self.assertRaisesRegex(ValueError, "lm_head.bias"):
             omniasr.load(self.write(self.tensors))
+
+
+class LoadModelTest(unittest.TestCase):
+    """engine.load_model, with the download and the load stood in for: the spec's own file at its pinned revision."""
+
+    def test_the_specs_safetensors_at_its_revision_are_loaded(self):
+        import sys
+        from types import ModuleType
+        from unittest import mock
+
+        from learnsubs.ctc import engine
+        from learnsubs.ctc.models import REGISTRY
+        spec = REGISTRY["omniasr-300m-v2"]
+        hub = ModuleType("huggingface_hub")  # stood in for, so the test needs no huggingface_hub
+        hub.hf_hub_download = mock.Mock(return_value="/cache/model.safetensors")
+        with mock.patch.dict(sys.modules, {"huggingface_hub": hub}), mock.patch.object(omniasr, "load") as load:
+            model = engine.load_model(spec, "cuda")
+        hub.hf_hub_download.assert_called_once_with(spec.hf_id, "model.safetensors", revision=spec.revision)
+        load.assert_called_once_with("/cache/model.safetensors")
+        load.return_value.to.assert_called_once_with("cuda")
+        self.assertIs(model, load.return_value.to.return_value)
 
 
 if __name__ == "__main__":

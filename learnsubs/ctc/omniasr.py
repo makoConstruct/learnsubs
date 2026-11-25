@@ -65,8 +65,10 @@ def shape(shapes: Mapping[str, tuple[int, ...]]) -> dict:
 
 
 def load(path: Path):
-    """The Wav2Vec2ForCTC the repository's model.safetensors at `path` holds, in eval mode. Raises ValueError if a
-    tensor has no place in the model or a place but UNFILLED's is left empty."""
+    """The Wav2Vec2ForCTC the repository's model.safetensors at `path` holds, in eval mode. Raises KeyError for a file
+    without a tensor `shape` reads (the CTC head's weight, the position convolution's, the first layer's feed-forward)
+    and for a tensor whose name has no place in the model (`renamed`); ValueError for a file with no layer at all, and
+    where a renamed tensor is not one of the model's or a place but UNFILLED's is left empty."""
     from safetensors.torch import load_file
     from transformers import Wav2Vec2Config, Wav2Vec2ForCTC
 
