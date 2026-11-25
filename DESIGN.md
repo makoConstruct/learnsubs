@@ -608,10 +608,11 @@ stored as written and rendered traditional the same way as a transcript is made 
   closing a clause as the table reads it: 呀 aa4, 嗎 maa5; decided once for the film, `job.source_table`), and digits
   read as Hong Kong speech says them (`langs/yue_numbers.py`: 2個 "two of them" as 兩個) for the reading and the
   aligner, the text keeping its digits.
-- **A film's tracks**: an audio track tagged only Chinese is Cantonese when its title says so (粤语); a Chinese
-  subtitle track is written Chinese or written Cantonese, simplified or traditional, by its text; written Chinese is
-  the default translation of a Cantonese film, never its spoken line; Wikidata's stated language decides a dub
-  (`docs/source-selection.md`, decisions 1 and 3).
+- **A film's tracks**: an audio track tagged only Chinese is Cantonese when its title says so (粤语), and, when its
+  title says neither, for a viewer learning Cantonese or a series in Cantonese and not Mandarin, the form cautioning
+  that the audio doesn't say until the viewer chooses; a Chinese subtitle track is written Chinese or written Cantonese, simplified or
+  traditional, by its text; written Chinese is the default translation of a Cantonese film, never its spoken line;
+  Wikidata's stated language decides a dub (`docs/source-selection.md`, decisions 1 and 3).
 
 What each step was measured on, with every figure and what was not checked, is in `docs/language-support.md`
 ("Mandarin and Cantonese in both scripts"); no fluent speaker has checked any of it.

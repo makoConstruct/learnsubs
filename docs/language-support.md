@@ -1116,8 +1116,9 @@ recorded, the site's included, is listed in `work/chinese-varieties-5/figures.md
   (`work/chinese-varieties-4c/stage-report.md`, item 6).
 - A forced or signs-only track in the viewer's own language is taken as the translation ahead of full written Chinese,
   as it is for every language (`work/chinese-varieties-4c/sdd/progress.md`, Task 3's minors).
-- An untitled Chinese audio track whose subtitles are written Cantonese is still taken as Mandarin
-  (`work/chinese-varieties-4c/stage-report.md`, item 6).
+- An untitled Chinese audio track whose subtitles are written Cantonese is still taken as Mandarin, with
+  the caution that the audio doesn't say, for a viewer who is not learning a Chinese variety and has no series in one:
+  the subtitles' writing is no evidence of the audio's (`work/chinese-varieties-4c/stage-report.md`, item 6).
 - A paying re-run asks again, and pays for, a vocabulary or readings request that was re-asked under a new seed, and a
   batch split after a miscounted answer, though the offline replay predicts nothing (the debugger's kept cache only;
   `work/chinese-varieties-4b/stage-report.md`, item 7).

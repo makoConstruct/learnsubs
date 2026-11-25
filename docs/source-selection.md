@@ -59,24 +59,38 @@ title says so (`audioTrackLanguage`): it holds one of Cantonese's names, the reg
 粵語 "Cantonese", 廣東話 and 广东话 "Guangdong speech", "Cantonese"), and none of `MANDARIN_WORDS` (国语 and 國語
 "national language", 普通话 and 普通話 "common speech", 华语 and 華語 "Chinese speech", "Mandarin"). A title with both,
 or neither, leaves it Chinese. A `yue` or `zh-yue` tag is never overridden. The Last Dance's two audio tracks, both tagged
-`chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The Get page shows a track's title after its
-label wherever another track has the same language by its tag, normalised (`audioTitle`: `chi` and `zh` count as
-one), so these two read `#1 · zh · 6 ch · 粤语` and `#2 · zh · 6 ch · 国语`. The debugger notes such a track as
-`in yue, by its title`.
+`chi`, are told apart this way: 粤语 "Cantonese" and 国语 "Mandarin". The Get page names each track by what it says
+it is (`audioName`): Cantonese or Mandarin where its tag or title says which, Chinese where it says only Chinese. It
+shows a track's title after its label where another track has the same language by its tag, normalised (`audioTitle`:
+`chi` and `zh` count as one), unless the title only names the language the label names (`repeatsLanguage`), so these
+two read `#1 · Cantonese · 6 ch` and `#2 · Mandarin · 6 ch`. The debugger notes such a track as `in yue, by its title`.
+
+A track that says only Chinese (`saysOnlyChinese`: tagged so, its title naming neither) may be either, and many Hong
+Kong files tag their Cantonese audio so. Where no track is tagged or titled as a Chinese variety (Cantonese today, any
+added later), such a track is that variety's for a series in it and not in Mandarin (rule `series`), else for a viewer
+learning it (rule `chinese-learning`), even beside a track titled 国语 "Mandarin", where the untitled one is more
+likely the other variety than a second Mandarin track. Anyone else gets Mandarin, as before. Either way the spoken
+language list puts the Chinese spoken languages first, and until the viewer chooses from it, or a series said, the
+form cautions that the audio doesn't say which language is spoken (`make.get.languageUnknown`). A file the archive
+already knows takes the language of the family found on its track, where the track fits it (`followFamily`).
 
 A gloss into the language being spoken gets a confirmation first (`SameLanguage.svelte`), which is rarely what anyone wants.
 
 ### 2. Audio track
 
-`chooseTracks`: the first track in the chosen language, or the first track. A known file opens on a track it's known for. Commentary and
+`chooseTracks` (`audioFor`): the first track whose tag or title names the chosen language, then the first that fits
+it (`audioFits`: a track that says only Chinese fits Mandarin and Cantonese), or the first track. Choosing a language
+from the list moves to the track that names it from one that only fits it (`trackForChosen`); choosing a track keeps a
+language it fits. A known file opens on a track it's known for. Commentary and
 description tracks are never compared with a family or used for automatic joining (`isSecondaryTrack`). In the player,
 `defaultAudio` scores them down as well.
 
 A track's language here is `audioTrackLanguage`, its title read where its tag says only Chinese (above): the Get page's
 audio track (and the language it follows when the viewer picks a track, or the track it follows when they pick a
 language; an untagged track is in no language there, as in `chooseTracks`), the player's (`defaultAudio`), the track a copy is compared with a family by (`compareTracks`,
-`findArchiveMatch`), and the audio languages the dub test counts (`likelyDub`: a file with a 粤语 "Cantonese" and a 国语
-"Mandarin" track has two).
+`findArchiveMatch`), and the audio languages the dub test counts (`likelyDub`, where Chinese and Cantonese count as one:
+a file with only a 粤语 "Cantonese" and a 国语 "Mandarin" track is not judged a dub, one with English audio beside them
+still is).
 
 What the site reports of a track to the archive, in the evidence a copy is matched by (`reportedAudioLanguage`, in
 `probeMedia`), keeps what the title said: `yue` for the 粤语 track, `cmn` for the 国语 one, plain `zh` for a Chinese track
