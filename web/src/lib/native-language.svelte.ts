@@ -2,7 +2,7 @@
  * - native: what translations and glosses are written in. Until they choose, the first of the browser's preferred
  *   languages (Accept-Language / navigator.languages) that glosses can be written in.
  * - learning: the language they're learning, or null for none in particular (the default). */
-import { chosenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
+import { chosenChineseScript, chosenSpokenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
 import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isTranslationLanguage, langTag, languageName, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
 import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
@@ -48,7 +48,8 @@ export function setNativeLanguage(code: string) {
 export const nativeChosen = () => nativeLanguage.chosen || (isChinese(nativeLanguage.code) && !!chosenChineseScript());
 
 /** Forget the choice and follow the browser again; for a viewer whose language is written in either Han script, forget
- * the script they chose with it. Another viewer keeps the script they read Chinese films in. */
+ * the script they chose with it. Another viewer keeps the script they read Chinese films in. The script a film's spoken
+ * Chinese line is drawn in (picked.svelte.ts chosenSpokenChineseScript) is no part of their language, and stays. */
 export function resetNativeLanguage() {
 	const left = nativeLanguage.code;
 	nativeLanguage.code = fromBrowser();
@@ -62,10 +63,11 @@ export function setLearningLanguage(code: string | null) {
 	write(LEARNING, code);
 }
 
-/** The script the viewer reads Chinese in: the one they chose (picked.svelte.ts chosenChineseScript), else the one their
- * language and their browser's tag for it give (languages.ts readerScriptOf: for a Taiwan, Hong Kong or Macau Chinese
- * reader traditional, for other Chinese readers simplified, for Cantonese traditional unless the tag says Hans), and
- * null for a viewer who reads neither and hasn't chosen. Its reactive inputs are $state (the choice and nativeLanguage),
+/** The script the viewer reads Chinese in, the reader's (the site's catalogue, Chinese translations and the glosses
+ * under spoken words; a film's spoken line follows spokenLineScript): the one they chose (picked.svelte.ts
+ * chosenChineseScript), else the one their language and their browser's tag for it give (languages.ts readerScriptOf:
+ * for a Taiwan, Hong Kong or Macau Chinese reader traditional, for other Chinese readers simplified, for Cantonese
+ * traditional unless the tag says Hans), and null for a viewer who reads neither and hasn't chosen. Its reactive inputs are $state (the choice and nativeLanguage),
  * so what reads it follows either; the browser's tags are read as they are, as fromBrowser reads them. */
 export const readerScript = (): HanScript | null =>
 	chosenChineseScript() ?? readerScriptOf(nativeLanguage.code, browserTag(nativeLanguage.code));
@@ -76,12 +78,20 @@ export const readerRegion = (): string | undefined => {
 	const tag = browserTag(nativeLanguage.code);
 	return tag && regionOfTag(tag);
 };
-/** The scripts the player reads in, of those a text may be stored in two of: 'Latn' when the viewer reads Latin
- * (picked.svelte.ts latinScript), then readerScript when there is one. */
-export const scriptsRead = (): string[] => {
-	const han = readerScript();
-	return [...(latinScript() ? ['Latn'] : []), ...(han ? [han] : [])];
-};
+/** The script a film's spoken Chinese or Cantonese line is drawn in: the one the viewer chose for it (picked.svelte.ts
+ * chosenSpokenChineseScript, the player's switch on such a film), else the reader's (readerScript), so a viewer who
+ * kept only the reader's script, or chose none, draws the spoken line as they did when the two were one. Reactive as
+ * readerScript is. */
+export const spokenLineScript = (): HanScript | null => chosenSpokenChineseScript() ?? readerScript();
+
+/** Latin where the viewer reads it (picked.svelte.ts latinScript), then `han` where there is one. */
+const scriptsWith = (han: HanScript | null): string[] => [...(latinScript() ? ['Latn'] : []), ...(han ? [han] : [])];
+/** The scripts the player reads translation words and the glosses under spoken words in, of those a text may be stored
+ * in two of: 'Latn' when the viewer reads Latin, then readerScript when there is one (learnsub.ts inScript's `reader`). */
+export const scriptsRead = (): string[] => scriptsWith(readerScript());
+/** The scripts the player draws spoken words in (learnsub.ts inScript's `spoken`): as scriptsRead, with the spoken
+ * line's Chinese script (spokenLineScript) in place of the reader's. */
+export const spokenScriptsRead = (): string[] => scriptsWith(spokenLineScript());
 
 /** A language's name in itself and in English, e.g. 'Deutsch' and 'German'; given a tag with a script, that tag's
  * ('繁體中文' and 'Traditional Chinese' for 'zh-Hant'). */

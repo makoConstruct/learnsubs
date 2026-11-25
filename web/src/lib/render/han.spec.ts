@@ -107,6 +107,20 @@ describe('inScript', () => {
 		expect(surfaces(hant, 'tr_words')).toEqual([['你', '跟著', '我', '快', '兩年', '了'], ['那個', '小夥子', '說']]);
 		expect(glosses(hant)).toEqual([['你', '快要', '跟著', '我', '兩年', '了'], ['那個', '小夥子', '說']]);
 	});
+	it('reads the spoken words in the spoken line\'s script, and the glosses under them and the translation in the reader\'s', () => {
+		const spokenHant = inScript(units(), ['Hans'], ['Hant']);
+		expect(surfaces(spokenHant, 'src_words')).toEqual([['你', '快', '跟著', '我', '兩年', '了'], ['那個', '𡃁仔', '說']]);
+		expect(glosses(spokenHant)).toEqual([['你', '快要', '跟着', '我', '两年', '了'], ['那个', '小伙子', '说']]);
+		expect(surfaces(spokenHant, 'tr_words')).toEqual([['你', '跟着', '我', '快', '两年', '了'], ['那个', '小伙子', '说']]);
+		const spokenHans = inScript(units(), ['Hant'], ['Hans']);
+		expect(surfaces(spokenHans, 'src_words')).toEqual([['你', '快', '跟着', '我', '两年', '了'], ['那个', '𡃁仔', '说']]);
+		expect(glosses(spokenHans)).toEqual([['你', '快要', '跟著', '我', '兩年', '了'], ['那個', '小夥子', '說']]);
+		expect(surfaces(spokenHans, 'tr_words')).toEqual([['你', '跟著', '我', '快', '兩年', '了'], ['那個', '小夥子', '說']]);
+	});
+	it('reads with one list as with that list for both', () => {
+		for (const read of [['Hans'], ['Hant'], ['Latn', 'Hant'], []]) expect(inScript(units(), read)).toEqual(inScript(units(), read, read));
+		expect(surfaces(inScript(units(), ['Hans']), 'src_words')).toEqual([['你', '快', '跟着', '我', '两年', '了'], ['那个', '𡃁仔', '说']]);
+	});
 	it('reads a Serbian translation of a Chinese film by each side\'s own script', () => {
 		const shown = inScript(units(timings(), 1), ['Latn', 'Hans']);
 		expect(surfaces(shown, 'src_words')).toEqual([['你', '快', '跟着', '我', '两年', '了'], ['那个', '𡃁仔', '说']]);
@@ -119,6 +133,8 @@ describe('inScript', () => {
 		expect(inScript(stored, [])).toBe(stored);
 		expect(inScript(stored, ['Grek'])).toBe(stored);
 		expect(inScript(old, ['Hans'])).toBe(old);
+		expect(inScript(old, ['Hans'], ['Hant'])).toBe(old);
+		expect(inScript(stored, ['Grek'], [])).toBe(stored);
 	});
 	it('is told by hasScript of a rendering only the spoken words have', () => {
 		expect(hasScript(units(timings(), 1), 'Hans')).toBe(true);
@@ -185,11 +201,12 @@ describe('layers with a gloss in Taiwan\'s words beside the mainland one', () =>
 });
 
 describe('the study look while paused', () => {
-	/** The paused page at 1.5 s, drawn as the player draws it for a viewer who reads in `read`. */
-	const drawn = (read: string[]) => {
-		const us = inScript(units(), read);
+	/** The paused page at 1.5 s, drawn as the player draws it for a viewer who reads in `read` and draws the spoken line
+	 * in `spoken`. */
+	const drawn = (read: string[], spoken = read) => {
+		const us = inScript(units(), read, spoken);
 		return render(Subtitles, { props: { blocks: pausedPlan(us, DEFAULT_THEME, 'zh', DEFAULT_LIMITS), time: 1.5, theme: DEFAULT_THEME, lang: 'zh', trLang: 'zh',
-			srcScript: sideScript(us, 'src_words', 'zh', 'Hant', read), trScript: sideScript(us, 'tr_words', 'zh', 'Hans', read), study: true, stilled: true } }).body;
+			srcScript: sideScript(us, 'src_words', 'zh', 'Hant', spoken), trScript: sideScript(us, 'tr_words', 'zh', 'Hans', read), study: true, stilled: true } }).body;
 	};
 	const lines = (html: string) => [...html.matchAll(/<div class="ln[^"]*" lang="([^"]*)"/g)].map((m) => m[1]);
 	const glossed = (html: string) => [...html.matchAll(/<span class="gl[^"]*" lang="([^"]*)"[^>]*>([^<]*)</g)].map((m) => `${m[1]} ${m[2]}`).slice(0, 6);
@@ -202,18 +219,39 @@ describe('the study look while paused', () => {
 		expect(glossed(drawn(['Hant']))).toEqual(['你', '快要', '跟著', '我', '兩年', '了'].map((g) => `zh-Hant ${g}`));
 		expect(lines(drawn(['Hans']))).toEqual(['zh-Hans', 'zh-Hans']);
 	});
+	it('draws the spoken line in its own script, and the translation and the glosses in the reader\'s', () => {
+		// 跟著/跟着 "following": the spoken line alone is drawn in the script the reader's is not
+		expect(drawn(['Hans'], ['Hant'])).toContain('跟著');
+		expect(drawn(['Hant'], ['Hans'])).toContain('跟着');
+		expect(lines(drawn(['Hans'], ['Hant']))).toEqual(['zh-Hant', 'zh-Hans']);
+		expect(glossed(drawn(['Hans'], ['Hant']))).toEqual(['你', '快要', '跟着', '我', '两年', '了'].map((g) => `zh-Hans ${g}`));
+		expect(lines(drawn(['Hant'], ['Hans']))).toEqual(['zh-Hans', 'zh-Hant']);
+		expect(glossed(drawn(['Hant'], ['Hans']))).toEqual(['你', '快要', '跟著', '我', '兩年', '了'].map((g) => `zh-Hant ${g}`));
+	});
 });
 
 describe('the .ass file', () => {
-	const styles = (read: string[]) => learnsubAss(timings(), DEFAULT_THEME, 0, read).ass.split('\n').filter((l) => l.startsWith('Style:')).map((l) => l.split(',').slice(0, 2).join(','));
+	const styles = (read: string[], spoken = read) => learnsubAss(timings(), DEFAULT_THEME, 0, read, spoken).ass.split('\n').filter((l) => l.startsWith('Style:')).map((l) => l.split(',').slice(0, 2).join(','));
 	it('names the font of the script drawn on each side', () => {
 		expect(styles([])).toEqual(['Style: SRC,Noto Sans CJK TC', 'Style: TR,Noto Sans CJK SC']);
 		expect(styles(['Hans'])).toEqual(['Style: SRC,Noto Sans CJK SC', 'Style: TR,Noto Sans CJK SC']);
 		expect(styles(['Hant'])).toEqual(['Style: SRC,Noto Sans CJK TC', 'Style: TR,Noto Sans CJK TC']);
+		expect(styles(['Hans'], ['Hant'])).toEqual(['Style: SRC,Noto Sans CJK TC', 'Style: TR,Noto Sans CJK SC']);
+		expect(styles(['Hant'], ['Hans'])).toEqual(['Style: SRC,Noto Sans CJK SC', 'Style: TR,Noto Sans CJK TC']);
 	});
 	it('is written in the script read', () => {
 		const hans = learnsubAss(timings(), DEFAULT_THEME, 0, ['Hans']).ass, hant = learnsubAss(timings(), DEFAULT_THEME, 0, ['Hant']).ass;
 		expect(hans).toContain('跟着'); expect(hans).not.toContain('跟著');
 		expect(hant).toContain('跟著'); expect(hant).not.toContain('跟着');
+	});
+	it('is written with the spoken line in its own script, as the player draws it', () => {
+		const dialogue = (read: string[], spoken: string[]) => learnsubAss(timings(), DEFAULT_THEME, 0, read, spoken).ass.split('\n').filter((l) => l.startsWith('Dialogue:'));
+		const src = (ls: string[]) => ls.filter((l) => l.includes(',SRC,')).join('\n'), tr = (ls: string[]) => ls.filter((l) => l.includes(',TR,')).join('\n');
+		const spokenHant = dialogue(['Hans'], ['Hant']);
+		expect(src(spokenHant)).toContain('跟著'); expect(src(spokenHant)).not.toContain('跟着');
+		expect(tr(spokenHant)).toContain('跟着'); expect(tr(spokenHant)).not.toContain('跟著');
+		const spokenHans = dialogue(['Hant'], ['Hans']);
+		expect(src(spokenHans)).toContain('跟着'); expect(src(spokenHans)).not.toContain('跟著');
+		expect(tr(spokenHans)).toContain('跟著'); expect(tr(spokenHans)).not.toContain('跟着');
 	});
 });

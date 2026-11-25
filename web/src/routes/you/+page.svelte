@@ -7,12 +7,13 @@
 	import { checkRelay } from '../../../convex/cowatchIce';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
-	import { LANGUAGES, SPOKEN, displayLocales, isSpoken, languageName, spokenList, spokenName } from '#lib/languages.ts';
+	import { LANGUAGES, SPOKEN, displayLocales, info, isChinese, isSpoken, languageName, spokenList, spokenName } from '#lib/languages.ts';
 	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
-	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage, spokenNames } from '#lib/native-language.svelte.ts';
+	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, readerScript, resetNativeLanguage, setLearningLanguage, spokenNames } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
+	import HanScript from '#lib/HanScript.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import GiftIcon from '#lib/GiftIcon.svelte';
 	import TopUp from '#lib/TopUp.svelte';
@@ -216,6 +217,10 @@
 		{#each native.rest as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
 	</select>
 	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
+	<!-- The script a reader of a language written in either Han script reads it in, where the list above has no option
+		for each (Cantonese: one catalogue): it sets the reader's script, not the spoken line's (2026-11-25 design,
+		part 7). A Chinese reader chooses it in the list. -->
+	{#if isChinese(nativeLanguage.code) && !info(nativeLanguage.code)?.catalogues}{@const script = readerScript()}{#if script}<HanScript drawn={[script]} />{/if}{/if}
 	<p class="dim small" style="margin-top:10px">
 		{t('site.you.nativeHelp')}
 		{#if nativeChosen()}

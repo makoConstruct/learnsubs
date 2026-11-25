@@ -29,6 +29,8 @@ const drawnIn = (page: Page, script: 'Hans' | 'Hant') => expect(page.locator('bo
 /** /you's list of the viewer's own language: the one with Chinese in each script. */
 const nativeList = (page: Page) => page.locator('select:has(option[value="zh-Hans"])');
 const kept = (page: Page) => page.evaluate(() => ({ language: localStorage.getItem('native-language'), script: localStorage.getItem('chineseScript') }));
+/** The check box under /you's list of the viewer's own language: a Cantonese reader's script, a Serbian reader's Latin. */
+const nativeSwitch = (page: Page) => nativeList(page).locator('xpath=ancestor::section').locator('input[type=checkbox]');
 
 test.describe('a browser that names Taiwan', () => {
 	test.use({ locale: 'zh-TW' });
@@ -110,11 +112,38 @@ test.describe('a browser that names the mainland', () => {
 		await navIn(page, simplified);
 		expect(await kept(page)).toEqual({ language: null, script: null });
 	});
+	test('has no script switch under the list on /you, which offers Chinese in each script', async ({ page }) => {
+		await page.goto(`${base()}/you`);
+		await expect(nativeList(page)).toHaveValue('zh-Hans');
+		await expect(nativeSwitch(page)).toHaveCount(0);
+	});
 });
 
 test.describe('the player\'s Traditional switch', () => {
 	let directory: string, film: string;
 	const fixture = JSON.parse(readFileSync(new URL('../src/lib/render/fixtures/layers-han.json', import.meta.url), 'utf8'));
+	const chinese = () => assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations) } as Layers);
+	/** The same layers as a film in Japanese, whose spoken words stand in for its own: no script and no rendering of its
+	 * spoken line, and the simplified Chinese gloss with its traditional rendering. */
+	const japanese = () => {
+		const source = { ...structuredClone(fixture.layers.source), lang: 'ja' };
+		delete source.script; delete source.scripts;
+		return assembleTimings({ lang: 'ja', source, translations: structuredClone(fixture.layers.translations) } as Layers);
+	};
+	/** Opens `learnsub`, a film in `lang`, paused at 1.5 s; `query` is added to the page's address. */
+	async function open(page: Page, learnsub: object, lang: string, options: { offer?: object; query?: string } = {}) {
+		await fakeEntry(page, film, learnsub, { lang, minutes: 1, ...(options.offer && { offer: options.offer }) });
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await page.goto(`${base()}/watch?entry=1${options.query ?? ''}`);
+		await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+		await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+	}
+	// The switch is named by Intl for 'Hant' in the site's language (languages.ts scriptLabel).
+	const label = (page: Page) => page.evaluate(() => new Intl.DisplayNames([document.documentElement.lang], { type: 'script' }).of('Hant')!);
+	/** The spoken line drawn in `lang`: its words carry pinyin over them (<rt>), the translation's don't. */
+	const spokenLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ has: page.locator('rt') });
+	const translationLine = (page: Page, lang: string) => page.locator(`.subs-layer .ln[lang="${lang}"]`).filter({ hasNot: page.locator('rt') });
 	test.beforeAll(() => {
 		directory = mkdtempSync(join(tmpdir(), 'learnsubs-traditional-site-'));
 		film = join(directory, 'test.mp4');
@@ -122,24 +151,38 @@ test.describe('the player\'s Traditional switch', () => {
 	});
 	test.afterAll(() => rmSync(directory, { recursive: true, force: true }));
 	test.use({ locale: 'zh-CN' });
-	test('changes the site\'s script with the lines\'', async ({ page }) => {
+	test('on a Chinese film changes the spoken line\'s script alone, not the site\'s or the translation\'s', async ({ page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await fakeEntry(page, film, assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations) } as Layers), { lang: 'zh', minutes: 1 });
-		await page.setViewportSize({ width: 1280, height: 900 });
-		await page.goto(`${base()}/watch?entry=1`);
-		await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
-		await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+		await open(page, chinese(), 'zh');
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
-		// The switch is named by Intl for 'Hant' in the site's language (languages.ts scriptLabel), which it changes.
-		const label = () => page.evaluate(() => new Intl.DisplayNames([document.documentElement.lang], { type: 'script' }).of('Hant')!);
-		const choice = page.getByLabel(await label(), { exact: true });
+		const choice = page.getByLabel(await label(page), { exact: true });
+		await expect(spokenLine(page, 'zh-Hans').first()).toContainText('跟着');   // "following", in the script the viewer reads
+		await expect(choice).not.toBeChecked();
+		await choice.check();
+		await expect(spokenLine(page, 'zh-Hant').first()).toContainText('跟著');
+		await expect(translationLine(page, 'zh-Hans').first()).toContainText('跟着');
+		await expect(translationLine(page, 'zh-Hant')).toHaveCount(0);
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
+		await navIn(page, simplified);
+		expect(await page.evaluate(() => [localStorage.getItem('chineseScript'), localStorage.getItem('spokenChineseScript')])).toEqual([null, 'Hant']);
+		await choice.uncheck();
+		await expect(spokenLine(page, 'zh-Hans').first()).toContainText('跟着');
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
+		expect(errors).toEqual([]);
+	});
+	test('on a film in another language changes the site\'s script with the lines\'', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await open(page, japanese(), 'ja');
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
+		const choice = page.getByLabel(await label(page), { exact: true });
 		await expect(choice).not.toBeChecked();
 		await choice.check();
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
 		await navIn(page, traditional);
-		const traditionalChoice = page.getByLabel(await label(), { exact: true });
+		await expect(translationLine(page, 'zh-Hant').first()).toContainText('跟著');
+		const traditionalChoice = page.getByLabel(await label(page), { exact: true });
 		await expect(traditionalChoice).toBeChecked();
 		await traditionalChoice.uncheck();
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
@@ -149,13 +192,9 @@ test.describe('the player\'s Traditional switch', () => {
 	test('changes the name of the language a gloss is offered in with the sentence it is in', async ({ page }) => {
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		// The film has no English gloss, which the link asks for (library.ts glossParam): the offer is on screen.
-		await fakeEntry(page, film, assembleTimings({ lang: 'zh', source: structuredClone(fixture.layers.source), translations: structuredClone(fixture.layers.translations) } as Layers), { lang: 'zh', minutes: 1, offer: { kind: 'anon', left: 3 } });
-		await page.setViewportSize({ width: 1280, height: 900 });
-		await page.goto(`${base()}/watch?entry=1&gloss=en`);
-		await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
-		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
-		await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+		// The film has no English gloss, which the link asks for (library.ts glossParam): the offer is on screen. A film in
+		// another language than Chinese, where the switch is the reader's and changes the site's script.
+		await open(page, japanese(), 'ja', { offer: { kind: 'anon', left: 3 }, query: '&gloss=en' });
 		// English in each script, as Intl names it (英语 and 英文, both "English"): the two differ.
 		const named = (tag: string) => page.evaluate((tag) => new Intl.DisplayNames([tag], { type: 'language' }).of('en')!, tag);
 		const [hans, hant] = [await named('zh-Hans'), await named('zh-Hant')];
@@ -188,7 +227,26 @@ test.describe('a browser that names Cantonese in Hong Kong', () => {
 		expect(own).toMatch(/^\p{Script=Han}+$/u);
 		await expect(list.locator('option[value="yue"]')).toHaveText(own);   // the site's name for it, in Cantonese, is the same: one name
 	});
+	test('has a switch on /you for the script Cantonese is read in, which sets the reader\'s script alone', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.goto(`${base()}/you`);
+		await expect(nativeList(page)).toHaveValue('yue');
+		// Named by Intl for 'Hant' (languages.ts scriptLabel), as the player's is: 繁體 "Traditional", or the like.
+		const box = nativeSwitch(page);
+		await expect(box).toHaveCount(1);
+		await expect(box.locator('xpath=ancestor::label')).toHaveText(/\p{Script=Han}/u);
+		await expect(box).toBeChecked();
+		await box.uncheck();
+		await expect(box).not.toBeChecked();
+		expect(await page.evaluate(() => [localStorage.getItem('chineseScript'), localStorage.getItem('spokenChineseScript')])).toEqual(['Hans', null]);
+		await expect(html(page)).toHaveAttribute('lang', 'yue-Hant');   // Cantonese has one catalogue, written traditional
+		await box.check();
+		expect(await kept(page)).toEqual({ language: null, script: 'Hant' });
+		expect(errors).toEqual([]);
+	});
 });
+
 
 test.describe('screenshots', () => {
 	test.skip(!shots, 'TRADITIONAL_SITE_SHOTS names a folder for them');

@@ -42,8 +42,10 @@ export function hanScript(texts: Iterable<string>): 'Hans' | 'Hant' | null {
 const ownScript = (code: string) => info(code)!.script as HanScript;
 
 /** The script one side of `units` is drawn in, where its language `code` is Chinese (Mandarin or Cantonese), else null:
- * for scriptFont and langTag. `units` are as drawn (learnsub.ts inScript with `read`, the scripts the viewer reads in),
- * so the side is in the first Han script of `read` that some word of it has a form in; where none has, it is as
+ * for scriptFont and langTag. `units` are as drawn (learnsub.ts inScript), and `read` is the list that side was drawn
+ * by: for 'src_words' the scripts the spoken line is drawn in (native-language.svelte.ts spokenScriptsRead), for
+ * 'tr_words' those the viewer reads in (scriptsRead). So the side is in the first Han script of `read` that some word of
+ * it has a form in; where none has, it is as
  * written, in `stored`, the script its layer records (Learnsub.sourceScript, RenderTranslation.script); a layer made
  * before layers recorded one is read from its words (hanScript), and where they cannot tell, the language's own.
  * Read once per layer and translation, not per frame. */

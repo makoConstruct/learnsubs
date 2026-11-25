@@ -175,6 +175,44 @@ describe('the script a viewer reads Chinese in', () => {
 	});
 });
 
+describe('the script a film\'s spoken Chinese line is drawn in', () => {
+	it.each([[['zh-TW'], 'Hant'], [['zh-CN'], 'Hans'], [['yue-HK'], 'Hant'], [['yue-Hans'], 'Hans'], [['en-US'], null]] as const)(
+		'is the reader\'s script for a browser that prefers %j until the viewer chooses one', async (languages, script) => {
+			const v = await viewer([...languages]);
+			expect(v.spokenLineScript()).toBe(script);
+			expect(v.spokenLineScript()).toBe(v.readerScript());
+		});
+	it('is the script a browser kept from before there were two, chosen for everything Chinese', async () => {
+		expect((await viewer(['en-US'], { chineseScript: 'Hant' })).spokenLineScript()).toBe('Hant');
+		expect((await viewer(['zh-CN'], { chineseScript: 'Hant' })).spokenLineScript()).toBe('Hant');
+		expect((await viewer(['zh-TW'], { chineseScript: 'Hans' })).spokenScriptsRead()).toEqual(['Latn', 'Hans']);
+	});
+	it('is the viewer\'s choice once they make one, and leaves the reader\'s script alone', async () => {
+		const v = await viewer(['zh-CN']);
+		v.setSpokenChineseScript('Hant');
+		expect(v.spokenLineScript()).toBe('Hant');
+		expect(v.readerScript()).toBe('Hans');
+		expect(v.scriptsRead()).toEqual(['Latn', 'Hans']);
+		expect(v.spokenScriptsRead()).toEqual(['Latn', 'Hant']);
+		const kept = await viewer(['en-US'], { chineseScript: 'Hans', spokenChineseScript: 'Hant' });
+		expect([kept.readerScript(), kept.spokenLineScript()]).toEqual(['Hans', 'Hant']);
+	});
+	it('is read with the Latin choice, and is none for a viewer who reads no Chinese and chose none', async () => {
+		expect((await viewer(['en-US'])).spokenScriptsRead()).toEqual(['Latn']);
+		expect((await viewer(['en-US'], { latinScript: 'false' })).spokenScriptsRead()).toEqual([]);
+		expect((await viewer(['en-US'], { latinScript: 'false', spokenChineseScript: 'Hant' })).spokenScriptsRead()).toEqual(['Hant']);
+	});
+	it('is kept when the viewer follows the browser again', async () => {
+		const kept: Record<string, string> = { 'native-language': 'zh', chineseScript: 'Hans', spokenChineseScript: 'Hant' };
+		const v = await viewer(['zh-CN'], kept);
+		v.resetNativeLanguage();
+		expect(kept).toEqual({ spokenChineseScript: 'Hant' });
+		expect(v.chosenSpokenChineseScript()).toBe('Hant');
+		expect(v.readerScript()).toBe('Hans');
+		expect(v.spokenLineScript()).toBe('Hant');
+	});
+});
+
 describe('the region a viewer reads their language\'s words in', () => {
 	it.each([
 		[['zh-TW'], 'TW'], [['zh', 'zh-TW'], 'TW'],

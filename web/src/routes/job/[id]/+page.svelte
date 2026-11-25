@@ -14,7 +14,7 @@
 	import type { Timings } from '#lib/render/timings.ts';
 	import { defaultTranslation, hasTranslation } from '#lib/learnsub/versions.ts';
 	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
-	import { nativeLanguage, readerRegion, scriptsRead } from '#lib/native-language.svelte.ts';
+	import { nativeLanguage, readerRegion, scriptsRead, spokenScriptsRead } from '#lib/native-language.svelte.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
 	import { chosenAt, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
@@ -99,7 +99,7 @@
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
 	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
 	const built = $derived(
-		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection, scriptsRead()) : null
+		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection, scriptsRead(), spokenScriptsRead()) : null
 	);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];

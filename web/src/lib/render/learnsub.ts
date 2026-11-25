@@ -34,20 +34,23 @@ export interface Word {
 /** Whether any spoken or translation word of `units` has its form in `script`. */
 export const hasScript = (units: Unit[], script: string) =>
 	units.some((u) => [u.src_words, u.tr_words].some((ws) => ws.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
-/** `units` as they are read in `scripts`, the reader's in order of preference (a Chinese one and Latin can both be
- * read, each where a line has it: a Serbian translation of a Chinese film): each spoken or translation word that has
- * a form in one of them shows the first such, and each spoken word's gloss likewise from its `glosses`. The same units
- * where there is no script to read in or no word has a form in any. */
-export function inScript(units: Unit[], scripts: readonly string[]): Unit[] {
-	if (!scripts.some((script) => hasScript(units, script))) return units;
-	const first = <T>(forms: Record<string, T> | undefined) => {
+/** `units` as they are read in two lists of scripts, each in order of preference (a Chinese one and Latin can both be
+ * read, each where a line has it: a Serbian translation of a Chinese film): `reader`, the scripts the viewer reads their
+ * own language in (native-language.svelte.ts scriptsRead), and `spoken`, those the film's spoken line is drawn in
+ * (spokenScriptsRead), which differ where a viewer draws a Cantonese line traditional and reads their Chinese simplified
+ * (2026-11-25 design, part 7). Each spoken word that has a form in one of `spoken` shows the first such; each spoken
+ * word's gloss, written in the translation's language, likewise from its `glosses` by `reader`, and each translation
+ * word by `reader`. The same units where no word has a form in any script of either list. */
+export function inScript(units: Unit[], reader: readonly string[], spoken: readonly string[] = reader): Unit[] {
+	if (![...reader, ...spoken].some((script) => hasScript(units, script))) return units;
+	const first = <T>(forms: Record<string, T> | undefined, scripts: readonly string[]) => {
 		const script = forms && scripts.find((s) => Object.hasOwn(forms, s));
 		return script ? forms![script] : undefined;
 	};
-	const shown = (w: Word): Word => { const form = first(w.scripts); return form ? { ...w, surface: form.surface, core: form.core } : w; };
+	const shown = (w: Word, scripts: readonly string[]): Word => { const form = first(w.scripts, scripts); return form ? { ...w, surface: form.surface, core: form.core } : w; };
 	return units.map((u) => ({ ...u,
-		src_words: u.src_words.map((w) => { const gloss = first(w.glosses); return shown(gloss !== undefined ? { ...w, gloss } : w); }),
-		tr_words: u.tr_words.map(shown) }));
+		src_words: u.src_words.map((w) => { const gloss = first(w.glosses, reader); return shown(gloss !== undefined ? { ...w, gloss } : w, spoken); }),
+		tr_words: u.tr_words.map((w) => shown(w, reader)) }));
 }
 
 export interface Unit {

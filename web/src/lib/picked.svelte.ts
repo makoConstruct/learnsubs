@@ -53,14 +53,33 @@ export function setLatinScript(on: boolean) {
 	try { localStorage.setItem('latinScript', String(on)); } catch { /* private window */ }
 }
 
-/** The script the viewer chose to read Chinese in, simplified or traditional (design: "The reader's script"). Kept in
- * this browser; untouched, it is unset, and native-language.svelte.ts readerScript derives one from the viewer's
- * language and their browser's tag for it. Anything else kept there reads as unset. */
-const keptHan = (() => { try { return localStorage.getItem('chineseScript'); } catch { return null; } })();
-const han: { script?: HanScript } = $state({ script: HAN_SCRIPTS.find((s) => s === keptHan) });
+const keptHanScript = (key: string) => { try { const kept = localStorage.getItem(key); return HAN_SCRIPTS.find((s) => s === kept); } catch { return undefined; } };
+const keepHanScript = (key: string, script: HanScript | null) => {
+	try { if (script) localStorage.setItem(key, script); else localStorage.removeItem(key); } catch { /* private window */ }
+};
+
+/** The script the viewer chose to read Chinese in, simplified or traditional: their own language's (the site's catalogue
+ * for a Chinese reader), every Chinese translation line and the word glosses under spoken words (design: "The reader's
+ * script"; 2026-11-25 design, part 7). Kept in this browser; untouched, it is unset, and native-language.svelte.ts
+ * readerScript derives one from the viewer's language and their browser's tag for it. Anything else kept there reads as
+ * unset. */
+const han: { script?: HanScript; spoken?: HanScript } = $state({ script: keptHanScript('chineseScript'), spoken: keptHanScript('spokenChineseScript') });
 export const chosenChineseScript = () => han.script;
 /** `null` forgets the choice. */
 export function setChineseScript(script: HanScript | null) {
 	han.script = script ?? undefined;
-	try { if (script) localStorage.setItem('chineseScript', script); else localStorage.removeItem('chineseScript'); } catch { /* private window */ }
+	keepHanScript('chineseScript', script);
+}
+
+/** The script the viewer chose to draw a film's spoken Chinese or Cantonese line in, apart from the one they read their
+ * own language in (2026-11-25 design, part 7: a Mandarin reader learning Cantonese reads its line as Hong Kong writes it,
+ * and their translation and the site stay simplified). Set by the player's script switch on a film in Chinese or
+ * Cantonese. Kept in this browser; untouched, it is unset, and native-language.svelte.ts spokenLineScript follows the
+ * reader's script, so a browser that kept only `chineseScript` draws every line as it did. Anything else kept there reads
+ * as unset. */
+export const chosenSpokenChineseScript = () => han.spoken;
+/** `null` forgets the choice. */
+export function setSpokenChineseScript(script: HanScript | null) {
+	han.spoken = script ?? undefined;
+	keepHanScript('spokenChineseScript', script);
 }

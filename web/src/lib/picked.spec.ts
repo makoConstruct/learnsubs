@@ -62,6 +62,39 @@ describe('the Chinese script choice', () => {
 	});
 });
 
+describe('the spoken line\'s Chinese script choice', () => {
+	it('is unset until the viewer touches it, whatever else was kept there', async () => {
+		expect((await picked({})).chosenSpokenChineseScript()).toBeUndefined();
+		expect((await picked({ spokenChineseScript: 'maybe' })).chosenSpokenChineseScript()).toBeUndefined();
+		expect((await picked({ chineseScript: 'Hant' })).chosenSpokenChineseScript()).toBeUndefined();
+	});
+	it('is kept in this browser apart from the reader\'s, and read back', async () => {
+		const kept: Record<string, string> = { chineseScript: 'Hans' };
+		const p = await picked(kept);
+		p.setSpokenChineseScript('Hant');
+		expect(p.chosenSpokenChineseScript()).toBe('Hant');
+		expect(p.chosenChineseScript()).toBe('Hans');
+		expect(kept).toEqual({ chineseScript: 'Hans', spokenChineseScript: 'Hant' });
+		const again = await picked(kept);
+		expect(again.chosenSpokenChineseScript()).toBe('Hant');
+		expect(again.chosenChineseScript()).toBe('Hans');
+	});
+	it('is cleared by setting none, and reads as unset again', async () => {
+		const kept: Record<string, string> = { spokenChineseScript: 'Hant' };
+		const p = await picked(kept);
+		p.setSpokenChineseScript(null);
+		expect(p.chosenSpokenChineseScript()).toBeUndefined();
+		expect(kept).toEqual({});
+		expect((await picked(kept)).chosenSpokenChineseScript()).toBeUndefined();
+	});
+	it.each([['no storage', null], ['a private window', 'throws' as const]])('still switches with %s', async (_, storage) => {
+		const p = await picked(storage);
+		p.setSpokenChineseScript('Hans');
+		expect(p.chosenSpokenChineseScript()).toBe('Hans');
+		expect(p.chosenChineseScript()).toBeUndefined();
+	});
+});
+
 describe('the reading-aid switches', () => {
 	it('are unset until the viewer touches them, and go by whether the language is their own', async () => {
 		const p = await picked({});
