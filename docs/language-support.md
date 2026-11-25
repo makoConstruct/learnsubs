@@ -1273,10 +1273,10 @@ Meta's Omnilingual ASR 300M CTC model (`omniasr-300m-v2` in `learnsubs/ctc/model
 safetensors into `Wav2Vec2ForCTC` by renaming its tensors (`learnsubs/ctc/omniasr.py`). So loaded it gives the original
 library's log-probs on four 34 s pieces of film: the best column the same in 100% of frames, the largest difference
 0.0053. It writes each language in its own script and takes no language hint, so a word is given to it as written
-(`Word.written`: lower case, numbers spelled out, letters and marks only, with an apostrophe inside a word and digits no
-speller wrote out, each an any-letter token, as in a Hindi 15; Hebrew and Arabic points removed; Japanese by the longest
-match over the vocabulary, with its file's inline readings, and its kana where a character is missing), not as an a-z
-romanisation. The design is `docs/superpowers/specs/2026-11-25-one-aligner-design.md`; the spike is
+(`Word.written`: lower case, numbers spelled out, letters and marks only, with digits no speller wrote out (each an
+any-letter token, as in a Hindi 15) and an apostrophe inside a word; Hebrew and Arabic points removed; Japanese by the
+longest match over the vocabulary, with its file's inline readings, and its kana where a character is missing), not as
+an a-z romanisation. The design is `docs/superpowers/specs/2026-11-25-one-aligner-design.md`; the spike is
 `work/aligner-replace/results.md` and the gates' figures `work/aligner-replace/gates/figures.md` (git-ignored).
 
 **On 14 films.** Each film whole, through `align.align_section` on the CPU, against the transcriber's word times (words

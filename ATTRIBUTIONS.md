@@ -88,10 +88,12 @@ its licence asks for.
 ## Omnilingual ASR
 
 - What: the model of the forced aligner, which times the words of every spoken language's supplied subtitles, and of
-  Cantonese transcripts, against the audio (`omniasr-300m-v2` in `learnsubs/ctc/models.py`). Its weights and
-  vocabulary are downloaded at a pinned commit and baked into the image of the CTC app (`learnsubs/ctc/remote.py`), or
-  downloaded for `--local`, and the weights are read from their safetensors into transformers' `Wav2Vec2ForCTC` by
-  renaming the tensors (`learnsubs/ctc/omniasr.py`); they are not copied into learnsubs or sent to viewers.
+  Cantonese transcripts, against the audio (`omniasr-300m-v2` in `learnsubs/ctc/models.py`). Its weights are
+  downloaded at a pinned commit and baked into the image of the CTC app (`learnsubs/ctc/remote.py`), or downloaded for
+  `--local`, and read from their safetensors into transformers' `Wav2Vec2ForCTC` by renaming the tensors
+  (`learnsubs/ctc/omniasr.py`); its vocabulary (the repository's `vocab.json` at the same commit) is downloaded by the
+  pipeline when it aligns (`learnsubs/ctc/streams/__init__.py`, `load_vocab`). Neither is copied into learnsubs or sent
+  to viewers.
 - Source: `hf-audio/omniasr-ctc-300m-v2` at commit `fb9c4942543c9f3dbfa09df7d448618dd47cd1b5`,
   <https://huggingface.co/hf-audio/omniasr-ctc-300m-v2>, the transformers port of Meta's `omniASR_CTC_300M_v2` from
   Omnilingual ASR. Paper: arXiv:2511.09690, <https://arxiv.org/abs/2511.09690>.

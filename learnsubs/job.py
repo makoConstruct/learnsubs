@@ -167,9 +167,10 @@ def check_coverage(srt: Path, source: dict) -> None:
 
 
 # A word aligned with a score under UNWRITTEN (ctc/engine.py's HEARD) is one the aligner's model didn't itself write
-# where the word was put: it writes おとな for 大人, and nothing for cat-speech or a grunt. Their share is noted and
-# judges nothing: on four Japanese episodes (2026-11) it was 22 to 41% in subtitles that fit, and those words were as
-# near the transcriber's times as the ones scoring over 0.9.
+# where the word was put. Their share is noted and judges nothing. On 2026-11-16 Japanese was aligned by a model of
+# its own, which wrote おとな for 大人 and nothing for cat-speech or a grunt: on four Japanese episodes their share
+# was 22 to 41% in subtitles that fit, and those words were as near the transcriber's times as the ones scoring over
+# 0.9.
 UNWRITTEN = 0.1
 # Whether parts of supplied subtitles are for another cut (a warning, never a failure), from twelve films that fit and
 # the same made bad on purpose (2026-11-18: each film's cached emissions, its offsets estimated and lines aligned

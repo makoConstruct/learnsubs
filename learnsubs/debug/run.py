@@ -286,8 +286,9 @@ def audio_id(wav: Path) -> str:
 
 def carry_emissions(emissions: Path, d: Path) -> None:
     """The emissions computed before from this audio (emissions/emissions_*.pt) copied into `d`, dated ahead
-    (EMISSIONS_AHEAD_S) so that alignment takes them: align.py checks only that they are newer than the audio and for
-    the same columns, so they are kept by the audio they came from (audio_id)."""
+    (EMISSIONS_AHEAD_S) so that alignment takes them: align.emissions checks only that they are newer than the audio
+    and were made for the same columns, the same cut of the audio for the model and the same layout of the table, not
+    which audio they were made from, so they are kept by that audio (audio_id)."""
     ahead = time.time() + EMISSIONS_AHEAD_S
     for kept in emissions.glob("emissions_*.pt"):
         shutil.copyfile(kept, d / kept.name)
