@@ -160,8 +160,11 @@ class InputsTest(unittest.TestCase):
         tracks = {"audio": [track(0, "粤语") | {"original": False}, track(1, "国语") | {"original": False}],
                   "text": [track(0, "简体") | {"isForced": False, "supported": True},
                            track(1, "繁体") | {"isForced": False, "supported": True}]}
-        # Two audio languages and nothing known of the work: its Cantonese may be a dub.
-        self.assertTrue(choose(tracks, native="en", learning=None)["dub"])
+        # Cantonese and Mandarin audio and nothing known of the work: Chinese and Cantonese count as one language, so
+        # neither is judged a dub; with another language's audio as well (English), they are.
+        self.assertFalse(choose(tracks, native="en", learning=None)["dub"])
+        english = track(2, "English") | {"language": "eng", "original": False}
+        self.assertTrue(choose(tracks | {"audio": tracks["audio"] + [english]}, native="en", learning=None)["dub"])
         # Wikidata states Cantonese (P364 Q7033959, Yue Chinese): the Cantonese track is the original; Mandarin isn't.
         chosen = choose(tracks, native="en", learning=None, stated=["yue"])
         self.assertEqual((chosen["lang"]["value"], chosen["audioTrack"]["value"], chosen["dub"]), ("yue", 0, False))
