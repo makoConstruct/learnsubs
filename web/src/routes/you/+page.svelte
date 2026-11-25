@@ -126,8 +126,9 @@
 	}))
 		.sort((a, b) => a.site.localeCompare(b.site, displayLocales())));
 	const learning = $derived(ownFirstInOrder(learnables, SPOKEN, (o) => o.code));
-	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions), the browser's
-	// languages first in its order (Chinese's two together: ownFirst by language).
+	// Your own language: Chinese once for each of its scripts, as each has its own catalogue, and once for Taiwan's words
+	// (nativeOptions), the browser's languages first in its order (Chinese's three together: ownFirst by language). An
+	// option is passed to chooseNative whole, so Taiwan's sets the region with the script.
 	const natives = $derived((i18n.tag, nativeOptions()));
 	const native = $derived(ownFirst(natives, fromBrowser, (o) => o.code));
 	/** An option's label: its name in the site's language, then its own name, one name where the two differ only in case

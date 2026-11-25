@@ -1,13 +1,15 @@
 /** The viewer's languages, as BCP 47 primary subtags ('en', 'ja', …), set on /you and kept in this browser.
  * - native: what translations and glosses are written in. Until they choose, the first of the browser's preferred
  *   languages (Accept-Language / navigator.languages) that glosses can be written in.
+ * - the region whose words they read it in ('TW'), for a language with regions (languages.json `regions`: Chinese), or
+ *   none; until they choose, their browser's tag's (readerRegion).
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, chosenSpokenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isTranslationLanguage, langTag, languageName, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
+import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isRegion, isTranslationLanguage, langTag, languageName, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
 import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
-const NATIVE = 'native-language', LEARNING = 'learning-language';
+const NATIVE = 'native-language', LEARNING = 'learning-language', REGION = 'native-region', NO_REGION = 'none';
 
 /** The browser's preferred language tags as it gives them ('zh-TW', 'en-US'), most preferred first. */
 const browserTags = (): readonly string[] =>
@@ -36,6 +38,19 @@ export const nativeLanguage: { code: string; chosen: boolean } = $state({
 	chosen: !!stored && isTranslationLanguage(stored)
 });
 export const learningLanguage: { code: string | null } = $state({ code: storedLearning || null });
+/** What is kept under native-region: a region of some language (isRegion: 'TW'), or `none`; anything else is nothing. */
+const keptRegion = (value: string | null): string | null | undefined =>
+	value === NO_REGION ? null : value && LANGUAGES.some((code) => isRegion(code, value)) ? value : undefined;
+const regionChoice: { kept: string | null | undefined } = $state({ kept: keptRegion(read(REGION)) });
+/** The region whose words the viewer chose to read their language in ('TW'), null where they chose their language
+ * without one (an option of a script on /you), undefined where they chose neither and the browser's tag decides
+ * (readerRegion). Kept apart from the language: a viewer who picks another language and comes back has it again. */
+export const chosenRegion = () => regionChoice.kept;
+/** Keep a region, `null` for none, `undefined` to forget the choice and follow the browser. */
+export function setRegion(code: string | null | undefined) {
+	regionChoice.kept = code;
+	write(REGION, code === undefined ? null : code ?? NO_REGION);
+}
 
 export function setNativeLanguage(code: string) {
 	nativeLanguage.code = code;
@@ -44,18 +59,22 @@ export function setNativeLanguage(code: string) {
 }
 
 /** Whether the viewer chose their language, or, for one written in either Han script (Chinese, Cantonese: languages.ts
- * isChinese), the script they read it in: what resetNativeLanguage forgets. */
-export const nativeChosen = () => nativeLanguage.chosen || (isChinese(nativeLanguage.code) && !!chosenChineseScript());
+ * isChinese), the script they read it in, or, for one with regions, a region or none (chosenRegion): what
+ * resetNativeLanguage forgets. */
+export const nativeChosen = () => nativeLanguage.chosen || (isChinese(nativeLanguage.code) && !!chosenChineseScript())
+	|| (!!info(nativeLanguage.code)?.regions && chosenRegion() !== undefined);
 
 /** Forget the choice and follow the browser again; for a viewer whose language is written in either Han script, forget
- * the script they chose with it. Another viewer keeps the script they read Chinese films in. The script a film's spoken
- * Chinese line is drawn in (picked.svelte.ts chosenSpokenChineseScript) is no part of their language, and stays. */
+ * the script they chose with it, and for one whose language has regions, the region. Another viewer keeps the script
+ * they read Chinese films in, and the region. The script a film's spoken Chinese line is drawn in (picked.svelte.ts
+ * chosenSpokenChineseScript) is no part of their language, and stays. */
 export function resetNativeLanguage() {
 	const left = nativeLanguage.code;
 	nativeLanguage.code = fromBrowser();
 	nativeLanguage.chosen = false;
 	write(NATIVE, null);
 	if (isChinese(left)) setChineseScript(null);
+	if (info(left)?.regions) setRegion(undefined);
 }
 
 export function setLearningLanguage(code: string | null) {
@@ -71,12 +90,17 @@ export function setLearningLanguage(code: string | null) {
  * so what reads it follows either; the browser's tags are read as they are, as fromBrowser reads them. */
 export const readerScript = (): HanScript | null =>
 	chosenChineseScript() ?? readerScriptOf(nativeLanguage.code, browserTag(nativeLanguage.code));
-/** The region whose words the viewer reads their language in ('TW'), from their browser's tag for it (languages.ts
- * regionOfTag), else undefined: a gloss in that region's words is shown them first (learnsub/versions.ts
- * defaultTranslation). Reactive as readerScript is, through nativeLanguage. */
+/** The region whose words the viewer reads their language in ('TW'), else undefined: a gloss in that region's words is
+ * shown them first (learnsub/versions.ts defaultTranslation). The one they chose (chosenRegion), none where they chose
+ * none, else their browser's tag's for the language (languages.ts regionOfTag); in each case only a region of their
+ * language (isRegion) whose script they read (readerScript), since a gloss in a region's words is written in its
+ * script: a Taiwan reader who reads simplified characters reads the mainland gloss. So it is always the option /you
+ * shows selected (nativeOption). Reactive as readerScript is, through nativeLanguage, the choice and the script: the
+ * player's script switch changes it. */
 export const readerRegion = (): string | undefined => {
-	const tag = browserTag(nativeLanguage.code);
-	return tag && regionOfTag(tag);
+	const code = nativeLanguage.code, chosen = chosenRegion(), tag = browserTag(code);
+	const region = chosen === undefined ? tag && regionOfTag(tag) : chosen ?? undefined;
+	return region && isRegion(code, region) && info(code)!.regions![region].script === readerScript() ? region : undefined;
 };
 /** The script a film's spoken Chinese or Cantonese line is drawn in: the one the viewer chose for it (picked.svelte.ts
  * chosenSpokenChineseScript, the player's switch on such a film), else the reader's (readerScript), so a viewer who
@@ -132,27 +156,42 @@ export function spokenNames(code: string): { own: string; english: string; site:
 
 /** The choices of the viewer's own language on /you: one for each language, but one for each of its scripts where it
  * has a catalogue for a script (languages.json `catalogues`: Chinese, as 'zh-Hans' and 'zh-Hant'), so that choosing
- * one chooses the script too (picked.svelte.ts setChineseScript). Each named in the site's language (`site`:
- * languageName of its tag, 'Traditional Chinese' for 'zh-Hant') and by languageNames, in the site language's order of
- * `site`, a language's scripts together where the language's own site-language name would be, the script the browser's
- * tag reads first (languages.ts readerScriptOf: traditional for 'zh-TW', else simplified) ahead. The page puts the
- * browser's languages first (language-order.ts ownFirst by `code`), which takes a language's scripts together. */
-export function nativeOptions(): { value: string; code: string; script?: HanScript; site: string; own: string; english: string; ownKnown: boolean }[] {
+ * one chooses the script too (picked.svelte.ts setChineseScript), and after those one for each of its regions
+ * (`regions`: 'zh-Hant-TW', the region's script, then the region), which chooses the region with its script. Each
+ * named in the site's language (`site`: languageName of its tag, 'Traditional Chinese' for 'zh-Hant', 'Chinese
+ * (Traditional, Taiwan)' for 'zh-Hant-TW') and by languageNames, in the site language's order of `site`, a language's
+ * options together where the language's own site-language name would be, the one the browser's tag reads first
+ * (nativeOption with nothing kept: 'zh-Hant-TW' for 'zh-TW', 'zh-Hant' for 'zh-HK', else 'zh-Hans') ahead of the
+ * others in that order. The page puts the browser's languages first (language-order.ts ownFirst by `code`), which takes
+ * a language's options together. */
+export function nativeOptions(): { value: string; code: string; script?: HanScript; region?: string; site: string; own: string; english: string; ownKnown: boolean }[] {
 	return LANGUAGES.map((code) => ({ code, site: languageName(code) })).sort((a, b) => a.site.localeCompare(b.site, displayLocales()))
 		.flatMap(({ code, site }) => {
 			const l = info(code), scripts = l?.catalogues ? (l.scripts ?? []).filter((s): s is HanScript => HAN_SCRIPTS.includes(s as HanScript)) : [];
 			if (!scripts.length) return [{ value: code, code, site, ...languageNames(code) }];
-			const read = readerScriptOf(code, browserTag(code));
-			return [...scripts].sort((a, b) => Number(b === read) - Number(a === read))
-				.map((script) => ({ value: langTag(code, script), code, script, site: languageName(langTag(code, script)), ...languageNames(langTag(code, script)) }));
+			const named = (value: string) => ({ value, site: languageName(value), ...languageNames(value) });
+			const tag = browserTag(code), tagScript = readerScriptOf(code, tag), tagRegion = tag && regionOfTag(tag);
+			const read = langTag(code, tagScript) + (tagRegion && l!.regions![tagRegion].script === tagScript ? `-${tagRegion}` : '');
+			return [
+				...scripts.map((script) => ({ code, script, ...named(langTag(code, script)) })),
+				...Object.entries(l!.regions ?? {}).filter(([, r]) => scripts.includes(r.script as HanScript))
+					.map(([region, r]) => ({ code, script: r.script as HanScript, region, ...named(`${langTag(code, r.script)}-${region}`) }))
+			].sort((a, b) => Number(b.value === read) - Number(a.value === read));
 		});
 }
 /** The choice of nativeOptions the viewer's language is: for a language with a catalogue for a script, its option for
- * the script they read (readerScript). */
-export const nativeOption = () => (info(nativeLanguage.code)?.catalogues ? langTag(nativeLanguage.code, readerScript()) : nativeLanguage.code);
-/** Choose an option of nativeOptions: its language, and its script where it has one. Another language leaves the
- * chosen script alone (it still means something to a Cantonese reader). */
-export function chooseNative(option: { code: string; script?: HanScript }) {
+ * the region whose words they read (readerRegion) where there is one, else for the script they read (readerScript). */
+export const nativeOption = () => {
+	const code = nativeLanguage.code, region = readerRegion();
+	return info(code)?.catalogues ? langTag(code, readerScript()) + (region ? `-${region}` : '') : code;
+};
+/** Choose an option of nativeOptions: its language, and its script where it has one; a region's option its region, and
+ * a script's option of a language with regions none (chosenRegion null), so that a Taiwan browser's viewer who chooses
+ * 繁體中文 "Traditional Chinese" reads the mainland's words in it. Another language leaves the chosen script alone (it
+ * still means something to a Cantonese reader), and the region, which applies again if they come back. */
+export function chooseNative(option: { code: string; script?: HanScript; region?: string }) {
 	setNativeLanguage(option.code);
 	if (option.script) setChineseScript(option.script);
+	if (option.region) setRegion(option.region);
+	else if (option.script && info(option.code)?.regions) setRegion(null);
 }

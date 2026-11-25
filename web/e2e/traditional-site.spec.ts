@@ -28,7 +28,9 @@ async function navIn(page: Page, messages: Record<string, string>) {
 const drawnIn = (page: Page, script: 'Hans' | 'Hant') => expect(page.locator('body')).toHaveCSS('font-family', script === 'Hant' ? /^"Noto Sans TC", "PingFang TC"/ : /^"Noto Sans SC", "PingFang SC"/);
 /** /you's list of the viewer's own language: the one with Chinese in each script. */
 const nativeList = (page: Page) => page.locator('select:has(option[value="zh-Hans"])');
-const kept = (page: Page) => page.evaluate(() => ({ language: localStorage.getItem('native-language'), script: localStorage.getItem('chineseScript') }));
+const kept = (page: Page) => page.evaluate(() => ({ language: localStorage.getItem('native-language'), script: localStorage.getItem('chineseScript'), region: localStorage.getItem('native-region') }));
+/** What Intl names `tag` in `locale`, in the page's browser: the option for Taiwan's words is named so. */
+const intlName = (page: Page, locale: string, tag: string) => page.evaluate(([locale, tag]) => new Intl.DisplayNames([locale], { type: 'language' }).of(tag)!, [locale, tag]);
 /** The check box under /you's list of the viewer's own language: a Cantonese reader's script, a Serbian reader's Latin. */
 const nativeSwitch = (page: Page) => nativeList(page).locator('xpath=ancestor::section').locator('input[type=checkbox]');
 
@@ -51,6 +53,35 @@ test.describe('a browser that names Taiwan', () => {
 		await expect(page.getByRole('status').filter({ hasText: 'viewer@example.org' })).toBeVisible();
 		expect(asked).toEqual([expect.objectContaining({ email: 'viewer@example.org', locale: 'zh-Hant' })]);
 	});
+	test('has Taiwan\'s words selected on /you, and reads traditional without them once 繁體中文 is chosen', async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.goto(`${base()}/you`);
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
+		const list = nativeList(page);
+		// What the site already does for the browser, shown: Chinese in Taiwan's words, first as the one its tag reads, then
+		// the two scripts. Named by Intl for zh-Hant-TW, in the site's language (traditional Chinese), which is its own:
+		// 中文（繁體，台灣） "Chinese (Traditional, Taiwan)", one name.
+		await expect(list).toHaveValue('zh-Hant-TW');
+		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 3).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hant-TW', 'zh-Hans', 'zh-Hant']);
+		await expect(list.locator('option[value="zh-Hant-TW"]')).toHaveText(await intlName(page, 'zh-Hant', 'zh-Hant-TW'));
+		await expect(list.locator('option[value^="zh"]')).toHaveCount(3);
+		expect(await kept(page)).toEqual({ language: null, script: null, region: null });
+		await expect(page.getByText(traditional['site.you.fromBrowser'])).toBeVisible();
+		await list.selectOption('zh-Hant');
+		await expect(list).toHaveValue('zh-Hant');
+		expect(await kept(page)).toEqual({ language: 'zh', script: 'Hant', region: 'none' });
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');   // the site's catalogue is the same for both
+		await page.reload();
+		await expect(nativeList(page)).toHaveValue('zh-Hant');
+		await nativeList(page).selectOption('zh-Hant-TW');
+		expect(await kept(page)).toEqual({ language: 'zh', script: 'Hant', region: 'TW' });
+		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
+		await page.getByRole('button', { name: traditional['site.you.follow'], exact: true }).click();
+		await expect(nativeList(page)).toHaveValue('zh-Hant-TW');
+		expect(await kept(page)).toEqual({ language: null, script: null, region: null });
+		expect(errors).toEqual([]);
+	});
 });
 
 test.describe('a browser that names the mainland', () => {
@@ -69,12 +100,14 @@ test.describe('a browser that names the mainland', () => {
 		const list = nativeList(page);
 		await expect(list).toHaveValue('zh-Hans');
 		// Chinese in each script, named by Intl in the site's language (simplified Chinese) and in itself, one name where the
-		// two are the same: 简体中文 "Simplified Chinese"; 繁体中文 · 繁體中文 "Traditional Chinese", in each script. Both first,
-		// as the browser's language, the script its tag reads first ahead, then a separator; Cantonese, and the learning
-		// list's Chinese, once.
+		// two are the same: 简体中文 "Simplified Chinese"; 繁体中文 · 繁體中文 "Traditional Chinese", in each script; and in
+		// Taiwan's words, 中文（繁体，台湾） · 中文（繁體，台灣） "Chinese (Traditional, Taiwan)". All three first, as the
+		// browser's language, the script its tag reads first ahead, then a separator; Cantonese, and the learning list's
+		// Chinese, once.
 		await expect(list.locator('option[value="zh-Hans"]')).toHaveText('简体中文');
 		await expect(list.locator('option[value="zh-Hant"]')).toHaveText('繁体中文 · 繁體中文');
-		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 2).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hans', 'zh-Hant']);
+		await expect(list.locator('option[value="zh-Hant-TW"]')).toHaveText(`${await intlName(page, 'zh-Hans', 'zh-Hant-TW')} · ${await intlName(page, 'zh-Hant-TW', 'zh-Hant-TW')}`);
+		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 3).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hans', 'zh-Hant', 'zh-Hant-TW']);
 		await expect(list.locator('hr')).toHaveCount(1);
 		await expect(list.locator('option[value="zh"]')).toHaveCount(0);
 		await expect(list.locator('option[value="yue"]')).toHaveCount(1);
@@ -88,7 +121,7 @@ test.describe('a browser that names the mainland', () => {
 		await drawnIn(page, 'Hant');
 		await expect(page.getByRole('heading', { name: traditional['site.you.native'], exact: true })).toBeVisible();
 		expect(await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument)).toBe(true);   // no reload
-		expect(await kept(page)).toEqual({ language: 'zh', script: 'Hant' });
+		expect(await kept(page)).toEqual({ language: 'zh', script: 'Hant', region: 'none' });
 		await page.reload();
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
 		await expect(nativeList(page)).toHaveValue('zh-Hant');
@@ -97,20 +130,20 @@ test.describe('a browser that names the mainland', () => {
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
 		await expect(nativeList(page)).toHaveValue('zh-Hans');
 		await navIn(page, simplified);
-		expect(await kept(page)).toEqual({ language: null, script: null });
+		expect(await kept(page)).toEqual({ language: null, script: null, region: null });
 		expect(errors).toEqual([]);
 	});
 	test('who chose only the script, in the player, follows the browser back to simplified on /you', async ({ page }) => {
 		await page.addInitScript(() => localStorage.setItem('chineseScript', 'Hant'));
 		await page.goto(`${base()}/you`);
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
-		expect(await kept(page)).toEqual({ language: null, script: 'Hant' });
+		expect(await kept(page)).toEqual({ language: null, script: 'Hant', region: null });
 		await expect(page.getByText(traditional['site.you.chose'])).toBeVisible();
 		await page.getByRole('button', { name: traditional['site.you.follow'], exact: true }).click();
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
 		await expect(nativeList(page)).toHaveValue('zh-Hans');
 		await navIn(page, simplified);
-		expect(await kept(page)).toEqual({ language: null, script: null });
+		expect(await kept(page)).toEqual({ language: null, script: null, region: null });
 	});
 	test('has no script switch under the list on /you, which offers Chinese in each script', async ({ page }) => {
 		await page.goto(`${base()}/you`);
@@ -243,7 +276,7 @@ test.describe('a browser that names Cantonese in Hong Kong', () => {
 		expect(await page.evaluate(() => [localStorage.getItem('chineseScript'), localStorage.getItem('spokenChineseScript')])).toEqual(['Hans', null]);
 		await expect(html(page)).toHaveAttribute('lang', 'yue-Hant');   // Cantonese has one catalogue, written traditional
 		await box.check();
-		expect(await kept(page)).toEqual({ language: null, script: 'Hant' });
+		expect(await kept(page)).toEqual({ language: null, script: 'Hant', region: null });
 		expect(errors).toEqual([]);
 	});
 });

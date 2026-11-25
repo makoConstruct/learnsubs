@@ -121,23 +121,23 @@ describe('the script a viewer reads Chinese in', () => {
 		// The German viewer now reads Chinese, their browser's, in the script they kept: offered to follow it again.
 		expect(v.nativeChosen()).toBe(!!left);
 	});
-	it('is offered on /you as two Chinese, Cantonese once, and chosen with the language', async () => {
+	it('is offered on /you as two Chinese and Taiwan\'s, Cantonese once, and chosen with the language', async () => {
 		const kept: Record<string, string> = {};
 		const v = await viewer(['zh-TW'], kept), options = v.nativeOptions(), values = options.map((o) => o.value);
-		// Together, the script the browser's tag reads first (zh-TW: traditional).
-		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hant', 'zh-Hans']);
-		expect(values.indexOf('zh-Hans')).toBe(values.indexOf('zh-Hant') + 1);
+		// Together, the one the browser's tag reads first (zh-TW: traditional, in Taiwan's words), then the scripts.
+		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hant-TW', 'zh-Hans', 'zh-Hant']);
+		expect(values.indexOf('zh-Hant')).toBe(values.indexOf('zh-Hant-TW') + 2);
 		expect(values.filter((value) => value === 'yue')).toHaveLength(1);
-		expect(options).toHaveLength(v.LANGUAGES.length + 1);
+		expect(options).toHaveLength(v.LANGUAGES.length + 2);
 		expect(options.find((o) => o.value === 'zh-Hant')).toMatchObject({ code: 'zh', script: 'Hant', site: 'Traditional Chinese', english: 'Traditional Chinese' });
-		expect(v.nativeOption()).toBe('zh-Hant');   // from the browser's tag, before anything is kept
+		expect(v.nativeOption()).toBe('zh-Hant-TW');   // from the browser's tag, before anything is kept
 		expect(kept).toEqual({});
 		v.chooseNative(options.find((o) => o.value === 'zh-Hans')!);
 		expect(v.nativeOption()).toBe('zh-Hans');
-		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hans' });
+		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hans', 'native-region': 'none' });
 		v.chooseNative(options.find((o) => o.value === 'yue')!);   // a language without catalogues leaves the script alone
 		expect(v.nativeOption()).toBe('yue');
-		expect(kept).toEqual({ 'native-language': 'yue', chineseScript: 'Hans' });
+		expect(kept).toEqual({ 'native-language': 'yue', chineseScript: 'Hans', 'native-region': 'none' });
 	});
 	it('is offered on /you with the two Chinese in the order of a browser that names no script', async () => {
 		const values = (await viewer(['en-US'])).nativeOptions().map((o) => o.value);
@@ -147,12 +147,13 @@ describe('the script a viewer reads Chinese in', () => {
 		const v = await viewer(['en-US']);
 		v.setDisplayLocale(locale);
 		const options = v.nativeOptions(), at = (value: string) => options.findIndex((o) => o.value === value);
-		// Each option is named in the site's language first, and the list runs in that language's order, Chinese's two
+		// Each option is named in the site's language first, and the list runs in that language's order, Chinese's three
 		// options standing as one where Chinese's name would be.
 		const names = options.filter((o) => !o.script).map((o) => o.site);
 		expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, v.displayLocales())));
 		expect(at('zh-Hant')).toBe(at('zh-Hans') + 1);
-		const before = options[at('zh-Hans') - 1], after = options[at('zh-Hant') + 1], chinese = new Intl.DisplayNames(locale, { type: 'language' }).of('zh')!;
+		expect(at('zh-Hant-TW')).toBe(at('zh-Hant') + 1);
+		const before = options[at('zh-Hans') - 1], after = options[at('zh-Hant-TW') + 1], chinese = new Intl.DisplayNames(locale, { type: 'language' }).of('zh')!;
 		expect(before.site.localeCompare(chinese, v.displayLocales())).toBeLessThanOrEqual(0);
 		expect(after.site.localeCompare(chinese, v.displayLocales())).toBeGreaterThanOrEqual(0);
 		expect(options.find((o) => o.value === 'de')!.site).toBe(new Intl.DisplayNames(locale, { type: 'language' }).of('de'));
@@ -164,7 +165,7 @@ describe('the script a viewer reads Chinese in', () => {
 		expect(order().indexOf('de')).toBeLessThan(order().indexOf('en'));   // Deutsch, Englisch
 	});
 	it.each([
-		[['zh-TW', 'en-US'], ['zh-Hant', 'zh-Hans', 'en']], [['de', 'zh'], ['de', 'zh-Hans', 'zh-Hant']], [['en-GB', 'en-US'], ['en']],
+		[['zh-TW', 'en-US'], ['zh-Hant-TW', 'zh-Hans', 'zh-Hant', 'en']], [['de', 'zh'], ['de', 'zh-Hans', 'zh-Hant', 'zh-Hant-TW']], [['en-GB', 'en-US'], ['en']],
 	])('is offered on /you with a browser\'s languages first, in its order: %j', async (languages, first) => {
 		const v = await viewer(languages), options = v.nativeOptions(), split = ownFirst(options, v.browserLanguages(), (o) => o.code);
 		expect(split.first.map((o) => o.value)).toEqual(first);
@@ -252,5 +253,109 @@ describe('the region a viewer reads their language\'s words in', () => {
 		const v = await viewer(['zh-Hant', 'zh-TW']);
 		expect(v.browserTag('zh')).toBe('zh-Hant');
 		expect(v.readerRegion()).toBeUndefined();
+	});	// The three states kept under native-region (a region, none, nothing), with the script each browser reads by, for a
+	// viewer whose language is Chinese from the browser: the region counts only where they read its script.
+	it.each([
+		['zh-TW', undefined, undefined, 'TW', 'zh-Hant-TW'],
+		['zh-TW', 'none', undefined, undefined, 'zh-Hant'],
+		['zh-TW', undefined, 'Hans', undefined, 'zh-Hans'],
+		['zh-CN', undefined, undefined, undefined, 'zh-Hans'],
+		['zh-CN', 'TW', undefined, undefined, 'zh-Hans'],   // reads simplified
+		['zh-CN', 'TW', 'Hant', 'TW', 'zh-Hant-TW'],
+		['zh-HK', undefined, undefined, undefined, 'zh-Hant'],
+		['zh-TW', 'XX', undefined, 'TW', 'zh-Hant-TW'],   // junk reads as nothing kept
+	] as const)('is, for a %s browser keeping region %s and script %s, %s, the profile showing %s', async (browser, region, script, read, option) => {
+		const v = await viewer([browser], { ...(region && { 'native-region': region }), ...(script && { chineseScript: script }) });
+		expect(v.nativeLanguage.code).toBe('zh');
+		expect(v.readerRegion()).toBe(read);
+		expect(v.nativeOption()).toBe(option);
+	});
+	it('reads junk as nothing kept', async () => {
+		expect((await viewer(['zh-TW'], { 'native-region': 'XX' })).chosenRegion()).toBeUndefined();
+		expect((await viewer(['zh-TW'], { 'native-region': 'tw' })).chosenRegion()).toBeUndefined();
+		expect((await viewer(['zh-TW'], { 'native-region': '' })).chosenRegion()).toBeUndefined();
+		expect((await viewer(['zh-TW'], { 'native-region': 'none' })).chosenRegion()).toBeNull();
+		expect((await viewer(['zh-TW'], { 'native-region': 'TW' })).chosenRegion()).toBe('TW');
+	});
+	it('is none for a viewer whose language has no regions, whatever is kept', async () => {
+		expect((await viewer(['en-US'], { 'native-region': 'TW' })).readerRegion()).toBeUndefined();
+		expect((await viewer(['zh-TW'], { 'native-language': 'en', 'native-region': 'TW' })).readerRegion()).toBeUndefined();
+	});
+	it('follows the reader\'s script: dropped while it is simplified, back when traditional, kept or from the browser', async () => {
+		const browser = await viewer(['zh-TW']);
+		browser.setChineseScript('Hans');   // the player's switch on a film in another language
+		expect([browser.readerRegion(), browser.nativeOption()]).toEqual([undefined, 'zh-Hans']);
+		browser.setChineseScript('Hant');
+		expect([browser.readerRegion(), browser.nativeOption()]).toEqual(['TW', 'zh-Hant-TW']);
+		const kept: Record<string, string> = { 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'TW' };
+		const chosen = await viewer(['zh-CN'], kept);
+		expect(chosen.readerRegion()).toBe('TW');
+		chosen.setChineseScript('Hans');
+		expect(chosen.readerRegion()).toBeUndefined();
+		chosen.setChineseScript('Hant');
+		expect(chosen.readerRegion()).toBe('TW');
+		expect(kept['native-region']).toBe('TW');
+	});
+	it('is offered on /you as a third Chinese, after the two scripts, named by Intl', async () => {
+		const v = await viewer(['en-US']), options = v.nativeOptions(), values = options.map((o) => o.value);
+		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hans', 'zh-Hant', 'zh-Hant-TW']);
+		expect(values.indexOf('zh-Hant-TW')).toBe(values.indexOf('zh-Hans') + 2);
+		expect(options).toHaveLength(v.LANGUAGES.length + 2);
+		// Intl's names for the tag, in Node as in Chromium: 中文（繁體，台灣） "Chinese (Traditional, Taiwan)".
+		expect(options.find((o) => o.value === 'zh-Hant-TW')).toEqual({ value: 'zh-Hant-TW', code: 'zh', script: 'Hant', region: 'TW',
+			site: 'Chinese (Traditional, Taiwan)', own: '中文（繁體，台灣）', english: 'Chinese (Traditional, Taiwan)', ownKnown: true });
+		expect(options.find((o) => o.value === 'zh-Hant')!.region).toBeUndefined();
+	});
+	it.each([
+		[['zh-TW'], ['zh-Hant-TW', 'zh-Hans', 'zh-Hant']], [['zh-HK'], ['zh-Hant', 'zh-Hans', 'zh-Hant-TW']],
+		[['zh-CN'], ['zh-Hans', 'zh-Hant', 'zh-Hant-TW']], [['en-US'], ['zh-Hans', 'zh-Hant', 'zh-Hant-TW']],
+	])('is offered on /you to a browser that prefers %j with the one its tag reads first, then the scripts, then the region', async (languages, chinese) => {
+		const v = await viewer(languages), values = v.nativeOptions().map((o) => o.value), at = values.indexOf(chinese[0]);
+		expect(values.slice(at, at + 3)).toEqual(chinese);
+	});
+	it('is chosen on /you with its script, and none with a script alone; another language leaves it', async () => {
+		const kept: Record<string, string> = {};
+		const v = await viewer(['zh-CN'], kept), option = (value: string) => v.nativeOptions().find((o) => o.value === value)!;
+		v.chooseNative(option('zh-Hant-TW'));
+		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'TW' });
+		expect([v.chosenRegion(), v.readerRegion(), v.nativeOption()]).toEqual(['TW', 'TW', 'zh-Hant-TW']);
+		v.chooseNative(option('de'));
+		expect(kept).toEqual({ 'native-language': 'de', chineseScript: 'Hant', 'native-region': 'TW' });
+		expect(v.readerRegion()).toBeUndefined();
+		v.setNativeLanguage('zh');   // back to Chinese: the kept region is in force again
+		expect(v.readerRegion()).toBe('TW');
+		v.chooseNative(option('zh-Hant'));
+		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'none' });
+		expect([v.chosenRegion(), v.readerRegion(), v.nativeOption()]).toEqual([null, undefined, 'zh-Hant']);
+		v.chooseNative(option('zh-Hans'));
+		expect(kept['native-region']).toBe('none');
+	});
+	it('chosen as none keeps a Taiwan browser\'s Chinese without it', async () => {
+		const kept: Record<string, string> = {};
+		const v = await viewer(['zh-TW'], kept);
+		v.chooseNative(v.nativeOptions().find((o) => o.value === 'zh-Hant')!);
+		expect(kept).toEqual({ 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'none' });
+		expect([v.readerRegion(), v.nativeOption()]).toEqual([undefined, 'zh-Hant']);
+	});
+	it('is a choice /you offers to forget, and is forgotten with Chinese when the viewer follows the browser again', async () => {
+		for (const region of ['TW', 'none']) {
+			const kept: Record<string, string> = { 'native-region': region };
+			const v = await viewer(['zh-TW'], kept);
+			expect(v.nativeChosen()).toBe(true);
+			v.resetNativeLanguage();
+			expect(kept).toEqual({});
+			expect(v.chosenRegion()).toBeUndefined();
+			expect(v.nativeChosen()).toBe(false);
+			expect(v.readerRegion()).toBe('TW');   // the browser's again
+		}
+		expect((await viewer(['en-US'], { 'native-region': 'TW' })).nativeChosen()).toBe(false);   // not for a language without regions
+	});
+	it('is kept when a viewer whose language has no regions follows the browser again', async () => {
+		const kept: Record<string, string> = { 'native-language': 'en', 'native-region': 'none' };
+		const v = await viewer(['zh-TW'], kept);
+		v.resetNativeLanguage();
+		expect(kept).toEqual({ 'native-region': 'none' });
+		expect(v.readerRegion()).toBeUndefined();
+		expect(v.nativeChosen()).toBe(true);   // Chinese, the browser's, without Taiwan's words: offered to follow it again
 	});
 });
