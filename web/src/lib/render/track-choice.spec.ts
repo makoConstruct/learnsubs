@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPOKEN } from '../languages';
-import { audioTitle, audioTrackLanguage, reportedAudioLanguage, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { readFileSync } from 'node:fs';
+import { audioFits, audioTitle, audioTrackLanguage, reportedAudioLanguage, saysOnlyChinese, type AudioChoice, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -27,12 +28,13 @@ describe('embedded track defaults', () => {
 	});
 	it('makes a dual-audio release in the language that is not the viewer\'s own, unless a preferred one is there', () => {
 		const spoken = ['en', 'ja', 'fr'] as const;
-		expect(defaultSpoken(['eng', 'jpn'], spoken, [], 'en')).toBe('ja');
-		expect(defaultSpoken(['jpn', 'eng'], spoken, [], 'ja')).toBe('en');
-		expect(defaultSpoken(['eng'], spoken, [], 'en')).toBe('en');
-		expect(defaultSpoken(['eng', 'jpn', 'fre'], spoken, ['fr'], 'en')).toBe('fr');
-		expect(defaultSpoken(['eng', 'jpn'], spoken, ['en'], 'en')).toBe('en');
-		expect(defaultSpoken(['und', 'kor'], spoken, [], 'en')).toBeNull();
+		const tracks = (...tags: string[]) => tags.map((language, i) => ({ number: i + 1, language }));
+		expect(defaultSpoken(tracks('eng', 'jpn'), spoken, [], 'en')).toBe('ja');
+		expect(defaultSpoken(tracks('jpn', 'eng'), spoken, [], 'ja')).toBe('en');
+		expect(defaultSpoken(tracks('eng'), spoken, [], 'en')).toBe('en');
+		expect(defaultSpoken(tracks('eng', 'jpn', 'fre'), spoken, ['fr'], 'en')).toBe('fr');
+		expect(defaultSpoken(tracks('eng', 'jpn'), spoken, ['en'], 'en')).toBe('en');
+		expect(defaultSpoken(tracks('und', 'kor'), spoken, [], 'en')).toBeNull();
 	});
 	it('prefers English dialogue over default signs/songs, forced and SDH', () => {
 		const partial = track(1, 'eng', 'Signs & Songs', { isDefault: true });
@@ -596,6 +598,74 @@ describe('an audio track tagged only Chinese, by its title', () => {
 		expect(choose(audio).lang.value).toBe('yue');
 		expect(choose(audio).dub).toBe(false); // no originals known
 		expect(choose([...audio, { number: 3, language: 'en', name: '' }]).dub).toBe(true); // English audio too: either could be the dub
+	});
+});
+
+describe('an audio track that says only Chinese (design part 1)', () => {
+	// Hong Kong files often tag Cantonese audio only "Chinese" (chi). `only` says nothing more; `mandarin` and `cantonese`
+	// name their variety by their titles, 国语 "Mandarin" and 粤语 "Cantonese".
+	const only: AudioChoice = { number: 1, language: 'chi' }, mandarin: AudioChoice = { number: 2, language: 'chi', name: '国语' };
+	const cantonese: AudioChoice = { number: 3, language: 'chi', name: '粤语' };
+	const spoken = ['zh', 'yue', 'ja', 'en'];
+	type Row = { audio: AudioChoice[]; learning: string | null; preferred?: string[]; native?: string; lang: string; rule: string; track: number };
+	const rows: Row[] = [
+		{ audio: [only], learning: 'yue', lang: 'yue', rule: 'chinese-learning', track: 1 },
+		{ audio: [only], learning: 'zh', lang: 'zh', rule: 'learning', track: 1 },
+		{ audio: [only], learning: 'ja', lang: 'zh', rule: 'first-foreign', track: 1 },
+		{ audio: [only], learning: null, lang: 'zh', rule: 'first-foreign', track: 1 },
+		{ audio: [only], learning: null, preferred: ['yue'], lang: 'yue', rule: 'series', track: 1 },
+		{ audio: [only], learning: 'yue', preferred: ['zh'], lang: 'zh', rule: 'series', track: 1 },
+		{ audio: [only], learning: null, preferred: ['zh', 'yue'], lang: 'zh', rule: 'series', track: 1 },
+		{ audio: [mandarin, only], learning: 'yue', lang: 'yue', rule: 'chinese-learning', track: 1 },
+		{ audio: [only, mandarin], learning: 'yue', lang: 'yue', rule: 'chinese-learning', track: 1 },
+		// Mandarin chosen: the track that names it, whatever the order.
+		{ audio: [mandarin, only], learning: null, lang: 'zh', rule: 'first-foreign', track: 2 },
+		{ audio: [only, mandarin], learning: null, lang: 'zh', rule: 'first-foreign', track: 2 },
+		{ audio: [only, cantonese], learning: 'yue', lang: 'yue', rule: 'learning', track: 3 },
+		{ audio: [only], native: 'zh', learning: 'yue', lang: 'yue', rule: 'chinese-learning', track: 1 },
+	];
+	const label = (r: Row) => `[${r.audio.map((a) => a === only ? 'only' : a === mandarin ? 'mandarin' : 'cantonese').join(', ')}]`
+		+ `${r.native ? `, native ${r.native}` : ''}, learning ${r.learning}${r.preferred ? `, series [${r.preferred}]` : ''}`;
+	for (const r of rows) it(`${label(r)}: ${r.lang} by ${r.rule}, on track ${r.track}`, () => {
+		const c = chooseTracks({ audio: r.audio, text: [], spoken, native: r.native ?? 'en', learning: r.learning, preferred: r.preferred });
+		expect(c.lang).toMatchObject({ value: r.lang, rule: r.rule });
+		expect(c.audioTrack.value).toBe(r.track);
+	});
+	it('fits a Chinese spoken language, and no other, while a track that names its variety fits that one alone', () => {
+		expect([saysOnlyChinese(only), saysOnlyChinese(mandarin), saysOnlyChinese(cantonese), saysOnlyChinese({ language: 'cmn' })]).toEqual([true, false, false, false]);
+		expect(audioFits(only, 'yue')).toBe(true);
+		expect(audioFits(only, 'zh')).toBe(true);
+		expect(audioFits(only, 'ja')).toBe(false);
+		expect(audioFits(mandarin, 'yue')).toBe(false);
+		expect(audioFits(mandarin, 'zh')).toBe(true);
+		expect(audioFits(cantonese, 'yue')).toBe(true);
+	});
+	it('reads a Chinese variety from the language registry, never as the literal Cantonese code', () => {
+		// A variety added to the registry later (isChinese) is read as Cantonese is: no rule names 'yue' itself.
+		const source = readFileSync(new URL('./track-choice.ts', import.meta.url), 'utf8');
+		for (const name of ['defaultSpoken', 'chooseTracks', 'saysOnlyChinese', 'audioFits']) {
+			const start = source.indexOf(`export function ${name}`);
+			expect(start, name).toBeGreaterThanOrEqual(0);
+			const body = source.slice(start, source.indexOf('\n}\n', start));
+			expect(body, name).not.toMatch(/['"`]yue['"`]/);
+		}
+	});
+	it('says so in the debugger\'s notes', () => {
+		const c = chooseTracks({ audio: [only, mandarin], text: [], spoken, native: 'en', learning: 'yue' });
+		expect(c.lang.considered.find((x) => x.number === 1)!.note).toBe('says only Chinese');
+		expect(c.audioTrack.considered.find((x) => x.number === 1)!.note).toBe('says only Chinese');
+		expect(c.lang.considered.find((x) => x.number === 2)!.note).toBe('in zh');
+	});
+	it('leaves a language the viewer gave as it is', () => {
+		const c = chooseTracks({ audio: [only], text: [], spoken, native: 'en', learning: 'yue', lang: 'ja' });
+		expect(c.lang).toMatchObject({ value: 'ja', rule: 'given' });
+		expect(c.audioTrack).toMatchObject({ value: 1, rule: 'first' });
+	});
+	it('lets a series claim it for its variety only where the series is not also in Mandarin, before the learner', () => {
+		const choose = (preferred: string[], learning: string | null) => chooseTracks({ audio: [only], text: [], spoken, native: 'en', learning, preferred }).lang;
+		expect(choose(['yue', 'zh'], null)).toMatchObject({ value: 'zh', rule: 'series' }); // a series with zh reads it as zh
+		expect(choose(['yue'], 'zh')).toMatchObject({ value: 'yue', rule: 'series' });
+		expect(choose(['ja', 'yue'], null)).toMatchObject({ value: 'yue', rule: 'series' }); // no Japanese track: the series' variety
 	});
 });
 

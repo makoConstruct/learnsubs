@@ -39,9 +39,13 @@ function film(info: TestInfo, name: string, audio: Track[], subs: (Track & { lin
 	return path;
 }
 
-/** /get in English for a viewer learning nothing in particular, with `path` dropped on it, once its form shows. */
-async function drop(page: Page, path: string, timeout = 30_000) {
-	await page.addInitScript(() => { localStorage.setItem('native-language', 'en'); localStorage.removeItem('learning-language'); });
+/** /get in English for a viewer learning nothing in particular (or `learning`), with `path` dropped on it, once its form
+ * shows. */
+async function drop(page: Page, path: string, timeout = 30_000, learning: string | null = null) {
+	await page.addInitScript((learning) => {
+		localStorage.setItem('native-language', 'en');
+		if (learning) localStorage.setItem('learning-language', learning); else localStorage.removeItem('learning-language');
+	}, learning);
 	await page.goto(`${base()}/get`);
 	await page.locator('input[type=file]').first().setInputFiles(path);
 	await expect(page.locator('#lang')).toBeVisible({ timeout });
@@ -123,6 +127,33 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await textsRead(page);
 		await expect(page.locator('#subs-src')).toHaveValue('none');
 		await expect(page.locator('#subs-tr')).toHaveValue('none'); // Cantonese, so not a translation of it either
+	});
+
+	test('D: audio that says only Chinese is Cantonese for a learner of Cantonese and Mandarin for anyone else, and the form says the audio doesn\'t tell', async ({ page }, info) => {
+		const path = film(info, 'only-chinese', [{ language: 'chi' }], [{ language: 'eng', line: ENGLISH }]);
+		const caution = page.getByText('The audio doesn\'t say which language is spoken. Choose it.');
+		await drop(page, path, 30_000, 'yue');
+		await expect(page.locator('#lang')).toHaveValue('yue');
+		await expect(caution).toBeVisible();
+		// Mandarin and Cantonese head the list, above its separator.
+		const first = await page.locator('#lang').evaluate((s: HTMLSelectElement) => {
+			const hr = s.querySelector('hr');
+			return hr ? [...s.options].filter((o) => o.compareDocumentPosition(hr) & Node.DOCUMENT_POSITION_FOLLOWING).map((o) => o.value) : [];
+		});
+		expect(first.sort()).toEqual(['yue', 'zh']);
+		// Choosing from the list removes the caution, and the track, which fits either, stays.
+		const track = await page.locator('#audio').inputValue();
+		await page.locator('#lang').selectOption('zh');
+		await expect(caution).toBeHidden();
+		await expect(page.locator('#audio')).toHaveValue(track);
+		await page.locator('#lang').selectOption('yue');
+		await expect(page.locator('#audio')).toHaveValue(track);
+		await expect(page.locator('#lang')).toHaveValue('yue');
+
+		// Anyone else gets Mandarin, as before, with the same caution.
+		await drop(page, path);
+		await expect(page.locator('#lang')).toHaveValue('zh');
+		await expect(caution).toBeVisible();
 	});
 
 	test('an English film is as before: its one titled track shows no title, and its own track as translation selects no language', async ({ page }, info) => {

@@ -93,13 +93,21 @@ export function defaultAudio(tracks: readonly TrackChoice[], language: string | 
 	});
 }
 
-/** The language a learnsub would be made in, from the audio tracks' language tags: the first of `preferred` (a series'
- * languages, then the one the viewer is learning) that a track is in, else the first of `spoken` the tracks are in other
- * than the viewer's own (`native`; a dual-audio release's dub in their own language is not what they came to learn),
- * else their own. Null when no track is in one of `spoken`. */
-export function defaultSpoken<L extends string>(audio: readonly string[], spoken: readonly L[], preferred: readonly L[], native: string): L | null {
-	const tagged = audio.map((a) => spoken.find((l) => normalizeLanguage(a) === l)).filter((l): l is L => !!l);
-	return preferred.find((l) => tagged.includes(l)) ?? tagged.find((l) => l !== native) ?? tagged[0] ?? null;
+/** The language a learnsub would be made in, from the audio tracks (audioIn: their tags, read with their titles where a
+ * tag says only Chinese): the first of `preferred` (a series' languages), then `learning` (the one the viewer is
+ * learning), that a track is in, else the first of `spoken` the tracks are in other than the viewer's own (`native`; a
+ * dual-audio release's dub in their own language is not what they came to learn), else their own. Null when no track is
+ * in one of `spoken`. A Chinese variety (isChinese, not Mandarin's `zh`: Cantonese today, any added later) that no
+ * track is in claims a track that says only Chinese (saysOnlyChinese), as Hong Kong files tag their Cantonese audio: a
+ * series' variety where the series is not also in `zh` (one that is reads the track as `zh`, as before), else the
+ * learner's (design part 1). Anyone else reads such a track as `zh`. */
+export function defaultSpoken<L extends string>(audio: readonly AudioChoice[], spoken: readonly L[], preferred: readonly L[], native: string, learning: L | null = null): L | null {
+	const tagged = audio.map((a) => spoken.find((l) => audioIn(a) === l)).filter((l): l is L => !!l);
+	const unsaid = audio.some(saysOnlyChinese), seriesInZh = preferred.some((l) => l === 'zh');
+	const claims = (l: L, bySeries: boolean) => unsaid && l !== 'zh' && isChinese(l) && !(bySeries && seriesInZh);
+	return preferred.find((l) => tagged.includes(l) || claims(l, true))
+		?? (learning && (tagged.includes(learning) || claims(learning, false)) ? learning : undefined)
+		?? tagged.find((l) => l !== native) ?? tagged[0] ?? null;
 }
 
 /** The fullest track in `language` (the viewer's own, for translations), or null; of equal Chinese tracks, the one in
@@ -393,12 +401,34 @@ const UNTAGGED = ['', ...NO_LANGUAGE_CODES];
  * untagged track's tag as it is ('und', ''), so that it is in no language and only the one being learned claims it; a
  * tagged one's audioTrackLanguage, its title read when the tag says only Chinese. */
 export const audioIn = (a: AudioChoice) => { const code = normalizeLanguage(a.language); return UNTAGGED.includes(code) ? code : audioTrackLanguage(a); };
+/** Whether an audio track says only Chinese: read as `zh` (audioIn) while neither its tag (`cmn`) nor its title
+ * (namedVariety) names Mandarin or Cantonese, as reportedAudioLanguage reports it. Hong Kong files often tag their
+ * Cantonese audio so, so such a track may be either (design part 1). */
+export function saysOnlyChinese(a: { language: string; name?: string }): boolean {
+	return reportedAudioLanguage(a) === 'zh';
+}
+/** Whether audio track `a` can be the audio of a learnsub in `lang`: it is in it (audioIn), or it says only Chinese and
+ * `lang` is a Chinese spoken language (isChinese), which the tag does not contradict. chooseTracks and the Get page's
+ * handlers read a track's fit by this; media/compatibility.ts languagesAgree likewise lets a recording reported as plain
+ * Chinese be Cantonese. */
+export function audioFits(a: AudioChoice, lang: string): boolean {
+	return audioIn(a) === lang || (saysOnlyChinese(a) && isChinese(lang));
+}
+/** The audio track for `lang`: the first in it whose tag or title names it, else the first that fits it (audioFits): a
+ * track that says only Chinese comes after any that names the variety, Mandarin or Cantonese, whatever their order. */
+export function audioFor<A extends AudioChoice>(audio: readonly A[], lang: string): A | undefined {
+	return audio.find((a) => audioIn(a) === lang && !saysOnlyChinese(a)) ?? audio.find((a) => audioFits(a, lang));
+}
 /** The debugger's note on an audio track's language: where its title, not its tag, gave it, it says so. */
 const audioNote = (a: AudioChoice, language: string) => language === normalizeLanguage(a.language) ? '' : ', by its title';
+/** The debugger's note on a track that says only Chinese (saysOnlyChinese), in place of its language. */
+const ONLY_CHINESE = 'says only Chinese';
 
 /** The Get page's defaults, in the order it takes them: the spoken language (defaultSpoken; untagged audio leaves it to
- * the one being learned), the audio track (the first in that language, else the first), then chooseSubtitles. Each
- * decision says which rule made it and what it looked at. */
+ * the one being learned), the audio track (audioFor: the first in that language, a track that says only Chinese after
+ * any that names the variety; else the first), then chooseSubtitles. Each decision says which rule made it and what it
+ * looked at: the spoken language's rule is 'chinese-learning' where the learner's Chinese variety claimed a track that
+ * says only Chinese, and 'series' also where a series' variety did. */
 export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDecisions<L> {
 	const { audio, spoken, native } = input, preferred = input.preferred ?? [];
 	const learning = spoken.find((l) => l === input.learning);
@@ -406,23 +436,25 @@ export function chooseTracks<L extends string>(input: ChoiceInput<L>): TrackDeci
 	function spokenLanguage(): Decision<L | null> {
 		const considered = audio.map((a) => {
 			const code = audioIn(a);
-			return { number: a.number, score: null, note: UNTAGGED.includes(code) ? 'untagged'
+			return { number: a.number, score: null, note: UNTAGGED.includes(code) ? 'untagged' : saysOnlyChinese(a) ? ONLY_CHINESE
 				: (spoken.includes(code as L) ? `in ${code}` : `in ${code}, not a spoken language`) + audioNote(a, code) };
 		});
-		const tagged = defaultSpoken(audio.map(audioIn), spoken, [...preferred, ...(learning ? [learning] : [])], native);
+		const tagged = defaultSpoken(audio, spoken, preferred, native, learning ?? null);
 		if (tagged) {
-			const rule = preferred.includes(tagged) ? 'series' : tagged === learning ? 'learning' : tagged !== native ? 'first-foreign' : 'native';
+			const rule = preferred.includes(tagged) ? 'series'
+				: tagged === learning ? (audio.some((a) => audioIn(a) === tagged) ? 'learning' : 'chinese-learning')
+				: tagged !== native ? 'first-foreign' : 'native';
 			return { value: tagged, rule, considered };
 		}
 		const untagged = !audio.some((a) => !UNTAGGED.includes(normalizeLanguage(a.language)));
 		return untagged && learning ? { value: learning, rule: 'untagged-learning', considered } : { value: null, rule: 'none', considered };
 	}
 	const spokenIn = lang.value;
-	const inLanguage = audio.find((a) => !!spokenIn && audioIn(a) === spokenIn);
+	const inLanguage = spokenIn ? audioFor(audio, spokenIn) : undefined;
 	const audioTrack: Decision<number | null> = {
 		value: (inLanguage ?? audio[0])?.number ?? null,
 		rule: inLanguage ? 'in-language' : audio.length ? 'first' : 'none',
-		considered: audio.map((a) => { const code = audioIn(a); return { number: a.number, score: null, note: `in ${code || 'und'}${audioNote(a, code)}` }; }),
+		considered: audio.map((a) => { const code = audioIn(a); return { number: a.number, score: null, note: saysOnlyChinese(a) ? ONLY_CHINESE : `in ${code || 'und'}${audioNote(a, code)}` }; }),
 	};
 	return { lang, audioTrack, ...chooseSubtitles({ ...input, lang: spokenIn }) };
 }

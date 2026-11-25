@@ -24,8 +24,8 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, fitsAsTranslation, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { audioFits, audioFor, audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
+	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -52,7 +52,11 @@
 	import { streamSummary } from '#lib/report/streams.ts';
 
 	const spokenNames = $derived((i18n.tag, spokenList(SPOKEN, 'disjunction')));
-	const spokenOptions = $derived((i18n.tag, [...SPOKEN]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
+	/** `codes` as groups for a long list: those `first` holds, then a separator, then the rest, each in the order given; a
+	 * group that would be empty is left out, and with it the separator. The design's part 5 gives every long list this
+	 * shape; this one is local until a shared helper does it for them all. */
+	const firstThen = (codes: readonly string[], first: (code: string) => boolean): string[][] =>
+		[codes.filter(first), codes.filter((code) => !first(code))].filter((group) => group.length);
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
@@ -117,6 +121,20 @@
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
+	// The rule that took `lang` with the file's defaults (track-choice.ts chooseTracks), and whether the viewer has chosen
+	// from the spoken-language list since: together they say whether the audio left the language a guess (cautioned).
+	let langRule = $state(''), langTouched = $state(false);
+	const chosenAudio = $derived(audio.find((a) => a.number === audioTrack));
+	// The audio chosen says only Chinese, so may be Mandarin or Cantonese (design part 1): the Chinese spoken languages
+	// head the list, and until the viewer chooses, or a series said which, the language is cautioned as unknown.
+	const unsaid = $derived(!!chosenAudio && saysOnlyChinese(chosenAudio));
+	const langUnknown = $derived(!lang || unsaid && !langTouched && langRule !== 'series' && !makingFor);
+	/** The spoken languages for the list, by the name it shows (spokenName) in the site's language; the Chinese ones first
+	 * while the audio chosen says only Chinese. */
+	const spokenOptions = $derived.by(() => {
+		const byName = (i18n.tag, [...SPOKEN]).sort((a, b) => spokenName(a).localeCompare(spokenName(b), displayLocales()));
+		return unsaid ? firstThen(byName, isChinese) : [byName];
+	});
 	// A match's record can reach `found` before its answer reaches the check, which stays to go to the entry.
 	let matchAssessing = $state(false);
 	let view = $derived(
@@ -246,8 +264,7 @@
 		untrack(() => {
 			if (defaultsFor?.file === file && defaultsFor.seriesId === context.id) return;
 			defaultsFor = { file, seriesId: context.id };
-			lang = spokenDefault(context.languages.filter(isSpoken));
-			pickDefaults();
+			takeDefaults(context.languages.filter(isSpoken));
 			trackStartedFor = null;
 		});
 	});
@@ -291,8 +308,7 @@
 			// Container title tags, cleaned like a filename; one stands in for the title when the filename has none.
 			taggedTitles = [...new Set(tags.map(t => guessTitleText(t).title).filter(t => t && t !== guessedTitle))];
 			if (!guessedTitle && taggedTitles.length) guessedTitle = taggedTitles.shift()!;
-			lang = spokenDefault();
-			pickDefaults();
+			takeDefaults();
 		} catch (err) {
 			// A file that can't be read (moved, or no longer readable) goes back to the drop zone, with why.
 			if (picked.file === f) {
@@ -360,11 +376,14 @@
 		}
 		beforeRow = null; makingFor = null; separateFor = null;
 	}
-	/** What the audio tracks say is spoken (a series' languages first, then the language the viewer is learning, then the
-	 * tracks' own order, their own language last); else, when they don't say, the language the viewer is learning; else
-	 * nothing, and the viewer chooses. */
-	function spokenDefault(preferred: SpokenLanguage[] = []): SpokenLanguage | null {
-		return chooseTracks({ ...choiceInput(), preferred }).lang.value;
+	/** The file's defaults, as on arrival: what the audio tracks say is spoken (a series' languages first, then the language
+	 * the viewer is learning, then the tracks' own order, their own language last; a track that says only Chinese is the
+	 * series' or learner's Chinese variety); else, when they don't say, the language the viewer is learning; else nothing,
+	 * and the viewer chooses. Then the track and subtitles for it (pickDefaults). The viewer hasn't chosen the language. */
+	function takeDefaults(preferred: SpokenLanguage[] = []) {
+		const decided = chooseTracks({ ...choiceInput(), preferred }).lang;
+		lang = decided.value; langRule = decided.rule; langTouched = false;
+		pickDefaults();
 	}
 	function pickDefaults() {
 		audioTrack = chooseTracks({ ...choiceInput(), lang }).audioTrack.value ?? 0;
@@ -410,16 +429,20 @@
 		if (!trChosen) pickTranslation();
 	}
 	/** The track chosen: its language (audioIn: its tag, read with its title where the tag says only Chinese), if a spoken
-	 * one, is what's spoken. An untagged track leaves the language. */
+	 * one, is what's spoken, unless the language chosen fits it already (audioFits: a track that says only Chinese leaves
+	 * Mandarin or Cantonese as it is). An untagged track leaves the language. */
 	function followTrack() {
 		const current = audio.find((a) => a.number === audioTrack), language = current ? audioIn(current) : '';
+		if (current && lang && audioFits(current, lang)) return;
 		if (isSpoken(language) && language !== lang) { lang = language; pickSubtitles(); }
 	}
-	/** The language chosen: a track in it, if the file has one and this isn't one. Otherwise the track stays, as when the
-	 * viewer is correcting a mis-tagged one. */
+	/** The language chosen from the list: the track stays if it fits it (audioFits: a track that says only Chinese fits
+	 * Mandarin and Cantonese), else the one for it (audioFor: the first that names it, else the first that fits), if the
+	 * file has one. Otherwise the track stays, as when the viewer is correcting a mis-tagged one. */
 	function followLanguage() {
-		const inLang = (a: AudioTrack) => audioIn(a) === lang, current = audio.find((a) => a.number === audioTrack);
-		if (lang && !(current && inLang(current))) audioTrack = audio.find(inLang)?.number ?? audioTrack;
+		langTouched = true;
+		const current = audio.find((a) => a.number === audioTrack);
+		if (lang && !(current && audioFits(current, lang))) audioTrack = audioFor(audio, lang)?.number ?? audioTrack;
 		pickSubtitles();
 	}
 	/** The translation subtitles' language: the viewer's choice, else what the track's tag or name, a file's name or the
@@ -653,7 +676,7 @@
 {#snippet languageSelect(id: string)}
 	<select {id} bind:value={lang} onchange={followLanguage} disabled={!!makingFor} class:needs={!lang} aria-invalid={!lang}>
 		{#if !lang}<option value={null}>{t('make.get.choose')}</option>{/if}
-		{#each spokenOptions as code (code)}<option value={code}>{spokenName(code)}</option>{/each}
+		{#each spokenOptions as group, i (group[0])}{#if i}<hr />{/if}{#each group as code (code)}<option value={code}>{spokenName(code)}</option>{/each}{/each}
 	</select>
 {/snippet}
 {#snippet audioSelect(id: string)}
@@ -744,7 +767,7 @@
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
 			{@render languageSelect('lang')}
-			{#if !lang}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.languageUnknown')}</span>{/if}
+			{#if langUnknown}<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.languageUnknown')}</span>{/if}
 		</span>
 		<label class="dt" for="audio">{t('make.get.audio')}</label>
 		<span class="dd">
