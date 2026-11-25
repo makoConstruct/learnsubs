@@ -438,9 +438,9 @@ test('a track with no dialogue once signs and furigana are out can\'t be chosen,
 	await page.getByRole('radio', { name: 'Film', exact: true }).check();
 	await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
 	const spoken = page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
-	await expect(spoken.locator('option[value="t5"]')).toHaveText('#5 · jpn · Japanese · 0 lines · not a full dialogue track');
+	await expect(spoken.locator('option[value="t5"]')).toHaveText('#5 · Japanese · Japanese · 0 lines · not a full dialogue track');
 	await expect(spoken.locator('option[value="t5"]')).toBeDisabled();
-	await expect(spoken.locator('option[value="t3"]')).toHaveText('#3 · eng · Dialogue (geckyzz) · 1 lines');
+	await expect(spoken.locator('option[value="t3"]')).toHaveText('#3 · English · Dialogue (geckyzz) · 1 lines');
 	// Chosen anyway, as the spoken language's only plainly named track: it says what it holds, and Start waits for
 	// another choice.
 	await expect(spoken).toHaveValue('t5');
@@ -937,7 +937,7 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await expect(makeFromSubtitles(page)).toHaveCount(0);
   await expect(page.locator('.better-version .version-rows')).toHaveCount(1);
   expect(await rowIds(page)).toEqual(['t3', 'file']);
-  await expect(row(page, 't3')).toHaveText('#3 · jpn · Japanese');
+  await expect(row(page, 't3')).toHaveText('#3 · Japanese · Japanese');
   await expect(row(page, 't3')).not.toHaveClass(/\balt\b/);
   await expect(page.locator('.version-rows [data-level]')).toHaveCount(0); // no mark on what isn't made yet
   await expect(page.getByRole('link', { name: 'Watch it' })).toHaveClass(/\balt\b/);

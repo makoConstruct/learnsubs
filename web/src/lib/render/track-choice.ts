@@ -1,4 +1,4 @@
-import { holdsName, info, isChinese, isOriginalLanguage, languageFromName, languageNames, NO_LANGUAGE_CODES, normalizeLanguage, primarySubtag, scriptOfTag, statedLanguage } from '../languages';
+import { holdsName, info, isChinese, isOriginalLanguage, isSpoken, languageFromName, languageName, languageNames, NO_LANGUAGE_CODES, normalizeLanguage, primarySubtag, scriptOfTag, spokenName, statedLanguage } from '../languages';
 import type { HanScript } from '../learnsub/v3';
 /** Embedded metadata wins; names fill missing language tags and distinguish full dialogue from partial tracks. */
 export type TrackChoice = Readonly<{
@@ -418,6 +418,15 @@ export function audioFits(a: AudioChoice, lang: string): boolean {
  * track that says only Chinese comes after any that names the variety, Mandarin or Cantonese, whatever their order. */
 export function audioFor<A extends AudioChoice>(audio: readonly A[], lang: string): A | undefined {
 	return audio.find((a) => audioIn(a) === lang && !saysOnlyChinese(a)) ?? audio.find((a) => audioFits(a, lang));
+}
+/** An audio track's language as the Get page's track list names it, by what the track says it is, in the site's
+ * language (design part 2): a track that says only Chinese (saysOnlyChinese) is "Chinese" (languageName), all the file
+ * says; any other in a spoken language (audioIn: a tag `cmn`, or a title 国语 "Mandarin" on a Chinese tag, reads as
+ * `zh`, a title 粤语 "Cantonese" as Cantonese) is that language's short spoken name ("Mandarin", spokenName); any other
+ * tag is its languageName ("Unknown language" for none). */
+export function audioName(a: AudioChoice): string {
+	const code = audioIn(a);
+	return saysOnlyChinese(a) ? languageName('zh') : isSpoken(code) ? spokenName(code, 'short') : languageName(normalizeLanguage(a.language) || 'und');
 }
 /** The debugger's note on an audio track's language: where its title, not its tag, gave it, it says so. */
 const audioNote = (a: AudioChoice, language: string) => language === normalizeLanguage(a.language) ? '' : ', by its title';

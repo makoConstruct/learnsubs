@@ -1457,7 +1457,7 @@ test('through the notice\'s button, in one visit: Get a learnsub opens on the sa
 	await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // a new version, in the family
 	const spoken = page.getByRole('combobox', { name: 'French subtitles', exact: true });
 	await expect(spoken).toHaveValue('t3'); // after the picture and the sound
-	expect(await spoken.evaluate((s: HTMLSelectElement) => s.selectedOptions[0].textContent)).toMatch(/^#3 · fra · French\b/);
+	expect(await spoken.evaluate((s: HTMLSelectElement) => s.selectedOptions[0].textContent)).toMatch(/^#3 · French · French\b/);
 	expect(await calls(page, 'jobs:create')).toEqual([]); // nothing starts by itself
 });
 

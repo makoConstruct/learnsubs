@@ -61,8 +61,8 @@ async function lastDanceDefaults(page: Page) {
 	await expect(page.locator('#lang')).toHaveValue('yue');
 	const audio = await page.locator('#audio option').allTextContents();
 	expect(audio).toHaveLength(2);
-	expect(audio[0]).toMatch(/ · 粤语$/); // "Cantonese"
-	expect(audio[1]).toMatch(/ · 国语$/); // "Mandarin"
+	expect(audio[0]).toMatch(/^#\d+ · Cantonese · .* · 粤语$/); // "Cantonese": named by its title, which is shown
+	expect(audio[1]).toMatch(/^#\d+ · Mandarin · .* · 国语$/); // "Mandarin"
 	await expect(page.locator('#audio')).toHaveValue((await page.locator('#audio option').first().getAttribute('value'))!);
 	await expect(page.locator('#subs-src')).toHaveValue('none');
 	expect(await selected(page, 'subs-tr')).toContain('繁体'); // "traditional"
@@ -135,6 +135,7 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await drop(page, path, 30_000, 'yue');
 		await expect(page.locator('#lang')).toHaveValue('yue');
 		await expect(caution).toBeVisible();
+		expect(await page.locator('#audio option').allTextContents()).toEqual([expect.stringMatching(/^#\d+ · Chinese · \d+ ch$/)]); // all it says
 		// Mandarin and Cantonese head the list, above its separator.
 		const first = await page.locator('#lang').evaluate((s: HTMLSelectElement) => {
 			const hr = s.querySelector('hr');
@@ -161,7 +162,7 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await drop(page, path);
 		await textsRead(page);
 		await expect(page.locator('#lang')).toHaveValue('en');
-		expect(await page.locator('#audio option').allTextContents()).toEqual([expect.not.stringContaining('English')]);
+		expect(await page.locator('#audio option').allTextContents()).toEqual([expect.stringMatching(/^#\d+ · English · \d+ ch$/)]); // no title
 		const value = (await page.locator('#subs-src option[value^="t"]').first().getAttribute('value'))!;
 		await expect(page.locator('#subs-src')).toHaveValue(value);
 		await page.locator('#subs-tr').selectOption(value);

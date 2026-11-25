@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPOKEN } from '../languages';
 import { readFileSync } from 'node:fs';
-import { audioFits, audioTitle, audioTrackLanguage, reportedAudioLanguage, saysOnlyChinese, type AudioChoice, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { audioFits, audioName, audioTitle, audioTrackLanguage, reportedAudioLanguage, saysOnlyChinese, type AudioChoice, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -666,6 +666,23 @@ describe('an audio track that says only Chinese (design part 1)', () => {
 		expect(choose(['yue', 'zh'], null)).toMatchObject({ value: 'zh', rule: 'series' }); // a series with zh reads it as zh
 		expect(choose(['yue'], 'zh')).toMatchObject({ value: 'yue', rule: 'series' });
 		expect(choose(['ja', 'yue'], null)).toMatchObject({ value: 'yue', rule: 'series' }); // no Japanese track: the series' variety
+	});
+});
+
+describe('an audio track\'s language on the Get page (design part 2)', () => {
+	it('is named by what the track says it is, not by its tag', () => {
+		const name = (language: string, name = '') => audioName({ number: 1, language, name });
+		expect(name('chi', '粤语')).toBe('Cantonese');  // "Cantonese"
+		expect(name('chi', '国语')).toBe('Mandarin');   // "Mandarin"
+		expect(name('cmn')).toBe('Mandarin');
+		expect(name('chi')).toBe('Chinese');            // says only Chinese: all the file says
+		expect(name('zh-Hant')).toBe('Chinese');
+		expect(name('yue')).toBe('Cantonese');
+		expect(name('eng', 'English')).toBe('English');
+		expect(name('jpn')).toBe('Japanese');
+		expect(name('und', '粤语')).toBe('Unknown language');
+		expect(name('')).toBe('Unknown language');
+		expect(name('ell')).toBe('Greek');             // a language not spoken on the site: its own name
 	});
 });
 

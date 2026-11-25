@@ -24,7 +24,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { audioFits, audioFor, audioIn, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
+	import { audioFits, audioFor, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
 	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -458,7 +458,12 @@
 	});
 	const translationLanguages = $derived((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
 
-	const trackLabel = (track: MkvSubTrack) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
+	/** A subtitle track's label, its language named by what the track is (design part 2): as its text was read, where that
+	 * decides between Chinese and Cantonese (textChoices, trackLanguage), else as its tag or name says, not the raw tag. */
+	const trackLabel = (track: MkvSubTrack) => {
+		const choice = textChoices.find((c) => c.number === track.number) ?? { ...track, name: track.name ?? '' };
+		return t('make.get.track', { number: track.number, language: languageName(trackLanguage(choice)), name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
+	};
 	const subValue = (s: SubSource) => (s.kind === 'track' ? `t${s.number}` : s.kind === 'file' ? 'file' : 'none');
 	const setSub = (side: 'src' | 'tr', v: string) => {
 		const s: SubSource = v.startsWith('t') ? { kind: 'track', number: +v.slice(1) } : { kind: 'none' };
@@ -681,7 +686,7 @@
 {/snippet}
 {#snippet audioSelect(id: string)}
 	<select {id} bind:value={audioTrack} onchange={followTrack} disabled={!!makingFor}>
-		{#each audio as a (a.number)}{@const title = audioTitle(a, audio)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: a.language, channels: a.channels })}{title ? ` · ${title}` : ''}</option>{/each}
+		{#each audio as a (a.number)}{@const title = audioTitle(a, audio)}<option value={a.number}>{t('make.get.audioTrack', { number: a.number, language: audioName(a), channels: a.channels })}{title ? ` · ${title}` : ''}</option>{/each}
 	</select>
 {/snippet}
 
