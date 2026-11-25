@@ -190,6 +190,17 @@ UNWRITTEN = 0.1
 # Underground Mossad (46% before their cue). Against other speech, fit and confidence fail the job.
 MIN_LOCAL_FIT = 0.4
 MAX_BEFORE_CUE = 0.4
+# Whether supplied subtitles are for other speech (check_alignment fails the job when both are missed, with
+# ENOUGH_LINES lines or more judged):
+# - MIN_FIT: the share of judged lines whose own shift is within 0.3 s of their neighbours' (estimate_offsets'
+#   within_0.3s).
+# - MIN_CONFIDENCE: the mean score of the aligned words. Set on 14 films (2026-11-25, with the spec that renormalises):
+#   as they are, 0.575 (Replay E01) to 0.929 (a TEDx talk in Russian); another film's or episode's subtitles on a film's
+#   audio, 0.047 (Link Click S01E02's on S01E01), 0.094 (Korean), 0.208 (Alice and Steve S01E02's on S01E01), 0.308
+#   (Hebrew) and 0.340 (Russian), all with under 22% of their lines fitting. 0.46 is midway between 0.575 and 0.340.
+#   At 0.30, the floor before it, the Hebrew and Russian ones passed with only the local-fit warning.
+MIN_FIT = 0.25
+MIN_CONFIDENCE = 0.46
 
 
 def check_alignment(result: dict) -> str | None:
@@ -202,11 +213,10 @@ def check_alignment(result: dict) -> str | None:
     if not scores or "within_0.3s" not in stats:
         return None
     fit, confidence = stats["within_0.3s"], sum(scores) / len(scores)
-    min_fit, min_confidence = 0.25, 0.30
     applies = stats.get("cues_used", 0) >= ENOUGH_LINES
     # Each beside its own threshold; they apply with ENOUGH_LINES lines or more used, and fail the job when both fail.
-    for check, value, threshold in (("alignment.fit", fit, min_fit),
-                                    ("alignment.confidence", confidence, min_confidence)):
+    for check, value, threshold in (("alignment.fit", fit, MIN_FIT),
+                                    ("alignment.confidence", confidence, MIN_CONFIDENCE)):
         trace.note("check", name=check, value=value, op=">=", threshold=threshold, applies=applies,
                    **{"pass": value >= threshold})
     trace.note("check", name="alignment.unwritten", value=sum(s < UNWRITTEN for s in scores) / len(scores), op="",
@@ -220,7 +230,7 @@ def check_alignment(result: dict) -> str | None:
         before = guard["before_cue"] / guard["lines"]
         trace.note("check", name="alignment.before_cue", value=before, op="<=", threshold=MAX_BEFORE_CUE,
                    applies=judged, **{"pass": before <= MAX_BEFORE_CUE})
-    if applies and fit < min_fit and confidence < min_confidence:
+    if applies and fit < MIN_FIT and confidence < MIN_CONFIDENCE:
         raise Refused("subsMismatch", f"these subtitles don't match the audio: only {fit:.0%} of their lines fit their "
                       f"speech and its words were recognised with {confidence:.2f} confidence; they may be for another "
                       "cut or episode")

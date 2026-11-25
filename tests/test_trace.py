@@ -312,6 +312,15 @@ class CheckTest(unittest.TestCase):
                          [("alignment.fit", False, False), ("alignment.confidence", False, False),
                           ("alignment.unwritten", True, False), ("alignment.local_fit", False, False)])
 
+    def test_the_floors_are_what_the_checks_trace(self):
+        d = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        result = {"offset_stats": {"within_0.3s": 0.9, "cues_used": 30}, "cues": [{"words": [{"score": 0.8}]}] * 30}
+        with trace.recording(d):
+            job.check_alignment(result)
+        checks = {c["name"]: c for c in records(d, "check")}
+        self.assertEqual(checks["alignment.fit"]["threshold"], job.MIN_FIT)
+        self.assertEqual(checks["alignment.confidence"]["threshold"], job.MIN_CONFIDENCE)
+
     def test_the_share_of_words_the_model_did_not_write_is_a_number_that_never_fails(self):
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
         result = {"offset_stats": {"within_0.3s": 0.9, "cues_used": 30},

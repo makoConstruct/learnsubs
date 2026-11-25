@@ -830,6 +830,20 @@ class OwnShiftTest(unittest.TestCase):
             if heard:
                 self.assertAlmostEqual(shift, 0.25, delta=0.15)
 
+    def test_a_line_whose_best_word_scores_just_under_heard_is_unheard(self):
+        # One line alone at 5 s, every letter on its path at p: its best word scores p.
+        words = cue("bad", "cog")
+        span, peaks, _ = spoken(250, words)
+        for p, left_out in ((0.09, {0: "unheard"}), (0.1, {})):
+            with self.subTest(p=p):
+                em = film(500, [span], peaks)
+                for f, tok in peaks.items():
+                    em[f, tok] = math.log(p)
+                cues_words = [((span[0] * FRAME_S + 0.15, span[1] * FRAME_S - 0.15), cue("bad", "cog"))]
+                _, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
+                self.assertEqual(stats["cues_used"], 1)
+                self.assertEqual(stats["left_out"], left_out)
+
     def test_a_line_too_short_for_its_tokens_or_too_near_the_start_is_not_judged(self):
         em = EngineTest.quiet(None, 500, {})
         self.assertIsNone(aligner().own_shift(em, FRAME_S, 4.0, 4.12, cue("badcoghen"), SHIFTS))

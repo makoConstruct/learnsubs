@@ -31,7 +31,12 @@ PLATEAU = 0.5
 # A word scoring this or more is one the model itself wrote where the word was put (its score is the mean of its
 # tokens' probabilities there). It says whose the audio is, not how good the time is: on four episodes words under
 # 0.01 were as near the transcriber's times as words over 0.9. From 0.05 to 0.3 the lines held (align_lines) were the
-# same but one.
+# same but one. Checked with the spec that renormalises on 14 films (2026-11-25): 86.1 to 99.8% of a film's words score
+# 0.1 or more. With each line given the text of the line 7 places on, 63 to 67% of words still score it in English, 66
+# to 72% in Russian, 75 to 78% in Hebrew, 17 to 26% in Korean, 12 to 13% in Chinese and 17 to 29% in Japanese, where
+# the aligner before it gave 27% (English), 63% (Russian), 71% (Hebrew), 72% (Korean) and 48% (Chinese) on the same
+# test: wrong text is heard about as often as before in the alphabetic languages (more in English), far less in
+# Chinese, Japanese and Korean. At 0.1, 0.2 and 0.3 no film's word or line starts moved by more than half a point.
 HEARD = 0.1
 BEFORE_S = 0.05  # a line starts before its cue when its first word does by more than this
 # The stretch of judged lines over which estimate_offsets' within_0.3s_least is taken. A part of a file for another

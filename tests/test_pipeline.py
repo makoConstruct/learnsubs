@@ -1468,10 +1468,21 @@ class AlignmentGateTest(unittest.TestCase):
                                                 r"they may be for another cut or episode$"):
             job.check_alignment(self.result(138, 0.18, 0.22))
 
+    def test_check_alignment_refuses_low_fit_and_low_confidence(self):
+        # Both floors missed: refused. Either one met: not (at most the local-fit warning).
+        enough = ingest.ENOUGH_LINES
+        with self.assertRaises(report.Refused) as caught:
+            job.check_alignment(self.result(enough, 0.2, 0.45))
+        self.assertEqual(caught.exception.code, "subsMismatch")
+        job.check_alignment(self.result(enough, 0.2, 0.47))
+        job.check_alignment(self.result(enough, 0.3, 0.45))
+        self.assertLess(0.2, job.MIN_FIT)
+        self.assertLess(0.45, job.MIN_CONFIDENCE)
+
     def test_loosely_matching_subtitles_pass(self):
         for within, score in ((0.38, 0.52),  # an English dub against subtitles translated from the original
                               (0.32, 0.242),  # a dub slice whose subtitles mismatch: the AND keeps it
-                              (0.18, 0.31), (0.25, 0.22), (0.66, 0.57), (0.72, 0.62)):
+                              (0.18, 0.47), (0.25, 0.22), (0.66, 0.57), (0.72, 0.62)):
             with self.subTest(within=within, score=score):
                 job.check_alignment(self.result(138, within, score))
 

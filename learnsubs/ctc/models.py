@@ -66,8 +66,15 @@ REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
               # of silence either side of what it hears.
               chunk_s=5.0, context_s=2.0, pad_s=0.5, marker="pieces-2"),
     # Meta's Omnilingual ASR CTC 300M (v2), from its official safetensors. Reached by force only until its gates pass.
-    # Pieces as the spike ran it; the tail as the spike's ends2.py set it (an 80 ms tail put stored word ends within
-    # 100 ms at or above production's on 11 of 14 films).
+    # Pieces as the spike ran it. On 14 films (2026-11-25):
+    # - low_conf: 0 to 12.2% of a film's lines have a mean word score under it, 5.2% on average (the separation retry
+    #   is off unless asked for).
+    # - wide: with it a line of two Han, kana or Hangul characters is judged, and each film has at least as many judged
+    #   lines as with the aligner before it (Link Click S01E01 436 against 409, Ghost in the Shell S01E01 262 against
+    #   200, Replay E01 243 against 241); with 1.0 the Japanese film has 217.
+    # - tail_s: the last words of lines end within 100 ms of the transcriber's ends 73 to 98% of the time on 13 of the
+    #   films, where the aligner before it had 38 to 91%; stored word ends are within 100 ms as often as before, or
+    #   more, on 11 films, and no more than 1.2 points less on the rest.
     ModelSpec("omniasr-300m-v2", "hf-audio/omniasr-ctc-300m-v2", "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
               "apache-2.0", commercial=True, blank=0, stream="written", min_tokens=8, low_conf=0.15, outputs=10288,
               layout="omniasr", renorm=True, tail_s=0.08, wide=3.0),
