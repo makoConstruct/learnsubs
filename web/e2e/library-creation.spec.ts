@@ -643,6 +643,20 @@ test.describe('a dual-audio file known for one track', () => {
   expect(calls.find((c: any) => c.name === 'jobs:start').args.key).toBe(args.key);
  });
 
+ test.describe('for a Taiwan reader', () => {
+  test.use({ locale: 'zh-TW' });
+  test('another version is glossed in Taiwan\'s words as a new film is, said on the form and sent with the entry', async ({ page }) => {
+   await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
+   await dual(known(1))({ page });
+   await makeAnother(page).click();
+   const { gloss } = await glossNames(page, 'zh', 'TW');
+   await expect(page.getByRole('link', { name: gloss, exact: true })).toHaveAttribute('href', '/you');
+   await form(page).click();
+   await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+   expect((await creates(page))[0]).toMatchObject({ entryId: 'entry-7', target: 'zh', targetRegion: 'TW' });
+  });
+ });
+
  test('an exact file with no offset sends 0, and asks for no reference', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
   await dual(known(1))({ page });
@@ -1264,6 +1278,38 @@ test.describe('a German-speaking viewer', () => {
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
   await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ target: 'de', trLanguage: 'it' });
+ });
+});
+
+/** Intl's names in the site's language, as the form gives them: of `native`, and of its gloss in `region`'s words. */
+const glossNames = (page: Page, native: string, region?: string) => page.evaluate(async ([native, region]) => {
+ const { displayLocales } = await import('/src/lib/languages.ts'), names = new Intl.DisplayNames(displayLocales(), { type: 'language' });
+ return { language: names.of(native)!, gloss: names.of(region ? `${native}-${region}` : native)! };
+}, [native, region] as const);
+
+// A new learnsub's gloss is in the words of the region the viewer reads their language in (Taiwan's, of Chinese), named
+// so on the form, where the subtitles it stands in for are named by language alone, and sent so to jobs:create.
+for (const reader of [
+ { name: 'a zh-TW browser that chose nothing', locale: 'zh-TW', kept: {}, native: 'zh', region: 'TW' },
+ { name: 'an en-US browser that chose Chinese in Taiwan\'s wording', locale: 'en-US', kept: { 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'TW' }, native: 'zh', region: 'TW' },
+ { name: 'a zh-TW browser that chose traditional Chinese without a region', locale: 'zh-TW', kept: { 'native-language': 'zh', chineseScript: 'Hant', 'native-region': 'none' }, native: 'zh' },
+ { name: 'an en-US browser', locale: 'en-US', kept: {}, native: 'en' }
+] as { name: string; locale: string; kept: Record<string, string>; native: string; region?: string }[]) test.describe(`a new learnsub for ${reader.name}`, () => {
+ test.use({ locale: reader.locale });
+ test(reader.region ? 'is glossed in the region\'s words, said on the form and sent' : 'is glossed in the language\'s own words, and sends no region', async ({ page }) => {
+  await page.addInitScript((kept) => { for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value); Object.assign(window, { failReference: true }); }, reader.kept);
+  await page.reload();
+  const { language, gloss } = await glossNames(page, reader.native, reader.region);
+  if (reader.region) expect(gloss).not.toBe(language);
+  await expect(page.getByText(`Since no ${language} subtitles were provided, we'll generate a gloss (a very literal translation) in ${gloss}.`)).toBeVisible();
+  await expect(page.getByRole('link', { name: gloss, exact: true })).toHaveAttribute('href', '/you');
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const args = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args);
+  expect(args).toMatchObject({ target: reader.native, ...(reader.region && { targetRegion: reader.region }) });
+  if (!reader.region) expect(args).not.toHaveProperty('targetRegion');
  });
 });
 

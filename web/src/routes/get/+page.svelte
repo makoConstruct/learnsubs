@@ -25,8 +25,8 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, repeatsLanguage, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
-	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
+	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isRegion, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { learningLanguage, nativeLanguage, ownLanguages, readerRegion } from '#lib/native-language.svelte.ts';
 	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
@@ -564,7 +564,10 @@
 		const sources = { src: srcSubs, tr: trSubs };
 		const shown = offer.data; // what Start was pressed on
 		const topUpKey = crypto.randomUUID(), choice = shown?.kind === 'credit' ? topUpChoice : null; // one top-up for this press of Start
-		const target = nativeLanguage.code, translationLanguage = trLanguage;
+		// The gloss's language and the region in whose words it is made, read once as Make is pressed, as the gloss row names
+		// them then: everything below sends these, so what is made is what was said. Only a region of the language, since
+		// jobs.create refuses any other, and would after the top-up.
+		const target = nativeLanguage.code, region = readerRegion(), targetRegion = region && isRegion(target, region) ? region : undefined, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = ''; declined = false;
 		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
@@ -631,7 +634,7 @@
 				fp, size: file.size, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, formatVersion: LAYERS_VERSION,
 				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
-				target, ...(sources.tr.kind !== 'none' && { trLanguage: translationLanguage }),
+				target, ...(targetRegion && { targetRegion }), ...(sources.tr.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
 			madeJob = jobId;
@@ -834,7 +837,7 @@
 		{#if trSubs.kind === 'none' || trLanguage !== nativeLanguage.code}
 			<span class="dt">{t('make.get.gloss')}</span>
 			{@const [glossBefore, glossAfter] = tAround('make.get.glossExplain', 'link', { language: languageName(nativeLanguage.code) })}
-			<span class="dd">{glossBefore}<a href="/you">{languageName(nativeLanguage.code)}</a>{glossAfter}</span>
+			<span class="dd">{glossBefore}<a href="/you">{languageName(nativeLanguage.code, readerRegion())}</a>{glossAfter}</span>
 		{/if}
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{t('make.get.imageSubs', { n: subTracks.length - textTracks.length })}</span>
