@@ -33,15 +33,16 @@ gives no word times, are timed by the aligner below.
 Supplied native subtitles are aligned by one CTC model for every spoken language, Meta's Omnilingual ASR 300M CTC model
 (`omniasr-300m-v2` in `learnsubs/ctc/models.py`; weights `hf-audio/omniasr-ctc-300m-v2`, Apache-2.0, pinned by commit
 and read from their safetensors), on a Modal T4 GPU: run `uv run modal setup` once, and add a payment method on
-modal.com (needed for GPUs). What a movie costs on the GPU with it is measured after its first GPU run; with MMS,
-the aligner before it, it was about 2 cents. It deploys with the pipeline as the Modal app `learnsubs-ctc`
-(`./deploy pipeline`, or CI). `--local` runs it in-process on the CPU instead (about 16 times real time on an Apple
-M4's CPU: 121 s for a 32-minute episode). It writes native-script characters and takes no language hint, so each word is given to it as
-written (`Word.written`: lowercased, numbers spelled out, letters and marks only; Japanese with its readings and a kana
-fallback), and a character its vocabulary lacks is timed from the audio as any letter. No other model is registered
-and nothing chooses one: MMS (CC-BY-NC-4.0 weights, not for commercial use) and `reazon-ja` were removed on
-2026-11-25, with `--model`, `LEARNSUBS_ALIGNER` and the list of languages whose aligner was non-commercial; see
-[Language support](docs/language-support.md) for what was measured.
+modal.com (needed for GPUs). What a movie costs on the GPU with it is measured after its first GPU run; with MMS, the
+aligner before it, it was about 2 cents. It deploys with the pipeline as the Modal app `learnsubs-ctc`
+(`./deploy pipeline`, or CI). `--local` runs it in-process on the CPU instead (about 16 times real time on an Apple M4's
+CPU: 121 s for a 32-minute episode). It writes native-script characters and takes no language hint, so each word is
+given to it as written (`Word.written`: lowercased, numbers spelled out, letters and marks only, with digits no speller
+wrote out and an apostrophe inside a word; Japanese with its readings and a kana fallback), and a character its
+vocabulary lacks is timed from the audio as any letter. No other model is registered and nothing chooses one: MMS
+(CC-BY-NC-4.0 weights, not for commercial use) and `reazon-ja` were removed on 2026-11-25, with `--model`,
+`LEARNSUBS_ALIGNER` and the list of languages whose aligner was non-commercial; see [Language
+support](docs/language-support.md) for what was measured.
 
 ## Sources (`sections.json`)
 

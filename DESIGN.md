@@ -321,7 +321,8 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
   only those scores 0.0. With a tenth of the words hidden from the model this way, 84.6% (Alice and Steve S01E01),
   93.3% (Link Click S01E01) and 92.9% (Sebasi Talk) of their starts were within 100 ms of the transcriber's, where the
   same words unhidden were 94.9, 94.0 and 97.9%, and the other words moved by 0.3 points at most; given no tokens, a
-  word started where the one before it ended, and 55.5, 18.2 and 15.8% did.
+  word started where the one before it ended, and 55.5, 18.2 and 15.8% of those words' starts were within 100 ms of
+  the transcriber's.
 - A line's shift is the middle of the shifts that fit it equally well (`ctc/engine.py` `plateau_middle`; decided
   2026-11-16). A cue is longer than its speech, so its text fits over a stretch of shifts a median 0.7 to 0.9 s wide;
   the first of them, which was taken until then, made the shifts of files in sync wander from -0.8 to +0.25 s. The
@@ -355,8 +356,10 @@ translation subtitles are placed against the lines' spoken starts ("Placement", 
   within its cue and short of the next line's first found word (`frames.shortest`): the aligner times a word the
   model writes as one token at one 20 ms frame, so a line ended with its last word's start. Words keep their times.
 - A word ends 0.08 s after its path end (the spec's `tail_s`; decided 2026-11-25), added when its line is finished, no
-  later than the next timed word or the next line's first found word: a CTC spike sits where a letter starts, so the
-  path ends a word at its last letter's start. On average over 14 films the last words of lines end within 100 ms of
+  later than the next timed word starts, the bound `align_lines` held the line to, or the next line's first found word
+  where that starts at or after this line's words end (`align.tails_until`: lines the file shows together may share
+  audio, and a next line found before this one ends is no cap): a CTC spike sits where a letter starts, so the path
+  ends a word at its last letter's start. On average over 14 films the last words of lines end within 100 ms of
   the transcriber's ends 84.1% of the time, from 62.7% with the aligners before it, and word ends as stored 79.0%, from
   74.2%.
 - A line none of whose words was found keeps the time it has. An end whose own word wasn't found (the line's first, or
@@ -634,7 +637,7 @@ stored as written and rendered traditional the same way as a transcript is made 
 - **Timed by the aligner**, since the transcriber gives no word times (`times: aligner`): each chunk's words are aligned
   inside its span before any line is cut (`align.chunk_words`), each word as written (its characters, its numbers as
   Hong Kong speech says them), a character the model lacks an any-letter token. On two 300 s excerpts 98.8% (Another
-  World) and 91.8% (The Last Dance) of word starts were within 100 ms of the transcriber's character times, every word
+  World) and 91.8% (The Last Dance) of word starts were within 100 ms of MAI's character times, every word
   timed, where MMS, given toneless pinyin until 2026-11-25, had 98.3% and 89.1%, with 0.9% and 3.5% untimed. A word
   still found outside its chunk, or with nothing written (a number span's words after its first), is put beside its
   timed neighbours, and no word lasts over 1.0 s plus 0.3 s for each further character. The transcript's lines are then

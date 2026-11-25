@@ -525,9 +525,9 @@ lines, but the within-100 ms and within-300 ms figures were not measured again a
   one word; 94.2% of 413 without one pairing artefact) and worse on words with no time. No timing change was judged on
   the third, and it is what the registry's `align: film` rests on.
 - Words with no time of their own were English words, which MMS had no letters for; each was put beside its timed
-  neighbours (since 2026-11-25 every word has letters to be timed by: "One aligner for every language", below). Until
-  2026-11-24 so were the particle 㗎 and 嗰 "that", which pypinyin can't read; they then got pinyin's letters
-  (`yue._unread`: 嗰 ge, 㗎 ga, 𠸏 as 嘅 kai). On Another World 10:00–40:00 re-aligned offline from both sources
+  neighbours (since 2026-11-25 every word but a number span's later words has targets: "One aligner for every language",
+  below). Until 2026-11-24 so were the particle 㗎 and 嗰 "that", which pypinyin can't read; they then got pinyin's
+  letters (`yue._unread`: 嗰 ge, 㗎 ga, 𠸏 as 嘅 kai). On Another World 10:00–40:00 re-aligned offline from both sources
   (CantoCaptions' hand-timed subtitles and Qwen's transcript), untimed words fell from 58 of 2,587 to 0 and from 36 of
   2,418 to 1 ("Oh."), both lines that ran into the next (526 and 115 ms) were gone, and transcript line starts against
   the hand-timed cues stayed at a median +57 ms, 96.6% to 97.2% within 200 ms; on The Last Dance 2153–2453 s, 22 untimed
@@ -1273,9 +1273,10 @@ Meta's Omnilingual ASR 300M CTC model (`omniasr-300m-v2` in `learnsubs/ctc/model
 safetensors into `Wav2Vec2ForCTC` by renaming its tensors (`learnsubs/ctc/omniasr.py`). So loaded it gives the original
 library's log-probs on four 34 s pieces of film: the best column the same in 100% of frames, the largest difference
 0.0053. It writes each language in its own script and takes no language hint, so a word is given to it as written
-(`Word.written`: lower case, numbers spelled out, letters and marks only, Hebrew and Arabic points removed; Japanese by
-the longest match over the vocabulary, with its file's inline readings, and its kana where a character is missing), not
-as an a-z romanisation. The design is `docs/superpowers/specs/2026-11-25-one-aligner-design.md`; the spike is
+(`Word.written`: lower case, numbers spelled out, letters and marks only, with an apostrophe inside a word and digits no
+speller wrote out, each an any-letter token, as in a Hindi 15; Hebrew and Arabic points removed; Japanese by the longest
+match over the vocabulary, with its file's inline readings, and its kana where a character is missing), not as an a-z
+romanisation. The design is `docs/superpowers/specs/2026-11-25-one-aligner-design.md`; the spike is
 `work/aligner-replace/results.md` and the gates' figures `work/aligner-replace/gates/figures.md` (git-ignored).
 
 **On 14 films.** Each film whole, through `align.align_section` on the CPU, against the transcriber's word times (words
@@ -1334,14 +1335,14 @@ at least 93% within 100 ms, no more than 3 points under MMS, and no word untimed
 | sw | 162 | 26 | 99.4 | 23 | 99.4 | 0 / 0 |
 | mi | 166 | 14 | 98.2 | 16 | 97.0 | 0 / 0 |
 
-Latin-script languages were given their accents (Māori its macrons); none needed the unaccented fallback.
+Latin-script languages were given their accents (Māori its macrons); none needed its accents dropped.
 
-**Cantonese**, through `align.chunk_words` (two 300 s excerpts, an offline replay, against the transcriber's character
-times): Another World 98.8% of word starts within 100 ms and no word untimed (MMS by the same script 98.3%, 0.9%
-untimed); The Last Dance 91.8% and none untimed (MMS 89.1%, 3.5%); the longest lines 3.36 and 3.80 s (MMS 5.00 and
-5.09). On the nine clips of experiment E2, each chunk on its own span (in the spike): 97.3% within 100 ms (MMS 94.2%),
-every word timed (MMS 96.9%). The aligner reads each word's characters, where MMS read toneless pinyin, so the letters
-`yue._unread` gives 㗎 and 嗰 no longer reach it.
+**Cantonese**, through `align.chunk_words` (two 300 s excerpts, an offline replay, against MAI's character times):
+Another World 98.8% of word starts within 100 ms and no word untimed (MMS by the same script 98.3%, 0.9% untimed); The
+Last Dance 91.8% and none untimed (MMS 89.1%, 3.5%); the longest lines 3.36 and 3.80 s (MMS 5.00 and 5.09). On the nine
+clips of experiment E2, each chunk on its own span (in the spike): 97.3% within 100 ms (MMS 94.2%), every word timed
+(MMS 96.9%). The aligner reads each word's characters, where MMS read toneless pinyin, so the letters `yue._unread`
+gives 㗎 and 嗰 no longer reach it.
 
 Found on the way:
 
@@ -1359,15 +1360,17 @@ Found on the way:
   table word starts were 0.24 points and line starts 0.67 points higher on average, but with that late shift and those
   low scores; a hybrid of the two was not built.
 - **Word ends and the tail.** A CTC spike sits where a letter starts, so the path ends a word at its last letter's
-  start. A word now ends 0.08 s after its path end (`tail_s`), added when its line is finished, never past the next
-  word or the next line's first found word: the means above, word ends 74.2 → 79.0 and last words of lines 62.7 →
-  84.1.
+  start. A word now ends 0.08 s after its path end (`tail_s`), added when its line is finished, no later than the
+  next timed word starts, the bound `align_lines` held the line to, or the next line's first found word where that
+  starts at or after this line's words end (lines the file shows together may overlap: `align.tails_until`): the means
+  above, word ends 74.2 → 79.0 and last words of lines 62.7 → 84.1.
 - **The any-letter token.** A character the vocabulary lacks is a column of log(1 - p_blank), any letter the model
   writes there, so its word is timed from the audio. Its any-letter tokens are left out of its score, so a word of only
   those scores 0.0. With a tenth of the words hidden from the model this way, their starts were within 100 ms 84.6%
   (Alice and Steve S01E01), 93.3% (Link Click S01E01) and 92.9% (Sebasi Talk), where the same words unhidden are 94.9,
   94.0 and 97.9%, and the other words were unchanged (within 0.3). Before any-letter tokens a word with no targets
-  started where the word before it ended: 55.5, 18.2 and 15.8%.
+  started where the word before it ended, and 55.5, 18.2 and 15.8% of those words' starts were within 100 ms of the
+  transcriber's.
 - **Not chosen: the 1B model.** On the weakest film of each of six languages (the spike), word starts within 100 ms,
   300M → 1B: 94.8 → 96.1 (en), 94.1 → 95.3 (he), 96.2 → 97.9 (ja), 97.4 → 96.8 (ko), 96.4 → 96.3 (zh), 95.7 → 96.0 (ru),
   for twice the CPU time and three times the weights.
@@ -1421,13 +1424,13 @@ What each spoken language uses and what was checked for it, as its record in `le
 
 The levels come from the runs above: transcription on twelve stretches of a film against its native subtitles
 (Japanese only, about half an hour in all), on
-about twenty clips of unscripted speech, or on read speech only; alignment as the records were given it before
-2026-11-25, on the held-out film excerpt (Japanese, `docs/superpowers/specs/2026-11-07-ctc-handler-design.md`), on
-eight read FLEURS clips, or not measured (Māori). The one aligner was measured since on whole films in English,
-Russian, Korean, Hebrew, Chinese and Japanese, on the Cantonese excerpts, and on eight read FLEURS clips in each of the
-other 13, Māori among them ("One aligner for every language", above); the records' levels were left as they were;
-influence on the 14-pair sets; reading aids written by code (`library`) or by a model and never compared with a
-reference (`unmeasured`: Persian vowelling is known to make mistakes).
+about twenty clips of unscripted speech, or on read speech only; alignment, as recorded before 2026-11-25, on the
+held-out film excerpt (Japanese, `docs/superpowers/specs/2026-11-07-ctc-handler-design.md`), on eight read FLEURS
+clips, or not measured (Māori); influence on the 14-pair sets; reading aids written by code (`library`) or by a model
+and never compared with a reference (`unmeasured`: Persian vowelling is known to make mistakes). The one aligner was
+measured since on whole films in English, Russian, Korean, Hebrew, Chinese and Japanese, on the Cantonese excerpts, and
+on eight read FLEURS clips in each of the other 13, Māori among them ("One aligner for every language", above); the
+records' alignment levels were left as they were.
 
 Cantonese's come from its own runs ("Mandarin and Cantonese in both scripts", above, and the design's
 "Transcription"): transcription on the experiment's hand-transcribed TV and vlog speech, since on film it was scored
