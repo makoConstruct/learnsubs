@@ -236,7 +236,7 @@ def _above(word: str, after: str, before: str, next_word: str, line_before: str,
 
 
 def _letters(syllables: str) -> str:
-    """Pinyin as the aligner's a-z: no tones, ü as u."""
+    """Pinyin as a-z letters (Word.roman's): no tones, ü as u."""
     return re.sub(r"[^a-z]", "", to_normal(syllables, v_to_u=True).lower().replace("ü", "u"))
 
 
@@ -246,9 +246,9 @@ def _roman(a: str, after: str = "", unread=None) -> str:
 
 
 def roman(text: str, unread=None) -> str:
-    """The aligner's a-z: toneless pinyin, ü as u. A character pypinyin has no reading for has none, unless `unread`
-    gives it some (Cantonese's: yue._unread), from the character as pypinyin is given it (simplified: 嗰 as 𠮶); the
-    letters of every other character are pypinyin's either way."""
+    """A word's a-z spelling as said (Word.roman): toneless pinyin, ü as u. A character pypinyin has no reading for has
+    none, unless `unread` gives it some (Cantonese's: yue._unread), from the character as pypinyin is given it
+    (simplified: 嗰 as 𠮶); the letters of every other character are pypinyin's either way."""
     return _roman(_analysis(text), unread=unread)
 
 
@@ -513,7 +513,7 @@ def knowing(names: dict, words: dict | None = None):
     names: each a word wherever it stands, whatever the dictionary says (程小时 Cheng Xiaoshi, not 程|小时 "Cheng,
     hours"; 问|乔苓 "ask Qiao Ling", not 问乔苓), with the key its translation spells it by (a-z; "" for a name the
     translation doesn't spell), which its reading follows where pypinyin reads a character of it another way
-    (_as_spelt): the pinyin over the name, and the letters the aligner matches, since the spelling is how it is said.
+    (_as_spelt): the pinyin over the name, and its letters (Word.roman), since the spelling is how it is said.
     words: the words jieba guessed in the film (guessed), each with its parts in order: itself when it is one word
     (床戏), else what it is cut into (这|张; a part that is no dictionary word is kept as given). One that isn't
     listed, or whose parts don't spell it, goes by unglued.

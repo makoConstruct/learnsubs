@@ -1,7 +1,7 @@
 """Language-neutral subtitle handling: cues, words, cleaning and tokenisation of the translation ("tr").
 
-Everything specific to the spoken language (cleaning its subtitles, splitting it into words, romanising
-it for the aligner) lives in learnsubs/langs/.
+Everything specific to the spoken language (cleaning its subtitles, splitting it into words, writing each word as
+said in a-z and as the aligner's model writes it) lives in learnsubs/langs/.
 """
 import re
 import unicodedata

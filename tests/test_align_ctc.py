@@ -441,7 +441,6 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         """The source made from a transcript of one chunk (`span`, s) whose answer is `text`, the model hearing `said`,
         beside translation lines `tr` ((start, end ms, text)): transcript.json's words and src_aligned.json's lines."""
         from types import SimpleNamespace
-        from unittest.mock import patch
 
         from learnsubs import source_timing, transcribe
         write_audio(self.d, 40)

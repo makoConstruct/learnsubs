@@ -5,7 +5,7 @@ from ..ctc.models import for_language
 
 COLUMNS = ("language", "transcriber", "aligner", "aligner reads", "numbers", "aid above", "aid below",
            "transcription checked on", "alignment", "influence", "aids")
-BY = {"module": "by its module", "aligner": "the aligner's", "llm": "by an LLM", "library": "by a library"}
+BY = {"module": "by its module", "aligner": "its a-z spelling", "llm": "by an LLM", "library": "by a library"}
 
 
 def _aid(aid: dict | None) -> str:

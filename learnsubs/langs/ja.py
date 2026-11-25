@@ -351,7 +351,7 @@ class _Tok:
     white_space: str
     pos1: str
     pos2: str
-    reading: str        # pronunciation, for the aligner (かんせー)
+    reading: str        # pronunciation (かんせー), which Word.roman's romaji is made from
     kana: str = ""      # as written (かんせい)
     say: str = ""       # kana for romaji: as written, except particles as said (は -> わ)
 

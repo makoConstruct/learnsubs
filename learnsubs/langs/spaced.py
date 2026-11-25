@@ -113,7 +113,7 @@ _uroman = None
 
 
 def uromanize(text: str, lcode: str, num_lang: str | None = None, decimal: str = ".") -> str:
-    """The aligner's a-z from any script, by uroman (lcode: ISO 639-3, e.g. "rus")."""
+    """A word's a-z spelling as said (Word.roman) from any script, by uroman (lcode: ISO 639-3, e.g. "rus")."""
     global _uroman
     if _uroman is None:
         import uroman
