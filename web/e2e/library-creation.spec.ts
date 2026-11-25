@@ -1313,6 +1313,26 @@ for (const reader of [
  });
 });
 
+// Every new job makes a gloss in the viewer's language, also beside subtitles supplied in it, and then the form shows no
+// gloss row: the one paid path where the gloss's wording is named nowhere on the form. It is the reader's, as elsewhere.
+test.describe('a zh-TW browser that chose nothing and supplies subtitles in Chinese as the translation', () => {
+ test.use({ locale: 'zh-TW' });
+ test('shows no gloss row, and the gloss is still made in Taiwan\'s words', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { failReference: true }));
+  await page.reload();
+  await expect(page.getByText(/we'll generate a gloss/)).toBeVisible();
+  await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({ name: 'chinese.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\n我們走吧，計程車在外面等。\n') }); // "Let's go, the taxi is waiting outside."
+  await expect(page.locator('#tr-language')).toHaveValue('zh');
+  await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
+  const args = await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create').args);
+  expect(args).toMatchObject({ target: 'zh', targetRegion: 'TW', trLanguage: 'zh' });
+ });
+});
+
 test('asks, with a smile, before glossing a film into its own language', async ({ page }) => {
  await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja');
   Object.assign(window, { failReference: true, filename: 'Film.2001.mkv' }); });

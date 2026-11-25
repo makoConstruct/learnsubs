@@ -725,6 +725,15 @@ describe('adding a translation to a source', () => {
 				expect(await zh(t)).toEqual([]);
 				await t.finishAllScheduledFunctions(vi.runAllTimers);
 			});
+
+			it('fails a job made without a region answered with a gloss in the region\'s words, publishing no translation', async () => {
+				const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, target: 'zh' });
+				await asDispatched(t, jobId);
+				await deliver(t, jobId, [source(jobId), gloss(jobId, 'zh', 2, 'TW'), DONE]);
+				expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made a translation this job did not ask for.' });
+				expect(await translations(t)).toEqual([]);
+				await t.finishAllScheduledFunctions(vi.runAllTimers);
+			});
 		});
 	});
 
@@ -896,6 +905,12 @@ describe('making a new source in a family', () => {
 		const jobId = await ask(t, entryId, { title: 'Not this', year: 2020 });
 		expect(await row(t, jobId)).toMatchObject({ entryId, workId: work, title: 'Family title', year: 1999, anchorOffsetSeconds, status: 'uploading' });
 		expect((await t.query(api.jobs.get, { jobId }))!.kind).toBe('source');
+	});
+	it('stores the region a new version\'s gloss is made in, as a new film\'s', async () => {
+		const t = convexTest(schema, modules), { entryId } = await family(t);
+		const jobId = await ask(t, entryId, { target: 'zh', targetRegion: 'TW' });
+		expect(await row(t, jobId)).toMatchObject({ entryId, target: 'zh', targetRegion: 'TW' });
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ kind: 'source', target: 'zh', targetRegion: 'TW' });
 	});
 	it('refuses an identity, another language, a track the file has no row for, a file that isn\'t a member, and an entry that\'s gone', async () => {
 		const t = convexTest(schema, modules), { entryId } = await family(t);
