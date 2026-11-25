@@ -266,7 +266,8 @@
 			trackStartedFor = null;
 		});
 	});
-	// A known file starts on a track it's known for, after the defaults above; from then on the track is the viewer's.
+	// A known file starts on a track it's known for, after the defaults above, in the language of the family found on it
+	// (followFamily); from then on the track is the viewer's.
 	$effect(() => {
 		const file = picked.file, rows = match.data;
 		if (!file || !picked.fp || !rows || match.isLoading || probing || seriesId && seriesResult.isLoading || trackStartedFor === file) return;
@@ -274,10 +275,11 @@
 		untrack(() => {
 			// The family asked for (familyAsked), if the file is known for it on a track that can be read: else as for any file.
 			const asked = rows.find((m) => String(m.entry.no) === familyAsked && m.audioTrack !== null && audio.some((a) => a.number === m.audioTrack));
-			if (asked && asked.audioTrack !== audioTrack) { audioTrack = asked.audioTrack!; return followTrack(); }
-			if (!rows.length || rows.some((m) => m.audioTrack === audioTrack || m.audioTrack === null)) return;
-			audioTrack = (rows.find((m) => audio.some((a) => a.number === m.audioTrack)) ?? rows[0]).audioTrack!;
-			followTrack();
+			if (asked && asked.audioTrack !== audioTrack) { audioTrack = asked.audioTrack!; followTrack(); }
+			else if (rows.length && !rows.some((m) => m.audioTrack === audioTrack || m.audioTrack === null)) {
+				audioTrack = (rows.find((m) => audio.some((a) => a.number === m.audioTrack)) ?? rows[0]).audioTrack!;
+				followTrack();
+			} else followFamily();
 		});
 	});
 
@@ -429,11 +431,21 @@
 	/** The track chosen: its language (audioIn: its tag, read with its title where the tag says only Chinese), if a spoken
 	 * one, is what's spoken, unless the language chosen fits it already (audioFits: a track that says only Chinese leaves
 	 * Mandarin or Cantonese as it is). An untagged track leaves the language. A language the track set is no longer the one
-	 * a series or the defaults chose (langRule), so a series' word no longer holds back the caution. */
+	 * a series or the defaults chose (langRule), so a series' word no longer holds back the caution. Then the family the
+	 * track is found in, if any, has its say (followFamily). */
 	function followTrack() {
 		const current = audio.find((a) => a.number === audioTrack), language = current ? audioIn(current) : '';
-		if (current && lang && audioFits(current, lang)) return;
-		if (isSpoken(language) && language !== lang) { lang = language; langRule = 'track'; pickSubtitles(); }
+		if (!(current && lang && audioFits(current, lang)) && isSpoken(language) && language !== lang) { lang = language; langRule = 'track'; pickSubtitles(); }
+		followFamily();
+	}
+	/** The language of the family the track chosen is found in (`found`), where the track fits it (audioFits) and it isn't
+	 * the language already: a family on the file is stronger evidence than a guess from the viewer's profile or a series,
+	 * so Found shows the language beside the entry it is in (design part 1: a Cantonese learner's file known as a Mandarin
+	 * learnsub showed "Cantonese" beside the Mandarin entry, as a track that says only Chinese fits both). Making a new
+	 * version in the family takes its language anyway (makeInFamily); a file known for nothing is left as it is. */
+	function followFamily() {
+		const current = audio.find((a) => a.number === audioTrack), family = found?.entry.lang;
+		if (current && isSpoken(family) && family !== lang && audioFits(current, family)) { lang = family; langRule = 'family'; pickSubtitles(); }
 	}
 	/** The language chosen from the list, and the track for it (track-choice.ts trackForChosen: this one if it fits and no
 	 * other names the language, else the one that does or fits, else this one, as when correcting a mis-tagged track). */

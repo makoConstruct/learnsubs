@@ -43,8 +43,9 @@ function film(info: TestInfo, name: string, audio: Track[], subs: (Track & { lin
  * run in. */
 const learners = new WeakMap<Page, string | null>();
 /** /get in English for a viewer learning nothing in particular (or `learning`), with `path` dropped on it, once its form
- * shows. A page keeps the learner of its first drop: another learner needs a fresh page. */
-async function drop(page: Page, path: string, timeout = 30_000, learning: string | null = null) {
+ * shows (or the element `shown`, '#found-lang' for a file the archive knows). A page keeps the learner of its first
+ * drop: another learner needs a fresh page. */
+async function drop(page: Page, path: string, timeout = 30_000, learning: string | null = null, shown = '#lang') {
 	if (!learners.has(page)) {
 		learners.set(page, learning);
 		await page.addInitScript((learning) => {
@@ -54,7 +55,30 @@ async function drop(page: Page, path: string, timeout = 30_000, learning: string
 	} else if (learners.get(page) !== learning) throw new Error(`this page's learner is ${learners.get(page)}: drop ${learning} on a fresh page`);
 	await page.goto(`${base()}/get`);
 	await page.locator('input[type=file]').first().setInputFiles(path);
-	await expect(page.locator('#lang')).toBeVisible({ timeout });
+	await expect(page.locator(shown)).toBeVisible({ timeout });
+}
+/** Makes the archive know the file dropped on `page` as `rows` (entries:byFile, each { entry, audioTrack, compatible })
+ * and each entry as having no versions yet (entries:layers), in the page's Convex client, as fake-entry.ts fakes an
+ * entry's queries; the rest of the site talks to the backend. */
+async function knownFile(page: Page, rows: object[]) {
+	await page.route('**/node_modules/.vite/deps/convex-svelte.js*', async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({ response, body: `${await response.text()}
+{
+	const named = (ref) => ref[Symbol.for('functionName')], client = ConvexClient.prototype, { onUpdate } = client;
+	const subscribed = ${JSON.stringify({ 'entries:byFile': rows, 'entries:layers': { sources: [] } })};
+	client.onUpdate = function (ref, args, update, error) {
+		const name = named(ref);
+		if (!(name in subscribed)) return onUpdate.call(this, ref, args, update, error);
+		// useQuery reads the result from here, and the update only tells it to look.
+		const base = this.client, { localQueryResult } = base;
+		base.localQueryResult = (asked, ...rest) => asked in subscribed ? subscribed[asked] : localQueryResult.call(base, asked, ...rest);
+		queueMicrotask(() => update(subscribed[name]));
+		const off = () => {};
+		return Object.assign(off, { unsubscribe: off, getCurrentValue: () => undefined });
+	};
+}` });
+	});
 }
 /** Once the file's subtitle tracks are read: each track's option then counts its lines. */
 const textsRead = (page: Page, timeout = 30_000) => expect(page.locator('#subs-src option[value^="t"]').first()).toContainText(/lines/, { timeout });
@@ -176,6 +200,28 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await expect(page.locator('#audio')).toHaveValue(values[0]); // the track titled 国语 "Mandarin"
 		await page.locator('#lang').selectOption('yue');
 		await expect(page.locator('#audio')).toHaveValue(values[1]); // back to the one that says only Chinese
+	});
+
+	test('D3: a file the archive knows as Mandarin on its track that says only Chinese shows Mandarin beside that entry, for a learner of Cantonese too', async ({ page }, info) => {
+		const path = film(info, 'known-only-chinese', [{ language: 'chi' }], [{ language: 'eng', line: ENGLISH }]);
+		// Known on its one audio track, number 1, as the Get page numbers audio tracks.
+		await knownFile(page, [{ entry: { _id: 'entry-1', no: 1, title: 'Fixture', lang: 'zh', words: 100, minutes: 1 }, audioTrack: 1, compatible: false }]);
+		await drop(page, path, 30_000, 'yue', '#found-lang');
+		await expect(page.locator('#found-audio')).toHaveValue('1');
+		await expect(page.getByRole('link', { name: /Fixture/ })).toHaveAttribute('href', '/entry/1');
+		await expect(page.locator('#found-lang')).toHaveValue('zh'); // the entry's, not the learner's guess
+	});
+
+	test('D4: choosing a track that says only Chinese, known as Mandarin, shows Mandarin beside that entry', async ({ page }, info) => {
+		const path = film(info, 'known-two-chinese', [{ language: 'chi', title: '粤语' }, { language: 'chi' }], [{ language: 'eng', line: ENGLISH }]); // 粤语 "Cantonese"
+		const entry = (no: number, lang: string) => ({ _id: `entry-${no}`, no, title: `Fixture ${no}`, lang, words: 100, minutes: 1 });
+		await knownFile(page, [{ entry: entry(1, 'yue'), audioTrack: 1, compatible: false }, { entry: entry(2, 'zh'), audioTrack: 2, compatible: false }]);
+		await drop(page, path, 30_000, 'yue', '#found-lang');
+		await expect(page.locator('#found-audio')).toHaveValue('1');
+		await expect(page.locator('#found-lang')).toHaveValue('yue');
+		await page.locator('#found-audio').selectOption('2');
+		await expect(page.getByRole('link', { name: /Fixture 2/ })).toHaveAttribute('href', '/entry/2');
+		await expect(page.locator('#found-lang')).toHaveValue('zh'); // the family's, though the track fits Cantonese too
 	});
 
 	test('an English film is as before: its one titled track shows no title, and its own track as translation selects no language', async ({ page }, info) => {
