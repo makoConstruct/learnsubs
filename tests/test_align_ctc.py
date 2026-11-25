@@ -46,7 +46,7 @@ def synthetic(aligner, text: str, calls: list, said=None):
         for at, letters in said or [(4.0, text)]:
             for k, ch in enumerate(ch for ch in letters.lower() if ch in VOCAB):
                 top[round(at / FRAME_S) + 3 * k] = aligner.local[VOCAB[ch]]
-        em = torch.full((n, len(aligner.local)), math.log(0.1 / (len(aligner.local) - 1)))
+        em = torch.full((n, len(aligner.local)), math.log(0.1 / max(1, len(aligner.local) - 1)))  # the rest shared
         em[torch.arange(n), top] = math.log(0.9)
         # no two exactly equal, as a model's: torchaudio's forced_align can return a worse path than either of two ties
         em += 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
@@ -209,12 +209,12 @@ class ChunkWordsTest(unittest.TestCase):
         self.d = Path(tmp.name)
         self.yue = langs.get("yue")
 
-    def words(self, chunks, said, seconds=30):
+    def words(self, chunks, said, seconds=30, spec=SPEC):
         """chunk_words for `chunks` ((start, end, text) each), the model hearing `said`; and its align_cue calls."""
         from learnsubs.align import chunk_words
         write_audio(self.d, seconds)
         calls, cues = [], []
-        aligner = recorded(synthetic(engine.CtcAligner(SPEC, VOCAB, remote=True), "", calls, said), cues)
+        aligner = recorded(synthetic(engine.CtcAligner(spec, VOCAB, remote=True), "", calls, said), cues)
         with contextlib.redirect_stdout(io.StringIO()):
             out = chunk_words(aligner, self.d, self.yue, [{"start": a, "end": b, "text": t} for a, b, t in chunks])
         return out, cues
@@ -268,7 +268,7 @@ class ChunkWordsTest(unittest.TestCase):
         # "OK, go." (Latin, no letters for the aligner) alone in its chunk, beside "Hello." heard in the one before
         chunks = [(0.0, 4.0, "你好。"), (4.0, 7.0, "OK，go。")]
         out, cues = self.words(chunks, [(1.0, "nihao")])
-        self.assertEqual([c[:2] for c in cues], [(0.0, 4.0)])  # a chunk with nothing the model can hear isn't aligned
+        self.assertEqual([c[:2] for c in cues], [(0.0, 4.0), (4.0, 7.0)])  # each chunk is given to the aligner
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"]) for w in out[2:]],
                          [("OK，", 4.0, 5.5, None), ("go。", 5.5, 7.0, None)])
         self.assert_in_order(chunks, out)
@@ -310,6 +310,30 @@ class ChunkWordsTest(unittest.TestCase):
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out],
                          [("收", 1.0, 2.0, False), ("OK，", 2.0, 3.0, True), ("走啦。", 5.5, 5.76, False)])
 
+    def test_a_word_the_aligner_timed_takes_its_tail_before_it_is_capped(self):
+        # 收 heard from 1.0 s, its last letter at 5.0 s, with a spec whose words run 0.08 s past their path ends: 收 ends
+        # the 1.0 s a word of one character may last after its start, the tail inside it; 走啦 (its last letter at
+        # 5.74 s, its path end 5.76 s) runs its tail
+        out, _ = self.words([(0.0, 9.0, "收，走啦。")], [(1.0, "sho"), (5.0, "u"), (5.5, "zoula")],
+                            spec=replace(SPEC, tail_s=0.08))
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out], [("收，", 1.0, 2.0), ("走啦。", 5.5, 5.84)])
+
+    def test_a_word_put_between_its_neighbours_takes_no_tail(self):
+        # "Is it Joe?" with nothing heard after 咪, and a 0.08 s tail: 咪 runs its tail (its path end 1.32 s), and
+        # "Joe", put straight after it, lasts the 1.0 s a word of its characters may, no more
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？")], [(1.0, "niximi")], spec=replace(SPEC, tail_s=0.08))
+        self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out[2:]],
+                         [("咪", 1.24, 1.4, False), ("Joe？", 1.4, 2.4, True)])
+
+    def test_a_word_runs_on_to_the_next_only_where_no_word_without_a_time_is_between(self):
+        # 咪 ends at 1.32 s and 走 starts 0.18 s later, with "Joe" between them: 咪 keeps its end and "Joe" is given the
+        # gap; without "Joe", 咪 runs on to 走's start
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？走啦。")], [(1.0, "niximi"), (1.5, "zoula")])
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:5]],
+                         [("咪", 1.24, 1.32), ("Joe？", 1.32, 1.5), ("走啦。", 1.5, 1.76)])
+        out, _ = self.words([(0.0, 10.0, "你係咪走啦。")], [(1.0, "niximi"), (1.5, "zoula")])
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[2:4]], [("咪", 1.24, 1.5), ("走啦。", 1.5, 1.76)])
+
     def test_a_word_without_a_time_at_a_chunk_s_end_or_start_keeps_to_its_timed_neighbour(self):
         # "Is it Joe?" with nothing heard after 咪: "Joe" lasts 1.0 s after it, not to the chunk's end (10 s)
         out, _ = self.words([(0.0, 10.0, "你係咪Joe？")], [(1.0, "niximi")])
@@ -320,17 +344,31 @@ class ChunkWordsTest(unittest.TestCase):
         self.assertEqual([(w["word"], w["start"], w["end"]) for w in out[:2]],
                          [("Sorry，", 3.7, 5.0), ("走啦。", 5.0, 5.26)])
 
-    def test_a_transcript_with_nothing_the_aligner_can_time_is_refused_before_anything_is_paid_for(self):
+    def test_a_word_the_model_has_no_letters_for_is_timed_by_the_aligner(self):
+        # "OK, hello." with a model that writes Latin letters only: 你 and 好 are any-letter tokens, timed by the path
+        # around OK's letters (heard at 1.0 s) and scoring nothing; no word is left without a time of its own
+        out, cues = self.words([(0.0, 6.0, "OK，你好。")], [(1.0, "ok")], spec=replace(SPEC, stream="written"))
+        self.assertEqual([c[2] for c in cues], [["OK，", "你", "好。"]])
+        self.assertEqual([(w["word"], w["score"]) for w in out[1:]], [("你", 0.0), ("好。", 0.0)])
+        self.assertEqual((out[0]["word"], out[0]["start"]), ("OK，", 1.0))
+        self.assertGreater(out[0]["score"], 0.5)
+        self.assert_in_order([(0.0, 6.0, "OK，你好。")], out)
+
+    def test_a_transcript_with_no_words_is_refused_before_anything_is_paid_for(self):
         from learnsubs.align import chunk_words
         write_audio(self.d, 10)
-        # "OK, go." "Yes.": Latin words, which MMS's pinyin has no letters for
         calls, cues = [], []
         aligner = recorded(synthetic(engine.CtcAligner(SPEC, VOCAB, remote=True), "", calls, []), cues)
-        with self.assertRaisesRegex(ValueError, "no words the aligner can time"):
-            chunk_words(aligner, self.d, self.yue, [{"start": 0.0, "end": 6.0, "text": "OK，go。Yes。"}])
+        for segments in ([], [{"start": 0.0, "end": 6.0, "text": "♪♪"}]):  # nothing transcribed, or no words in it
+            with self.subTest(segments=segments), self.assertRaisesRegex(ValueError, "no words the aligner can time"):
+                chunk_words(aligner, self.d, self.yue, segments)
         self.assertEqual((calls, cues), ([], []))  # no emissions made: nothing sent to the CTC app
-        with self.assertRaisesRegex(ValueError, "no words the aligner can time"):
-            chunk_words(aligner, self.d, self.yue, [])
+        # A transcript with words is timed, even where the model has letters for none of them ("OK, go.": Latin words,
+        # which MMS's pinyin has none for): they are put over their chunk
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = chunk_words(aligner, self.d, self.yue, [{"start": 0.0, "end": 6.0, "text": "OK，go。"}])
+        self.assertEqual([(w["word"], w["start"], w["end"], w["score"]) for w in out],
+                         [("OK，", 0.0, 3.0, None), ("go。", 3.0, 6.0, None)])
 
 
 # The Last Dance 550-850 s (work/chinese-varieties-4a/runs/ld1), the transcript's chunk at 16.833-33.05 s: "Uncle,
