@@ -26,7 +26,7 @@ import torch
 
 from . import frames, readings, trace
 from .ctc import models, streams
-from .ctc.engine import PAD_S, CtcAligner
+from .ctc.engine import LAYOUT, PAD_S, CtcAligner
 from .ctc.pieces import SR
 from .extract import WORK, load_config, section_lang
 from .ingest import source_words
@@ -119,20 +119,23 @@ def decoded(d: Path, audio_path: Path) -> None:
 def emissions(aligner: CtcAligner, d: Path, audio_path: Path, columns: list[int]) -> tuple["torch.Tensor", float]:
     """The model's emissions for audio_path over `columns` (aligner.plan_columns), which become the aligner's columns,
     with the seconds of a frame. Kept in d (emissions_<audio>_<model key>.pt) and taken from there while they are newer
-    than the audio and were made for the same columns and the same cut of the audio for the model."""
+    than the audio and were made for the same columns, the same cut of the audio for the model and the same layout of
+    the table (engine.LAYOUT, and whether the spec renormalises it)."""
     cache = d / f"emissions_{audio_path.stem}_{aligner.spec.key}.pt"
     fresh = cache.exists() and cache.stat().st_mtime > audio_path.stat().st_mtime
     cached = torch.load(cache) if fresh else None
     # how the audio was cut for the model, which the emissions depend on as they do on the columns kept
     cut = [getattr(aligner.spec, k, None) for k in ("chunk_s", "context_s", "pad_s")]
-    if cached is not None and list(cached[2:]) == [columns, cut]:
+    # and what the table holds: the columns it adds to the model's (engine.LAYOUT), and whether they are renormalised
+    layout = [LAYOUT, getattr(aligner.spec, "renorm", None)]
+    if cached is not None and list(cached[2:]) == [columns, cut, layout]:
         em, frame_s = cached[:2]
         aligner.set_columns(columns)
     else:
         audio, sr = sf.read(audio_path, dtype="float32")
         assert sr == SR
         em, frame_s = aligner.emissions(audio, columns)
-        torch.save((em, frame_s, columns, cut), cache)
+        torch.save((em, frame_s, columns, cut, layout), cache)
     return em, frame_s
 
 

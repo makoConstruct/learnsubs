@@ -281,7 +281,7 @@ class GrantTest(unittest.TestCase):
 
 
 SPEC = SimpleNamespace(key="mms", max_containers=2, scaledown_s=10, usd_per_s=0.001, chunk_s=30.0, context_s=2.0, pad_s=0.0,
-                       star_lp=-2.0, blank=0, outputs=31)
+                       star_lp=-2.0, blank=0, outputs=31, renorm=False, tail_s=0.0, wide=1.0)
 
 
 def piece(seconds: float) -> bytes:
@@ -426,7 +426,7 @@ class RelayedAlignerTest(unittest.TestCase):
         a = relay_client.RelayedAligner(spec, {"<pad>": 0, "a": 1})
         with through(FakeRelay(answer)), patch.object(engine, "BATCH_S", 2.0), quiet():
             em, frame_s = a.emissions(np.zeros(16000 * 5, dtype="float32"), [0, 1])
-        self.assertEqual((tuple(em.shape), frames), ((250, 3), [50] * 5))
+        self.assertEqual((tuple(em.shape), frames), ((250, 5), [50] * 5))  # the two columns and the <star> added
         self.assertEqual([float(em[50 * k, 0]) for k in range(5)], [-1.0, -2.0, -3.0, -4.0, -5.0])
         self.assertAlmostEqual(frame_s, 0.02)
         self.assertAlmostEqual(a.gpu_seconds * a.usd_per_s, sum(relay.ctc_estimate(spec, s) for s in (2, 2, 1)))

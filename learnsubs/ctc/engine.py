@@ -1,7 +1,8 @@
 """The generic CTC forced aligner, for any registered model spec.
 
-Emissions are kept only for the columns a film's targets use (the blank first), with a free-of-cost <star> column
-last that absorbs neighbouring speech at cue edges. Alignment runs per cue inside the cue's time window plus padding.
+Emissions are kept only for the columns a film's targets use (the blank first), then two any-letter columns for the
+characters the model's vocabulary lacks, and a free-of-cost <star> column last that absorbs neighbouring speech at cue
+edges. Alignment runs per cue inside the cue's time window plus padding.
 torch is imported inside the methods so that column planning runs where only the standard library and numpy are.
 """
 import math
@@ -12,7 +13,7 @@ import numpy as np
 
 from learnsubs.ctc.models import ModelSpec
 from learnsubs.ctc.pieces import SR, decode, flac, padded, piece_logprobs, pieces
-from learnsubs.ctc.streams import STREAMS
+from learnsubs.ctc.streams import ANY, STREAMS
 
 if TYPE_CHECKING:
     import torch
@@ -20,7 +21,8 @@ if TYPE_CHECKING:
 PAD_S = 0.6
 BATCH_S = 600.0  # the audio a remote call holds, in whole pieces (per_call)
 # Specs whose model has exactly one output per vocab.json entry, so a full table's columns are the vocab's ids and the
-# <star> goes after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>, </s>, <pad> are added).
+# any-letter columns and the <star> go after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>,
+# </s>, <pad> are added).
 FULL_TABLE = {"mms"}
 # A shift fits a line as well as its best one when its path's log-prob is within this of the best's. One frame of
 # somebody else's speech inside the window costs the <star>'s 2; between shifts that only move silence in and out of
@@ -43,6 +45,12 @@ LOCAL_CUES = 40
 # fifteen films of 2026-11-18, as they are, with every cue 1.2 s early and with the second half 1.5 s early, a vote of
 # the 21 nearest and of the 41 nearest put the same lines within 0.3 s of the transcript but one or two a film either way.
 VOTE_CUES = 41
+# The layout of the table _table makes, which align.emissions keeps with a table it caches: a table of another is made
+# again. "any-1": the kept columns, two any-letter columns, the <star>.
+LAYOUT = "any-1"
+# The blank's probability is held to this at most where the any-letter columns are made of it: log(1 - p_blank) is
+# then at least log(1e-6) on a frame the model is sure is the blank, not -inf.
+BLANK_AT_MOST = 1 - 1e-6
 
 
 def plateau_middle(offsets, lps) -> float:
@@ -63,6 +71,12 @@ def plateau_middle(offsets, lps) -> float:
     return round(float(offsets[a] + offsets[b]) / 2, 3)
 
 
+def word_score(ps) -> float:
+    """A word's score from its letters' probabilities on the path (its any-letter tokens' left out): their mean,
+    rounded to 3 places; 0.0 for none."""
+    return round(float(np.mean(ps)), 3) if ps else 0.0
+
+
 def per_call(spec: ModelSpec) -> int:
     """The pieces a remote call holds: BATCH_S of audio, whatever the spec's piece length (web/convex/estimator.ts counts
     a container for each ALIGN_BATCH_MINUTES)."""
@@ -80,26 +94,46 @@ def load_model(spec: ModelSpec, device="cpu"):
     return Wav2Vec2ForCTC.from_pretrained(spec.hf_id, revision=spec.revision, use_safetensors=True).eval().to(device)
 
 
-def _table(parts, ps, star_lp: float) -> "torch.Tensor":
-    """The emission table, float32 T x (C+1) with the <star> column last, filled as the pieces' kept log-probs (`parts`,
-    one T_i x C tensor per piece of `ps`, in order) arrive, so a film's table is in memory once (a Japanese film keeps
-    about 1,000 columns). A piece's frame count is the model's and only known once it has run: the length is estimated
-    from the first piece's frame rate with two frames of slack per piece, and the table grows if that falls short."""
+def renormalised(lp: "torch.Tensor", blank: int) -> "torch.Tensor":
+    """Log-probs `lp` (frames x the kept columns, the blank's at `blank`) normalised over the kept columns, then each
+    letter's taken among the letters, with the blank left out: p / (1 - p_blank). The blank's column is as normalised.
+    A peaky model gives a letter it writes a small share of a frame the blank mostly takes; so taken, a word's score
+    says whether the model wrote its letters there."""
+    import torch
+    lp = lp - torch.logsumexp(lp, 1, keepdim=True)
+    letters = lp.clone()
+    letters[:, blank] = -math.inf
+    out = lp - torch.logsumexp(letters, 1, keepdim=True).clamp(max=0.0)  # log(1 - p_blank)
+    out[:, blank] = lp[:, blank]
+    return out
+
+
+def _table(parts, ps, spec: ModelSpec, blank: int) -> "torch.Tensor":
+    """The emission table, float32 T x (C+3): the kept columns, two any-letter columns and the <star> last, filled as
+    the pieces' kept log-probs (`parts`, one T_i x C tensor per piece of `ps`, in order, the blank's column at `blank`)
+    arrive, so a film's table is in memory once (a Japanese film keeps about 1,000 columns). Where spec.renorm, each
+    piece's columns are renormalised as they arrive. A piece's frame count is the model's and only known once it has
+    run: the length is estimated from the first piece's frame rate with two frames of slack per piece, and the table
+    grows if that falls short."""
     import torch
     em, t = None, 0
     for (*_, keep), lp in zip(ps, parts):
         n = lp.shape[0]
         if em is None:
-            em = torch.empty(math.ceil(sum(k for *_, k in ps) * n / keep) + 2 * len(ps), lp.shape[1] + 1)
+            em = torch.empty(math.ceil(sum(k for *_, k in ps) * n / keep) + 2 * len(ps), lp.shape[1] + 3)
         elif t + n > em.shape[0]:
             em = torch.cat([em[:t], torch.empty(n + 2 * len(ps), em.shape[1])])
-        em[t:t + n, :-1] = lp
+        em[t:t + n, :-3] = renormalised(lp, blank) if spec.renorm else lp
         t += n
     if em is None:
         raise ValueError("no audio")
     em = em[:t]
+    # The any-letter columns: log(1 - p_blank), any letter the model writes, for a character with no column of its own.
+    # Two, taken in turn, so that two such characters in a row need no blank between them.
+    em[:, -3] = torch.log1p(-em[:, blank].exp().clamp(max=BLANK_AT_MOST))
+    em[:, -2] = em[:, -3]
     # <star>: a flat mildly-penalised "anything" token that soaks up neighbouring speech at cue edges.
-    em[:, -1] = star_lp
+    em[:, -1] = spec.star_lp
     return em
 
 
@@ -118,7 +152,10 @@ class CtcAligner:
         self.usd_per_s = spec.usd_per_s
         self.gpu_seconds = 0.0  # GPU seconds Modal bills for the remote calls (billed), for the spend record
         self.model = None if remote else model if model is not None else load_model(spec)
-        self.columns, self.local, self.blank, self.star = None, {}, None, None  # until planned
+        # the vocabulary's ids for characters beyond U+2E7F (Han, kana, Hangul), which weigh spec.wide (own_shift)
+        self.wide_ids = {i for ch, i in vocab.items() if ch and min(ch) > "\u2e7f"}
+        self.columns, self.local, self.blank, self.any, self.star = None, {}, None, None, None  # until planned
+        self.wide_columns = set()
         if spec.key in FULL_TABLE:
             self.set_columns(None)
 
@@ -127,20 +164,22 @@ class CtcAligner:
         FULL_TABLE specs allow."""
         if columns is None and self.spec.key not in FULL_TABLE:
             raise ValueError(f"{self.spec.key}: the model has outputs beyond vocab.json, so the full table's column "
-                             f"{len(self.vocab)} is not free for the <star>; pass planned columns")
+                             f"{len(self.vocab)} is not free for the any-letter columns; pass planned columns")
         self.columns = columns
         self.local = {c: i for i, c in enumerate(range(len(self.vocab)) if columns is None else columns)}
         self.blank = self.local[self.spec.blank]
-        self.star = len(self.local)
+        self.any = (len(self.local), len(self.local) + 1)
+        self.star = len(self.local) + 2
+        self.wide_columns = {i for c, i in self.local.items() if c in self.wide_ids}
 
     def plan_columns(self, cues_words) -> list[int]:
         stream = STREAMS[self.spec.stream]
         ids = {i for _, words in cues_words for w in stream(words, self.vocab, self.spec.blank).ids for i in w}
-        return [self.spec.blank] + sorted(ids - {self.spec.blank})
+        return [self.spec.blank] + sorted(ids - {self.spec.blank, ANY})
 
     def emissions(self, audio: np.ndarray, columns: list[int] | None) -> tuple["torch.Tensor", float]:
         """Log-probs for the whole file over `columns` (on Modal unless remote=False), which become this aligner's
-        columns. Returns (T x len(columns)+1, frame seconds)."""
+        columns. Returns (T x len(columns)+3, frame seconds)."""
         import torch
         self.set_columns(columns)
         t = time.time()
@@ -155,7 +194,7 @@ class CtcAligner:
                 for res in self.remote_results(batches, columns):
                     calls.append({k: v for k, v in res.items() if k != "pieces"})
                     yield from map(decode, res["pieces"])
-            em = _table(remote(), ps, self.spec.star_lp)
+            em = _table(remote(), ps, self.spec, self.blank)
             cost = self.bill(calls)
         else:
             def local():
@@ -163,7 +202,7 @@ class CtcAligner:
                     with torch.inference_mode():
                         lp = piece_logprobs(self.model, padded(audio[a:b], pad), pre + pad, keep, columns)
                     yield lp
-            em = _table(local(), ps, self.spec.star_lp)
+            em = _table(local(), ps, self.spec, self.blank)
             cost = ""
         print(f"  {self.spec.key} on {'Modal' if self.remote else 'CPU'}: {len(audio) / SR:.0f} s of audio in "
               f"{time.time() - t:.1f} s{cost}", flush=True)
@@ -183,19 +222,26 @@ class CtcAligner:
         self.gpu_seconds += gpu
         return f"; {gpu:.0f} s of GPU billed ({startup:.0f} s startup, {idle:.0f} s idle), ${gpu * self.usd_per_s:.4f}"
 
-    def targets(self, words) -> tuple[list[int], list[int], dict[int, int]]:
-        """Column indices with the <star> at both ends, each token's word (-1 for the stars), and the borrowing words."""
+    def targets(self, words) -> tuple[list[int], list[int], dict[int, int], list[bool]]:
+        """Column indices with the <star> at both ends, each token's word (-1 for the stars), the borrowing words, and
+        which tokens are any-letter ones. A character the vocabulary lacks (ANY) takes the two any-letter columns in
+        turn through the cue, so that two in a row are not a repeat, which CTC would part with a blank."""
         t = STREAMS[self.spec.stream](words, self.vocab, self.spec.blank)
-        tokens, owner = [self.star], [-1]
+        tokens, owner, any_letter = [self.star], [-1], [False]
         for i, ids in enumerate(t.ids):
             for c in ids:
-                if c not in self.local:
+                if c == ANY:
+                    tokens.append(self.any[sum(any_letter) % 2])
+                elif c in self.local:
+                    tokens.append(self.local[c])
+                else:
                     raise ValueError(f"target id {c} is not in the kept columns")
-                tokens.append(self.local[c])
                 owner.append(i)
+                any_letter.append(c == ANY)
         tokens.append(self.star)
         owner.append(-1)
-        return tokens, owner, t.borrow
+        any_letter.append(False)
+        return tokens, owner, t.borrow, any_letter
 
     def path_logprob(self, em, frame_s, start_s, end_s, tokens):
         import torch
@@ -209,29 +255,31 @@ class CtcAligner:
     def own_shift(self, em, frame_s, start_s, end_s, words, offsets) -> tuple[float, float] | None:
         """The shift of `offsets` (s) that best explains a line's words in its cue (the middle of those that do equally
         well: plateau_middle), and the best score a word has (as align_cue gives it) on the path at the best-scoring
-        shift; None for a line too short to judge."""
-        tokens, owner, _ = self.targets(words)
-        if len(tokens) < self.spec.min_tokens:
+        shift; None for a line too short to judge: its tokens, the two <star>s among them, weigh less than
+        spec.min_tokens, each one but a character beyond U+2E7F (Han, kana, Hangul), which weighs spec.wide."""
+        tokens, owner, _, any_letter = self.targets(words)
+        if sum(self.spec.wide if t in self.wide_columns else 1 for t in tokens) < self.spec.min_tokens:
             return None
         lps = [self.path_logprob(em, frame_s, start_s + o - 0.15, end_s + o + 0.15, tokens) for o in offsets]
         if any(lp is None for lp in lps):
             return None
         o = offsets[int(np.argmax(lps))]
-        heard = self.best_word(em, frame_s, start_s + o - 0.15, end_s + o + 0.15, tokens, owner)
+        heard = self.best_word(em, frame_s, start_s + o - 0.15, end_s + o + 0.15, tokens, owner, any_letter)
         return plateau_middle(offsets, lps), heard
 
-    def best_word(self, em, frame_s, start_s, end_s, tokens, owner) -> float:
-        """The best score of a word on the path of `tokens` through start_s to end_s: the mean of its tokens'
-        probabilities, rounded as align_cue rounds it."""
+    def best_word(self, em, frame_s, start_s, end_s, tokens, owner, any_letter) -> float:
+        """The best score of a word on the path of `tokens` through start_s to end_s, as align_cue scores it."""
         import torch
         import torchaudio.functional as AF
         f0, f1 = max(0, int(start_s / frame_s)), min(em.shape[0], int(end_s / frame_s))
         path, scores = AF.forced_align(em[None, f0:f1], torch.tensor([tokens], dtype=torch.int32), blank=self.blank)
         per_word: dict[int, list] = {}
-        for o, sp in zip(owner, AF.merge_tokens(path[0], scores[0].exp(), blank=self.blank)):
+        for o, is_any, sp in zip(owner, any_letter, AF.merge_tokens(path[0], scores[0].exp(), blank=self.blank)):
             if o >= 0:
-                per_word.setdefault(o, []).append(sp.score)
-        return max((round(float(np.mean(ps)), 3) for ps in per_word.values()), default=0.0)
+                ps = per_word.setdefault(o, [])
+                if not is_any:
+                    ps.append(sp.score)
+        return max((word_score(ps) for ps in per_word.values()), default=0.0)
 
     def estimate_offsets(self, em, frame_s, cues_words, sung=(), search=3.0, step=0.05, window=9):
         """Subtitle tracks ripped from other releases are shifted, and the shift drifts (A: +0.25 s,
@@ -453,10 +501,13 @@ class CtcAligner:
 
     def align_cue(self, em, frame_s, start_s, end_s, words, not_before=None, not_after=None):
         """Times `words` (start, end, score) inside start_s - PAD_S to end_s + PAD_S, and no earlier than not_before
-        or later than not_after (s) when given, unless that leaves too few frames for the words."""
+        or later than not_after (s) when given, unless that leaves too few frames for the words. A word starts where
+        its path does and ends spec.tail_s after its path ends, no later than the next word with targets starts (the
+        path ends a word where its last letter starts). Its score is the mean of its letters' probabilities, its
+        any-letter tokens left out: they say nothing of whose speech it is, and a word of only those scores 0.0."""
         import torch
         import torchaudio.functional as AF
-        tokens, owner, borrow = self.targets(words)
+        tokens, owner, borrow, any_letter = self.targets(words)
         if len(tokens) == 2:
             return
         f0 = max(0, int((start_s - PAD_S) / frame_s))
@@ -476,16 +527,21 @@ class CtcAligner:
         spans = AF.merge_tokens(path[0], scores[0].exp(), blank=self.blank)
         assert len(spans) == len(tokens)
         per_word: dict[int, list] = {}
-        for o, sp in zip(owner, spans):
+        for o, is_any, sp in zip(owner, any_letter, spans):
             if o < 0:
                 continue
             w = per_word.setdefault(o, [sp.start, sp.end, []])
             w[0], w[1] = min(w[0], sp.start), max(w[1], sp.end)
-            w[2].append(sp.score)
-        for i, (a, b, ps) in per_word.items():
+            if not is_any:
+                w[2].append(sp.score)
+        order = list(per_word)  # the words with targets, in order
+        for i, nxt in zip(order, order[1:] + [None]):
+            a, b, ps = per_word[i]
+            end = (f0 + b) * frame_s
+            until = math.inf if nxt is None else (f0 + per_word[nxt][0]) * frame_s
             words[i].start = round((f0 + a) * frame_s, 3)
-            words[i].end = round((f0 + b) * frame_s, 3)
-            words[i].score = round(float(np.mean(ps)), 3)
+            words[i].end = round(max(end, min(end + self.spec.tail_s, until)), 3)
+            words[i].score = word_score(ps)
         for k, j in borrow.items():
             if words[j].start is not None:
                 words[k].start, words[k].end, words[k].score = words[j].start, words[j].end, words[j].score

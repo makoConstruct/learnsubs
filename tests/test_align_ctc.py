@@ -50,8 +50,7 @@ def synthetic(aligner, text: str, calls: list, said=None):
         em[torch.arange(n), top] = math.log(0.9)
         # no two exactly equal, as a model's: torchaudio's forced_align can return a worse path than either of two ties
         em += 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
-        em = torch.cat([em, torch.full((n, 1), aligner.spec.star_lp)], dim=1)
-        return em, FRAME_S
+        return engine._table([em], [(0, 0, 0, n)], aligner.spec, aligner.blank), FRAME_S
 
     aligner.emissions = emissions
     return aligner
@@ -123,7 +122,7 @@ class AlignSectionTest(unittest.TestCase):
         (self.d / "src.srt").write_text(SRT.format("Merci"), encoding="utf-8")
         align_section(self.aligner("Merci", calls), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 2)
-        _, _, columns, cut = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        _, _, columns, cut, _ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
         self.assertEqual((columns, cut), (calls[1], [30.0, 2.0, 0.0]))
 
     def test_cache_is_not_reused_when_the_audio_is_cut_differently_for_the_model(self):
@@ -136,9 +135,25 @@ class AlignSectionTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(torch.load(self.d / "emissions_src_mono16k_mms.pt")[3], [5.0, 2.0, 0.5])
         # nor one kept from before the cut was recorded (emissions, frame seconds, columns)
-        em, frame_s, columns, _ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        em, frame_s, columns, *_ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
         torch.save((em, frame_s, columns), self.d / "emissions_src_mono16k_mms.pt")
         align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 3)
+
+    def test_cache_is_not_reused_for_another_table_layout(self):
+        import torch
+        from learnsubs.align import align_section
+        write_section(self.d, "Bonjour")
+        cache, calls = self.d / "emissions_src_mono16k_mms.pt", []
+        align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
+        self.assertEqual(torch.load(cache)[4], ["any-1", False])
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, renorm=True)), self.d, langs.get("fr"))
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(torch.load(cache)[4], ["any-1", True])
+        # nor one kept from before the layout was recorded, its <star> in the column after the kept ones
+        em, frame_s, columns, cut, _ = torch.load(cache)
+        torch.save((em[:, :len(columns) + 1], frame_s, columns, cut), cache)
+        align_section(self.aligner("Bonjour", calls, replace(SPEC, renorm=True)), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 3)
 
     def test_cache_is_not_reused_for_another_model_key(self):

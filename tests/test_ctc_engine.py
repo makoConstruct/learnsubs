@@ -37,6 +37,16 @@ def aligner(spec=SPEC, vocab=VOCAB):
     return engine.CtcAligner(spec, vocab, remote=True)
 
 
+def hiding(words, vocab, blank):
+    """mms_roman's targets, but a word of question marks is a word whose characters the vocabulary lacks: one
+    any-letter token for each."""
+    t = streams.STREAMS["mms_roman"](words, vocab, blank)
+    return Targets([[streams.ANY] * len(w.roman) if set(w.roman) == {"?"} else ids for w, ids in zip(words, t.ids)])
+
+
+HIDING = replace(SPEC, stream="hiding")
+
+
 class PiecesTest(unittest.TestCase):
     def test_pieces_cover_the_audio_with_context_either_side(self):
         sr = pieces.SR
@@ -63,6 +73,10 @@ class PlanColumnsTest(unittest.TestCase):
         a = aligner()
         a.set_columns([0, 1])
         self.assertEqual(a.plan_columns([((0.0, 1.0), cue("ko"))]), [0, 11, 15])
+
+    def test_plan_columns_leaves_any_out(self):
+        with patch.dict(streams.STREAMS, {"hiding": hiding}):
+            self.assertEqual(aligner(HIDING).plan_columns([((0.0, 1.0), cue("ko", "???"))]), [0, 11, 15])
 
 
 class PlateauTest(unittest.TestCase):
@@ -121,9 +135,15 @@ def uneven(em):
     return em + 1e-4 * torch.randn(em.shape, generator=torch.Generator().manual_seed(0))
 
 
-def with_star(em):
+def with_synthetic(em, spec=SPEC, blank=BLANK):
+    """The table engine._table makes for `spec` of `em`, the kept columns with the blank's at `blank`: renormalised
+    where the spec says so, then two any-letter columns of log(1 - p_blank), p_blank held just below 1, and the
+    <star>."""
     import torch
-    return torch.cat([em, torch.full((em.shape[0], 1), SPEC.star_lp)], dim=1)
+    if spec.renorm:
+        em = engine.renormalised(em, blank)
+    any_letter = torch.log1p(-em[:, blank:blank + 1].exp().clamp(max=engine.BLANK_AT_MOST))
+    return torch.cat([em, any_letter, any_letter, torch.full((em.shape[0], 1), spec.star_lp)], dim=1)
 
 
 def spoken(f0, words, n_frames=40):
@@ -161,7 +181,7 @@ class EngineTest(unittest.TestCase):
     def test_align_cue_places_words_at_the_frames_their_tokens_peak(self):
         words = cue("ab", "ko")
         span, peaks, frames = spoken(50, words, n_frames=30)
-        em = with_star(film(150, [span], peaks))
+        em = with_synthetic(film(150, [span], peaks))
         aligner().align_cue(em, FRAME_S, 1.0, 1.6, words)
         self.assertEqual(frames, [(53, 57), (61, 65)])
         for w, (first, last) in zip(words, frames):
@@ -169,7 +189,7 @@ class EngineTest(unittest.TestCase):
 
     def test_estimate_offsets_recovers_a_one_second_shift(self):
         em, cues_words = self.shifted_film()
-        offsets, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+        offsets, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
         self.assertEqual(offsets, [1.0] * 4)
         self.assertEqual(stats["cues_used"], 4)
 
@@ -185,7 +205,8 @@ class EngineTest(unittest.TestCase):
             peaks.update(p)
             first, last = spans[0][0] * FRAME_S, (spans[-1][1] + 1) * FRAME_S
             cues_words.append(((round(first - 0.4, 3), round(last + 0.2, 3)), words))
-        offsets, stats = aligner().estimate_offsets(with_star(uneven(film(900, speech, peaks))), FRAME_S, cues_words)
+        em = with_synthetic(uneven(film(900, speech, peaks)))
+        offsets, stats = aligner().estimate_offsets(em, FRAME_S, cues_words)
         for off in offsets:
             self.assertAlmostEqual(off, 0.1, delta=0.03)
         self.assertEqual((stats["cues_used"], stats["within_0.3s"]), (3, 1.0))
@@ -195,10 +216,10 @@ class EngineTest(unittest.TestCase):
         with patch.object(engine, "plateau_middle", side_effect=[0.0, 0.0, 0.3, 0.0, 0.0]):
             em, cues_words = self.shifted_film()
             cues_words = (cues_words * 2)[:5]
-            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+            _, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
         self.assertEqual(stats["within_0.3s"], 1.0)
         with patch.object(engine, "plateau_middle", side_effect=[-0.5, -0.5, -0.2, -0.5, -0.5]):
-            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+            _, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
         self.assertEqual(stats["within_0.3s"], 1.0)
 
     def test_the_least_share_that_fits_in_a_stretch_of_lines(self):
@@ -209,10 +230,10 @@ class EngineTest(unittest.TestCase):
         cues_words = (cues_words * 3)[:12]
         with patch.object(engine, "LOCAL_CUES", 4), \
                 patch.object(engine, "plateau_middle", side_effect=[0.0] * 8 + [2.0, -2.0, 0.0, 2.0]):
-            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+            _, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
         self.assertEqual((stats["within_0.3s"], stats["within_0.3s_least"]), (0.75, 0.25))
         with patch.object(engine, "plateau_middle", side_effect=[0.0] * 8 + [2.0, -2.0, 0.0, 2.0]):
-            _, stats = aligner().estimate_offsets(with_star(em), FRAME_S, cues_words)
+            _, stats = aligner().estimate_offsets(with_synthetic(em), FRAME_S, cues_words)
         self.assertEqual(stats["within_0.3s_least"], 0.75)  # fewer lines than a stretch: the whole file's
 
     # Where a line's words may be looked for (align_lines). The films are quiet (blank) but for `said`: a frame's
@@ -224,7 +245,7 @@ class EngineTest(unittest.TestCase):
             em[f, VOCAB[ch]] = math.log(p)
             if p > 0.5:
                 em[f, BLANK] = math.log((1 - p) / 2)
-        return with_star(em)
+        return with_synthetic(em)
 
     def say(self, said, f, text, p=0.9, step=3):
         """`text`'s letters from frame f, one every `step` frames. Returns the frame after the last."""
@@ -567,20 +588,20 @@ class EngineTest(unittest.TestCase):
                 engine.CtcAligner.finish(words, s + off, e + off)
             return offsets, [[(w.start, w.end, w.score) for w in words] for _, words in cw]
 
-        full = run(aligner(), with_star(em))
+        full = run(aligner(), with_synthetic(em))
         pruned_aligner = aligner()
         cols = pruned_aligner.plan_columns(cues_words)
         self.assertLess(len(cols), len(VOCAB))
         pruned_aligner.set_columns(cols)
-        pruned = run(pruned_aligner, with_star(em[:, cols]))
+        pruned = run(pruned_aligner, with_synthetic(em[:, cols]))
         self.assertEqual(pruned, full)
         self.assertTrue(all(w[0] is not None and w[2] is not None for ws in full[1] for w in ws))
-        self.assertTrue(torch.equal(with_star(em[:, cols])[:, -1], with_star(em)[:, -1]))
+        self.assertTrue(torch.equal(with_synthetic(em[:, cols])[:, -1], with_synthetic(em)[:, -1]))
 
     def test_a_target_outside_the_kept_columns_raises(self):
         a = aligner()
         a.set_columns([0, 1, 2])
-        self.assertEqual(a.targets(cue("ab", "ba"))[0], [3, 1, 2, 2, 1, 3])
+        self.assertEqual(a.targets(cue("ab", "ba"))[0], [5, 1, 2, 2, 1, 5])  # the <star> after the any-letter columns
         with self.assertRaisesRegex(ValueError, r"\b11\b"):
             a.targets(cue("ab", "k"))
 
@@ -588,7 +609,7 @@ class EngineTest(unittest.TestCase):
         a = aligner()
         words = cue("", "'-", "")
         self.assertEqual(len(a.targets(words)[0]), 2)
-        em = with_star(film(150, [(40, 80)], {}))
+        em = with_synthetic(film(150, [(40, 80)], {}))
         a.align_cue(em, FRAME_S, 1.0, 1.4, words)
         self.assertTrue(all(w.start is None and w.score is None for w in words))
         engine.CtcAligner.finish(words, 1.0, 1.4)
@@ -596,7 +617,7 @@ class EngineTest(unittest.TestCase):
 
         words = cue("ab", "", "ko")
         span, peaks, _ = spoken(50, [words[0], words[2]], n_frames=30)
-        a.align_cue(with_star(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
+        a.align_cue(with_synthetic(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
         self.assertIsNone(words[1].start)
         engine.CtcAligner.finish(words, 1.0, 1.6)
         self.assertEqual((words[1].start, words[1].end), (words[0].end, words[2].start))
@@ -612,20 +633,20 @@ class EngineTest(unittest.TestCase):
         with patch.dict(streams.STREAMS, {"reading_borrows": reading_borrows}):
             a = aligner(replace(SPEC, stream="reading_borrows"))
             self.assertEqual(a.targets(words)[2], {1: 0})
-            a.align_cue(with_star(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
+            a.align_cue(with_synthetic(film(150, [span], peaks)), FRAME_S, 1.0, 1.6, words)
         self.assertIsNotNone(words[0].start)
         self.assertEqual((words[1].start, words[1].end, words[1].score),
                          (words[0].start, words[0].end, words[0].score))
 
     def test_a_cue_too_short_for_its_tokens_is_left_unaligned(self):
         words = cue("abcdef")
-        em = with_star(film(6, [(0, 6)], {}))
+        em = with_synthetic(film(6, [(0, 6)], {}))
         aligner().align_cue(em, FRAME_S, 0.0, 0.12, words)
         self.assertIsNone(words[0].start)
         offsets, stats = aligner().estimate_offsets(em, FRAME_S, [((0.0, 0.12), words)])
         self.assertEqual((offsets, stats), ([0.0], {"cues_used": 0, "left_out": {}}))
 
-    def test_local_emissions_keep_the_columns_and_append_the_star(self):
+    def test_local_emissions_keep_the_columns_and_append_the_any_letter_columns_and_the_star(self):
         import numpy as np
         import torch
         def model(x):
@@ -638,18 +659,19 @@ class EngineTest(unittest.TestCase):
         sr = pieces.SR
         audio = np.random.default_rng(0).standard_normal(65 * sr).astype(np.float32)
         em, frame_s = a.emissions(audio, cols)
-        self.assertEqual(tuple(em.shape), (65 * 50, len(cols) + 1))
+        self.assertEqual(tuple(em.shape), (65 * 50, len(cols) + 3))
         self.assertEqual(em.dtype, torch.float32)
         self.assertAlmostEqual(frame_s, 0.02)
         self.assertTrue(torch.all(em[:, -1] == SPEC.star_lp))
         self.assertEqual(a.gpu_seconds, 0.0)
-        self.assertEqual(a.targets(cue("ko"))[0], [4, 2, 3, 4])
+        self.assertEqual((a.any, a.star), ((4, 5), 6))
+        self.assertEqual(a.targets(cue("ko"))[0], [6, 2, 3, 6])
 
         # the middle piece, run with its context and trimmed back, normalised over the full vocabulary
         full = pieces.piece_logprobs(model, audio[28 * sr:62 * sr], 2 * sr, 30 * sr, None)
         self.assertEqual(tuple(full.shape), (1500, len(VOCAB)))
         self.assertTrue(torch.allclose(full.exp().sum(1), torch.ones(1500)))
-        self.assertTrue(torch.equal(em[1500:3000, :-1], full[:, cols]))
+        self.assertTrue(torch.equal(em[1500:3000, :len(cols)], full[:, cols]))
 
 
 def letters(text):
@@ -814,6 +836,111 @@ class OwnShiftTest(unittest.TestCase):
         self.assertIsNone(aligner().own_shift(em, FRAME_S, 0.2, 0.6, cue("bad", "cog"), SHIFTS))  # no -3 s before it
 
 
+@unittest.skipUnless(HAS_TORCH, "needs torch")
+class PeakyModelTest(unittest.TestCase):
+    """What a spec for a peaky model asks of the engine: letters renormalised among the film's own, any-letter tokens
+    for characters the vocabulary lacks, a tail after each word's last letter, and wide characters weighed as more."""
+
+    def test_renormalised_takes_each_letter_among_the_letters(self):
+        import torch
+        lp = torch.tensor([[0.90, 0.08, 0.02], [0.45, 0.04, 0.01]]).log()  # the second sums to 0.5 over the columns
+        want = torch.tensor([0.90, 0.8, 0.2]).log()
+        self.assertTrue(torch.allclose(engine.renormalised(lp, 0), want.expand(2, 3)))
+        lp = torch.tensor([[0.08, 0.02, 0.90]]).log()  # the blank wherever its column is
+        self.assertTrue(torch.allclose(engine.renormalised(lp, 2), torch.tensor([[0.8, 0.2, 0.90]]).log()))
+
+    def test_the_any_letter_columns_are_one_minus_the_blank(self):
+        import torch
+        em = film(60, [(10, 50)], {20: VOCAB["a"], 21: VOCAB["b"]})
+        for spec in (SPEC, replace(SPEC, renorm=True)):
+            with self.subTest(renorm=spec.renorm):
+                table = engine._table([em], [(0, 0, 0, 60)], spec, BLANK)
+                self.assertEqual(tuple(table.shape), (60, len(VOCAB) + 3))
+                one_minus = torch.log(1 - em[:, BLANK].exp())
+                self.assertTrue(torch.allclose(table[:, len(VOCAB)], one_minus))
+                self.assertTrue(torch.equal(table[:, len(VOCAB) + 1], table[:, len(VOCAB)]))
+                self.assertTrue(torch.all(table[:, -1] == spec.star_lp))
+        # a frame where the model is sure of the blank: as near 1 as float32 holds, not -inf
+        em[30] = torch.full((len(VOCAB),), -40.0).index_fill(0, torch.tensor([BLANK]), 0.0)
+        self.assertTrue(torch.isfinite(engine._table([em], [(0, 0, 0, 60)], SPEC, BLANK)[30, len(VOCAB)]))
+
+    def hidden_film(self, f0=50, n_frames=150):
+        """`bad ??? cog` said from frame f0, its middle word's letters x y z where the vocabulary has no character for
+        them, in a film the blank has but for its letters: an any-letter token costs what the blank leaves, and on a
+        frame of somebody else's letters costs less than the <star>. Returns (the film, each word's first and last
+        peak frame)."""
+        _, peaks, frames = spoken(f0, cue("bad", "xyz", "cog"))
+        return uneven(film(n_frames, [(0, n_frames)], peaks)), frames
+
+    def test_a_word_of_only_any_letter_tokens_is_timed_and_scores_nothing(self):
+        em, frames = self.hidden_film()
+        with patch.dict(streams.STREAMS, {"hiding": hiding}):
+            a = aligner(HIDING)
+            words = cue("bad", "???", "cog")
+            self.assertEqual(a.targets(words)[3], [False] * 4 + [True] * 3 + [False] * 4)
+            a.align_cue(with_synthetic(em), FRAME_S, 1.0, 1.8, words)
+        (x, z) = frames[1]
+        self.assertEqual((words[1].start, words[1].end, words[1].score),
+                         (round(x * FRAME_S, 3), round((z + 1) * FRAME_S, 3), 0.0))
+        without = cue("bad", "cog")
+        aligner().align_cue(with_synthetic(em), FRAME_S, 1.0, 1.8, without)
+        self.assertEqual([(w.start, w.end, w.score) for w in (words[0], words[2])],
+                         [(w.start, w.end, w.score) for w in without])
+        self.assertEqual(words[0].score, 0.9)
+
+    def test_two_any_letter_tokens_in_a_row_need_no_blank_between(self):
+        peaks = {53: VOCAB["a"], 57: VOCAB["b"], 61: VOCAB["x"], 62: VOCAB["y"], 66: VOCAB["k"], 70: VOCAB["o"]}
+        em = with_synthetic(uneven(film(150, [(0, 150)], peaks)))
+        with patch.dict(streams.STREAMS, {"hiding": hiding}):
+            a = aligner(HIDING)
+            words = cue("ab", "??", "ko")
+            self.assertEqual(a.targets(words)[0][3:5], list(a.any))
+            a.align_cue(em, FRAME_S, 1.0, 1.4, words)
+        self.assertEqual((words[1].start, words[1].end), (round(61 * FRAME_S, 3), round(63 * FRAME_S, 3)))
+
+    def test_a_line_of_only_any_letter_tokens_is_never_heard(self):
+        em, _ = self.hidden_film(200, 500)
+        em = with_synthetic(em)
+        with patch.dict(streams.STREAMS, {"hiding": hiding}):
+            a = aligner(HIDING)
+            words = cue("??????", "???")
+            self.assertIsNotNone(a.own_shift(em, FRAME_S, 4.0, 5.0, words, SHIFTS))
+            _, stats = a.estimate_offsets(em, FRAME_S, [((4.0, 5.0), words)])
+        self.assertEqual(stats["left_out"], {0: "unheard"})
+
+    def test_a_words_end_runs_a_tail_past_its_last_letter(self):
+        peaks = {53: VOCAB["a"], 57: VOCAB["b"], 61: VOCAB["k"], 65: VOCAB["o"],
+                 80: VOCAB["c"], 84: VOCAB["o"], 88: VOCAB["g"]}
+        em = with_synthetic(film(150, [(50, 95)], peaks))
+        words = cue("ab", "ko", "cog")
+        aligner(replace(SPEC, tail_s=0.08)).align_cue(em, FRAME_S, 1.0, 1.9, words)
+        self.assertEqual([w.start for w in words], [1.06, 1.22, 1.6])
+        # ab's last letter ends at 1.16: the tail would take it past ko's start; ko's ends at 1.32, cog's at 1.78
+        self.assertEqual([w.end for w in words], [1.22, 1.4, 1.86])
+        words = cue("ab", "ko", "cog")
+        aligner().align_cue(em, FRAME_S, 1.0, 1.9, words)
+        self.assertEqual([w.end for w in words], [1.16, 1.32, 1.78])  # no tail: where the path ends
+
+    def test_a_wide_character_counts_for_more_when_a_line_is_judged(self):
+        import torch
+        vocab = {**VOCAB, "你": len(VOCAB), "好": len(VOCAB) + 1}
+
+        def han(words, vocab, blank):
+            return Targets([[vocab[ch] for ch in w.core if ch in vocab] for w in words])
+
+        em = torch.full((500, len(vocab)), math.log(0.1 / (len(vocab) - 1)))
+        top = torch.full((500,), BLANK)
+        top[255], top[262] = vocab["你"], vocab["好"]
+        em[torch.arange(500), top] = math.log(0.9)
+        em = with_synthetic(em)
+        with patch.dict(streams.STREAMS, {"han": han}):
+            for wide, judged in ((3.0, True), (1.0, False)):
+                with self.subTest(wide=wide):
+                    a = aligner(replace(SPEC, stream="han", wide=wide), vocab)
+                    own = a.own_shift(em, FRAME_S, 4.9, 5.4, [Word("你好", "你好", "", "", "")], SHIFTS)
+                    self.assertEqual(own is not None, judged)
+
+
 class BilledTest(unittest.TestCase):
     def test_runs_startups_and_one_idle_wait_per_container(self):
         calls = [{"container": "a", "seconds": 2.0, "startup": 15.0}, {"container": "b", "seconds": 3.0, "startup": 14.0},
@@ -838,11 +965,11 @@ def wav2vec2_like(n_out):
     return model
 
 
-def concatenated(parts, star_lp):
-    """The table as Task 3 built it: the pieces concatenated, then a second concatenation for the <star> column."""
+def concatenated(parts, spec=SPEC):
+    """The table as Task 3 built it: the pieces concatenated, then a second concatenation for the columns the client
+    adds (with_synthetic)."""
     import torch
-    em = torch.cat(list(parts))
-    return torch.cat([em, torch.full((em.shape[0], 1), star_lp)], dim=1)
+    return with_synthetic(torch.cat(list(parts)), spec)
 
 
 @unittest.skipUnless(HAS_TORCH, "needs torch")
@@ -865,7 +992,7 @@ class EmissionTableTest(unittest.TestCase):
                 em, frame_s = engine.CtcAligner(SPEC, VOCAB, remote=False, model=model).emissions(audio, cols)
                 with torch.inference_mode():
                     old = concatenated([pieces.piece_logprobs(model, audio[a:b], pre, keep, cols)
-                                        for a, b, pre, keep in ps], SPEC.star_lp)
+                                        for a, b, pre, keep in ps])
                 self.assert_identical(em, old)
                 self.assertEqual(frame_s, len(audio) / pieces.SR / old.shape[0])
                 self.assertFalse(em.is_inference())
@@ -893,7 +1020,7 @@ class EmissionTableTest(unittest.TestCase):
             batches = [[(pieces.flac(audio[a:b]), pre, keep) for a, b, pre, keep in ps[i:i + n]]
                        for i in range(0, len(ps), n)]
             old = concatenated([pieces.decode(r) for res in Fn().map(batches, [cols] * len(batches))
-                                for r in res["pieces"]], SPEC.star_lp)
+                                for r in res["pieces"]])
         self.assert_identical(em, old)
         # the container's 20 s startup and its idle wait, once, and the calls' own seconds
         self.assertGreater(a.gpu_seconds, 20 + SPEC.scaledown_s)
@@ -925,7 +1052,7 @@ class EmissionTableTest(unittest.TestCase):
         self.assertFalse(torch.all(x[sr // 2:sr] == x[0]))
         with torch.inference_mode():
             old = concatenated([pieces.piece_logprobs(inner, np.pad(audio[a:b], sr // 2), pre + sr // 2, keep, cols)
-                                for a, b, pre, keep in ps], SPEC.star_lp)
+                                for a, b, pre, keep in ps])
         self.assert_identical(em, old)
         # 250 frames for a 5 s piece with its context whole; the first, with none before it, gives 249
         self.assertLessEqual(abs(em.shape[0] - (95 * 50 + 4)), 2)
@@ -961,7 +1088,9 @@ class EmissionTableTest(unittest.TestCase):
         gen = torch.Generator().manual_seed(1)
         parts = [torch.randn(n, 3, generator=gen) for n in (1, 50, 50, 7)]
         ps = [(0, 0, 0, 100)] * 4
-        self.assert_identical(engine._table(iter(parts), ps, -2.0), concatenated(parts, -2.0))
+        for spec in (SPEC, replace(SPEC, renorm=True)):  # renormalised piece by piece as it arrives: the same
+            with self.subTest(renorm=spec.renorm):
+                self.assert_identical(engine._table(iter(parts), ps, spec, BLANK), concatenated(parts, spec))
 
     def test_the_full_table_is_refused_when_the_model_has_outputs_beyond_the_vocab(self):
         def model(x):
@@ -973,8 +1102,8 @@ class EmissionTableTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "planned columns"):
             a.emissions(self.audio(), None)
         a.set_columns([0, 11, 15])
-        self.assertEqual(a.targets(cue("ko"))[0], [3, 1, 2, 3])
-        self.assertEqual(engine.CtcAligner(SPEC, VOCAB).targets(cue("ko"))[0], [len(VOCAB), 11, 15, len(VOCAB)])
+        self.assertEqual(a.targets(cue("ko"))[0], [5, 1, 2, 5])
+        self.assertEqual(engine.CtcAligner(SPEC, VOCAB).targets(cue("ko"))[0], [len(VOCAB) + 2, 11, 15, len(VOCAB) + 2])
 
 
 if __name__ == "__main__":
