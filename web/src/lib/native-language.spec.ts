@@ -254,7 +254,8 @@ describe('the region a viewer reads their language\'s words in', () => {
 		const v = await viewer(['zh-Hant', 'zh-TW']);
 		expect(v.browserTag('zh')).toBe('zh-Hant');
 		expect(v.readerRegion()).toBeUndefined();
-	});	// The three states kept under native-region (a region, none, nothing), with the script each browser reads by, for a
+	});
+	// The three states kept under native-region (a region, none, nothing), with the script each browser reads by, for a
 	// viewer whose language is Chinese from the browser: the region counts only where they read its script.
 	it.each([
 		['zh-TW', undefined, undefined, 'TW', 'zh-Hant-TW'],

@@ -250,6 +250,7 @@ describe('pickingRegion', () => {
 		[{ kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'gloss', language: 'sr' }], // one Chinese gloss
 		[{ kind: 'gloss', language: 'zh', region: 'TW' }, { kind: 'subtitles', language: 'zh' }, { kind: 'gloss', language: 'sr' }],
 		[{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'zh' }],
+		[{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'sr' }], // no Chinese translation
 		[],
 	];
 	it('gives the region only where it picks another translation than none would', () => {

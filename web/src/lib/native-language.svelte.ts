@@ -95,8 +95,11 @@ export const readerScript = (): HanScript | null =>
  * none, else their browser's tag's for the language (languages.ts regionOfTag); in each case only a region of their
  * language (isRegion) whose script they read (readerScript), since a gloss in a region's words is written in its
  * script: a Taiwan reader who reads simplified characters reads the mainland gloss. So it is always the option /you
- * shows selected (nativeOption). Reactive as readerScript is, through nativeLanguage, the choice and the script: the
- * player's script switch changes it. */
+ * shows selected (nativeOption). It assumes a language read in a Han script: readerScript() is null for any other, so
+ * a region given in languages.json to a language not written in one would never count here; and /you offers a region
+ * only to a language with a catalogue per script (nativeOptions), so one given to any other could not be chosen there.
+ * Reactive as readerScript is, through nativeLanguage, the choice and the script: the player's script switch changes
+ * it. */
 export const readerRegion = (): string | undefined => {
 	const code = nativeLanguage.code, chosen = chosenRegion(), tag = browserTag(code);
 	const region = chosen === undefined ? tag && regionOfTag(tag) : chosen ?? undefined;
@@ -163,8 +166,10 @@ export function spokenNames(code: string): { own: string; english: string; site:
  * options together where the language's own site-language name would be: the one the browser's tag reads first
  * (nativeOption with nothing kept: 'zh-Hant-TW' for 'zh-TW', 'zh-Hant' for 'zh-HK', else 'zh-Hans'), then the others
  * in its script, then the rest, each in the order above (zh-TW: Taiwan's, traditional, simplified; zh-HK: traditional,
- * Taiwan's, simplified; zh-CN: simplified, traditional, Taiwan's). The page puts the browser's languages first (language-order.ts ownFirst by `code`), which takes
- * a language's options together. */
+ * Taiwan's, simplified; zh-CN: simplified, traditional, Taiwan's). Regions are offered only to such a language: one
+ * without a catalogue per script has one option and its regions none, so a region given to it could not be chosen
+ * here (and readerRegion counts none for a language not written in a Han script). The page puts the browser's
+ * languages first (language-order.ts ownFirst by `code`), which takes a language's options together. */
 export function nativeOptions(): { value: string; code: string; script?: HanScript; region?: string; site: string; own: string; english: string; ownKnown: boolean }[] {
 	return LANGUAGES.map((code) => ({ code, site: languageName(code) })).sort((a, b) => a.site.localeCompare(b.site, displayLocales()))
 		.flatMap(({ code, site }) => {

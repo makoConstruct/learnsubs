@@ -30,10 +30,13 @@ export function upperTranslation(t: { translations: readonly Pick<Translation, '
 		?? others.find((x) => x.kind !== below?.kind) ?? others[0])?.index ?? 0;
 }
 /** The viewer's `region` where it changes which translation defaultTranslation or upperTranslation picks for them, of
- * either kind (a Taiwan reader's on a film with a mainland and a Taiwan gloss), else none, which picks the same. What
- * reads readerRegion() for those reads it through this, so that a change of the region that changes no pick (the
- * player's script switch, which changes the script the viewer reads, on a film with one Chinese translation) gives the
- * same value and changes nothing that follows from it, and only a film where it picks has its translation chosen again. */
+ * either kind (a Taiwan reader's on a film with a mainland and a Taiwan gloss), else none, which picks the same. The
+ * Player reads readerRegion() through this, so that a change of the region that changes no pick (the player's script
+ * switch, which changes the script the viewer reads, on a film with one Chinese translation) gives the same value and
+ * changes nothing that follows from it, and only a film where it picks has its translation chosen again. The watch page
+ * gets the same effect another way: it derives the index defaultTranslation gives (firstTranslation), which changes only
+ * where the region picks. The job page and a watching session's next film (cowatch/NextFilm.svelte) read readerRegion()
+ * directly: neither has a switch that changes it while they are open. */
 export function pickingRegion(t: { translations: readonly Pick<Translation, 'kind' | 'language' | 'region'>[] }, viewer: string, region: string | undefined): string | undefined {
 	const picks = (r?: string) => [...(['subtitles', 'gloss'] as const).map((kind) => defaultTranslation(t, viewer, kind, r)), ...t.translations.map((_, i) => upperTranslation(t, i, r))].join();
 	return region !== undefined && picks(region) !== picks() ? region : undefined;
