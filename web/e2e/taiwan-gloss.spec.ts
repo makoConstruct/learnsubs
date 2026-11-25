@@ -126,6 +126,38 @@ for (const reader of taiwanReaders) {
 			expect(errors).toEqual([]);
 		});
 
+		// The archive's "can add" links carry the bare language (gloss=zh): for a Taiwan reader that is the Taiwan gloss,
+		// until they pick the language's own from the list.
+		test('a film with nothing in Chinese, reached with gloss=zh, is offered the Taiwan gloss and asks for it with its region', async ({ page }) => {
+			await keep(page, reader.kept);
+			const errors = await open(page, noChinese(), '/watch?entry=1&gloss=zh');
+			const taiwan = await intlName(page, 'zh-TW');
+			const language = page.getByRole('combobox', { name: 'Translated into' });
+			await expect(language).toHaveValue('zh-TW');
+			await expect(language.locator('option:checked')).toHaveText(taiwan);
+			await page.getByRole('button', { name: `Add a gloss in ${taiwan}`, exact: true }).click();
+			await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+			await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+			expect((await added(page))[0]).toMatchObject({ target: 'zh', targetRegion: 'TW' });
+			expect(errors).toEqual([]);
+		});
+
+		test('reached with gloss=zh, the mainland gloss picked from the list is asked for without a region', async ({ page }) => {
+			await keep(page, reader.kept);
+			const errors = await open(page, noChinese(), '/watch?entry=1&gloss=zh');
+			const language = page.getByRole('combobox', { name: 'Translated into' });
+			await expect(language).toHaveValue('zh-TW');
+			await language.selectOption('zh');
+			await expect(language).toHaveValue('zh');
+			await page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true }).click();
+			await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+			await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+			const [call] = await added(page);
+			expect(call).toMatchObject({ target: 'zh' });
+			expect(call).not.toHaveProperty('targetRegion');
+			expect(errors).toEqual([]);
+		});
+
 		test('the script switch on a film with both Chinese glosses shows the one in the script chosen, and the kept preference stands', async ({ page }) => {
 			const preference = JSON.stringify({ both: false, alone: 'gloss', lower: 'subtitles' });
 			await keep(page, { ...reader.kept, 'translation-preference': preference });
@@ -179,6 +211,17 @@ test.describe('a zh-CN browser on a film with nothing in Chinese', () => {
 		const errors = await open(page, noChinese());
 		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh');
 		await expect(page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true })).toBeVisible();
+		expect(errors).toEqual([]);
+	});
+	test('reached with gloss=zh, asks for the mainland gloss without a region', async ({ page }) => {
+		const errors = await open(page, noChinese(), '/watch?entry=1&gloss=zh');
+		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh');
+		await page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true }).click();
+		await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
+		await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
+		const [call] = await added(page);
+		expect(call).toMatchObject({ target: 'zh' });
+		expect(call).not.toHaveProperty('targetRegion');
 		expect(errors).toEqual([]);
 	});
 });

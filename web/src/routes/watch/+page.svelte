@@ -218,7 +218,7 @@
 		const e = entry.data, f = picked.file, fp = picked.fp;
 		if (!e || !f || !fp) return;
 		const turn = ++choice;
-		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; glossChoice = ''; glossOther = false; stopReadingSubs();
+		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; glossChoice = ''; glossPicked = false; glossOther = false; stopReadingSubs();
 		try {
 			const opened = await openEntry(client, e, f, fp, id);
 			if (turn !== choice) return;
@@ -242,12 +242,18 @@
 	// glossLanguages gives them (language-order.ts ownFirst by the tag's language).
 	const glossList = $derived(ownFirst(glossOptions, ownLanguages(), (tag) => parseTranslationTag(tag)!.language));
 	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && offeredUnasked(timings!.translations, nativeLanguage.code));
-	// A tag carried from the listing (`gloss`) starts chosen.
+	// A tag carried from the listing (`gloss`) starts chosen. `glossPicked`: the viewer has chosen from the list here.
 	const carried = glossParam(page.url.searchParams);
-	let glossOther = $state(!!carried), glossChoice = $state(carried ?? '');
+	let glossOther = $state(!!carried), glossChoice = $state(carried ?? ''), glossPicked = $state(false);
+	// The tag chosen. The archive's links carry the viewer's own language bare (gloss=zh: it lists by language), so until
+	// they pick from the list that is the gloss in the words of the region they read it in where the list has it
+	// (offeredTag), as when it is offered unasked; a tag carried with a region (zh-TW), or in another language, is taken
+	// as carried.
+	const chosenTag = $derived(!glossPicked && glossChoice === nativeLanguage.code ? offeredTag(glossOptions, glossChoice, readerRegion()) : glossChoice);
 	// The tag of the gloss offered, its language and region, and its name: the one chosen, else the one offered unasked,
-	// in the reader's region's words where the list has it ("Chinese (Taiwan)" for a Taiwan reader, offeredTag).
-	const missingTag = $derived(glossOptions.includes(glossChoice) ? glossChoice : nativeMissing ? offeredTag(glossOptions, nativeLanguage.code, readerRegion()) : null);
+	// in the reader's region's words where the list has it ("Chinese (Taiwan)" for a Taiwan reader, offeredTag). One value
+	// for the option shown selected, the button's name and what jobs.addTranslation is sent.
+	const missingTag = $derived(glossOptions.includes(chosenTag) ? chosenTag : nativeMissing ? offeredTag(glossOptions, nativeLanguage.code, readerRegion()) : null);
 	const missing = $derived(missingTag ? parseTranslationTag(missingTag) : null);
 	const missingName = $derived(missing ? (i18n.tag, languageName(missing.language, missing.region)) : '');
 	// While the job that made the source shown is queued or running, its translations may be on their way: the missing one
@@ -697,7 +703,7 @@
 {:else if ready && glossOptions.length && (nativeMissing || glossOther)}
 	<section class="measure add-gloss" bind:this={glossSection}>
 		<p><label for="gloss-language">{t('site.listings.translatedInto')}</label> <select id="gloss-language" value={missingTag ?? ''} disabled={adding}
-			onchange={(e) => { glossChoice = e.currentTarget.value; sameAsked = false; addError = ''; }}>
+			onchange={(e) => { glossChoice = e.currentTarget.value; glossPicked = true; sameAsked = false; addError = ''; }}>
 			{#if !missingTag}<option value="">—</option>{/if}
 			{#each glossList.first as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}{#if glossList.first.length}<!-- svelte-ignore node_invalid_placement_ssr: the <hr> is built as a template of its own and put in the <select> by DOM insertion, and the site isn't server-rendered (ssr = false, routes/+layout.ts), so no HTML parser ever reads it inside the <p> --><hr />{/if}
 			{#each glossList.rest as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}
