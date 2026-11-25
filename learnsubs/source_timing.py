@@ -48,7 +48,7 @@ def inherit_timestamps(cues_words, provider_words, pieces=None):
     """Match exact text occurrences inside each cue's time window.
 
     Splitting a provider token shares its whole interval; merging tokens takes
-    their interval union. No interpolation, offset estimation or MMS fallback.
+    their interval union. No interpolation, offset estimation or aligner fallback.
     Ambiguous/missing matches stay untimed. Character ownership and a forward
     cursor distinguish repeated words, including cue cuts inside a provider word.
 
@@ -240,7 +240,7 @@ def main():
     from .extract import WORK, load_config, section_lang, source, sub_file
     cfg = load_config()
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
-    aligners = {}  # spec key -> aligner, made when a section first needs it
+    aligners = {}  # language code -> aligner (Japanese's stream is its own), made when a section first needs it
     for sec in cfg["sections"]:
         if names and sec["name"] not in names:
             continue
@@ -249,11 +249,9 @@ def main():
             asr_section(d, lang)
         else:
             from .align import align_section, make_aligner
-            from .ctc import models
-            key = models.for_language(lang.code).key
-            if key not in aligners:
-                aligners[key] = make_aligner(lang, remote="--local" not in sys.argv)
-            align_section(aligners[key], d, lang, "--separate" in sys.argv)
+            if lang.code not in aligners:
+                aligners[lang.code] = make_aligner(lang, remote="--local" not in sys.argv)
+            align_section(aligners[lang.code], d, lang, "--separate" in sys.argv)
 
 
 if __name__ == "__main__":

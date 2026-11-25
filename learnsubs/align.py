@@ -1,8 +1,8 @@
 """Word-level forced alignment of the spoken-language subtitle text against (vocal-separated) audio.
 
-Each section's language routes to a CTC model spec (ctc/models.py); the spec's target stream turns each word into the
-model's token ids (ctc/streams/: for MMS, the a-z romanisation langs/ makes of the word as written, by uroman for
-scripts other than Latin; for reazon-ja, the word as written, or its kana for a kanji the model's vocabulary lacks).
+Every language is aligned by the one CTC model spec (ctc/models.py); its target stream turns each word into the model's
+token ids (ctc/streams/written.py: the word as the model writes it, which langs/ makes (Word.written), a character the
+vocabulary lacks an any-letter token; Japanese's the word as written, or its kana for a kanji the vocabulary lacks).
 The reading aids readings.py writes (Arabic and Hebrew vowelled forms among them) are for learners, not the aligner.
 The engine (ctc/engine.py) aligns per cue inside the cue's time window (plus padding), with a free-of-cost <star> token
 at both ends to absorb neighbouring speech; a line found outside its cue on no evidence, or on a neighbour's words, is
@@ -33,11 +33,11 @@ from .ingest import source_words
 from .text import load_cues
 
 
-def make_aligner(lang, remote: bool = True, force: str | None = None) -> CtcAligner:
-    """The aligner for `lang`'s routed spec; remote=False loads the model in-process for the CPU. Remote, it calls the
-    CTC app with this machine's Modal client, or through the debugger's relay when a run has one (LEARNSUBS_RELAY_URL
-    and LEARNSUBS_RELAY_TOKEN, as credentials.provider() takes them)."""
-    spec = models.for_language(lang.code, force)
+def make_aligner(lang, remote: bool = True) -> CtcAligner:
+    """The aligner for `lang`, with its spec's stream (models.for_language); remote=False loads the model in-process
+    for the CPU. Remote, it calls the CTC app with this machine's Modal client, or through the debugger's relay when a
+    run has one (LEARNSUBS_RELAY_URL and LEARNSUBS_RELAY_TOKEN, as credentials.provider() takes them)."""
+    spec = models.for_language(lang.code)
     if remote and os.environ.get("LEARNSUBS_RELAY_URL") and os.environ.get("LEARNSUBS_RELAY_TOKEN"):
         from .debug.relay_client import RelayedAligner
         return RelayedAligner(spec, streams.load_vocab(spec))
@@ -218,13 +218,13 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
 # A word of a transcript timed by the aligner (chunk_words), whether the aligner timed it or not, lasts no longer than
 # this, and this more for each character it says beyond its first (said_characters): an aligner can stretch a word it
 # barely hears over a silence, its first letters where it was said and its last at the next speech. In The Last Dance
-# (550-850 s) MMS spread one 收 ("collect", heard for 叔 "uncle") over a 7.6 s silence (2026-11-24), and the line
-# holding it ran 7.93 s; with every word ended no more than a flat 1.0 s after its start, the two real 300 s clips'
-# longest lines were 4.28 and 3.76 s. omniasr-300m-v2 stretches too (2026-11-25): over the same silence it ran 一杯茶
-# ("a cup of tea", said at 25.0 s) from 17.95 to 25.64 s, one of the 4 words of the two clips it capped, whose longest
-# lines were then 3.80 and 3.36 s. A word the aligner couldn't time (spread) was likewise put over the whole pause
-# beside it, which the line rules then never saw. A word of several characters takes longer to say: 一九九七年 ("the
-# year 1997") may run 2.2 s.
+# (550-850 s) MMS, the aligner then in use, spread one 收 ("collect", heard for 叔 "uncle") over a 7.6 s silence
+# (2026-11-24), and the line holding it ran 7.93 s; with every word ended no more than a flat 1.0 s after its start,
+# the two real 300 s clips' longest lines were 4.28 and 3.76 s. omniasr-300m-v2 stretches too (2026-11-25): over the
+# same silence it ran 一杯茶 ("a cup of tea", said at 25.0 s) from 17.95 to 25.64 s, one of the 4 words of the two clips
+# it capped, whose longest lines were then 3.80 and 3.36 s. A word the aligner couldn't time (spread) was likewise put
+# over the whole pause beside it, which the line rules then never saw. A word of several characters takes longer to
+# say: 一九九七年 ("the year 1997") may run 2.2 s.
 CAPPED_WORD_S, CAPPED_CHARACTER_S = 1.0, 0.3
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003134f〇々]")
 
@@ -309,28 +309,28 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
     its own}, in order. From then on the transcript is timed as any other (transcribe.transcript_lines cuts its lines
     on these times, source_timing.asr_section times them from them).
 
-    Each chunk's words (lang.tokenize: Cantonese's PyCantonese words, each with what the aligner is given) are aligned
-    in one path (align_cue, with <star> ends) inside the chunk's span, its bounds, against src_mono16k.wav, the
-    emissions made, and kept, as align_section's are. On two real 300 s clips of Qwen's text, against MAI's character
-    times, the bounds put 98.0% and 92.0% of word starts within 100 ms and left 0.7% and 3.3% of words without a time of
-    their own (MMS, 2026-11-24), where the engine's padding (as experiment E2 measured it), the words it found outside
-    the chunk losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%. With omniasr-300m-v2 (2026-11-25, by
+    Each chunk's words (lang.tokenize: Cantonese's PyCantonese words, each as the model writes it) are aligned in one
+    path (align_cue, with <star> ends) inside the chunk's span, its bounds, against src_mono16k.wav, the emissions made,
+    and kept, as align_section's are. On two real 300 s clips of Qwen's text, against MAI's character times, the bounds
+    put 98.0% and 92.0% of word starts within 100 ms and left 0.7% and 3.3% of words without a time of their own (MMS,
+    the aligner then in use, 2026-11-24), where the engine's padding (as experiment E2 measured it), the words it found
+    outside the chunk losing their times, gave 98.2% and 90.3%, and 3.3% and 7.0%. With omniasr-300m-v2 (2026-11-25, by
     work/chinese-varieties-4a/rework/measure.py's method, on which MMS had 98.3% and 89.1%) 98.8% and 91.8% were within
     100 ms (6 of The Last Dance's 24 misses a repeated phrase paired with the wrong repeat), every word timed: a
     character the model has no token for is an any-letter token, and a word of only those is timed by the path around
     it, with a score of 0.0. A word still found outside its chunk (the engine looks past its bounds when they hold too
-    few frames for the words) has no time of its own, nor has one the model has no letters for (Latin words, for MMS's
-    pinyin). Each run of words the aligner timed ends as CtcAligner.finish ends it, the spec's tail past its path end
-    and on to the next word's start where that is under 0.25 s away, no later than the next timed word starts or the
-    chunk ends; then each is ended no later than its characters take to say (capped), so the cap holds the word as it
-    ends up. Last, the words without a time are put beside their timed neighbours, each no longer than its characters
-    take to say (spread), with no tail.
+    few frames for the words) has no time of its own, nor has a word with nothing written (a word of a number span after
+    its first, which says it all). Each run of words the aligner timed ends as CtcAligner.finish ends it, the spec's
+    tail past its path end and on to the next word's start where that is under 0.25 s away, no later than the next timed
+    word starts or the chunk ends; then each is ended no later than its characters take to say (capped), so the cap
+    holds the word as it ends up. Last, the words without a time are put beside their timed neighbours, each no longer
+    than its characters take to say (spread), with no tail.
     Raises ValueError, before anything is paid for, when the transcript has no words at all: as asr_section does for a
     transcript none of whose words have times, there would be nothing to time."""
     audio_path = d / "src_mono16k.wav"
     chunks = [((s["start"], s["end"]), lang.tokenize(s["text"])) for s in segments]
     if not any(words for _, words in chunks):
-        raise ValueError("The transcription has no words the aligner can time; cannot time this learnsub.")
+        raise ValueError("The transcription has no words; cannot time this learnsub.")
     decoded(d, audio_path)
     em, frame_s = emissions(aligner, d, audio_path, aligner.plan_columns(chunks))
     out, untimed, shortened = [], 0, 0
@@ -363,15 +363,14 @@ def main():
     cfg = load_config()
     separate = "--separate" in sys.argv
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
-    aligners = {}  # spec key -> aligner
+    aligners = {}  # language code -> aligner (Japanese's stream is its own)
     for sec in cfg["sections"]:
         if not names or sec["name"] in names:
             print("aligning", sec["name"], "(with separation)" if separate else "", flush=True)
             lang = section_lang(cfg, sec["name"])
-            key = models.for_language(lang.code).key
-            if key not in aligners:
-                aligners[key] = make_aligner(lang, remote="--local" not in sys.argv)
-            align_section(aligners[key], WORK / sec["name"], lang, separate)
+            if lang.code not in aligners:
+                aligners[lang.code] = make_aligner(lang, remote="--local" not in sys.argv)
+            align_section(aligners[lang.code], WORK / sec["name"], lang, separate)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Mandarin Chinese, in simplified or traditional characters.
 
 Words are jieba's (one word per character scored the same top-1 with Jev, but blurrier: docs/language-support.md).
-Learners get pinyin with tone marks over each word (Word.above); the aligner gets it without tones. Numbers in
+Learners get pinyin with tone marks over each word (Word.above), and Word.roman is it without tones. Numbers in
 digits are read as Chinese numerals (cn2an) first. jieba and pypinyin know simplified Chinese, so both run on a
 same-length simplified copy of the text (_analysis, by the script its layer records: in_script) and words keep the
 characters as written. Learners' neutral tones
@@ -187,7 +187,7 @@ _COUNT = set("一二两三四五六七八九十百千万零〇几半每") | set(
 def _neutral(word: str, syllables: list[str], before: str, after: str) -> list[str]:
     """`syllables` with the neutral tones a learner should see: CC-CEDICT's, for the longest stretch of `word` it has
     (朋友 péngyou, 时候 shíhou, 麻烦 máfan), 东西 "thing" (dōngxi; not 东西南北, 东西方, 东西走向 "east-west"), and 个
-    after a number (一个 yí ge, 两个 liǎng ge). A syllable only loses its tone, so the letters the aligner gets stay; 一
+    after a number (一个 yí ge, 两个 liǎng ge). A syllable only loses its tone, so Word.roman's letters stay; 一
     and 不 keep pypinyin's tones."""
     words, longest = _neutral_words()
     out, i = list(syllables), 0

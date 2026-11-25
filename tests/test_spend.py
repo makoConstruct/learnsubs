@@ -179,11 +179,15 @@ class JevTest(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("torch") and importlib.util.find_spec("torchaudio"), "needs torch")
 class AlignOffsetTest(unittest.TestCase):
     def test_without_cues_long_enough_to_judge_offsets_are_zero(self):
+        from dataclasses import replace
+
         import torch
         from learnsubs.ctc.engine import CtcAligner
         from learnsubs.ctc.models import REGISTRY
-        aligner = CtcAligner(REGISTRY["mms"], {"<blank>": 0, "a": 1}, remote=True)
-        words = [SimpleNamespace(roman="a")]
+        spec = replace(REGISTRY["omniasr-300m-v2"], renorm=False, tail_s=0.0, wide=1.0, stream="written")
+        aligner = CtcAligner(spec, {"<blank>": 0, "a": 1}, remote=True)
+        aligner.set_columns([0, 1])
+        words = [SimpleNamespace(roman="a", written="a")]
         offsets, stats = aligner.estimate_offsets(torch.zeros(100, 3), 0.02, [((0.1, 0.5), words), ((1.0, 1.4), words)])
         self.assertEqual((offsets, stats), ([0.0, 0.0], {"cues_used": 0, "left_out": {}}))
 

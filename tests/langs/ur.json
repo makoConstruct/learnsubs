@@ -11,7 +11,7 @@
   "cased": true,
   "rtl": true,
   "transcriber": "microsoft/mai-transcribe-2",
-  "aligner": "mms"
+  "aligner": "omniasr-300m-v2"
  },
  "clean": [
   [

@@ -1,4 +1,5 @@
-"""The learnsubs-ctc Modal app: one class per registered spec, importable with only modal, and the method's wire format.
+"""The learnsubs-ctc Modal app: one class for the registered spec, importable with only modal, and the method's wire
+format.
 
 Nothing here talks to Modal: the first real proof that Modal accepts the generated classes is a deploy.
 """
@@ -41,16 +42,9 @@ def run_guarded(blocked_if: str, code: str) -> subprocess.CompletedProcess:
 
 
 class AppTest(unittest.TestCase):
-    def test_one_class_per_registered_spec(self):
-        self.assertTrue(hasattr(remote, "Ctc_mms"))
-        self.assertTrue(hasattr(remote, "Ctc_reazon_ja"))
-        for key, spec in REGISTRY.items():
-            with self.subTest(key):
-                self.assertIsInstance(getattr(remote, remote.class_name(spec)), modal.Cls)
-
-    def test_class_names_follow_the_rule(self):
-        self.assertEqual(remote.class_name(REGISTRY["mms"]), "Ctc_mms")
-        self.assertEqual(remote.class_name(REGISTRY["reazon-ja"]), "Ctc_reazon_ja")
+    def test_one_class_for_the_registered_spec(self):
+        self.assertIsInstance(remote.Ctc_omniasr_300m_v2, modal.Cls)
+        self.assertEqual(remote.class_name(REGISTRY["omniasr-300m-v2"]), "Ctc_omniasr_300m_v2")
 
     def test_the_app_registers_every_class(self):
         self.assertEqual(remote.app.name, remote.APP_NAME)
@@ -76,9 +70,10 @@ class AppTest(unittest.TestCase):
                 self.assertIs(_get_cls_or_user_cls(definition, None), cls)
 
     def test_remote_fn_is_one_lookup_per_model(self):
-        mms, ja = REGISTRY["mms"], REGISTRY["reazon-ja"]
-        self.assertIs(remote._remote_fn(mms), remote._remote_fn(mms))
-        self.assertIsNot(remote._remote_fn(mms), remote._remote_fn(ja))
+        from learnsubs.ctc.models import for_language
+        spec = REGISTRY["omniasr-300m-v2"]
+        self.assertIs(remote._remote_fn(spec), remote._remote_fn(spec))
+        self.assertIs(remote._remote_fn(for_language("ja")), remote._remote_fn(spec))  # Japanese's stream: one class
 
     def test_importing_remote_needs_only_modal(self):
         heavy = {"torch", "numpy", "transformers", "soundfile", "torchaudio", "huggingface_hub"}
@@ -87,7 +82,7 @@ class AppTest(unittest.TestCase):
             print(sorted(remote.app.registered_classes))
         """)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("Ctc_mms", r.stdout)
+        self.assertIn("Ctc_omniasr_300m_v2", r.stdout)
 
     def test_the_image_packages_cover_what_the_container_imports(self):
         # The container imports engine to load the model; whatever engine imports at top level must be in the image.

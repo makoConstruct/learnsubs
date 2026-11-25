@@ -1,4 +1,4 @@
-"""The generic CTC forced aligner, for any registered model spec.
+"""The CTC forced aligner, for the registered model spec.
 
 Emissions are kept only for the columns a film's targets use (the blank first), then two any-letter columns for the
 characters the model's vocabulary lacks, and a free-of-cost <star> column last that absorbs neighbouring speech at cue
@@ -20,10 +20,6 @@ if TYPE_CHECKING:
 
 PAD_S = 0.6
 BATCH_S = 600.0  # the audio a remote call holds, in whole pieces (per_call)
-# Specs whose model has exactly one output per vocab.json entry, so a full table's columns are the vocab's ids and the
-# any-letter columns and the <star> go after them. MMS: 31 and 31. reazon-ja: 3,003 outputs for 3,000 entries (<s>,
-# </s>, <pad> are added).
-FULL_TABLE = {"mms"}
 # A shift fits a line as well as its best one when its path's log-prob is within this of the best's. One frame of
 # somebody else's speech inside the window costs the <star>'s 2; between shifts that only move silence in and out of
 # it the differences are hundredths.
@@ -36,7 +32,7 @@ PLATEAU = 0.5
 # to 72% in Russian, 75 to 78% in Hebrew, 17 to 26% in Korean, 12 to 13% in Chinese and 17 to 29% in Japanese, where
 # the aligner before it gave 27% (English), 63% (Russian), 71% (Hebrew), 72% (Korean) and 48% (Chinese) on the same
 # test: wrong text is heard about as often as before in the alphabetic languages (more in English), far less in
-# Chinese, Japanese and Korean. At 0.1, 0.2 and 0.3 no film's word or line starts moved by more than half a point.
+# Chinese, Japanese and Korean. Between 0.1, 0.2 and 0.3 no film's word or line starts moved by more than half a point.
 HEARD = 0.1
 BEFORE_S = 0.05  # a line starts before its cue when its first word does by more than this
 # The stretch of judged lines over which estimate_offsets' within_0.3s_least is taken. A part of a file for another
@@ -89,14 +85,12 @@ def per_call(spec: ModelSpec) -> int:
 
 
 def load_model(spec: ModelSpec, device="cpu"):
-    """The spec's model at its pinned revision, from safetensors only, in eval mode on `device`."""
-    if spec.layout == "omniasr":
-        from huggingface_hub import hf_hub_download
+    """The spec's model at its pinned revision, from its repository's safetensors only (Omnilingual ASR's tensors,
+    renamed into Wav2Vec2ForCTC: ctc/omniasr.py), in eval mode on `device`."""
+    from huggingface_hub import hf_hub_download
 
-        from learnsubs.ctc import omniasr
-        return omniasr.load(hf_hub_download(spec.hf_id, "model.safetensors", revision=spec.revision)).to(device)
-    from transformers import Wav2Vec2ForCTC
-    return Wav2Vec2ForCTC.from_pretrained(spec.hf_id, revision=spec.revision, use_safetensors=True).eval().to(device)
+    from learnsubs.ctc import omniasr
+    return omniasr.load(hf_hub_download(spec.hf_id, "model.safetensors", revision=spec.revision)).to(device)
 
 
 def renormalised(lp: "torch.Tensor", blank: int) -> "torch.Tensor":
@@ -161,17 +155,13 @@ class CtcAligner:
         self.wide_ids = {i for ch, i in vocab.items() if ch and min(ch) > "\u2e7f"}
         self.columns, self.local, self.blank, self.any, self.star = None, {}, None, None, None  # until planned
         self.wide_columns = set()
-        if spec.key in FULL_TABLE:
-            self.set_columns(None)
 
-    def set_columns(self, columns: list[int] | None):
-        """The model's token ids the emission table holds, in column order; None for the full vocabulary, which only
-        FULL_TABLE specs allow."""
-        if columns is None and self.spec.key not in FULL_TABLE:
-            raise ValueError(f"{self.spec.key}: the model has outputs beyond vocab.json, so the full table's column "
-                             f"{len(self.vocab)} is not free for the any-letter columns; pass planned columns")
+    def set_columns(self, columns: list[int]):
+        """The model's token ids the emission table holds, in column order (plan_columns)."""
+        if columns is None:
+            raise ValueError(f"{self.spec.key}: the emission table needs planned columns (plan_columns)")
         self.columns = columns
-        self.local = {c: i for i, c in enumerate(range(len(self.vocab)) if columns is None else columns)}
+        self.local = {c: i for i, c in enumerate(columns)}
         self.blank = self.local[self.spec.blank]
         self.any = (len(self.local), len(self.local) + 1)
         self.star = len(self.local) + 2
@@ -182,7 +172,7 @@ class CtcAligner:
         ids = {i for _, words in cues_words for w in stream(words, self.vocab, self.spec.blank).ids for i in w}
         return [self.spec.blank] + sorted(ids - {self.spec.blank, ANY})
 
-    def emissions(self, audio: np.ndarray, columns: list[int] | None) -> tuple["torch.Tensor", float]:
+    def emissions(self, audio: np.ndarray, columns: list[int]) -> tuple["torch.Tensor", float]:
         """Log-probs for the whole file over `columns` (on Modal unless remote=False), which become this aligner's
         columns. Returns (T x len(columns)+3, frame seconds)."""
         import torch
@@ -214,7 +204,7 @@ class CtcAligner:
         frame_s = len(audio) / SR / em.shape[0]
         return em, frame_s
 
-    def remote_results(self, batches: list, columns: list[int] | None):
+    def remote_results(self, batches: list, columns: list[int]):
         """The CTC app's answer to each batch of pieces, in order (remote._call's: pieces, container, seconds,
         startup), called with this machine's Modal client."""
         from learnsubs.ctc.remote import _remote_fn
@@ -352,9 +342,9 @@ class CtcAligner:
           that ends the line before.)
         - "after-earlier-cue": its first word was found in such a line's heard words, but after that line's cue had
           ended: in a last word that ran on past its cue. It stays where it was found, and the earlier line's last
-          word gives way ("next-line"). Such a word took a letter from this line: of 第一 ("First,", diyi) the model
-          wrote d and i, and the last i was matched 0.8 s later on the i of 你 (ni), which starts 你只有12个小时 ("you
-          only have 12 hours"); 你 was then held off it, 0.1 s late.
+          word gives way ("next-line"). Such a word took a letter from this line: of 第一 ("First,", diyi) MMS, the
+          aligner then in use, wrote d and i, and the last i was matched 0.8 s later on the i of 你 (ni), which starts
+          你只有12个小时 ("you only have 12 hours"); 你 was then held off it, 0.1 s late.
         - "before-cue": its first word was found before its own cue (by more than BEFORE_S) and the model didn't hear
           it there: a word it didn't hear lands anywhere in the window. It is looked for again from its cue's start.
         - "after-cue": all of it was found after its own cue had ended and the model heard none of it there. It is

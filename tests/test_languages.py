@@ -104,7 +104,7 @@ class SpokenLanguagesTest(unittest.TestCase):
     def test_korean_learners_get_its_romanisation(self):
         ko = langs.get("ko")
         words = ko.tokenize("학교에")
-        self.assertEqual((words[0].roman, words[0].below), ("haggyoe", ""))  # the aligner's letters, and no aid yet
+        self.assertEqual((words[0].roman, words[0].below), ("haggyoe", ""))  # its letters (Word.roman), and no aid yet
         readings.annotate(ko, [("학교에", words)])
         self.assertEqual(words[0].below, "hakgyo-e")  # the Revised Romanization, as said
 

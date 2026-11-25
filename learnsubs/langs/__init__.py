@@ -305,7 +305,8 @@ class Lang:
     def asks(self) -> tuple[str | None, str | None]:
         """What a chat LLM is asked for (readings.py), in the prompt's words: the `above` aid ("full harakat …": the
         word with those marks added goes to Word.above) and the `below` aid (a romanisation, to Word.below). None for
-        an aid no LLM writes: the language's tokenizer or the aligner's romanisation gives it, or it has none."""
+        an aid no LLM writes: the language's tokenizer or the word's a-z spelling as said (Word.roman) gives it, or it
+        has none."""
         return tuple(self.aids.get(where, {}).get("ask") for where in ("above", "below"))
 
     def q(self, s: str) -> str:

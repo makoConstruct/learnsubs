@@ -145,7 +145,7 @@ class PipelineTranslationsTest(unittest.TestCase):
         kind: the job's (None: it says none). "gloss" and "subtitles" add to the source layer `family` holds, with no
         audio. native=False: no source subtitles, so transcription, run for real but for the transcriber's answers
         (`said`, once at 0:01, or once for each of `heard`, (start, end) ms, which is then the sound in the audio), with
-        alignment and MMS unimportable. family: the sealed bytes `base` serves. source, translation: the
+        alignment and the aligner unimportable. family: the sealed bytes `base` serves. source, translation: the
         subtitle files, or the exception fetching one raises; activity: the audio's speech activity (sync.activity);
         offset_stats and score: the alignment's. truth: where the speech is, (start, end) ms: the alignment then finds a
         cue starting within 0.3 s of a start of it, and recognises its words well (0.6), and no other (0.1). offsets: the
@@ -312,7 +312,7 @@ class PipelineTranslationsTest(unittest.TestCase):
         if signs is not None:
             inputs["signs"] = "signs"
         aligner = SimpleNamespace(
-            make_aligner=lambda lang, remote=True, force=None: SimpleNamespace(gpu_seconds=gpu_seconds, usd_per_s=0.59 / 3600),
+            make_aligner=lambda lang, remote=True: SimpleNamespace(gpu_seconds=gpu_seconds, usd_per_s=0.59 / 3600),
             align_section=align)
         blocked = {"learnsubs.align": None, "learnsubs.ctc.engine": None}  # a transcript never loads the aligner
         with patch.dict("sys.modules", {"learnsubs.align": aligner} if native else blocked), \
@@ -933,26 +933,21 @@ class PipelineTranslationsTest(unittest.TestCase):
             self.produce(english=True, published=httpx.ConnectError("no route"))
         self.assertEqual((self.asked, self.input_fetches, self.spent, self.events), (1, [], [], []))
 
-    def test_the_environment_switch_names_the_forced_model(self):
+    def test_the_source_names_the_aligners_model(self):
         FRAMES = serve.ENGINES["align-subtitles"]  # how supplied subtitles' lines are framed, after the model
-        with patch.dict("os.environ"):
-            os.environ.pop("LEARNSUBS_ALIGNER", None)
-            self.assertEqual(serve.source_engine(LANG, False), {"align": f"mms {FRAMES}"})
-            # reazon-ja says how it hears the audio now (5 s pieces, silence either side: ctc/models.py)
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
-            os.environ["LEARNSUBS_ALIGNER"] = "reazon-ja"
-            self.assertEqual(serve.source_engine(LANG, False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
-            os.environ["LEARNSUBS_ALIGNER"] = "mms"
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"mms {FRAMES}"})
+        self.assertTrue(FRAMES.endswith(" any-1"))
+        self.assertEqual(serve.source_engine(LANG, False), {"align": f"omniasr-300m-v2 {FRAMES}"})
+        self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"omniasr-300m-v2 {FRAMES}"})
+        chunks = serve.ENGINES["align-chunks"]  # a transcript the aligner times (Cantonese's)
+        self.assertTrue(chunks.startswith("chunks-3 ") and chunks.endswith(" any-1"))
+        self.assertEqual(serve.align_engine(langs.get("yue"), "align-chunks"), f"omniasr-300m-v2 {chunks}")
 
     def test_only_llm_written_aids_name_the_readings_model(self):
         FRAMES = serve.ENGINES["align-subtitles"]
-        with patch.dict("os.environ"):
-            os.environ.pop("LEARNSUBS_ALIGNER", None)
-            # Korean's romanisation is the aligner's and Japanese's aids are its tokenizer's: no model wrote them
-            self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"mms {FRAMES}"})
-            self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"reazon-ja pieces-2 {FRAMES}"})
-            self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
+        # Korean's romanisation is langs/ko_roman.py's and Japanese's aids are its tokenizer's: no model wrote them
+        self.assertEqual(serve.source_engine(langs.get("ko"), False), {"align": f"omniasr-300m-v2 {FRAMES}"})
+        self.assertEqual(serve.source_engine(langs.get("ja"), False), {"align": f"omniasr-300m-v2 {FRAMES}"})
+        self.assertTrue(serve.source_engine(langs.get("ru"), False)["align"].endswith(serve.ENGINES["readings"]))
 
     def test_a_job_that_transcribed_makes_a_transcript(self):
         self.produce(english=False, native=False, lang=langs.get("fr"))

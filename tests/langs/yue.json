@@ -11,7 +11,7 @@
   "cased": false,
   "rtl": false,
   "transcriber": "qwen/qwen3-asr-1.7b",
-  "aligner": "mms"
+  "aligner": "omniasr-300m-v2"
  },
  "clean": [
   [

@@ -2,10 +2,11 @@
 
 A word is a whitespace-separated token (so French "l'homme" stays one word, as it is spoken; Persian words keep
 their zero-width non-joiners); punctuation-only tokens ("?" in French "Quoi ?") stick to the previous word, and
-combining marks (Hindi vowel signs, Arabic and Hebrew vowel points) stay part of the word. The aligner gets the
-pronunciation in its a-z alphabet: Latin spelling with accents removed (romanize), or uroman for other scripts
-(uromanize, the romaniser the MMS aligner was trained with), with numbers spelled out in the language first. A model
-that writes each language in its own script gets the word as written (as_written), its numbers spelled out the same way.
+combining marks (Hindi vowel signs, Arabic and Hebrew vowel points) stay part of the word. Each word has its a-z
+spelling as said (Word.roman, read by the line-length floor and the comparisons): Latin spelling with accents removed
+(romanize), or uroman for other scripts (uromanize), with numbers spelled out in the language first. The aligner's
+model, which writes each language in its own script, gets the word as written (as_written), its numbers spelled out
+the same way.
 """
 import re
 import unicodedata
@@ -84,7 +85,7 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: boo
 
 
 def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
-    """Lowercase a-z and apostrophe, the MMS aligner's alphabet, from Latin script."""
+    """Lowercase a-z and apostrophe from Latin script: a word's spelling as said (Word.roman)."""
     s = spell_numbers(text.lower().translate(_LIGATURES), num_lang, decimal)
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
@@ -178,8 +179,8 @@ def shown(text: str) -> tuple[str, list[str]]:
 
 
 def tokenize(text: str, roman: Callable[[str], str], written: Callable[[str], str]) -> list[Word]:
-    """roman: a word's core -> the aligner's letters (romanize or uromanize, with the language bound); written: a word's
-    core -> Word.written (as_written, its numbers spelled first)."""
+    """roman: a word's core -> its a-z spelling as said (Word.roman: romanize or uromanize, with the language bound);
+    written: a word's core -> Word.written (as_written, its numbers spelled first)."""
     words: list[Word] = []
     lead = ""  # punctuation before the first word
     for tok in text.split():
@@ -199,8 +200,8 @@ def make(code: str, record: dict) -> Lang:
     """A spaced language, from its record (languages.json `spoken`). `uroman`: its ISO 639-3 code when it isn't written
     in Latin script. `numbers`: "num2words" spells its numbers out, "own" one of _SPELLERS; without it they are left
     to the aligner. `decimal`: "," where the language writes a decimal comma and groups thousands with a dot ("." without
-    it: spell_numbers). `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the aligner's
-    romanisation as Word.below."""
+    it: spell_numbers). `fold`: letters replaced before cleaning. A `below` aid "by": "aligner": learners get the word's
+    a-z spelling as said (Word.roman) as Word.below."""
     uroman, numbers = record.get("uroman"), record.get("numbers")
     if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
         raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")

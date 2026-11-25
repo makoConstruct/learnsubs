@@ -219,7 +219,7 @@ class WordsTest(unittest.TestCase):
 
     def test_a_cantonese_word_is_written_as_it_is_said(self):
         from learnsubs.langs import yue
-        # the digit as Hong Kong speech says it, the text the aligner's letters are made from
+        # the digit as Hong Kong speech says it, the text its letters (Word.roman) are made from
         self.assertEqual([(w.core, w.written, w.roman) for w in yue.tokenize("我有2個仔")][2], ("2", "兩", "liang"))
         self.assertEqual([(w.core, w.written) for w in yue.tokenize("$20")], [("20", "二十蚊")])
         self.assertEqual([w.written for w in yue.tokenize("佢哋喺邊度？")], ["佢哋", "喺", "邊度"])

@@ -1,8 +1,6 @@
 """ASR timestamps are inherited, never acoustically refined or interpolated."""
 import contextlib
 import json
-import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from learnsubs import langs, source_timing
-from learnsubs.ctc import models
 from learnsubs.text import Cue, Word
 
 
@@ -28,13 +25,30 @@ class SourceTimingTests(unittest.TestCase):
                 patch("sys.argv", ["learnsubs", "--only=align"]), \
                 patch.object(source_timing, "asr_section") as asr, \
                 patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(
-                    make_aligner=lambda lang, remote=True, force=None: "mms",
+                    make_aligner=lambda lang, remote=True: "aligner",
                     align_section=lambda *args: native.append(args))}):
             native = []
             runner.main()
         self.assertEqual(asr.call_args.args[0], Path("work/generated"))
         self.assertEqual(len(native), 1)
         self.assertEqual(native[0][1], Path("work/provided"))
+
+    def test_the_section_runner_makes_one_aligner_a_language(self):
+        # Japanese's aligner reads its words with a stream of its own (ctc/models.py for_language): it is not another
+        # language's, though the model is the same
+        from learnsubs import extract, __main__ as runner
+        cfg = {"sources": {code: {"lang": code, "src_subs": f"{code}.srt"} for code in ("fr", "ja")},
+               "sections": [{"name": "fr1", "source": "fr"}, {"name": "ja1", "source": "ja"},
+                            {"name": "fr2", "source": "fr"}]}
+        made, used = [], []
+        with patch.object(extract, "load_config", return_value=cfg), \
+                patch("sys.argv", ["learnsubs", "--only=align"]), \
+                patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(
+                    make_aligner=lambda lang, remote=True: made.append(lang.code) or f"{lang.code}'s aligner",
+                    align_section=lambda aligner, d, lang, separate: used.append((d.name, aligner)))}):
+            runner.main()
+        self.assertEqual(made, ["fr", "ja"])
+        self.assertEqual(used, [("fr1", "fr's aligner"), ("ja1", "ja's aligner"), ("fr2", "fr's aligner")])
 
     def test_a_transcript_the_aligner_timed_is_timed_by_the_section_runner_as_any_transcript(self):
         # Cantonese's (Lang.times "aligner"): its words were timed as it was transcribed (transcribe_section), and its
@@ -47,7 +61,7 @@ class SourceTimingTests(unittest.TestCase):
                 patch("sys.argv", ["learnsubs", "--only=align"]), \
                 patch.object(source_timing, "asr_section", lambda d, lang: timed.append(("asr_section", d.name))), \
                 patch.dict("sys.modules", {"learnsubs.align": SimpleNamespace(
-                    make_aligner=lambda lang, remote=True, force=None: timed.append("make_aligner"))}):
+                    make_aligner=lambda lang, remote=True: timed.append("make_aligner"))}):
             runner.main()
         self.assertEqual(timed, [("asr_section", "cantonese"), ("asr_section", "french")])
 
@@ -60,12 +74,12 @@ class SourceTimingTests(unittest.TestCase):
                            "fr": {"lang": "fr", "src_sub_stream": None, "movie": "m.mkv", "src_audio_stream": 1}},
                "sections": [{"name": "cantonese", "source": "yue", "start": 0, "end": 10},
                             {"name": "french", "source": "fr", "start": 0, "end": 10}]}
-        for flags, want in (([], [None, None]), (["--local"], ["mms on the CPU", None])):
+        for flags, want in (([], [None, None]), (["--local"], ["the aligner on the CPU", None])):
             for stage in ("extract", "transcribe"):
                 with self.subTest(flags=flags, stage=stage), tempfile.TemporaryDirectory() as temp:
                     given = []
-                    stub = SimpleNamespace(make_aligner=lambda lang, remote=True, force=None:
-                                           "mms on the CPU" if not remote else "mms on the CTC app")
+                    stub = SimpleNamespace(make_aligner=lambda lang, remote=True:
+                                           "the aligner on the CPU" if not remote else "the aligner on the CTC app")
                     with patch.object(extract, "load_config", return_value=cfg), \
                             patch.object(transcribe, "load_config", return_value=cfg), \
                             patch.object(extract, "WORK", Path(temp)), patch.object(transcribe, "WORK", Path(temp)), \
@@ -78,24 +92,6 @@ class SourceTimingTests(unittest.TestCase):
                             patch.dict("sys.modules", {"learnsubs.align": stub}), patch("builtins.print"):
                         runner.main()
                     self.assertEqual(given, want)
-
-    def test_model_flag_sets_the_environment_switch(self):
-        from learnsubs import __main__ as runner
-        seen = []
-        with patch("sys.argv", ["learnsubs", "--only=align", "--model=reazon-ja"]), patch.dict("os.environ"), \
-                patch.object(source_timing, "main", lambda: seen.append(os.environ.get(models.ENV))):
-            runner.main()
-        self.assertEqual(seen, ["reazon-ja"])
-
-    def test_a_model_flag_without_equals_exits_instead_of_naming_a_section(self):
-        from learnsubs import __main__ as runner
-        seen = []
-        with patch("sys.argv", ["learnsubs", "--only=align", "--model", "reazon-ja"]), patch.dict("os.environ"), \
-                patch.object(source_timing, "main", lambda: seen.append(sys.argv)), \
-                self.assertRaises(SystemExit) as exit:
-            runner.main()
-        self.assertEqual(exit.exception.code, "use --model=KEY")
-        self.assertEqual(seen, [])
 
     def test_split_and_joined_learner_words_inherit_complete_provider_intervals(self):
         units = [(Cue(1000, 4000, "ありがとうございます"), [word("ありがとう"), word("ございます")]),

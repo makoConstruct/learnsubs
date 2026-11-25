@@ -139,9 +139,9 @@ def choose_timings(units, proposals, *, origin, duration, max_shift, min_score):
             elif max(abs(a-b) for a, b in zip(interval, unit['asr_interval'])) > max_shift+1e-8:
                 reason = 'shift_limit'
         results.append({**unit, 'proposal': candidate, 'interval': list(unit['asr_interval'] if reason else interval),
-                        'timing_source': 'asr' if reason else 'mms', 'fallback_reason': reason})
+                        'timing_source': 'asr' if reason else 'aligner', 'fallback_reason': reason})
     # Reverting a proposal can expose a conflict with its other neighbour. Iterate
-    # until stable; each pass only reverts MMS candidates to their original ASR span.
+    # until stable; each pass only reverts the aligner's candidates to their original ASR span.
     changed = True
     while changed:
         changed = False
@@ -150,7 +150,7 @@ def choose_timings(units, proposals, *, origin, duration, max_shift, min_score):
             overlap = max(0, left['interval'][1]-right['interval'][0])
             if overlap > baseline_overlap+.001 or left['interval'][0] > right['interval'][0]:
                 for result in (left, right):
-                    if result['timing_source'] == 'mms':
+                    if result['timing_source'] == 'aligner':
                         result.update(interval=list(result['asr_interval']), timing_source='asr',
                                       fallback_reason='introduced_overlap')
                         changed = True

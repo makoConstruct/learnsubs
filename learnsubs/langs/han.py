@@ -168,7 +168,7 @@ CANTONESE = tuple((re.compile(pattern), replacement) for pattern, replacement in
 # The Last Dance and Another World, HKCanCor, UD Cantonese-HK and wider text (WSYue-eval, Tatoeba, HKEval,
 # rime-cantonese), every hit read up to 50 a rule: none of these replaced a different word, none changed a reading
 # (ToJyutping reads both forms alike; but 唔單隻, s2tw's 隻 zek3, becomes 止 zi2), and none occurs in the film-like lines
-# word splitting is measured on. The aligner's letters change for some (剩 sheng to 淨 jing, 地 di to 哋 die, 搞 gao to 攪
+# word splitting is measured on. MMS's letters then changed for some (剩 sheng to 淨 jing, 地 di to 哋 die, 搞 gao to 攪
 # jiao): not measured. Each only in its word, and guarded, with no real case seen, against 過剩係 "surplus is", 思惟有
 # "thinking has", 打搞笑牌 "play the comedy card", 傾計策. None occurs in the three transcripts either: Qwen writes the
 # conventions' form already, or neither. 俾 to 畀 "give, let, by" since 2026-11-24 (work/another-world-cc/p3/c4): first

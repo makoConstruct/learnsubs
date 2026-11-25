@@ -13,11 +13,12 @@ Each part rests on an experiment in work/chinese-support/experiments:
   read by it (_TABLE_READ; 2026-11-24: 253 of 253 particles of their Another World clip as the table, from 246).
 - Numbers (E10): digits are read as Hong Kong speech says them (yue_numbers.spans): 2個 "two (of them)" is 兩個 loeng5
   go3, $20 is 二十蚊 "twenty dollars". The text keeps its digits; the reading and the aligner get the spoken form.
-- The aligner's letters (E2): MMS is given toneless Mandarin pinyin of what a word says (zh.roman), as for Mandarin:
-  94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A character pypinyin has no reading for gets
-  letters in pinyin's (_unread: 嗰 "that" ge, 㗎 gaa3 ga, 𠸏 ge2 as 嘅 kai): on Another World 10:00-40:00 (2026-11-24,
-  docs/language-support.md) that left 0 of 2,587 subtitle words and 1 of 2,418 transcript words untimed, from 58 and
-  36. A word with no letters (Latin, or a character with no reading at all) is timed between its neighbours.
+- A word's letters (E2), Word.roman: toneless Mandarin pinyin of what it says (zh.roman), as for Mandarin. MMS, the
+  aligner until 2026-11-25, was given them: 94.2% of words within 100 ms of a reference on 2,732 words of 9 clips. A
+  character pypinyin has no reading for gets letters in pinyin's (_unread: 嗰 "that" ge, 㗎 gaa3 ga, 𠸏 ge2 as 嘅 kai):
+  on Another World 10:00-40:00 (2026-11-24, docs/language-support.md) that left 0 of 2,587 subtitle words and 1 of
+  2,418 transcript words untimed by MMS, from 58 and 36. The aligner is now given the word as written (Word.written);
+  the line-length floor and the comparisons read the letters.
 - A transcript (E1b): Qwen3-ASR's text for each chunk, through three guards (a loop cut to two, a run of another
   script removed, a chunk too dense to be speech dropped), in traditional characters with the Cantonese rules (heard),
   and a fourth (2026-11-24): a chunk with a word only Mandarin writes and none only Cantonese does dropped (Qwen
@@ -187,19 +188,20 @@ def follows_table(lines: list[str]) -> bool:
 
 
 # How _unread spells a syllable, from re-aligning Another World 10:00-40:00's subtitle lines with each spelling
-# (2026-11-24; the mean of the aligner's letter scores): aa as a (at 52 㗎, ga 0.31 and gaa 0.24, jia 0.30; at 15 啦,
-# la 0.50 and laa 0.37), and ge, as in 𠸏 ge2, the rarer form of the particle 嘅 ge3, as 嘅 is spelt: kai (at 62 嘅,
-# 0.54 against ge 0.17 and gai 0.43; at 4 𠸏, 0.46 against 0.22). j as y is pinyin's spelling of the sound, unmeasured.
+# (2026-11-24; the mean of the letter scores of MMS, the aligner then in use): aa as a (at 52 㗎, ga 0.31 and gaa 0.24,
+# jia 0.30; at 15 啦, la 0.50 and laa 0.37), and ge, as in 𠸏 ge2, the rarer form of the particle 嘅 ge3, as 嘅 is
+# spelt: kai (at 62 嘅, 0.54 against ge 0.17 and gai 0.43; at 4 𠸏, 0.46 against 0.22). j as y is pinyin's spelling of
+# the sound, unmeasured.
 _SPELT_AS = {"ge": "嘅"}
 
 
 @functools.cache
 def _unread(c: str) -> str:
-    """The aligner's letters for a character pypinyin has no reading for (zh.roman's `unread`; `c` as pypinyin is
-    given it, simplified), in pinyin's letters as MMS hears Cantonese in them (E2): pypinyin's for the character in
-    traditional form (嗰 "that" ge: t2s writes 𠮶, which pypinyin lacks), else its Jyutping as pinyin would spell the
-    syllable, without its tone, aa as a and j as y (㗎 gaa3 ga, 𠻺 aa6 a, 𡁜 wo5 wo), or as _SPELT_AS spells it; ""
-    for a character with no reading, a Latin letter or a mark."""
+    """Word.roman's letters for a character pypinyin has no reading for (zh.roman's `unread`; `c` as pypinyin is
+    given it, simplified), in pinyin's letters as MMS, the aligner then in use, heard Cantonese in them (E2):
+    pypinyin's for the character in traditional form (嗰 "that" ge: t2s writes 𠮶, which pypinyin lacks), else its
+    Jyutping as pinyin would spell the syllable, without its tone, aa as a and j as y (㗎 gaa3 ga, 𠻺 aa6 a, 𡁜 wo5
+    wo), or as _SPELT_AS spells it; "" for a character with no reading, a Latin letter or a mark."""
     if not re.fullmatch(_HAN, c):
         return ""
     hant = han.to_hant(c)
@@ -906,7 +908,7 @@ def _knowing(names: dict, words: dict | None, script: str | None, table: bool = 
 
 
 def knowing(names: dict, words: dict | None = None):
-    """`tokenize` for a film whose own words are known (vocab.py), with its readings and the aligner's letters as
+    """`tokenize` for a film whose own words are known (vocab.py), with its readings and letters (Word.roman) as
     tokenize gives them. Each stretch of Han characters is PyCantonese's words, with, in order:
 
     names: each a word wherever it stands, the longest first, except where it would cut inside a lexicon word of

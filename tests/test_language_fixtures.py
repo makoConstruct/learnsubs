@@ -1,7 +1,6 @@
 """Each spoken language does what its fixture (tests/langs/<code>.json) says: cleaning, words, numbers, quotes, its
 transcriber and aligner, and the prompt for the reading aids an LLM writes. A new spoken language needs one."""
 import json
-import os
 import unittest
 import unittest.mock
 from dataclasses import asdict
@@ -14,7 +13,7 @@ FIXTURES = Path(__file__).parent / "langs"
 
 
 def letters(lang, text: str) -> str:
-    """What the aligner is given for `text`."""
+    """`text`'s a-z spelling as said (Word.roman)."""
     return "".join(w.roman for w in lang.tokenize(text))
 
 
@@ -29,9 +28,7 @@ class LanguageFixturesTest(unittest.TestCase):
             code, want = path.stem, json.loads(path.read_text(encoding="utf-8"))
             with self.subTest(code):
                 lang = langs.get(code)
-                with unittest.mock.patch.dict(os.environ):
-                    os.environ.pop(models.ENV, None)
-                    aligner = models.for_language(code).key
+                aligner = models.for_language(code).key
                 self.assertEqual(
                     {"iso3": lang.iso3, "quote": list(lang.quote), "joiner": lang.joiner, "cue_sep": lang.cue_sep,
                      "word_gap": lang.word_gap, "cased": lang.cased, "rtl": lang.rtl, "transcriber": lang.transcriber,

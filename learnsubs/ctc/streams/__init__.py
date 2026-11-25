@@ -1,4 +1,4 @@
-"""Target streams: per language and model, a cue's words become the model's token ids.
+"""Target streams: per language, a cue's words become the model's token ids.
 
 Needs pysubs2 at top level (through learnsubs.text's Word); nothing that is loaded with only modal installed
 imports it (remote.py and serve.py do not).
@@ -21,11 +21,9 @@ class Targets:
     borrow: dict[int, int] = field(default_factory=dict)  # word index -> the word whose aligned span it takes
 
 
-from learnsubs.ctc.streams import ja_reazon, mms_roman, written  # after Targets and ANY, which they import
+from learnsubs.ctc.streams import written  # after Targets and ANY, which it imports
 
 STREAMS: dict[str, Callable[[list[Word], dict[str, int], int], Targets]] = {
-    "mms_roman": mms_roman.targets,
-    "ja_reazon": ja_reazon.targets,
     "written": written.targets,
     "written_ja": written.targets_ja,
 }

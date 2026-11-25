@@ -33,21 +33,24 @@ HAS_TORCH = importlib.util.find_spec("torch") is not None
 HAS_NODE = bool(__import__("shutil").which("node")) and (WEB / "node_modules" / "tsx").exists()
 
 
-def cached_reazon() -> bool:
-    """Whether reazon-ja's vocabulary loads from the HF cache, with no network (a relayed run of Japanese subtitles
-    aligns with it)."""
+MODEL = "omniasr-300m-v2"
+
+
+def cached_vocab() -> bool:
+    """Whether the aligner's vocabulary loads from the HF cache, with no network (a relayed run of subtitles aligns
+    with it)."""
     if not (HAS_TORCH and importlib.util.find_spec("torchaudio")):
         return False
     from learnsubs.ctc import streams
     with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}):
         try:
-            streams.load_vocab(REGISTRY["reazon-ja"])
+            streams.load_vocab(REGISTRY[MODEL])
             return True
         except Exception:
             return False
 
 
-HAS_REAZON = cached_reazon()
+HAS_VOCAB = cached_vocab()
 RELAY = "https://learnsubs-pipeline-relay.modal.run"
 TOKEN = "eyJnIjoiZ3JhbnQtMSJ9.0123456789abcdef-the-grants-token"
 GRANT = {"token": TOKEN, "expires": 1763204400000, "capUsd": 2, "relay": RELAY}
@@ -157,7 +160,7 @@ class ForwarderTest(unittest.TestCase):
     def test_only_a_request_that_never_reached_the_relay_is_marked_unreached(self):
         """A connection refused on the request itself is unreached; on the GET of Modal's result URL, or while it
         answers 202, the request was answered (with a 303), so it may have been acted on: unanswered."""
-        result = f"{RELAY}/relay/ctc/mms?__modal_function_call_id=fc-01"
+        result = f"{RELAY}/relay/ctc/{MODEL}?__modal_function_call_id=fc-01"
 
         def refused(r):
             raise httpx.ConnectError("no route")
@@ -181,7 +184,7 @@ class ForwarderTest(unittest.TestCase):
             gets = []
             with self.subTest(name), through(FakeRelay(answer)):
                 base, token = credentials.provider()
-                r = httpx.post(f"{base}/ctc/mms", headers={"Authorization": f"Bearer {token}"}, json={})
+                r = httpx.post(f"{base}/ctc/{MODEL}", headers={"Authorization": f"Bearer {token}"}, json={})
                 self.assertEqual((r.status_code, r.headers[relay_client.FORWARDER]), (502, marked))
 
     def test_only_the_runs_own_requests_for_relay_paths_are_forwarded(self):
@@ -280,7 +283,7 @@ class GrantTest(unittest.TestCase):
         self.assertEqual(run.call_args.args[0][4:], [str(self.env), "--cap=5", "--minutes=60"])
 
 
-SPEC = SimpleNamespace(key="mms", max_containers=2, scaledown_s=10, usd_per_s=0.001, chunk_s=30.0, context_s=2.0, pad_s=0.0,
+SPEC = SimpleNamespace(key=MODEL, max_containers=2, scaledown_s=10, usd_per_s=0.001, chunk_s=30.0, context_s=2.0, pad_s=0.0,
                        star_lp=-2.0, blank=0, outputs=31, renorm=False, tail_s=0.0, wide=1.0)
 
 
@@ -337,7 +340,7 @@ class RelayedAlignerTest(unittest.TestCase):
         self.assertEqual(state.most, SPEC.max_containers)
         self.assertEqual(state.polled, {k: 3 for k in range(5)})
         urls = {u.split("/relay/")[1].split("/h")[0] for _, u, _, _, _ in fake.seen}
-        self.assertEqual(urls, {"ctc/mms", "ctc/call"})
+        self.assertEqual(urls, {f"ctc/{MODEL}", "ctc/call"})
         self.assertEqual({a for _, _, a, _, _ in fake.seen}, {f"Bearer {TOKEN}"})
 
     def test_each_spawned_call_is_counted_at_the_relays_estimate(self):
@@ -383,7 +386,8 @@ class RelayedAlignerTest(unittest.TestCase):
             return answer
         def lost(r):  # the spawn answered with Modal's redirect, whose result URL can't be reached
             if r.method == "POST":
-                return httpx.Response(303, headers={"Location": f"{RELAY}/relay/ctc/mms?__modal_function_call_id=fc"})
+                return httpx.Response(303, headers={
+                    "Location": f"{RELAY}/relay/ctc/{MODEL}?__modal_function_call_id=fc"})
             raise httpx.ConnectError("refused")
         for name, status, tries in (("the relay's own 502", lambda r: httpx.Response(502), relay_client.ATTEMPTS),
                                     ("no connection", failing(httpx.ConnectError("refused")), relay_client.ATTEMPTS),
@@ -422,7 +426,7 @@ class RelayedAlignerTest(unittest.TestCase):
             return httpx.Response(200, json={"pieces": answer.results[n], "container": "c", "seconds": 1.0,
                                              "startup": 5.0})
         answer.results = []
-        spec = SimpleNamespace(**{**vars(SPEC), "key": "reazon-ja", "chunk_s": 1.0, "context_s": 0.0})
+        spec = SimpleNamespace(**{**vars(SPEC), "chunk_s": 1.0, "context_s": 0.0})
         a = relay_client.RelayedAligner(spec, {"<pad>": 0, "a": 1})
         with through(FakeRelay(answer)), patch.object(engine, "BATCH_S", 2.0), quiet():
             em, frame_s = a.emissions(np.zeros(16000 * 5, dtype="float32"), [0, 1])
@@ -456,7 +460,7 @@ def provider_relay(refuse=None):
             return httpx.Response(200, json={"pieces": calls[int(path.rsplit("/h", 1)[1])], "container": "c",
                                              "seconds": 1.0, "startup": 3.0})
         if path.startswith("ctc/"):
-            batch, columns = relay.ctc_request(r.read(), 3003)
+            batch, columns = relay.ctc_request(r.read(), REGISTRY[MODEL].outputs)
             out = []
             for _, _, keep in batch:
                 buf = io.BytesIO()
@@ -522,24 +526,23 @@ class RelayedRunTest(Served):
         align = next(s for s in manifest["stages"] if s["id"] == "align")
         self.assertNotIn("estimated", align)
 
-    @unittest.skipUnless(HAS_TORCH and HAS_REAZON, "needs torch, torchaudio and reazon-ja's vocabulary in the HF cache")
+    @unittest.skipUnless(HAS_TORCH and HAS_VOCAB, "needs torch, torchaudio and the model's vocabulary in the HF cache")
     def test_a_relayed_subtitles_run_aligns_on_the_ctc_app_through_the_relay_and_counts_its_estimate(self):
         fake = provider_relay()
         with quiet():
             code, out, err = self.main("--relay", "--source=subtitles", "--from=0", "--to=12", fake=fake)
         self.assertEqual(code, 0, out + err)
-        spawned = [b for m, u, _, b, _ in fake.seen if u == f"{RELAY}/relay/ctc/reazon-ja"]
-        self.assertEqual(len(spawned), 1)  # 12 s: three 5 s pieces, one call
-        audio_s = relay.ctc_seconds(REGISTRY["reazon-ja"], relay.ctc_request(spawned[0], 3003)[0])
-        # 0 to 7 s, 3 to 12 s and 8 to 12 s (each piece with its 2 s of context), and 0.5 s of silence either side of each
-        self.assertAlmostEqual(audio_s, 7 + 9 + 4 + 3 * 1.0, delta=0.1)
+        spawned = [b for m, u, _, b, _ in fake.seen if u == f"{RELAY}/relay/ctc/{MODEL}"]
+        self.assertEqual(len(spawned), 1)  # 12 s: one 30 s piece, one call
+        audio_s = relay.ctc_seconds(REGISTRY[MODEL], relay.ctc_request(spawned[0], REGISTRY[MODEL].outputs)[0])
+        self.assertAlmostEqual(audio_s, 12, delta=0.1)
         b = self.runs / "film" / "bundle"
         self.assertEqual(bundle.validate(b), [])
         manifest = json.loads((b / "manifest.json").read_text())
         align = next(s for s in manifest["stages"] if s["id"] == "align")
         self.assertEqual((align["state"], align["estimated"]), ("done", ["usd"]))
         # the relay's estimate of the call, with the reading aids' cost (readings_answer's)
-        self.assertGreaterEqual(align["usd"], round(relay.ctc_estimate(REGISTRY["reazon-ja"], audio_s), 6))
+        self.assertGreaterEqual(align["usd"], round(relay.ctc_estimate(REGISTRY[MODEL], audio_s), 6))
         self.assertEqual([s["id"] for s in manifest["stages"] if "estimated" in s], ["align"])
         files = [p for p in (self.runs / "film").rglob("*") if p.is_file()]
         self.assertEqual([p for p in files if TOKEN.encode() in p.read_bytes()], [])

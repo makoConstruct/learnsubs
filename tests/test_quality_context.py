@@ -266,7 +266,7 @@ class AsrContextTests(unittest.TestCase):
         result = context.choose_timings(units, {'w0': {'interval': [.98, 1.63], 'score': .8}},
                                         origin=0, duration=5, min_score=.15, max_shift=.2)
         self.assertEqual(result[0]['interval'], [.98, 1.63])
-        self.assertEqual(result[0]['timing_source'], 'mms')
+        self.assertEqual(result[0]['timing_source'], 'aligner')
 
     def test_mixed_fallback_and_refinement_cannot_introduce_overlap(self):
         units = [{'id': 'w0', 'utterance': 0, 'asr_interval': [1., 1.5]},

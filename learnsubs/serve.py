@@ -106,8 +106,19 @@ ENGINES = {
     # same-sounding stretch beside it is not rewritten (零售 keeps 零收 "zero takings" as heard; HKCanCor's dictionary
     # words alone don't count); and (here and for supplied subtitles) a name of the translation's list that
     # holds another of it is a name too where 2 characters or more remain (人鬼大神 "Human-Ghost Great God"); a term is
-    # what two lines or more quote, the innermost quote, of either width, without its end's punctuation
-    "align-chunks": "chunks-2 frames-1 words-8 han-1 letters-1",
+    # what two lines or more quote, the innermost quote, of either width, without its end's punctuation.
+    # chunks-3: a word the aligner timed takes the spec's tail before it is capped, and a word put beside its neighbours
+    # takes none and no longer runs on to the next (align.chunk_words; 播緊紅隧, one of The Last Dance's 4 capped words,
+    # had ended 0.16 s past its cap). any-1 (here and for supplied subtitles): every language aligned by
+    # omniasr-300m-v2, given each word as the model writes it in the language's own script (Word.written: numbers
+    # spelled out as said), a character it has no token for and every digit an any-letter token, each letter scored
+    # among the film's own with the blank left out and each word ended the spec's tail past its last letter
+    # (ctc/models.py, ctc/engine.py); until then MMS, given each word's a-z romanisation, and reazon-ja for Japanese.
+    # On 14 films (2026-11-25, against the transcriber's word times) 93.9 to 99.8% of a film's word starts were within
+    # 100 ms, where the aligners before it gave 88.7 to 99.4%; a word the model has no characters for, hidden from it
+    # in a test of a tenth of the words, started within 100 ms in 84.3% (English), 93.3% (Chinese) and 92.5% (Korean)
+    # of cases
+    "align-chunks": "chunks-3 frames-1 words-8 han-1 letters-1 any-1",
     # after the aligner's model key. shown: the supplied lines as they are said (no speaker labels, readings, lines of
     # sounds alone or repeats: ingest.spoken_source; 3: nor a line the coarse sync puts mostly before the audio starts,
     # nor Chinese signs in brackets, lyric rows and speaker dashes; 4: nor lines of credits at the file's start or end,
@@ -128,8 +139,8 @@ ENGINES = {
     # translation's names and terms are words of the film, but the lines are never rewritten; words-8 as there).
     # Rule 14's extension to 咁 before a verb or opening a clause before 先, 要, 可能, 可以 (han._GAM_VERB, _GAM_OPENS)
     # reaches supplied simplified Cantonese subtitles too, their readings (yue._analysis) and traditional rendering
-    # (layers._han_rendering); not bumped, since no run of that extension is on main
-    "align-subtitles": "shown-5 frames-7 words-8 han-1 letters-1",
+    # (layers._han_rendering); not bumped, since no run of that extension is on main. any-1: as for align-chunks
+    "align-subtitles": "shown-5 frames-7 words-8 han-1 letters-1 any-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
@@ -247,8 +258,8 @@ def built() -> dict:
 
 def align_engine(lang, how: str = "align-subtitles") -> str:
     """What timed subtitles the viewer supplied (or, how="align-chunks", a transcript with no word times of its own):
-    the routed model spec's key (and its marker, when the way it hears the audio has changed), and how their lines
-    were framed."""
+    the aligner's model key (and its marker, when the way it hears the audio has changed), and how their lines were
+    framed."""
     spec = models.for_language(lang.code)
     return " ".join(filter(None, (spec.key, spec.marker, ENGINES[how])))
 

@@ -404,11 +404,11 @@ class GivenReadingsTest(unittest.TestCase):
                 self.assertEqual(spaceless(''.join(w.surface for w in ws)), spaceless(cue.text))
 
     def test_the_aligner_matches_what_is_said(self):
-        from learnsubs.ctc.streams import ja_reazon
+        from learnsubs.ctc.streams import written
         vocab = {c: i for i, c in enumerate('_切れ者もんだ')}
         _, [words] = self.read(['切れ者(もん)だ'])
-        self.assertEqual(ja_reazon.targets(words, vocab, 0).ids, [[1, 2, 4, 5, 6]])
-        self.assertEqual(ja_reazon.targets(LANG.tokenize('切れ者だ'), vocab, 0).ids, [[1, 2, 3, 6]])
+        self.assertEqual(written.targets_ja(words, vocab, 0).ids, [[1, 2, 4, 5, 6]])
+        self.assertEqual(written.targets_ja(LANG.tokenize('切れ者だ'), vocab, 0).ids, [[1, 2, 3, 6]])
 
     def test_the_layer_has_the_shown_line_and_the_reading(self):
         from learnsubs import layers

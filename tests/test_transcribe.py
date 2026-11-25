@@ -288,14 +288,14 @@ class HeardTranscriptTest(unittest.TestCase):
         def chunk_words(aligner, d, lang, segments):
             aligned.append((aligner, [dict(s) for s in segments]))
             return [{"word": s["text"], "start": s["start"], "end": s["end"], "score": 0.5} for s in segments]
-        stub = SimpleNamespace(chunk_words=chunk_words, make_aligner=lambda lang, remote=True: "remote mms")
+        stub = SimpleNamespace(chunk_words=chunk_words, make_aligner=lambda lang, remote=True: "the remote aligner")
         with tempfile.TemporaryDirectory() as temp:
             d = Path(temp)
             with trace.recording(d), patch("builtins.print"), patch.dict("sys.modules", {"learnsubs.align": stub}), \
                     patch.object(transcribe, "sound_chunks", return_value=(spans, [{"start": a, "end": b} for a, b in spans])), \
                     patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="300")), \
                     patch.object(transcribe, "transcribe_clip", side_effect=[answer for _, _, answer in answers]):
-                result = transcribe.transcribe_section(d, lang, aligner="mms" if aligned is not None else None)
+                result = transcribe.transcribe_section(d, lang, aligner="the aligner" if aligned is not None else None)
             trace_file = d / "trace.jsonl"
             notes = [json.loads(l) for l in trace_file.read_text().splitlines()] if trace_file.exists() else []
         return result, [n for n in notes if n["kind"] == kind]
@@ -317,7 +317,7 @@ class HeardTranscriptTest(unittest.TestCase):
             # "So the rich man isn't dead yet, huh? Ah! Go, all of you, get out of here!"
             {"start": 15.3585, "end": 22.25, "text": "咁富翁都未死㗎，嗬？啊！你哋走啊，全部同我走啊！"}])
         # The words are the aligner's, for those segments, timed by the aligner it was given
-        self.assertEqual([(aligner, len(segments)) for aligner, segments in aligned], [("mms", 2)])
+        self.assertEqual([(aligner, len(segments)) for aligner, segments in aligned], [("the aligner", 2)])
         self.assertEqual(aligned[0][1], result["segments"])
         self.assertEqual(result["words"], [{"word": s["text"], "start": s["start"], "end": s["end"], "score": 0.5}
                                            for s in result["segments"]])

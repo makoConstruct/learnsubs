@@ -5,7 +5,7 @@ import unittest
 
 from learnsubs import langs
 from learnsubs.ctc import streams
-from learnsubs.ctc.streams import ANY, ja_reazon, written
+from learnsubs.ctc.streams import ANY, written
 from learnsubs.text import Word
 
 HAS_FUGASHI = importlib.util.find_spec("fugashi") is not None
@@ -29,21 +29,6 @@ def char_vocab(words):
     return vocab
 
 
-class MmsRomanTest(unittest.TestCase):
-    VOCAB = {"<blank>": 0, "a": 1, "b": 2, "k": 3, "o": 4}
-
-    def test_roman_characters_map_to_ids(self):
-        t = streams.STREAMS["mms_roman"]([word("x", roman="ab"), word("y", roman="koa")], self.VOCAB, 0)
-        self.assertEqual(t.ids, [[1, 2], [3, 4, 1]])
-
-    def test_characters_outside_the_vocab_are_skipped(self):
-        t = streams.STREAMS["mms_roman"]([word("x", roman="a'z-b"), word("y", roman="")], self.VOCAB, 0)
-        self.assertEqual(t.ids, [[1, 2], []])
-
-    def test_borrow_is_empty(self):
-        self.assertEqual(streams.STREAMS["mms_roman"]([word("x(", roman="ab")], self.VOCAB, 0).borrow, {})
-
-
 class WrittenTest(unittest.TestCase):
     def ids(self, *words, vocab, blank=0):
         return streams.STREAMS["written"](list(words), vocab, blank).ids
@@ -62,7 +47,7 @@ class WrittenTest(unittest.TestCase):
         self.assertEqual(self.ids(word("學", written="學"), vocab=char_vocab([word("x")])), [[ANY]])
 
     def test_a_word_with_nothing_written_has_no_target(self):
-        # as a word with no roman had none for MMS: a word inside a number span another word says
+        # a word inside a number span another word says
         vocab = char_vocab([word("ab")])
         self.assertEqual(self.ids(word("Ab"), word("B", written="b"), vocab=vocab), [[], [2]])
 
@@ -120,25 +105,16 @@ class WrittenJaTest(unittest.TestCase):
         t = streams.STREAMS["written_ja"]([word("祓"), word("…"), word("")], self.VOCAB, 0)
         self.assertEqual((t.ids, t.borrow), ([[ANY], [], []], {}))
 
+    def test_a_reading_with_no_targets_leaves_its_words_aligned_as_written(self):
+        words = [word("水仙", surface="水仙("), word("", surface="…)"), word("と")]
+        vocab = {"<unk>": 0, "水": 1, "仙": 2, "と": 3}
+        self.assertEqual(written.inline_readings(words), ({1}, {0: 1}))
+        t = streams.STREAMS["written_ja"](words, vocab, 0)
+        self.assertEqual((t.ids, t.borrow), ([[1, 2], [], [3]], {}))
+
     @unittest.skipUnless(HAS_FUGASHI, "needs fugashi")
     def test_a_japanese_word_is_written_as_its_core(self):
         self.assertEqual([(w.core, w.written) for w in ja_words("ＡＩです。水仙")], [("ＡＩです", "AIです"), ("水仙", "水仙")])
-
-
-class JaReazonTest(unittest.TestCase):
-    """reazon-ja's stream, the same rules until it goes: a character its vocabulary lacks has no target."""
-    VOCAB = WrittenJaTest.VOCAB
-
-    def test_a_word_not_representable_even_as_kana_gets_no_targets(self):
-        t = streams.STREAMS["ja_reazon"]([word("祓"), word("祓", above="ゐ"), word("と")], self.VOCAB, 0)
-        self.assertEqual(t.ids, [[], [], [1]])
-
-    def test_a_reading_with_no_targets_leaves_its_words_aligned_as_written(self):
-        words = [word("水仙", surface="水仙("), word("ゐ"), word("ゑ", surface="ゑ)"), word("と")]
-        vocab = {"<unk>": 0, "水": 1, "仙": 2, "と": 3}
-        self.assertEqual(ja_reazon.inline_readings(words), ({1, 2}, {0: 1}))
-        t = streams.STREAMS["ja_reazon"](words, vocab, 0)
-        self.assertEqual((t.ids, t.borrow), ([[1, 2], [], [], [3]], {}))
 
 
 @unittest.skipUnless(HAS_FUGASHI, "needs fugashi")

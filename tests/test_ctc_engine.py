@@ -18,30 +18,35 @@ from learnsubs.text import Word
 
 HAS_TORCH = importlib.util.find_spec("torch") is not None
 
-SPEC = REGISTRY["mms"]
+# The one spec, as these tests were written for it: its letters' probabilities as the model gives them, no tail, a
+# character of any width weighing 1. The tests that need those turn them on (replace).
+SPEC = replace(REGISTRY["omniasr-300m-v2"], renorm=False, tail_s=0.0, wide=1.0, stream="written")
 VOCAB = {"<blank>": 0, **{ch: i + 1 for i, ch in enumerate(string.ascii_lowercase)}}
 BLANK, OTHER = VOCAB["<blank>"], VOCAB["z"]  # no cue below uses z
 FRAME_S = 0.02
 SHIFTS = [round(-3.0 + 0.05 * i, 2) for i in range(121)]  # estimate_offsets' candidate shifts
 
 
-def word(roman):
-    return Word(roman, roman, "", roman, "")
+def word(letters):
+    return Word(letters, letters, "", letters, "", written=letters)
 
 
-def cue(*romans):
-    return [word(r) for r in romans]
+def cue(*words):
+    return [word(w) for w in words]
 
 
 def aligner(spec=SPEC, vocab=VOCAB):
-    return engine.CtcAligner(spec, vocab, remote=True)
+    """An aligner whose table holds every column of `vocab`."""
+    a = engine.CtcAligner(spec, vocab, remote=True)
+    a.set_columns(list(range(len(vocab))))
+    return a
 
 
 def hiding(words, vocab, blank):
-    """mms_roman's targets, but a word of question marks is a word whose characters the vocabulary lacks: one
-    any-letter token for each."""
-    t = streams.STREAMS["mms_roman"](words, vocab, blank)
-    return Targets([[streams.ANY] * len(w.roman) if set(w.roman) == {"?"} else ids for w, ids in zip(words, t.ids)])
+    """The written stream's targets, but a word of question marks is a word whose characters the vocabulary lacks:
+    one any-letter token for each."""
+    t = streams.STREAMS["written"](words, vocab, blank)
+    return Targets([[streams.ANY] * len(w.written) if set(w.written) == {"?"} else ids for w, ids in zip(words, t.ids)])
 
 
 HIDING = replace(SPEC, stream="hiding")
@@ -152,7 +157,7 @@ def spoken(f0, words, n_frames=40):
     peaks, spans, f = {}, [], f0 + 3
     for w in words:
         first = f
-        for ch in w.roman:
+        for ch in w.written:
             peaks[f] = VOCAB[ch]
             f += 4
         spans.append((first, f - 4))
@@ -607,7 +612,7 @@ class EngineTest(unittest.TestCase):
 
     def test_words_with_no_targets_are_skipped_and_interpolated_by_finish(self):
         a = aligner()
-        words = cue("", "'-", "")
+        words = cue("", "-", "")
         self.assertEqual(len(a.targets(words)[0]), 2)
         em = with_synthetic(film(150, [(40, 80)], {}))
         a.align_cue(em, FRAME_S, 1.0, 1.4, words)
@@ -625,7 +630,7 @@ class EngineTest(unittest.TestCase):
 
     def test_borrow_copies_the_readings_span(self):
         def reading_borrows(words, vocab, blank):
-            t = streams.STREAMS["mms_roman"](words, vocab, blank)
+            t = streams.STREAMS["written"](words, vocab, blank)
             return Targets([t.ids[0], [], t.ids[2]], {1: 0})
 
         words = cue("ab", "", "ko")
@@ -650,7 +655,7 @@ class EngineTest(unittest.TestCase):
         import numpy as np
         import torch
         def model(x):
-            """A stand-in with MMS's 20 ms frames: logits depend only on the input's length."""
+            """A stand-in with 20 ms frames: logits depend only on the input's length."""
             gen = torch.Generator().manual_seed(x.shape[1])
             return SimpleNamespace(logits=torch.randn(1, x.shape[1] // 320, len(VOCAB), generator=gen))
 
@@ -1028,7 +1033,7 @@ class EmissionTableTest(unittest.TestCase):
         import torch
         model, audio = wav2vec2_like(len(VOCAB)), self.audio()
         ps = pieces.pieces(len(audio), SPEC.chunk_s, SPEC.context_s)
-        for cols in ([0, 1, 11, 15], None):
+        for cols in ([0, 1, 11, 15], list(range(len(VOCAB)))):
             with self.subTest(columns=cols):
                 em, frame_s = engine.CtcAligner(SPEC, VOCAB, remote=False, model=model).emissions(audio, cols)
                 with torch.inference_mode():
@@ -1066,12 +1071,13 @@ class EmissionTableTest(unittest.TestCase):
         # the container's 20 s startup and its idle wait, once, and the calls' own seconds
         self.assertGreater(a.gpu_seconds, 20 + SPEC.scaledown_s)
         self.assertLess(a.gpu_seconds, 30 + SPEC.scaledown_s)
-        self.assertRegex(out.getvalue(), r"mms on Modal: 95 s of audio in \d+\.\d s; 3\d s of GPU billed "
+        self.assertRegex(out.getvalue(), r"omniasr-300m-v2 on Modal: 95 s of audio in \d+\.\d s; 3\d s of GPU billed "
                                          r"\(20 s startup, 10 s idle\), \$0\.00\d\d\n")
 
-    # A model that writes less the longer its input (reazon-ja: in the 30 s of plain speech Hanamaru Morning Radio E01
-    # starts with, a character in 1 frame of 1,499 when given the 32 s the pipeline cut, in 70 when given 5 s pieces
-    # with 2 s of context) is given short pieces, each with silence either side as its makers recommend.
+    # A model that writes less the longer its input (as reazon-ja, then the aligner for Japanese, did in 2026-11: in the
+    # 30 s of plain speech Hanamaru Morning Radio E01 starts with, a character in 1 frame of 1,499 when given the 32 s
+    # the pipeline cut, in 70 when given 5 s pieces with 2 s of context) is given short pieces, each with silence either
+    # side as its makers recommend.
     SHORT = replace(SPEC, chunk_s=5.0, context_s=2.0, pad_s=0.5)
 
     def test_a_piece_is_run_with_its_specs_silence_either_side(self):
@@ -1133,18 +1139,18 @@ class EmissionTableTest(unittest.TestCase):
             with self.subTest(renorm=spec.renorm):
                 self.assert_identical(engine._table(iter(parts), ps, spec, BLANK), concatenated(parts, spec))
 
-    def test_the_full_table_is_refused_when_the_model_has_outputs_beyond_the_vocab(self):
+    def test_the_full_table_is_refused(self):
         def model(x):
             raise AssertionError("the model ran")
 
-        a = engine.CtcAligner(REGISTRY["reazon-ja"], VOCAB, remote=False, model=model)
+        a = engine.CtcAligner(SPEC, VOCAB, remote=False, model=model)
+        self.assertIsNone(a.columns)  # none until planned
         with self.assertRaisesRegex(ValueError, "planned columns"):
             a.set_columns(None)
         with self.assertRaisesRegex(ValueError, "planned columns"):
             a.emissions(self.audio(), None)
         a.set_columns([0, 11, 15])
         self.assertEqual(a.targets(cue("ko"))[0], [5, 1, 2, 5])
-        self.assertEqual(engine.CtcAligner(SPEC, VOCAB).targets(cue("ko"))[0], [len(VOCAB) + 2, 11, 15, len(VOCAB) + 2])
 
 
 if __name__ == "__main__":

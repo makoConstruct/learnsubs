@@ -289,7 +289,7 @@ class CheckTest(unittest.TestCase):
         neighbours with no score, so every line's words find times, and it is counted as untimed here (as the aligner's
         own note align.chunks counts it). The longest line is the published one, framed by its words, not its cut."""
         d = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        # 我哋走啦，OK。 "Let's go, OK.", its cut 1 s to 6 s; OK a Latin word MMS has no letters for
+        # 我哋走啦，OK。 "Let's go, OK.", its cut 1 s to 6 s; OK a word the aligner put beside its neighbours
         (d / "src.srt").write_text("1\n00:00:01,000 --> 00:00:06,000\n我哋走啦，OK。\n\n", encoding="utf-8")
         (d / "transcript.json").write_text(json.dumps({"words": [
             {"word": "我哋", "start": 1.5, "end": 1.9, "score": 0.6},

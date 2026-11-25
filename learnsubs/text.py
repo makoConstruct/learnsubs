@@ -24,7 +24,7 @@ class Word:
     surface: str            # text as displayed (may include trailing punctuation)
     core: str               # surface without punctuation
     reading: str            # pronunciation in the language's own script, if it differs (Japanese kana), else ""
-    roman: str              # a-z pronunciation for the CTC aligner
+    roman: str              # a-z spelling as said, read by the line-length floor and the comparisons
     pos: str
     start: float | None = None  # seconds, filled by the aligner
     end: float | None = None

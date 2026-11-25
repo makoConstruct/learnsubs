@@ -1,4 +1,4 @@
-"""The learnsubs-ctc Modal app: CTC log-probs on a GPU, one class (and image, and scale-to-zero) per registered model.
+"""The learnsubs-ctc Modal app: CTC log-probs on a GPU, a class (and image, and scale-to-zero) for the registered model.
 
 The pieces arrive as FLAC and go back as fp16 log-probs over the requested columns, with what the call is billed for
 (engine.billed). Deployed with the pipeline (CI, or ./deploy pipeline), never from a working tree as a side effect of

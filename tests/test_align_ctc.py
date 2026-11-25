@@ -10,16 +10,38 @@ import tempfile
 import unittest
 from dataclasses import fields, replace
 from pathlib import Path
+from unittest.mock import patch
 
 from learnsubs import langs
-from learnsubs.ctc import engine
+from learnsubs.ctc import engine, streams
 from learnsubs.ctc.models import REGISTRY
+from learnsubs.ctc.streams import Targets
 from learnsubs.text import Word
 
 HAS_TORCH = all(importlib.util.find_spec(m) for m in ("torch", "torchaudio", "soundfile"))
 
-SPEC = REGISTRY["mms"]
+# The one spec, as these tests were written for it: its letters' probabilities as the model gives them, no tail, a
+# character of any width weighing 1. The tests that need those turn them on (replace).
+SPEC = replace(REGISTRY["omniasr-300m-v2"], renorm=False, tail_s=0.0, wide=1.0, stream="written")
 VOCAB = {"<blank>": 0, **{ch: i + 1 for i, ch in enumerate(string.ascii_lowercase)}}
+CACHE = f"emissions_src_mono16k_{SPEC.key}.pt"
+
+
+def as_said(words, vocab, blank):
+    """A stand-in model that writes a-z and hears a word as its a-z spelling as said (Word.roman: a Cantonese word's
+    toneless pinyin), so that a word with no such letters (a Latin word in Cantonese) has no target."""
+    return Targets([[vocab[ch] for ch in w.roman if vocab.get(ch, blank) != blank] for w in words])
+
+
+# For a transcript with no word times of its own (Cantonese's): what the synthetic model is told to hear are pinyin.
+PINYIN = replace(SPEC, stream="as_said")
+
+
+def hearing_pinyin(test):
+    """`test`'s STREAMS with as_said, until it ends."""
+    patcher = patch.dict(streams.STREAMS, {"as_said": as_said})
+    patcher.start()
+    test.addCleanup(patcher.stop)
 FRAME_S = 0.02
 SRT = "1\n00:00:04,000 --> 00:00:05,000\n{}\n"
 
@@ -66,7 +88,7 @@ class AlignSectionTest(unittest.TestCase):
     def aligner(self, text, calls, spec=SPEC):
         return synthetic(engine.CtcAligner(spec, VOCAB, remote=True), text, calls)
 
-    def test_a_section_writes_the_aligned_contract_for_the_mms_stream(self):
+    def test_a_section_writes_the_aligned_contract(self):
         from learnsubs.align import align_section
         write_section(self.d, "Bonjour mon ami.")
         calls = []
@@ -135,7 +157,7 @@ class AlignSectionTest(unittest.TestCase):
         (self.d / "src.srt").write_text(SRT.format("Merci"), encoding="utf-8")
         align_section(self.aligner("Merci", calls), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 2)
-        _, _, columns, cut, _ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
+        _, _, columns, cut, _ = torch.load(self.d / CACHE)
         self.assertEqual((columns, cut), (calls[1], [30.0, 2.0, 0.0]))
 
     def test_cache_is_not_reused_when_the_audio_is_cut_differently_for_the_model(self):
@@ -146,10 +168,10 @@ class AlignSectionTest(unittest.TestCase):
         align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
         align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 2)
-        self.assertEqual(torch.load(self.d / "emissions_src_mono16k_mms.pt")[3], [5.0, 2.0, 0.5])
+        self.assertEqual(torch.load(self.d / CACHE)[3], [5.0, 2.0, 0.5])
         # nor one kept from before the cut was recorded (emissions, frame seconds, columns)
-        em, frame_s, columns, *_ = torch.load(self.d / "emissions_src_mono16k_mms.pt")
-        torch.save((em, frame_s, columns), self.d / "emissions_src_mono16k_mms.pt")
+        em, frame_s, columns, *_ = torch.load(self.d / CACHE)
+        torch.save((em, frame_s, columns), self.d / CACHE)
         align_section(self.aligner("Bonjour", calls, replace(SPEC, chunk_s=5.0, pad_s=0.5)), self.d, langs.get("fr"))
         self.assertEqual(len(calls), 3)
 
@@ -157,7 +179,7 @@ class AlignSectionTest(unittest.TestCase):
         import torch
         from learnsubs.align import align_section
         write_section(self.d, "Bonjour")
-        cache, calls = self.d / "emissions_src_mono16k_mms.pt", []
+        cache, calls = self.d / CACHE, []
         align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
         self.assertEqual(torch.load(cache)[4], ["any-1", False])
         align_section(self.aligner("Bonjour", calls, replace(SPEC, renorm=True)), self.d, langs.get("fr"))
@@ -175,9 +197,28 @@ class AlignSectionTest(unittest.TestCase):
         calls = []
         align_section(self.aligner("Bonjour", calls), self.d, langs.get("fr"))
         other = []
-        align_section(self.aligner("Bonjour", other, replace(SPEC, key="mms-other")), self.d, langs.get("fr"))
+        align_section(self.aligner("Bonjour", other, replace(SPEC, key="another-model")), self.d, langs.get("fr"))
         self.assertEqual((len(calls), len(other)), (1, 1))
-        self.assertTrue((self.d / "emissions_src_mono16k_mms-other.pt").exists())
+        self.assertTrue((self.d / "emissions_src_mono16k_another-model.pt").exists())
+
+
+@unittest.skipUnless(HAS_TORCH, "needs torch, torchaudio and soundfile")
+class MainTest(unittest.TestCase):
+    def test_one_aligner_a_language(self):
+        # Japanese's aligner reads its words with a stream of its own (ctc/models.py for_language): it is not another
+        # language's, though the model is the same
+        from learnsubs import align
+        codes = {"fr1": "fr", "ja1": "ja", "fr2": "fr"}
+        made, used = [], []
+        with patch.object(align, "load_config", return_value={"sections": [{"name": name} for name in codes]}), \
+                patch.object(align, "section_lang", lambda cfg, name: langs.get(codes[name])), \
+                patch.object(align, "make_aligner",
+                             lambda lang, remote=True: made.append(lang.code) or f"{lang.code}'s aligner"), \
+                patch.object(align, "align_section", lambda a, d, lang, separate: used.append((d.name, a))), \
+                patch("sys.argv", ["align"]), contextlib.redirect_stdout(io.StringIO()):
+            align.main()
+        self.assertEqual(made, ["fr", "ja"])
+        self.assertEqual(used, [("fr1", "fr's aligner"), ("ja1", "ja's aligner"), ("fr2", "fr's aligner")])
 
 
 def write_audio(d: Path, seconds: int) -> None:
@@ -208,8 +249,9 @@ class ChunkWordsTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.d = Path(tmp.name)
         self.yue = langs.get("yue")
+        hearing_pinyin(self)
 
-    def words(self, chunks, said, seconds=30, spec=SPEC):
+    def words(self, chunks, said, seconds=30, spec=PINYIN):
         """chunk_words for `chunks` ((start, end, text) each), the model hearing `said`; and its align_cue calls."""
         from learnsubs.align import chunk_words
         write_audio(self.d, seconds)
@@ -236,7 +278,7 @@ class ChunkWordsTest(unittest.TestCase):
         # one call a chunk, with all of its words, held inside it
         self.assertEqual(cues, [(0.0, 10.0, ["你", "好。", "我哋", "走啦。"], (0.0, 10.0)),
                                 (10.0, 20.0, ["佢", "喺度。"], (10.0, 20.0))])
-        self.assertTrue((self.d / "emissions_src_mono16k_mms.pt").exists())
+        self.assertTrue((self.d / CACHE).exists())
         # a transcriber's words: each word where its letters were heard (5 letters from 1 s, 10 from 5 s, 6 from 11 s,
         # a letter every 3 frames), its end on to the next word's start, and the aligner's score
         self.assertEqual([set(w) for w in out], [{"word", "start", "end", "score"}] * 6)
@@ -246,7 +288,7 @@ class ChunkWordsTest(unittest.TestCase):
         self.assert_in_order(chunks, out)
 
     def test_a_word_the_aligner_cannot_time_is_put_between_its_neighbours(self):
-        # "Is it Joe? OK, let's go.": "Joe" and "OK" have no letters for MMS's pinyin (Latin words). Each lasts as long
+        # "Is it Joe? OK, let's go.": "Joe" and "OK" have no pinyin (Latin words). Each lasts as long
         # as a word of its characters may (1.0 s: a character for each three letters), straight after 咪; the rest of
         # the time to 走 stays a pause.
         out, _ = self.words([(0.0, 10.0, "你係咪Joe？OK，走啦。")], [(1.0, "niximi"), (5.0, "zoula")])
@@ -315,13 +357,13 @@ class ChunkWordsTest(unittest.TestCase):
         # the 1.0 s a word of one character may last after its start, the tail inside it; 走啦 (its last letter at
         # 5.74 s, its path end 5.76 s) runs its tail
         out, _ = self.words([(0.0, 9.0, "收，走啦。")], [(1.0, "sho"), (5.0, "u"), (5.5, "zoula")],
-                            spec=replace(SPEC, tail_s=0.08))
+                            spec=replace(PINYIN, tail_s=0.08))
         self.assertEqual([(w["word"], w["start"], w["end"]) for w in out], [("收，", 1.0, 2.0), ("走啦。", 5.5, 5.84)])
 
     def test_a_word_put_between_its_neighbours_takes_no_tail(self):
         # "Is it Joe?" with nothing heard after 咪, and a 0.08 s tail: 咪 runs its tail (its path end 1.32 s), and
         # "Joe", put straight after it, lasts the 1.0 s a word of its characters may, no more
-        out, _ = self.words([(0.0, 10.0, "你係咪Joe？")], [(1.0, "niximi")], spec=replace(SPEC, tail_s=0.08))
+        out, _ = self.words([(0.0, 10.0, "你係咪Joe？")], [(1.0, "niximi")], spec=replace(PINYIN, tail_s=0.08))
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"] is None) for w in out[2:]],
                          [("咪", 1.24, 1.4, False), ("Joe？", 1.4, 2.4, True)])
 
@@ -345,9 +387,10 @@ class ChunkWordsTest(unittest.TestCase):
                          [("Sorry，", 3.7, 5.0), ("走啦。", 5.0, 5.26)])
 
     def test_a_word_the_model_has_no_letters_for_is_timed_by_the_aligner(self):
-        # "OK, hello." with a model that writes Latin letters only: 你 and 好 are any-letter tokens, timed by the path
-        # around OK's letters (heard at 1.0 s) and scoring nothing; no word is left without a time of its own
-        out, cues = self.words([(0.0, 6.0, "OK，你好。")], [(1.0, "ok")], spec=replace(SPEC, stream="written"))
+        # "OK, hello." with a model that writes Latin letters only, given each word as written: 你 and 好 are any-letter
+        # tokens, timed by the path around OK's letters (heard at 1.0 s) and scoring nothing; no word is left without a
+        # time of its own
+        out, cues = self.words([(0.0, 6.0, "OK，你好。")], [(1.0, "ok")], spec=SPEC)
         self.assertEqual([c[2] for c in cues], [["OK，", "你", "好。"]])
         self.assertEqual([(w["word"], w["score"]) for w in out[1:]], [("你", 0.0), ("好。", 0.0)])
         self.assertEqual((out[0]["word"], out[0]["start"]), ("OK，", 1.0))
@@ -358,13 +401,13 @@ class ChunkWordsTest(unittest.TestCase):
         from learnsubs.align import chunk_words
         write_audio(self.d, 10)
         calls, cues = [], []
-        aligner = recorded(synthetic(engine.CtcAligner(SPEC, VOCAB, remote=True), "", calls, []), cues)
+        aligner = recorded(synthetic(engine.CtcAligner(PINYIN, VOCAB, remote=True), "", calls, []), cues)
         for segments in ([], [{"start": 0.0, "end": 6.0, "text": "♪♪"}]):  # nothing transcribed, or no words in it
-            with self.subTest(segments=segments), self.assertRaisesRegex(ValueError, "no words the aligner can time"):
+            with self.subTest(segments=segments), self.assertRaisesRegex(ValueError, "has no words"):
                 chunk_words(aligner, self.d, self.yue, segments)
         self.assertEqual((calls, cues), ([], []))  # no emissions made: nothing sent to the CTC app
         # A transcript with words is timed, even where the model has letters for none of them ("OK, go.": Latin words,
-        # which MMS's pinyin has none for): they are put over their chunk
+        # which have no pinyin): they are put over their chunk
         with contextlib.redirect_stdout(io.StringIO()):
             out = chunk_words(aligner, self.d, self.yue, [{"start": 0.0, "end": 6.0, "text": "OK，go。"}])
         self.assertEqual([(w["word"], w["start"], w["end"], w["score"]) for w in out],
@@ -392,6 +435,7 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.d = Path(tmp.name)
+        hearing_pinyin(self)
 
     def source(self, span, text, said, tr=()):
         """The source made from a transcript of one chunk (`span`, s) whose answer is `text`, the model hearing `said`,
@@ -405,7 +449,7 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         if tr:
             (self.d / "tr.srt").write_text("".join(f"{k + 1}\n{clock(a)} --> {clock(b)}\n{t}\n\n"
                                                    for k, (a, b, t) in enumerate(tr)), encoding="utf-8")
-        aligner = synthetic(engine.CtcAligner(SPEC, VOCAB, remote=True), "", [], said)
+        aligner = synthetic(engine.CtcAligner(PINYIN, VOCAB, remote=True), "", [], said)
         with patch.object(transcribe, "sound_chunks", return_value=([span], [{"start": 0.0, "end": 40.0}])), \
                 patch.object(transcribe, "chunks_from_cues", return_value=[(0.0, 40.0)]), \
                 patch.object(transcribe.subprocess, "run", return_value=SimpleNamespace(stdout="40")), \
@@ -438,9 +482,9 @@ class TranscriptTimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(result["timing"]["method"], "asr")
 
     def test_a_word_the_aligner_stretched_over_a_silence_does_not_hold_its_line_over_it(self):
-        # As MMS heard The Last Dance's chunk: the third 收 "collect" from 17.56 s, its last letter at 25.0 s, after the
-        # 7.3 s silence; the fourth 收 and 一杯茶 "a cup of tea" straight after it. 收's end is held to 1.0 s after its
-        # start: the line is cut at the silence, which no line spans.
+        # As MMS, the aligner then in use, heard The Last Dance's chunk (2026-11-24): the third 收 "collect" from
+        # 17.56 s, its last letter at 25.0 s, after the 7.3 s silence; the fourth 收 and 一杯茶 "a cup of tea" straight
+        # after it. 收's end is held to 1.0 s after its start: the line is cut at the silence, which no line spans.
         words, result = self.source((16.833, 33.05), UNCLE_MING, [
             (16.9, "shouyanmiansho"), (25.0, "ushouyibeicha"), (26.3, "wugaiwugai"), (27.5, "mieshia"),
             (28.7, "shuaizaiwushengshi"), (29.9, "wuhaoti"), (32.3, "ashuyange")], UNCLE_MING_TR)

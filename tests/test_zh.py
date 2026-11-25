@@ -183,7 +183,7 @@ class PolyphonesTest(unittest.TestCase):
 
 class NeutralToneTest(unittest.TestCase):
     """A syllable the dictionary says is neutral is shown without a tone (CC-CEDICT, learnsubs/langs/zh_neutral.json),
-    as are 东西 "thing" and 个 after a number; the aligner's letters stay as they were."""
+    as are 东西 "thing" and 个 after a number; its letters (Word.roman) stay as they were."""
 
     def check(self, cases):
         for text, core, above in cases:

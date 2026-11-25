@@ -1,8 +1,8 @@
 """A model that writes each language in its own script: a word is the characters it would write.
 
 `targets`: every language but Japanese, a token for each character of Word.written (langs/ fills it: numbers spelled
-out as said, a Cantonese word as it is said, NFC and lower case). A word with nothing written has no target, as a word
-with no roman had none for MMS: the words of a Cantonese number span after the first, which says it all (2、3月15日).
+out as said, a Cantonese word as it is said, NFC and lower case). A word with nothing written has no target: the words
+of a Cantonese number span after the first, which says it all (2、3月15日).
 A Han character the vocabulary lacks is tried in the other script (学 for 學). A character still without
 a token is ANY, and so is every digit: the model writes a number in words, so a digit still in a word (Hindi's 15, which
 no speller wrote out) stands for letters nobody named, one ANY a digit. Spaces and punctuation are never targets.
@@ -60,9 +60,9 @@ def _max_len(vocab: dict[str, int]) -> int:
     return _longest[1]
 
 
-def encode(text: str, vocab: dict[str, int], blank: int, unknown: int | None = None) -> tuple[list[int], bool]:
-    """Token ids of `text`, and whether some character had no token. Such a character is left out, or, given
-    `unknown`, is that where it is a letter, a mark or a digit."""
+def encode(text: str, vocab: dict[str, int], blank: int) -> tuple[list[int], bool]:
+    """Token ids of `text`, and whether some character had no token. Such a character is ANY where it is a letter, a
+    mark or a digit, and is left out where it is not."""
     text = unicodedata.normalize("NFKC", text).lower()  # full-width digits and Latin
     longest = _max_len(vocab)
     ids, missed, i = [], False, 0
@@ -76,8 +76,8 @@ def encode(text: str, vocab: dict[str, int], blank: int, unknown: int | None = N
                 break
         else:
             missed = True
-            if unknown is not None and unicodedata.category(text[i])[0] in "LMN":
-                ids.append(unknown)
+            if unicodedata.category(text[i])[0] in "LMN":
+                ids.append(ANY)
             i += 1
     return ids, missed
 
@@ -116,25 +116,25 @@ def inline_readings(words: list[Word]) -> tuple[set[int], dict[int, int]]:
     return reading, borrow
 
 
-def _word_ids(w: Word, vocab: dict[str, int], blank: int, unknown: int | None) -> list[int]:
+def _word_ids(w: Word, vocab: dict[str, int], blank: int) -> list[int]:
     # as its file says it is said, where it gave a reading (切れもん for 切れ者(もん)): the reading is what is heard
-    ids, missed = encode(w.said or w.core, vocab, blank, unknown)
+    ids, missed = encode(w.said or w.core, vocab, blank)
     if missed and w.above:  # a rare kanji: the whole word as kana times it, where dropping the kanji may not
-        ids, _ = encode(w.above, vocab, blank, unknown)
+        ids, _ = encode(w.above, vocab, blank)
     return ids
 
 
-def targets_ja(words: list[Word], vocab: dict[str, int], blank: int, unknown: int | None = ANY) -> Targets:
-    """Japanese's targets; `unknown` None leaves out a character the vocabulary lacks (the ja_reazon stream)."""
+def targets_ja(words: list[Word], vocab: dict[str, int], blank: int) -> Targets:
+    """Japanese's targets."""
     groups = _groups(words)
     untargeted = {k for borrowers, _ in groups for k in borrowers}
-    ids = [[] if i in untargeted else _word_ids(w, vocab, blank, unknown) for i, w in enumerate(words)]
+    ids = [[] if i in untargeted else _word_ids(w, vocab, blank) for i, w in enumerate(words)]
     borrow = {}
     for borrowers, rd in groups:
         to = next((r for r in rd if ids[r]), None)
         for k in borrowers:
             if to is None:  # nothing in the reading aligns, so the words are aligned as written
-                ids[k] = _word_ids(words[k], vocab, blank, unknown)
+                ids[k] = _word_ids(words[k], vocab, blank)
             else:
                 borrow[k] = to
     return Targets(ids, borrow)

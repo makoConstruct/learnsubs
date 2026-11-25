@@ -34,6 +34,7 @@ SIGNATURE = "ca2986c59f9961bf37dc966705000b1badcf3d87d2c06062af55b67b4d488a23"
 TOKEN = f"{BODY}.{SIGNATURE}"
 BEFORE = PAYLOAD["e"] / 1000 - 60  # a minute before it expires, in seconds
 KEY = "sk-or-provider-key"
+MODEL = "omniasr-300m-v2"  # the CTC model a call names (ctc.models.REGISTRY)
 SR = 16000
 
 
@@ -158,22 +159,24 @@ class CostTest(unittest.TestCase):
 class CtcEstimateTest(unittest.TestCase):
     def setUp(self):
         from learnsubs.ctc.models import REGISTRY
-        self.spec = REGISTRY["mms"]
+        self.spec = REGISTRY[MODEL]
 
     def test_a_batch_is_its_decoded_seconds(self):
         self.assertAlmostEqual(relay.ctc_seconds(self.spec, [(flac(34), 0, 1), (flac(2.5), 0, 1)]), 36.5)
 
     def test_a_batch_the_ctc_app_wouldnt_take_is_refused(self):
+        from dataclasses import replace
+
         from learnsubs.ctc.engine import per_call
-        from learnsubs.ctc.models import REGISTRY
         BATCH = per_call(self.spec)
         longest = self.spec.chunk_s + 2 * self.spec.context_s
-        ja = REGISTRY["reazon-ja"]  # shorter pieces, each with silence either side: more of them a call
-        relay.ctc_seconds(ja, [(flac(ja.chunk_s + 2 * (ja.context_s + ja.pad_s)), 0, 1)] * 2 + [(flac(1), 0, 1)] * (per_call(ja) - 2))
+        short = replace(self.spec, chunk_s=5.0, pad_s=0.5)  # shorter pieces, each with silence either side: more a call
+        relay.ctc_seconds(short, [(flac(short.chunk_s + 2 * (short.context_s + short.pad_s)), 0, 1)] * 2
+                          + [(flac(1), 0, 1)] * (per_call(short) - 2))
         with self.assertRaises(ValueError):
-            relay.ctc_seconds(ja, [(flac(ja.chunk_s + 2 * (ja.context_s + ja.pad_s) + 0.01), 0, 1)])
+            relay.ctc_seconds(short, [(flac(short.chunk_s + 2 * (short.context_s + short.pad_s) + 0.01), 0, 1)])
         with self.assertRaises(ValueError):
-            relay.ctc_seconds(ja, [(flac(1), 0, 1)] * (per_call(ja) + 1))
+            relay.ctc_seconds(short, [(flac(1), 0, 1)] * (per_call(short) + 1))
         for batch in ([(flac(1), 0, 1)] * (BATCH + 1), [(flac(longest + 0.01), 0, 1)], [(flac(1, rate=8000), 0, 1)],
                       [(flac(1, channels=2), 0, 1)], [(b"fLaC not really", 0, 1)], [(b"RIFF", 0, 1)]):
             with self.subTest(n=len(batch), size=len(batch[0][0])), self.assertRaises(ValueError):
@@ -242,11 +245,11 @@ class HandleTest(unittest.TestCase):
                 self.assertEqual(relay.open_handle(SECRET, "g1", h), (key, "fc-01ABC"))
 
     def test_a_handle_opens_for_its_grant_only(self):
-        h = relay.ctc_handle(SECRET, "g1", "mms", "fc-01ABC")
-        self.assertEqual(relay.open_handle(SECRET, "g1", h), ("mms", "fc-01ABC"))
-        for g, handle in (("g2", h), ("g1", h.replace("mms", "reazon-ja", 1)),
+        h = relay.ctc_handle(SECRET, "g1", MODEL, "fc-01ABC")
+        self.assertEqual(relay.open_handle(SECRET, "g1", h), (MODEL, "fc-01ABC"))
+        for g, handle in (("g2", h), ("g1", h.replace(MODEL, "another-model", 1)),
                           ("g1", h.replace("fc-01ABC", "fc-01ABD")),
-                          ("g1", h[:-1] + ("0" if h[-1] != "0" else "1")), ("g1", "mms.fc-01ABC"), ("g1", "")):
+                          ("g1", h[:-1] + ("0" if h[-1] != "0" else "1")), ("g1", f"{MODEL}.fc-01ABC"), ("g1", "")):
             with self.subTest(g=g, handle=handle), self.assertRaises(PermissionError):
                 relay.open_handle(SECRET, g, handle)
         with self.assertRaises(PermissionError):
@@ -525,7 +528,7 @@ class RoutesTest(unittest.TestCase):
     def test_other_paths_are_not_found(self):
         fake = Fake()
         for path in ("models", "chat/completions?x=1", "chat%2Fcompletions", "chat//completions", "chat/completions/",
-                     "ctc/call/x", "ctc/mms/x"):
+                     "ctc/call/x", f"ctc/{MODEL}/x"):
             with self.subTest(path):
                 self.assertEqual(self.relayed(fake, path=path).status_code, 404)
         self.assertEqual(self.client(fake).get("/relay/chat/completions",
@@ -755,7 +758,7 @@ class RoutesTest(unittest.TestCase):
 
     # The CTC app, through a spawned call and its handle.
 
-    def spawned(self, fake, model="mms", body=None, tok=None):
+    def spawned(self, fake, model=MODEL, body=None, tok=None):
         tok = tok or GOOD
         batch = [[base64.b64encode(PIECES[0]).decode(), 32000, 480000], [base64.b64encode(PIECES[1]).decode(), 0, 100]]
         body = json.dumps({"batch": batch, "columns": [0, 4, 7]}).encode() if body is None else body
@@ -767,9 +770,9 @@ class RoutesTest(unittest.TestCase):
         fake = Fake()
         r = self.spawned(fake)
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(fake.spawns, [("mms", [(PIECES[0], 32000, 480000), (PIECES[1], 0, 100)], [0, 4, 7])])
-        self.assertEqual(relay.open_handle(SECRET, PAYLOAD["g"], r.json()["call"]), ("mms", "fc-01CALL"))
-        estimate = relay.ctc_estimate(REGISTRY["mms"], 34 + 2.5)
+        self.assertEqual(fake.spawns, [(MODEL, [(PIECES[0], 32000, 480000), (PIECES[1], 0, 100)], [0, 4, 7])])
+        self.assertEqual(relay.open_handle(SECRET, PAYLOAD["g"], r.json()["call"]), (MODEL, "fc-01CALL"))
+        estimate = relay.ctc_estimate(REGISTRY[MODEL], 34 + 2.5)
         self.assertEqual(fake.reports, [(PAYLOAD["u"], PAYLOAD["g"], "align", 0),
                                         (PAYLOAD["u"], PAYLOAD["g"], "align", estimate)])
 
@@ -777,7 +780,9 @@ class RoutesTest(unittest.TestCase):
         fake = Fake(go=False)
         with mock.patch.object(relay, "ctc_seconds", side_effect=AssertionError("decoded for a spent grant")):
             self.assertEqual(self.spawned(fake).status_code, 402)
-        for columns in ([0, 31], list(range(32)), [4, 4]):  # mms has 31 outputs
+        from learnsubs.ctc.models import REGISTRY
+        outputs = REGISTRY[MODEL].outputs
+        for columns in ([0, outputs], list(range(outputs + 1)), [4, 4]):
             with self.subTest(columns):
                 body = json.dumps({"batch": [[base64.b64encode(PIECES[1]).decode(), 0, 1]], "columns": columns})
                 self.assertEqual(self.spawned(Fake(), body=body.encode()).status_code, 400)
@@ -796,7 +801,7 @@ class RoutesTest(unittest.TestCase):
         return self.client(fake).get(f"/relay/ctc/call/{handle}", headers={"Authorization": f"Bearer {tok}"})
 
     def test_a_running_call_is_accepted_and_a_finished_one_returned_with_nothing_reported(self):
-        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], "mms", "fc-01CALL")
+        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], MODEL, "fc-01CALL")
         fake = Fake(polled=None)
         self.assertEqual(self.polled(fake, handle).status_code, 202)
         self.assertEqual((fake.polls, fake.reports), (["fc-01CALL"], []))
@@ -812,16 +817,17 @@ class RoutesTest(unittest.TestCase):
 
     def test_a_call_of_another_grant_or_unknown_is_not_found(self):
         fake = Fake(polled={"pieces": [], "container": "c", "seconds": 1.0, "startup": None})
-        for handle in (relay.ctc_handle(SECRET, "another-grant", "mms", "fc-01CALL"), "fc-01CALL", "mms.fc-01CALL.00"):
+        for handle in (relay.ctc_handle(SECRET, "another-grant", MODEL, "fc-01CALL"), "fc-01CALL",
+                       f"{MODEL}.fc-01CALL.00"):
             with self.subTest(handle):
                 self.assertEqual(self.polled(fake, handle).status_code, 404)
         self.assertEqual(fake.polls, [])
-        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], "mms", "fc-01CALL")
+        handle = relay.ctc_handle(SECRET, PAYLOAD["g"], MODEL, "fc-01CALL")
         self.assertEqual(self.polled(Fake(polled=LookupError("expired")), handle).status_code, 404)
         failed, out = Fake(polled=RuntimeError("CUDA out of memory")), io.StringIO()
         with redirect_stdout(out):
             self.assertEqual(self.polled(failed, handle).status_code, 502)
-        self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s mms call failed (RuntimeError)\n")
+        self.assertEqual(out.getvalue(), f"relay: grant {PAYLOAD['g']}'s {MODEL} call failed (RuntimeError)\n")
         self.assertEqual(failed.reports, [])
 
 
