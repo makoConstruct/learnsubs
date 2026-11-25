@@ -7,8 +7,9 @@
 	import { checkRelay } from '../../../convex/cowatchIce';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { otherTitles, type LocalizedText } from '#lib/library/metadata.ts';
-	import { LANGUAGES, SPOKEN, displayLocales, languageName, spokenList, spokenName, spokenNameIn } from '#lib/languages.ts';
-	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage } from '#lib/native-language.svelte.ts';
+	import { LANGUAGES, SPOKEN, displayLocales, isSpoken, languageName, spokenList, spokenName } from '#lib/languages.ts';
+	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
+	import { browserLanguages, chooseNative, nativeChosen, languageNames, learningLanguage, nativeLanguage, nativeOption, nativeOptions, resetNativeLanguage, setLearningLanguage, spokenNames } from '#lib/native-language.svelte.ts';
 	import { forgetData } from '#lib/saveas.ts';
 	import { secondScript } from '#lib/scripts.ts';
 	import LatinScript from '#lib/LatinScript.svelte';
@@ -114,13 +115,20 @@
 	}
 	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(), { day: 'numeric', month: 'short', year: 'numeric' }));
 	const fromBrowser = browserLanguages();
-	// The learning list. Derived: a language with a second script names itself in the one the viewer reads, which a switch
-	// below changes. Its English name is the long one as a spoken language (languages.ts spokenNameIn: 'Chinese (Mandarin)').
-	const options = $derived(LANGUAGES.map((code) => { const names = languageNames(code); return { code, ...names, english: spokenNameIn(code, 'en', 'long') ?? names.english }; })
-		.sort((a, b) => a.english.localeCompare(b.english, 'en')));
-	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions).
-	const natives = $derived(nativeOptions());
-	const label = (o: { own: string; english: string }) => (o.own === o.english ? o.english : `${o.english} · ${o.own}`);
+	// The learning list: the spoken languages first, then the rest (language-order.ts), each part by name in the site's
+	// language. Derived, and from i18n.tag: a language with a second script names itself in the one the viewer reads, which
+	// a switch below changes, and the site's language names them all. A spoken language is named as one (languages.ts
+	// spokenName, long: 'Chinese (Mandarin)'; native-language.svelte.ts spokenNames: 普通话 "Putonghua"), any other as a language.
+	const learnables = $derived((i18n.tag, LANGUAGES.map((code) => isSpoken(code) ? { code, site: spokenName(code), own: spokenNames(code).own } : { code, site: languageName(code), own: languageNames(code).own }))
+		.sort((a, b) => a.site.localeCompare(b.site, displayLocales())));
+	const learning = $derived(ownFirstInOrder(learnables, SPOKEN, (o) => o.code));
+	// Your own language: Chinese once for each of its scripts, as each has its own catalogue (nativeOptions), the browser's
+	// languages first in its order (Chinese's two together: ownFirst by language).
+	const natives = $derived((i18n.tag, nativeOptions()));
+	const native = $derived(ownFirst(natives, fromBrowser, (o) => o.code));
+	/** An option's label: its name in the site's language, then its own name, one name where the two differ only in case
+	 * ('français' and 'Français' on a French page). */
+	const label = (o: { site: string; own: string }) => (o.site.localeCompare(o.own, displayLocales(), { sensitivity: 'accent' }) ? `${o.site} · ${o.own}` : o.site);
 	let forgetting = $state<'' | 'busy' | 'done'>('');
 	async function forget() {
 		forgetting = 'busy';
@@ -204,7 +212,8 @@
 <section class="section measure">
 	<h3>{t('site.you.native')}</h3>
 	<select aria-label={t('site.you.native')} value={nativeOption()} onchange={(e) => { const value = e.currentTarget.value, o = natives.find((n) => n.value === value); if (o) chooseNative(o); }}>
-		{#each natives as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
+		{#each native.first as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}{#if native.first.length}<hr />{/if}
+		{#each native.rest as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
 	</select>
 	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
 	<p class="dim small" style="margin-top:10px">
@@ -221,7 +230,8 @@
 	<h3>{t('site.you.learning')}</h3>
 	<select aria-label={t('site.you.learningLabel')} value={learningLanguage.code ?? ''} onchange={(e) => setLearningLanguage(e.currentTarget.value || null)}>
 		<option value="">{t('site.you.none')}</option>
-		{#each options as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
+		{#each learning.first as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}{#if learning.first.length}<hr />{/if}
+		{#each learning.rest as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
 	</select>
 	<p class="dim small" style="margin-top:10px">
 		{t('site.you.learningHelp')}

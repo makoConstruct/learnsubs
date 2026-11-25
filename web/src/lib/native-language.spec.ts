@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ownFirst } from './language-order';
 import { languageNames, spokenNames } from './native-language.svelte.ts';
 import { setLatinScript } from './picked.svelte.ts';
 
@@ -45,7 +46,8 @@ async function viewer(languages: string[], kept: Record<string, string> = {}) {
 	vi.resetModules();
 	vi.stubGlobal('navigator', { languages, language: languages[0] });
 	vi.stubGlobal('localStorage', { getItem: (k: string) => kept[k] ?? null, setItem: (k: string, v: string) => { kept[k] = v; }, removeItem: (k: string) => { delete kept[k]; } });
-	return { ...(await import('./native-language.svelte.ts')), ...(await import('./picked.svelte.ts')), LANGUAGES: (await import('./languages')).LANGUAGES };
+	const { LANGUAGES, displayLocales, setDisplayLocale } = await import('./languages');
+	return { ...(await import('./native-language.svelte.ts')), ...(await import('./picked.svelte.ts')), LANGUAGES, displayLocales, setDisplayLocale };
 }
 afterEach(() => vi.unstubAllGlobals());
 
@@ -103,11 +105,12 @@ describe('the script a viewer reads Chinese in', () => {
 	it('is offered on /you as two Chinese, Cantonese once, and chosen with the language', async () => {
 		const kept: Record<string, string> = {};
 		const v = await viewer(['zh-TW'], kept), options = v.nativeOptions(), values = options.map((o) => o.value);
-		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hans', 'zh-Hant']);
-		expect(values.indexOf('zh-Hant')).toBe(values.indexOf('zh-Hans') + 1);
+		// Together, the script the browser's tag reads first (zh-TW: traditional).
+		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hant', 'zh-Hans']);
+		expect(values.indexOf('zh-Hans')).toBe(values.indexOf('zh-Hant') + 1);
 		expect(values.filter((value) => value === 'yue')).toHaveLength(1);
 		expect(options).toHaveLength(v.LANGUAGES.length + 1);
-		expect(options.find((o) => o.value === 'zh-Hant')).toMatchObject({ code: 'zh', script: 'Hant', english: 'Traditional Chinese' });
+		expect(options.find((o) => o.value === 'zh-Hant')).toMatchObject({ code: 'zh', script: 'Hant', site: 'Traditional Chinese', english: 'Traditional Chinese' });
 		expect(v.nativeOption()).toBe('zh-Hant');   // from the browser's tag, before anything is kept
 		expect(kept).toEqual({});
 		v.chooseNative(options.find((o) => o.value === 'zh-Hans')!);
@@ -116,6 +119,45 @@ describe('the script a viewer reads Chinese in', () => {
 		v.chooseNative(options.find((o) => o.value === 'yue')!);   // a language without catalogues leaves the script alone
 		expect(v.nativeOption()).toBe('yue');
 		expect(kept).toEqual({ 'native-language': 'yue', chineseScript: 'Hans' });
+	});
+	it('is offered on /you with the two Chinese in the order of a browser that names no script', async () => {
+		const values = (await viewer(['en-US'])).nativeOptions().map((o) => o.value);
+		expect(values.indexOf('zh-Hant')).toBe(values.indexOf('zh-Hans') + 1);
+	});
+	it.each(['en', 'de', 'zh-Hans', 'ja'])('is offered on /you by name in the site\'s language, %s, a language\'s scripts together', async (locale) => {
+		const v = await viewer(['en-US']);
+		v.setDisplayLocale(locale);
+		const options = v.nativeOptions(), at = (value: string) => options.findIndex((o) => o.value === value);
+		// Each option is named in the site's language first, and the list runs in that language's order, Chinese's two
+		// options standing as one where Chinese's name would be.
+		const names = options.filter((o) => !o.script).map((o) => o.site);
+		expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, v.displayLocales())));
+		expect(at('zh-Hant')).toBe(at('zh-Hans') + 1);
+		const before = options[at('zh-Hans') - 1], after = options[at('zh-Hant') + 1], chinese = new Intl.DisplayNames(locale, { type: 'language' }).of('zh')!;
+		expect(before.site.localeCompare(chinese, v.displayLocales())).toBeLessThanOrEqual(0);
+		expect(after.site.localeCompare(chinese, v.displayLocales())).toBeGreaterThanOrEqual(0);
+		expect(options.find((o) => o.value === 'de')!.site).toBe(new Intl.DisplayNames(locale, { type: 'language' }).of('de'));
+	});
+	it('is offered on /you in the site\'s order, not English\'s', async () => {
+		const v = await viewer(['en-US']), order = () => v.nativeOptions().map((o) => o.value);
+		expect(order().indexOf('en')).toBeLessThan(order().indexOf('de'));   // English, German
+		v.setDisplayLocale('de');
+		expect(order().indexOf('de')).toBeLessThan(order().indexOf('en'));   // Deutsch, Englisch
+	});
+	it.each([
+		[['zh-TW', 'en-US'], ['zh-Hant', 'zh-Hans', 'en']], [['de', 'zh'], ['de', 'zh-Hans', 'zh-Hant']], [['en-GB', 'en-US'], ['en']],
+	])('is offered on /you with a browser\'s languages first, in its order: %j', async (languages, first) => {
+		const v = await viewer(languages), options = v.nativeOptions(), split = ownFirst(options, v.browserLanguages(), (o) => o.code);
+		expect(split.first.map((o) => o.value)).toEqual(first);
+		expect(split.rest).toHaveLength(options.length - first.length);
+		expect(split.rest.some((o) => first.includes(o.value))).toBe(false);
+	});
+	it('puts the viewer\'s own language, then the browser\'s others, first in a list of translation languages', async () => {
+		expect((await viewer(['en-US', 'zh-TW', 'fr'], { 'native-language': 'de' })).ownLanguages()).toEqual(['de', 'en', 'zh', 'fr']);
+		const v = await viewer(['xx', 'ja-JP']);   // a language glosses can't be written in is still the browser's
+		expect(v.ownLanguages()).toEqual(['ja', 'xx']);
+		v.setNativeLanguage('ko');
+		expect(v.ownLanguages()[0]).toBe('ko');
 	});
 	it.each([
 		[['zh-TW'], {}, '普通話'], [['yue-HK'], {}, '普通話'], [['en-US'], { chineseScript: 'Hant' }, '普通話'],

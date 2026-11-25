@@ -26,7 +26,8 @@
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { audioFits, audioFor, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
 	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
-	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
+	import { ownFirstInOrder } from '#lib/language-order.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
 	import { audioTracks, extractAudio, type AudioTrack } from '#lib/extract/audio.ts';
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
@@ -52,11 +53,6 @@
 	import { streamSummary } from '#lib/report/streams.ts';
 
 	const spokenNames = $derived((i18n.tag, spokenList(SPOKEN, 'disjunction')));
-	/** `codes` as groups for a long list: those `first` holds, then a separator, then the rest, each in the order given; a
-	 * group that would be empty is left out, and with it the separator. The design's part 5 gives every long list this
-	 * shape; this one is local until a shared helper does it for them all. */
-	const firstThen = (codes: readonly string[], first: (code: string) => boolean): string[][] =>
-		[codes.filter(first), codes.filter((code) => !first(code))].filter((group) => group.length);
 
 	/** A subtitle source: a track inside the video, a file the visitor added, or none. */
 	type SubSource = { kind: 'track'; number: number } | { kind: 'file'; file: File } | { kind: 'none' };
@@ -133,7 +129,8 @@
 	 * while the audio chosen says only Chinese. */
 	const spokenOptions = $derived.by(() => {
 		const byName = (i18n.tag, [...SPOKEN]).sort((a, b) => spokenName(a).localeCompare(spokenName(b), displayLocales()));
-		return unsaid ? firstThen(byName, isChinese) : [byName];
+		const { first, rest } = ownFirstInOrder(byName, unsaid ? byName.filter(isChinese) : [], (code) => code);
+		return [first, rest].filter((group) => group.length);
 	});
 	// A match's record can reach `found` before its answer reaches the check, which stays to go to the entry.
 	let matchAssessing = $state(false);
@@ -456,7 +453,8 @@
 		return subtitleLanguage({ tag: t?.language, name: t?.name, fileName: s.kind === 'file' ? s.file.name : undefined },
 			text ? dialogueTexts(text) : undefined, nativeLanguage.code);
 	});
-	const translationLanguages = $derived((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
+	// "Translated into": the viewer's own languages first, then the rest (language-order.ts), each part by name in the site's language.
+	const translationLanguages = $derived(ownFirstInOrder((i18n.tag, LANGUAGES.filter((code) => code !== lang)).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
 
 	/** A subtitle track's label, its language named by what the track is (design part 2): as its text was read, where that
 	 * decides between Chinese and Cantonese (textChoices, trackLanguage), else as its tag or name says, not the raw tag. */
@@ -813,7 +811,8 @@
 					<span class="caution small" style="display:block"><i aria-hidden="true">!</i> {t('make.get.dubSubtitles')}</span>
 				{:else if side === 'tr' && trSubs.kind !== 'none'}
 					<span class="small" style="display:block"><label for="tr-language">{t('site.listings.translatedInto')}</label> <select id="tr-language" value={trLanguage} onchange={(e) => { trLanguagePick = e.currentTarget.value; trChosen = true; }}>
-						{#each translationLanguages as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></span>
+						{#each translationLanguages.first as code (code)}<option value={code}>{languageName(code)}</option>{/each}{#if translationLanguages.first.length}<hr />{/if}
+						{#each translationLanguages.rest as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></span>
 				{/if}
 			</span>
 		{/each}

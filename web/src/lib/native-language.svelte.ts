@@ -4,7 +4,7 @@
  * - learning: the language they're learning, or null for none in particular (the default). */
 import { chosenChineseScript, latinScript, setChineseScript } from './picked.svelte.ts';
 import { convert, secondScript } from './scripts';
-import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isTranslationLanguage, langTag, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
+import { LANGUAGES, catalogueOf, displayLocales, info, isChinese, isTranslationLanguage, langTag, languageName, normalizeLanguage, readerScriptOf, regionOfTag, scriptOfTag, spokenName, spokenNameIn } from './languages';
 import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
 const NATIVE = 'native-language', LEARNING = 'learning-language';
@@ -22,6 +22,9 @@ export const browserTag = (code: string): string | undefined => {
 	return tags.find((tag) => scriptOfTag(tag)) ?? tags[0];
 };
 const fromBrowser = () => browserLanguages().find(isTranslationLanguage) ?? 'en';
+/** The languages a list of translation languages ("Translated into") puts first (language-order.ts): the viewer's own,
+ * then the browser's others. Reactive through nativeLanguage. */
+export const ownLanguages = (): string[] => [...new Set([nativeLanguage.code, ...browserLanguages()])];
 
 const read = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const write = (key: string, value: string | null) => {
@@ -111,14 +114,19 @@ export function spokenNames(code: string): { own: string; english: string; site:
 
 /** The choices of the viewer's own language on /you: one for each language, but one for each of its scripts where it
  * has a catalogue for a script (languages.json `catalogues`: Chinese, as 'zh-Hans' and 'zh-Hant'), so that choosing
- * one chooses the script too (picked.svelte.ts setChineseScript). Named by languageNames, in English alphabetical order,
- * a language's scripts together where its own name would be. */
-export function nativeOptions(): { value: string; code: string; script?: HanScript; own: string; english: string }[] {
-	return LANGUAGES.map((code) => ({ code, names: languageNames(code) })).sort((a, b) => a.names.english.localeCompare(b.names.english, 'en'))
-		.flatMap(({ code, names }) => {
+ * one chooses the script too (picked.svelte.ts setChineseScript). Each named in the site's language (`site`:
+ * languageName of its tag, 'Traditional Chinese' for 'zh-Hant') and by languageNames, in the site language's order of
+ * `site`, a language's scripts together where the language's own site-language name would be, the script the browser's
+ * tag reads first (languages.ts readerScriptOf: traditional for 'zh-TW', else simplified) ahead. The page puts the
+ * browser's languages first (language-order.ts ownFirst by `code`), which takes a language's scripts together. */
+export function nativeOptions(): { value: string; code: string; script?: HanScript; site: string; own: string; english: string }[] {
+	return LANGUAGES.map((code) => ({ code, site: languageName(code) })).sort((a, b) => a.site.localeCompare(b.site, displayLocales()))
+		.flatMap(({ code, site }) => {
 			const l = info(code), scripts = l?.catalogues ? (l.scripts ?? []).filter((s): s is HanScript => HAN_SCRIPTS.includes(s as HanScript)) : [];
-			if (!scripts.length) return [{ value: code, code, ...names }];
-			return scripts.map((script) => ({ value: langTag(code, script), code, script, ...languageNames(langTag(code, script)) }));
+			if (!scripts.length) return [{ value: code, code, site, ...languageNames(code) }];
+			const read = readerScriptOf(code, browserTag(code));
+			return [...scripts].sort((a, b) => Number(b === read) - Number(a === read))
+				.map((script) => ({ value: langTag(code, script), code, script, site: languageName(langTag(code, script)), ...languageNames(langTag(code, script)) }));
 		});
 }
 /** The choice of nativeOptions the viewer's language is: for a language with a catalogue for a script, its option for

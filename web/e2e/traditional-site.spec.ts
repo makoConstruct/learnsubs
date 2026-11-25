@@ -66,9 +66,14 @@ test.describe('a browser that names the mainland', () => {
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hans');
 		const list = nativeList(page);
 		await expect(list).toHaveValue('zh-Hans');
-		// Chinese in each script, named by Intl in English and in itself; Cantonese, and the learning list's Chinese, once.
-		await expect(list.locator('option[value="zh-Hans"]')).toHaveText('Simplified Chinese · 简体中文');
-		await expect(list.locator('option[value="zh-Hant"]')).toHaveText('Traditional Chinese · 繁體中文');
+		// Chinese in each script, named by Intl in the site's language (simplified Chinese) and in itself, one name where the
+		// two are the same: 简体中文 "Simplified Chinese"; 繁体中文 · 繁體中文 "Traditional Chinese", in each script. Both first,
+		// as the browser's language, the script its tag reads first ahead, then a separator; Cantonese, and the learning
+		// list's Chinese, once.
+		await expect(list.locator('option[value="zh-Hans"]')).toHaveText('简体中文');
+		await expect(list.locator('option[value="zh-Hant"]')).toHaveText('繁体中文 · 繁體中文');
+		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 2).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hans', 'zh-Hant']);
+		await expect(list.locator('hr')).toHaveCount(1);
 		await expect(list.locator('option[value="zh"]')).toHaveCount(0);
 		await expect(list.locator('option[value="yue"]')).toHaveCount(1);
 		const learning = page.locator('select:has(option[value=""])');
@@ -181,7 +186,7 @@ test.describe('a browser that names Cantonese in Hong Kong', () => {
 		// Hong Kong's name for it (Chromium has no Cantonese data of its own, and names it 廣東話, "Cantonese"), not English.
 		const own = await page.evaluate(() => new Intl.DisplayNames(['zh-Hant-HK'], { type: 'language' }).of('yue')!);
 		expect(own).toMatch(/^\p{Script=Han}+$/u);
-		await expect(list.locator('option[value="yue"]')).toHaveText(`Cantonese · ${own}`);
+		await expect(list.locator('option[value="yue"]')).toHaveText(own);   // the site's name for it, in Cantonese, is the same: one name
 	});
 });
 

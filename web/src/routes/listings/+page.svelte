@@ -12,13 +12,15 @@
 	import { LANGUAGES, displayLocales, languageName, spokenName } from '#lib/languages.ts';
 	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
-	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
+	import { ownFirstInOrder } from '#lib/language-order.ts';
 
 	const totals = useQuery(api.entries.totals, {});
 	const facets = useQuery(api.library.facets, {});
 	let args = $derived(browseArgs(page.url.searchParams, learningLanguage.code, nativeLanguage.code));
 	let tr = $derived(translationFilter(page.url.searchParams, nativeLanguage.code));
-	const translationOptions = $derived((i18n.tag, [...LANGUAGES]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())));
+	// "Translated into": the viewer's own languages first, then the rest (language-order.ts), each part by name in the site's language.
+	const translationOptions = $derived(ownFirstInOrder((i18n.tag, [...LANGUAGES]).sort((a, b) => languageName(a).localeCompare(languageName(b), displayLocales())), ownLanguages(), (code) => code));
 	// The language filtered by has an option even when no row has it (a learning language with no learnsubs yet).
 	const languageOptions = $derived([...new Set([...(facets.data?.languages ?? []), ...(args.lang ? [args.lang] : [])])].sort());
 	const results = useQuery(api.library.browse, () => ({ ...args, display: nativeLanguage.code }));
@@ -46,7 +48,7 @@
 			<label>{t('site.listings.genre')}<select name="genre" value={args.genre ?? ''}><option value="">{t('site.listings.allGenres')}</option>{#each facets.data?.genres ?? [] as genre}<option value={genre.id}>{entityLabel(genre, nativeLanguage.code)}</option>{/each}</select></label>
 		</div>
 		<div class="filters">
-			<label>{t('site.listings.translatedInto')}<select name="tr" value={tr}>{#each translationOptions as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></label>
+			<label>{t('site.listings.translatedInto')}<select name="tr" value={tr}>{#each translationOptions.first as code (code)}<option value={code}>{languageName(code)}</option>{/each}{#if translationOptions.first.length}<hr />{/if}{#each translationOptions.rest as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></label>
 			<label class="check"><input type="checkbox" name="translated" value="1" checked={!!args.translated} /> {t('site.listings.alreadyTranslated')}</label>
 		</div>
 		<div class="actions"><button class="btn small" type="submit">{t('site.listings.apply')}</button><a class="small" href={learningLanguage.code ? '/listings?lang=all' : '/listings'}>{t('site.listings.clear')}</a></div>
