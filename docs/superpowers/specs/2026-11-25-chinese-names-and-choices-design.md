@@ -120,6 +120,10 @@ While the chosen audio track says only Chinese, the spoken-language list puts th
 (Mandarin, Cantonese, and any added later), then a separator, then the others (part 5's ordering). Every spoken
 language stays in the list, so a wrongly tagged file can still be corrected.
 
+A file the archive already knows overrides the guess: where the chosen track belongs to an existing entry in another
+Chinese language that the track fits, the form takes that entry's language (found in the whole-branch review: a
+Cantonese learner's file known as a Mandarin learnsub showed "Cantonese" beside the Mandarin entry).
+
 The debugger's notes (`considered`) say `says only Chinese` for such a track.
 
 ### 2. Tracks named by what they are
@@ -134,6 +138,10 @@ arguments; `{language}` is given a name where it is given a raw tag today.
   says only Chinese → `languageName('zh')`, "Chinese", which is all the file says; untagged → the existing "Unknown
   language".
 - A tag the registry doesn't know keeps `languageName`'s own fallback (the browser's name, else the code).
+
+A track's own name or title is left out of its label when it is only the language's name over again ("English" on
+an English track, 粤语 "Cantonese" on a Cantonese one): the label already says it. A name that says more ("English
+(SDH)", 繁体 "Traditional") stays.
 
 Nothing is disabled that isn't today. Under "Cantonese subtitles", a written-Chinese track now reads "#3 · Chinese ·
 繁体", and the default stays "None: transcribe the audio" with the existing `noSpokenTrack` caution.
@@ -199,7 +207,8 @@ note or key records the CLDR release it was taken from.
   "chinois mandarin", Russian "севернокитайский" "Northern Chinese"). Where CLDR gives the word for Mandarin alone
   (Dutch "Mandarijn"), the long form is that language's name for Chinese with the word in parentheses.
 - Short: the word for Mandarin alone, only where CLDR's own name holds it as a separable word (after the comma, in
-  the parentheses, or the whole name). Anywhere else the short form is the long one: Claude derives no word of its own
+  the parentheses, or the whole name), and for Spanish, French and Galician the phrase's own noun ("chino mandarín"
+  → "mandarín"), which is ordinary usage in each. Anywhere else the short form is the long one: Claude derives no word of its own
   (the 2026-10 catalogues had invented Albanian and Irish words).
 - Arabic and traditional Chinese are written by Claude (traditional Chinese short 普通話 "Putonghua", as CLDR's
   Cantonese data has it). Serbian in Latin script comes from CLDR's `sr-Latn`.
