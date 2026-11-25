@@ -416,10 +416,13 @@ for a region), or subtitles in it from the video they have open: the
 pipeline opens the source layer with their video's key and runs the translation step a new job runs (above) for that
 one translation, which is published beside the others. The Watch page lists every language a gloss can be made in, and
 every region of one, that the source has no translation in, as tags (`zh-TW`) named by `Intl` ("Chinese (Taiwan)");
-unasked, it offers the viewer's own language, without a region, only when the source has no translation in that
-language of any kind or region (a Chinese reader with only a Taiwan gloss finds the mainland one in the list). A tag
-carried from the listings (`gloss=zh-TW`) goes through the title and entry pages to the Watch page and starts chosen
-there; the title page's column is still its language's, and named so. A source may have no translation at all (its
+unasked, it offers the viewer's own language, in the words of the region they read it in where the list has it
+(`readerRegion`: "Chinese (Taiwan)" for a Taiwan reader), only when the source has no translation in that language of
+any kind or region (a Chinese reader with only a Taiwan gloss finds the mainland one in the list). A tag carried from
+the listings (`gloss=zh-TW`) goes through the title and entry pages to the Watch page and starts chosen there; a bare
+own language carried (`gloss=zh`, as the archive's "can add" links give it) is taken as the reader's region's until
+they pick from the list. The title page's column is still its language's, and named so. A new learnsub's gloss is in
+the reader's wording too: the Get form sends `jobs.create` the same `targetRegion`. A source may have no translation at all (its
 job's translations were all skipped, or one was taken out by hand): it plays as the plain video, and the Watch page
 offers a gloss in the viewer's language. Glossing a film into its own language is allowed, after an "are you sure?",
 which a Taiwan gloss of a Chinese film is asked too.
@@ -550,6 +553,10 @@ as often as it was pressed. It is offered only where a line on screen has a rend
 words hidden under a translation in another language, or under an older Chinese one with none, it is gone. A film with
 no rendering (every one made before the pipeline change) has no switch and is drawn as before. The same preference
 chooses the site's catalogue (above), so the switch changes the site's words too, and `/you` sets it with the language.
+Beside it, `native-region` (2026-11-25, `docs/superpowers/specs/2026-11-25-taiwan-wording-preference-design.md`) keeps
+the region whose words the viewer reads their language in: a region code, `none`, or nothing (follow the browser's tag),
+set by the profile's native-language list (中文（繁體，台灣） "Chinese (Traditional, Taiwan)" beside the two scripts) and
+counted only while the viewer reads the region's script.
 A cowatch guest reads in
 its own script, from the words the host sends on, and an older peer in the stored one. Open: a Serbian line drawn in
 Latin is still tagged `sr`, not `sr-Latn`; the plain player's choice between two Chinese subtitle tracks of a film
