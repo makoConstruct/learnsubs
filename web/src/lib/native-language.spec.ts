@@ -124,9 +124,10 @@ describe('the script a viewer reads Chinese in', () => {
 	it('is offered on /you as two Chinese and Taiwan\'s, Cantonese once, and chosen with the language', async () => {
 		const kept: Record<string, string> = {};
 		const v = await viewer(['zh-TW'], kept), options = v.nativeOptions(), values = options.map((o) => o.value);
-		// Together, the one the browser's tag reads first (zh-TW: traditional, in Taiwan's words), then the scripts.
-		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hant-TW', 'zh-Hans', 'zh-Hant']);
-		expect(values.indexOf('zh-Hant')).toBe(values.indexOf('zh-Hant-TW') + 2);
+		// Together, the one the browser's tag reads first (zh-TW: traditional, in Taiwan's words), then the other in its
+		// script, then simplified.
+		expect(values.filter((value) => value.startsWith('zh'))).toEqual(['zh-Hant-TW', 'zh-Hant', 'zh-Hans']);
+		expect(values.indexOf('zh-Hans')).toBe(values.indexOf('zh-Hant-TW') + 2);
 		expect(values.filter((value) => value === 'yue')).toHaveLength(1);
 		expect(options).toHaveLength(v.LANGUAGES.length + 2);
 		expect(options.find((o) => o.value === 'zh-Hant')).toMatchObject({ code: 'zh', script: 'Hant', site: 'Traditional Chinese', english: 'Traditional Chinese' });
@@ -165,7 +166,7 @@ describe('the script a viewer reads Chinese in', () => {
 		expect(order().indexOf('de')).toBeLessThan(order().indexOf('en'));   // Deutsch, Englisch
 	});
 	it.each([
-		[['zh-TW', 'en-US'], ['zh-Hant-TW', 'zh-Hans', 'zh-Hant', 'en']], [['de', 'zh'], ['de', 'zh-Hans', 'zh-Hant', 'zh-Hant-TW']], [['en-GB', 'en-US'], ['en']],
+		[['zh-TW', 'en-US'], ['zh-Hant-TW', 'zh-Hant', 'zh-Hans', 'en']], [['de', 'zh'], ['de', 'zh-Hans', 'zh-Hant', 'zh-Hant-TW']], [['en-GB', 'en-US'], ['en']],
 	])('is offered on /you with a browser\'s languages first, in its order: %j', async (languages, first) => {
 		const v = await viewer(languages), options = v.nativeOptions(), split = ownFirst(options, v.browserLanguages(), (o) => o.code);
 		expect(split.first.map((o) => o.value)).toEqual(first);
@@ -307,9 +308,9 @@ describe('the region a viewer reads their language\'s words in', () => {
 		expect(options.find((o) => o.value === 'zh-Hant')!.region).toBeUndefined();
 	});
 	it.each([
-		[['zh-TW'], ['zh-Hant-TW', 'zh-Hans', 'zh-Hant']], [['zh-HK'], ['zh-Hant', 'zh-Hans', 'zh-Hant-TW']],
+		[['zh-TW'], ['zh-Hant-TW', 'zh-Hant', 'zh-Hans']], [['zh-HK'], ['zh-Hant', 'zh-Hant-TW', 'zh-Hans']],
 		[['zh-CN'], ['zh-Hans', 'zh-Hant', 'zh-Hant-TW']], [['en-US'], ['zh-Hans', 'zh-Hant', 'zh-Hant-TW']],
-	])('is offered on /you to a browser that prefers %j with the one its tag reads first, then the scripts, then the region', async (languages, chinese) => {
+	])('is offered on /you to a browser that prefers %j with the one its tag reads first, then the others in its script, then the rest', async (languages, chinese) => {
 		const v = await viewer(languages), values = v.nativeOptions().map((o) => o.value), at = values.indexOf(chinese[0]);
 		expect(values.slice(at, at + 3)).toEqual(chinese);
 	});

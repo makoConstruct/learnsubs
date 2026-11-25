@@ -60,10 +60,10 @@ test.describe('a browser that names Taiwan', () => {
 		await expect(html(page)).toHaveAttribute('lang', 'zh-Hant');
 		const list = nativeList(page);
 		// What the site already does for the browser, shown: Chinese in Taiwan's words, first as the one its tag reads, then
-		// the two scripts. Named by Intl for zh-Hant-TW, in the site's language (traditional Chinese), which is its own:
-		// 中文（繁體，台灣） "Chinese (Traditional, Taiwan)", one name.
+		// the other in its script (traditional), then simplified. Named by Intl for zh-Hant-TW, in the site's language
+		// (traditional Chinese), which is its own: 中文（繁體，台灣） "Chinese (Traditional, Taiwan)", one name.
 		await expect(list).toHaveValue('zh-Hant-TW');
-		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 3).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hant-TW', 'zh-Hans', 'zh-Hant']);
+		expect(await list.locator('option').evaluateAll((all) => all.slice(0, 3).map((o) => (o as HTMLOptionElement).value))).toEqual(['zh-Hant-TW', 'zh-Hant', 'zh-Hans']);
 		await expect(list.locator('option[value="zh-Hant-TW"]')).toHaveText(await intlName(page, 'zh-Hant', 'zh-Hant-TW'));
 		await expect(list.locator('option[value^="zh"]')).toHaveCount(3);
 		expect(await kept(page)).toEqual({ language: null, script: null, region: null });

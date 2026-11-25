@@ -160,9 +160,10 @@ export function spokenNames(code: string): { own: string; english: string; site:
  * (`regions`: 'zh-Hant-TW', the region's script, then the region), which chooses the region with its script. Each
  * named in the site's language (`site`: languageName of its tag, 'Traditional Chinese' for 'zh-Hant', 'Chinese
  * (Traditional, Taiwan)' for 'zh-Hant-TW') and by languageNames, in the site language's order of `site`, a language's
- * options together where the language's own site-language name would be, the one the browser's tag reads first
- * (nativeOption with nothing kept: 'zh-Hant-TW' for 'zh-TW', 'zh-Hant' for 'zh-HK', else 'zh-Hans') ahead of the
- * others in that order. The page puts the browser's languages first (language-order.ts ownFirst by `code`), which takes
+ * options together where the language's own site-language name would be: the one the browser's tag reads first
+ * (nativeOption with nothing kept: 'zh-Hant-TW' for 'zh-TW', 'zh-Hant' for 'zh-HK', else 'zh-Hans'), then the others
+ * in its script, then the rest, each in the order above (zh-TW: Taiwan's, traditional, simplified; zh-HK: traditional,
+ * Taiwan's, simplified; zh-CN: simplified, traditional, Taiwan's). The page puts the browser's languages first (language-order.ts ownFirst by `code`), which takes
  * a language's options together. */
 export function nativeOptions(): { value: string; code: string; script?: HanScript; region?: string; site: string; own: string; english: string; ownKnown: boolean }[] {
 	return LANGUAGES.map((code) => ({ code, site: languageName(code) })).sort((a, b) => a.site.localeCompare(b.site, displayLocales()))
@@ -172,11 +173,12 @@ export function nativeOptions(): { value: string; code: string; script?: HanScri
 			const named = (value: string) => ({ value, site: languageName(value), ...languageNames(value) });
 			const tag = browserTag(code), tagScript = readerScriptOf(code, tag), tagRegion = tag && regionOfTag(tag);
 			const read = langTag(code, tagScript) + (tagRegion && l!.regions![tagRegion].script === tagScript ? `-${tagRegion}` : '');
+			const rank = (o: { value: string; script: HanScript }) => o.value === read ? 0 : o.script === tagScript ? 1 : 2;
 			return [
 				...scripts.map((script) => ({ code, script, ...named(langTag(code, script)) })),
 				...Object.entries(l!.regions ?? {}).filter(([, r]) => scripts.includes(r.script as HanScript))
 					.map(([region, r]) => ({ code, script: r.script as HanScript, region, ...named(`${langTag(code, r.script)}-${region}`) }))
-			].sort((a, b) => Number(b.value === read) - Number(a.value === read));
+			].sort((a, b) => rank(a) - rank(b));
 		});
 }
 /** The choice of nativeOptions the viewer's language is: for a language with a catalogue for a script, its option for
