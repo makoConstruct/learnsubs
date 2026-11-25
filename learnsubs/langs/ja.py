@@ -237,6 +237,7 @@ def said(words: list[Word], readings: list[list]) -> tuple[list[Word], list[Word
         word.above = "".join(t.kana for t in parts[0]) + hira + "".join(t.kana for t in parts[1])
         word.below = _learner_romaji("".join(t.say for t in parts[0]) + hira + "".join(t.say for t in parts[1]))
         word.roman = _romaji(word.reading)
+        word.written = unicodedata.normalize("NFKC", word.core)
         words[first:last + 1] = [word]
         used.append(word)
     return words, used
@@ -404,6 +405,7 @@ def tokenize(text: str) -> list[Word]:
         prev = tok
     for w in words:
         w.roman = _romaji(w.reading) if w.reading else ""
+        w.written = unicodedata.normalize("NFKC", w.core)
         w.below = _learner_romaji(w.below)  # held the kana to romanise until now
     return words
 

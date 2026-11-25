@@ -11,17 +11,23 @@ from pathlib import Path
 from learnsubs.text import Word
 
 
+ANY = -1  # in Targets.ids: a character with no token in the vocabulary, which any letter the model writes may stand for
+
+
 @dataclass
 class Targets:
-    ids: list[list[int]]  # per word; empty when the word is not targeted. Never the blank id.
+    # Per word; empty when the word is not targeted. Never the blank id; ANY for a character the vocabulary lacks.
+    ids: list[list[int]]
     borrow: dict[int, int] = field(default_factory=dict)  # word index -> the word whose aligned span it takes
 
 
-from learnsubs.ctc.streams import ja_reazon, mms_roman  # after Targets, which they import
+from learnsubs.ctc.streams import ja_reazon, mms_roman, written  # after Targets and ANY, which they import
 
 STREAMS: dict[str, Callable[[list[Word], dict[str, int], int], Targets]] = {
     "mms_roman": mms_roman.targets,
     "ja_reazon": ja_reazon.targets,
+    "written": written.targets,
+    "written_ja": written.targets_ja,
 }
 
 

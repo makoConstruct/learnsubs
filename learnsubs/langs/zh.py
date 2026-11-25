@@ -27,6 +27,7 @@ from pypinyin.seg.mmseg import seg as _seg
 
 from . import ASK
 from .han import particle_zhe
+from .spaced import as_written
 from ..text import Word, _core
 
 jieba.setLogLevel(logging.WARNING)
@@ -319,6 +320,7 @@ def _words(text: str, cut, said: dict | None = None) -> list[Word]:
     """The words of `text` as `cut` splits its analysis form (jieba.cut, or a film's own: knowing), each with its
     readings. said: the syllables of the film's names that aren't read as pypinyin reads them (_as_spelt), by name."""
     a = _analysis(text)
+    folded = text.translate(_WIDE)  # Word.written: the characters as written, numbers read (3点 三点)
     words: list[Word] = []
     lead = ""
     end = 0
@@ -337,7 +339,8 @@ def _words(text: str, cut, said: dict | None = None) -> list[Word]:
         cores.append((k, k + len(core)))
         name = said and said.get(a[k:k + len(core)])
         words.append(Word(lead + piece, core, "", _letters("".join(name)) if name else
-                          _roman(a[k:k + len(core)], a[k + len(core):]), ""))
+                          _roman(a[k:k + len(core)], a[k + len(core):]), "",
+                          written=as_written(_numerals(folded[k:k + len(core)], folded[k + len(core):]))))
         lead = ""
     for n, (w, (k, e)) in enumerate(zip(words, cores)):
         w.surface = w.surface.strip()

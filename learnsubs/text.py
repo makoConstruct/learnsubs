@@ -35,6 +35,11 @@ class Word:
     # The word as its subtitle file says it is said, where the file gave a reading for it (Lang.said: 切れもん for
     # 切れ者(もん)): what the aligner matches in place of the word as written. "" otherwise.
     said: str = ""
+    # The word as the aligner's model writes it, in the language's own script, from what roman is made from: numbers
+    # spelled out as said, NFC and lower case, letters, marks and digits and an apostrophe inside the word only, Hebrew
+    # and Arabic vowel points left out (שלום for שָׁלוֹם: langs/spaced.as_written). Japanese: its core, NFKC. "" where
+    # no tokenizer set it.
+    written: str = ""
 
 
 @dataclass

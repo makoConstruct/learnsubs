@@ -21,4 +21,4 @@ def alignment_word(code, unit):
     if not tokens or any(not t.roman for t in tokens):
         return None
     return Word(unit['original_text'], unit['original_text'], '',
-                ''.join(t.roman for t in tokens), 'asr-expression')
+                ''.join(t.roman for t in tokens), 'asr-expression', written=''.join(t.written for t in tokens))

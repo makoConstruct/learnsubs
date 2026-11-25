@@ -217,6 +217,13 @@ class WordsTest(unittest.TestCase):
         self.assertEqual([(w.surface, w.above, w.roman) for w in yue.tokenize("$20")], [("$20", "ji6 sap6 man1", "ershiwen")])
         self.assertEqual("".join(w.roman for w in yue.tokenize("我有2個仔")), "woyoulianggezai")
 
+    def test_a_cantonese_word_is_written_as_it_is_said(self):
+        from learnsubs.langs import yue
+        # the digit as Hong Kong speech says it, the text the aligner's letters are made from
+        self.assertEqual([(w.core, w.written, w.roman) for w in yue.tokenize("我有2個仔")][2], ("2", "兩", "liang"))
+        self.assertEqual([(w.core, w.written) for w in yue.tokenize("$20")], [("20", "二十蚊")])
+        self.assertEqual([w.written for w in yue.tokenize("佢哋喺邊度？")], ["佢哋", "喺", "邊度"])
+
     def test_latin_words_are_whole_and_have_no_reading(self):
         from learnsubs.langs import yue
         self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("阿John話close file")][:2],  # "John said 'close file'"

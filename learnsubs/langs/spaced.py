@@ -4,7 +4,8 @@ A word is a whitespace-separated token (so French "l'homme" stays one word, as i
 their zero-width non-joiners); punctuation-only tokens ("?" in French "Quoi ?") stick to the previous word, and
 combining marks (Hindi vowel signs, Arabic and Hebrew vowel points) stay part of the word. The aligner gets the
 pronunciation in its a-z alphabet: Latin spelling with accents removed (romanize), or uroman for other scripts
-(uromanize, the romaniser the MMS aligner was trained with), with numbers spelled out in the language first.
+(uromanize, the romaniser the MMS aligner was trained with), with numbers spelled out in the language first. A model
+that writes each language in its own script gets the word as written (as_written), its numbers spelled out the same way.
 """
 import re
 import unicodedata
@@ -58,9 +59,10 @@ def maori_number(n: int) -> str:
 _SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
 
 
-def spell_numbers(text: str, num_lang: str | None, decimal: str = ".") -> str:
+def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: bool = False) -> str:
     """'15h30' -> 'quinze h trente' (num2words language code; "sw" and "mi" are ours). Numbers in a language without a
-    speller are dropped: the aligner places them between their neighbours. decimal: the mark the language writes before
+    speller are dropped: the aligner places them between their neighbours; `kept`, they stay as written (Hindi's 15
+    in Word.written, a letter the stream doesn't name for each digit). decimal: the mark the language writes before
     a number's fraction, "." or ","; the other one groups thousands (three digits after it, and no more): Hebrew
     "5,000" is five thousand, German "1.160" one thousand one hundred and sixty and "3,5" three point five. Any other
     mark between digits parts two numbers (6.00, a clock time in Polish, is 6 and 00)."""
@@ -73,9 +75,11 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".") -> str:
             n = float(s) if "." in s else int(s)
             if num_lang in _SPELLERS:
                 return f" {_SPELLERS[num_lang](int(n))} "
-            return f" {num2words(n, lang=num_lang)} " if num_lang else " "
+            if num_lang:
+                return f" {num2words(n, lang=num_lang)} "
         except (NotImplementedError, ValueError, OverflowError):
-            return " "
+            pass
+        return m.group(0) if kept else " "
     return re.sub(rf"\d{{1,3}}(?:{g}\d{{3}}(?!\d))+(?:{d}\d+)?|\d+(?:{d}\d+)?", say, text)
 
 
@@ -84,6 +88,22 @@ def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
     s = spell_numbers(text.lower().translate(_LIGATURES), num_lang, decimal)
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
+
+
+# Hebrew's points and cantillation marks, and Arabic's harakat and superscript alef: subtitles mostly leave them out,
+# and so does the aligner's model.
+_POINTS = re.compile("[\u0591-\u05c7\u064b-\u065f\u0670]")
+_APOSTROPHES = str.maketrans("’ʼ", "''")
+
+
+def as_written(text: str) -> str:
+    """`text` as the aligner's model writes it (Word.written): NFC, lower case, its letters, marks and digits and an
+    apostrophe inside the word, without Hebrew or Arabic points. "Don't" is don't, "well-known" wellknown, שָׁלוֹם
+    שלום; Hindi's पता keeps its vowel sign. Numbers are spelled out before, where the language has a speller."""
+    s = unicodedata.normalize("NFC", text).lower().translate(_APOSTROPHES)
+    s = "".join(c for c in _POINTS.sub("", s) if c == "'" or unicodedata.category(c)[0] in "LM"
+                or unicodedata.category(c) == "Nd")
+    return s.strip("'")
 
 
 _uroman = None
@@ -155,8 +175,9 @@ def shown(text: str) -> tuple[str, list[str]]:
     return ("\n".join(rows), names) if rows and names else (text, [])
 
 
-def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
-    """roman: a word's core -> the aligner's letters (romanize or uromanize, with the language bound)."""
+def tokenize(text: str, roman: Callable[[str], str], written: Callable[[str], str]) -> list[Word]:
+    """roman: a word's core -> the aligner's letters (romanize or uromanize, with the language bound); written: a word's
+    core -> Word.written (as_written, its numbers spelled first)."""
     words: list[Word] = []
     lead = ""  # punctuation before the first word
     for tok in text.split():
@@ -167,7 +188,7 @@ def tokenize(text: str, roman: Callable[[str], str]) -> list[Word]:
             else:
                 lead += tok + " "
             continue
-        words.append(Word(lead + tok, core, "", roman(core), ""))
+        words.append(Word(lead + tok, core, "", roman(core), "", written=written(core)))
         lead = ""
     return words
 
@@ -185,11 +206,12 @@ def make(code: str, record: dict) -> Lang:
     if decimal not in (".", ","):
         raise ValueError(f"{code}: decimal {decimal!r} (\".\" or \",\")")
     roman = (lambda s: uromanize(s, uroman, num, decimal)) if uroman else (lambda s: romanize(s, num, decimal))
+    written = lambda s: as_written(spell_numbers(s, num, decimal, kept=True))
     fold = str.maketrans(record.get("fold", {}))
     below = record.get("aids", {}).get("below", {}).get("by") == "aligner"
 
     def tok(text):
-        words = tokenize(text, roman)
+        words = tokenize(text, roman, written)
         for w in words if below else ():
             w.below = w.roman
         return words

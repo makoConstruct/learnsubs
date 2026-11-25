@@ -1,4 +1,5 @@
 """CTC model registry: every spoken language routes to a pinned spec; force, then the environment, then the default."""
+import dataclasses
 import json
 import os
 import re
@@ -37,6 +38,16 @@ class RoutingTest(unittest.TestCase):
             self.assertEqual(models.for_language("ja").key, "mms")
             self.assertEqual(models.for_language("ja", force="reazon-ja").key, "reazon-ja")
             self.assertEqual(models.for_language("en", force="reazon-ja").key, "reazon-ja")
+
+    def test_japanese_forced_to_the_written_stream_takes_its_own(self):
+        omni = models.REGISTRY["omniasr-300m-v2"]
+        ja = models.for_language("ja", force="omniasr-300m-v2")
+        self.assertEqual(ja, dataclasses.replace(omni, stream="written_ja"))
+        self.assertEqual({models.for_language(code, force="omniasr-300m-v2").stream for code in langs.SPOKEN
+                          if code != "ja"}, {"written"})
+        self.assertEqual(omni.stream, "written")
+        self.assertIs(models.for_language("ja", force="mms"), models.REGISTRY["mms"])
+        self.assertIs(models.for_language("ja", force="reazon-ja"), models.REGISTRY["reazon-ja"])
 
     def test_unknown_key_names_the_known_keys(self):
         with self.assertRaisesRegex(ValueError, "mms"):

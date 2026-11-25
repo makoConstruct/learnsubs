@@ -3,7 +3,7 @@
 Standard library only: serve.py imports this to name the engine, and `modal deploy` loads serve.py without torch.
 """
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 ENV = "LEARNSUBS_ALIGNER"  # a registry key that forces one spec for every language; "mms" is the safety switch back
 
@@ -81,10 +81,13 @@ def default_key(code: str) -> str:
 
 
 def for_language(code: str, force: str | None = None) -> ModelSpec:
+    """The spec that aligns language `code`; Japanese, given a spec whose stream is "written", its own ("written_ja":
+    the longest match, the kana where a character is missing, inline readings)."""
     key = force or os.environ.get(ENV) or default_key(code)
     if key not in REGISTRY:
         raise ValueError(f"unknown aligner {key!r}; known: {', '.join(REGISTRY)}")
-    return REGISTRY[key]
+    spec = REGISTRY[key]
+    return replace(spec, stream="written_ja") if code == "ja" and spec.stream == "written" else spec
 
 
 def non_commercial_languages(spoken: list[str]) -> list[str]:

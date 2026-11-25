@@ -43,6 +43,33 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual([w.core for w in langs.get("hi").tokenize("पता नहीं,")], ["पता", "नहीं"])
         self.assertEqual(langs.get("ar").tokenize("كَيْفَ؟")[0].core, "كَيْفَ")
 
+    def test_points_are_dropped_for_the_aligner_only(self):
+        word = langs.get("he").tokenize("שָׁלוֹם")[0]
+        self.assertEqual((word.surface, word.written), ("שָׁלוֹם", "שלום"))
+        word = langs.get("ar").tokenize("كِتَاب")[0]
+        self.assertEqual((word.surface, word.written), ("كِتَاب", "كتاب"))
+
+    def test_numbers_are_written_out_in_the_language(self):
+        self.assertEqual(langs.get("ru").tokenize("15")[0].written, "пятнадцать")
+        self.assertTrue(langs.get("zh").tokenize("3点")[0].written.startswith("三"))
+        # a language with no speller keeps the digits, which the aligner gives a letter it doesn't name
+        self.assertEqual(langs.get("hi").tokenize("15")[0].written, "15")
+        self.assertEqual(langs.get("hi").tokenize("15")[0].roman, "")
+
+    def test_hindi_keeps_its_vowel_signs(self):
+        self.assertEqual(langs.get("hi").tokenize("पता")[0].written, "पता")
+        self.assertIn("ा", langs.get("hi").tokenize("पता")[0].written)
+
+    def test_english_keeps_its_apostrophe_and_loses_its_hyphen(self):
+        words = langs.get("en").tokenize("Well-known, don't ’cause dogs’")
+        self.assertEqual([w.written for w in words], ["wellknown", "don't", "cause", "dogs"])
+
+    def test_written_is_nfc_lowercase(self):
+        self.assertEqual(spaced.as_written("ÉTÉ"), "été")
+        self.assertEqual(spaced.as_written("Straße"), "straße")
+        self.assertEqual(spaced.as_written("'Tis’"), "tis")  # an apostrophe only inside the word
+        self.assertEqual(spaced.as_written("rock-’n’-roll 5,000"), "rock'n'roll5000")
+
     def test_turkish_dotless_i_is_read_as_i(self):
         self.assertEqual(langs.get("tr").tokenize("Anlamıyorum")[0].roman, "anlamiyorum")
 

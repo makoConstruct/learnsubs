@@ -53,7 +53,7 @@ import functools
 import re
 from collections import Counter
 
-from . import han, yue_names, zh
+from . import han, spaced, yue_names, zh
 from .yue_numbers import spans
 from ..text import Word, _core
 
@@ -315,6 +315,7 @@ def _words(text: str, script: str | None, cut=_segment, table: bool = False) -> 
         what = "".join(line[i] for i in mine)
         w.above = " ".join(readings[i] for i in mine if readings[i])
         w.roman = zh.roman(what, _unread)
+        w.written = spaced.as_written(what)
         w.surface = w.surface.strip()
         keys.append(re.sub(r"[^a-z]", "", what.lower() if latin[n] else w.above))
     return words, keys

@@ -100,4 +100,5 @@ def valid_reading(reading):
 def alignment_word(unit):
     from ...text import Word
     from ...langs.ja import _romaji
-    return Word(unit['text'], unit['text'], unit['reading'], _romaji(unit['reading']), 'context-expression')
+    return Word(unit['text'], unit['text'], unit['reading'], _romaji(unit['reading']), 'context-expression',
+                written=unicodedata.normalize('NFKC', unit['text']))
