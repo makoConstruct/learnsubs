@@ -74,6 +74,13 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(langs.get("tr").tokenize("İstanbul")[0].written, "istanbul")
         self.assertEqual(spaced.as_written("I\u0307STANBUL"), "istanbul")  # decomposed, as NFC composes it
 
+    def test_turkish_capital_i_is_written_dotless(self):
+        tr = langs.get("tr")
+        self.assertEqual([w.written for w in tr.tokenize("I\u015f\u0131k \u0130stanbul I\u015eIK")], ["\u0131\u015f\u0131k", "istanbul", "\u0131\u015f\u0131k"])
+        self.assertEqual(tr.tokenize("I\u015f\u0131k")[0].roman, "isik")  # its a-z spelling as said is as it was
+        self.assertEqual(langs.get("en").tokenize("I")[0].written, "i")
+        self.assertEqual(langs.get("de").tokenize("Ich")[0].written, "ich")
+
     def test_the_arabic_tatweel_is_dropped(self):
         word = langs.get("ar").tokenize("الـكتاب")[0]
         self.assertEqual((word.surface, word.written), ("الـكتاب", "الكتاب"))
@@ -110,6 +117,50 @@ class SpokenLanguagesTest(unittest.TestCase):
 
     def test_urdu_takes_the_urdu_letter_forms(self):
         self.assertEqual(langs.get("ur").clean("آپ كيسے ہيں"), "آپ کیسے ہیں")
+
+
+# A few ordinary words in each spoken language, in its own script; and for each language with a number speller, a
+# phrase with 15 in it
+PLAIN = {
+    "zh": "我们回家吧", "yue": "我哋返屋企", "ru": "Я иду домой", "ar": "ذهبت إلى البيت", "en": "The black cat",
+    "hi": "घर बहुत दूर", "ur": "میں گھر گیا", "fa": "من خانه رفتم", "es": "El gato negro", "ko": "고양이가 집에 갔다",
+    "tr": "Kedi eve gitti", "he": "החתול הלך הביתה", "uk": "Кіт пішов додому", "id": "Kucing itu pulang",
+    "pt": "O gato preto", "ja": "猫が家に帰った", "fr": "Le chat noir", "de": "Die schwarze Katze",
+    "sw": "Paka mweusi amelala", "mi": "Kei te haere ahau",
+}
+FIFTEEN = {
+    "ru": "Мне 15 лет", "ar": "عمري 15 سنة", "en": "I am 15", "fa": "من 15 سال دارم", "es": "Tengo 15 años",
+    "ko": "나는 15살이야", "tr": "15 yaşındayım", "he": "אני בן 15", "uk": "Мені 15 років", "id": "Umur saya 15",
+    "pt": "Tenho 15 anos", "fr": "J'ai 15 ans", "de": "Ich bin 15", "sw": "Miaka 15", "mi": "15 tau",
+}
+
+
+class WrittenTest(unittest.TestCase):
+    """Every spoken language gives the aligner each word as written (Word.written), its numbers spelled out where it
+    has a speller."""
+
+    def words(self, code, text):
+        try:
+            lang = langs.get(code)
+            return lang.tokenize(lang.clean(text))
+        except ImportError as e:  # Cantonese's and Japanese's packages: ./deploy --test has them
+            self.skipTest(f"{code}: {e}")
+
+    def test_every_spoken_language_fills_written(self):
+        self.assertEqual(set(PLAIN), set(langs.SPOKEN))
+        for code in langs.SPOKEN:
+            with self.subTest(code):
+                words = [w for w in self.words(code, PLAIN[code]) if any(c.isalpha() for c in w.core)]
+                self.assertGreaterEqual(len(words), 2)
+                self.assertEqual([w.core for w in words if not w.written], [])
+
+    def test_a_language_with_a_number_speller_spells_its_numbers_out(self):
+        spelled = [c for c in langs.SPOKEN if langs.REGISTRY[c]["spoken"].get("numbers")]
+        self.assertEqual(set(FIFTEEN), set(spelled))
+        for code in spelled:
+            with self.subTest(code):
+                [number] = [w for w in self.words(code, FIFTEEN[code]) if "15" in w.core]
+                self.assertTrue(number.written and not re.search(r"\d", number.written), number.written)
 
 
 class HostRulesTest(unittest.TestCase):

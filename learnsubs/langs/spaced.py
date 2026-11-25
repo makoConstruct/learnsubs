@@ -96,14 +96,17 @@ def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
 _POINTS = re.compile("[\u0591-\u05c7\u064b-\u065f\u0670\u0640]")
 # ’ and ʼ as the apostrophe; Turkish İ as i, which lower() would leave a combining dot on (i̇stanbul)
 _FOLD = str.maketrans({"’": "'", "ʼ": "'", "İ": "i"})
+# Turkish I, the capital of ı (Işık ışık), which lower() makes i
+_DOTLESS = str.maketrans({"I": "ı"})
 
 
-def as_written(text: str) -> str:
+def as_written(text: str, dotless: bool = False) -> str:
     """`text` as the aligner's model writes it (Word.written): NFC, lower case, its letters, marks and digits and an
     apostrophe inside the word, without Hebrew or Arabic points. "Don't" is don't, "well-known" wellknown, שָׁלוֹם
     שלום, İstanbul istanbul; Hindi's पता keeps its vowel sign. Numbers are spelled out before, where the language has
-    a speller."""
-    s = unicodedata.normalize("NFC", text).translate(_FOLD).lower()
+    a speller. `dotless`: I is the capital of ı, as in Turkish (Işık ışık)."""
+    s = unicodedata.normalize("NFC", text)
+    s = (s.translate(_DOTLESS) if dotless else s).translate(_FOLD).lower()
     s = "".join(c for c in _POINTS.sub("", s) if c == "'" or unicodedata.category(c)[0] in "LM"
                 or unicodedata.category(c) == "Nd")
     return s.strip("'")
@@ -209,7 +212,7 @@ def make(code: str, record: dict) -> Lang:
     if decimal not in (".", ","):
         raise ValueError(f"{code}: decimal {decimal!r} (\".\" or \",\")")
     roman = (lambda s: uromanize(s, uroman, num, decimal)) if uroman else (lambda s: romanize(s, num, decimal))
-    written = lambda s: as_written(spell_numbers(s, num, decimal, kept=True))
+    written = lambda s: as_written(spell_numbers(s, num, decimal, kept=True), dotless=code == "tr")
     fold = str.maketrans(record.get("fold", {}))
     below = record.get("aids", {}).get("below", {}).get("by") == "aligner"
 
