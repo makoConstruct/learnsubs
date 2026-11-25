@@ -206,7 +206,8 @@ export default defineSchema({
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
-		// The region whose words an added gloss is in (jobs.addTranslation; zh's TW), beside `target`. None on any other job.
+		// The region whose words the job's gloss is in (jobs.create, jobs.addTranslation; zh's TW), beside `target`. None
+		// on a job adding subtitles, or one glossing in the language's own words.
 		targetRegion: v.optional(v.string()),
 		trLanguage: v.optional(v.string()), // the language of the translation subtitles they supplied (tr_subs)
 		// The source a job of kind gloss or subtitles adds its translation in `target` to (jobs.addTranslation); `entryId`

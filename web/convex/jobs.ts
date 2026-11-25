@@ -77,6 +77,10 @@ export const create = mutation({
 		identity: v.optional(draftValue),
 		formatVersion: v.optional(v.number()),
 		target: v.optional(v.string()),
+		// The region in whose words the gloss in `target` is made (Taiwan's, of Chinese), where the viewer reads the language
+		// in one; none for the language's own. Kept on the job as addTranslation's: dispatch sends it, publishTranslation
+		// holds the gloss to it.
+		targetRegion: v.optional(v.string()),
 		trLanguage: v.optional(v.string()),
 		audioTrack: v.optional(v.number()), // original container track, before audio extraction
 		// Code points of the raw subtitle files about to be uploaded (0 or missing: none), for the estimate. The pipeline
@@ -106,6 +110,9 @@ export const create = mutation({
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
 			throw userError('make.badLength');
 		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
+		// Only one of the gloss's language's regions. The form sends no other: it tops the card up before this, and a refusal
+		// here would leave that credit unspent.
+		if (a.targetRegion !== undefined && !isRegion(a.target, a.targetRegion)) throw userError('make.reloadLanguage');
 		// Translation subtitles in the spoken language aren't a translation (as addTranslation).
 		if (a.trLanguage !== undefined && !fitsAsTranslation(a.trLanguage, a.lang))
 			throw userError('make.badSubtitleLanguage');
@@ -594,7 +601,7 @@ async function publishTranslation(ctx: MutationCtx, job: Doc<'jobs'>, e: Transla
 	const kind = kindOf(job), added = kind === 'gloss' || kind === 'subtitles';
 	if (e.key !== OUTPUT_KEYS[e.kind](job._id)) return 'The pipeline stored a layer under another name.';
 	// A new job glosses in `target`, and was given subtitles, if any, in `trLanguage`; an added translation is in `target`.
-	// A gloss is in `targetRegion`'s words where the job has one (only an added gloss does), and subtitles in no region's.
+	// A gloss is in `targetRegion`'s words where the job has one (a new job's gloss as an added one), and subtitles in no region's.
 	if (e.region !== (e.kind === 'gloss' ? job.targetRegion : undefined)
 		|| (added ? e.kind !== kind || e.language !== job.target : e.language !== (e.kind === 'subtitles' ? job.trLanguage : job.target)))
 		return added ? 'The pipeline made something other than this translation.' : 'The pipeline made a translation this job did not ask for.';

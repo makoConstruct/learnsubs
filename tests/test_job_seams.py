@@ -637,6 +637,31 @@ class TargetRegionTest(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 job.target_region({"kind": "gloss", **fields})
 
+    def test_a_new_job_s_region_is_checked_and_kept_as_an_added_gloss_s(self):
+        """A new learnsub (kind entry, or source in a family) asks for its gloss in Taiwan's words as an added gloss
+        does (jobs.create sends `targetRegion` since 2026-11-25): it passes the job's checks and is the gloss's region;
+        a region its target hasn't fails the job before anything is fetched or made."""
+        class Made(Exception):
+            pass
+
+        for kind in job.NEW:
+            new = {"kind": kind, "lang": "fr", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION, "base": "base",
+                   "inputs": {"audio": "audio"}, "target": "zh", "targetRegion": "TW"}
+            rep = SimpleNamespace(published=lambda: {"source": None, "translations": []}, record=None)
+            with self.subTest(kind=kind):
+                self.assertEqual(job.target_region(new), "TW")
+                with patch.object(job, "make_source", side_effect=Made), patch.object(job, "store_debug"), \
+                        self.assertRaises(Made):
+                    job.run(new, rep)
+            for refused, region in (({"target": "en"}, "TW"), ({"targetRegion": "HK"}, "HK")):
+                with self.subTest(kind=kind, refused=refused):
+                    with self.assertRaises(ValueError):
+                        job.target_region({**new, **refused})
+                    with patch.object(job, "fetch", side_effect=AssertionError("fetched")), \
+                            patch.object(job, "make_source", side_effect=AssertionError("made")), \
+                            self.assertRaisesRegex(ValueError, f"region '{region}'"):
+                        job.run({**new, **refused}, rep)
+
     def test_a_job_with_a_region_its_target_doesn_t_have_fails_before_anything_is_fetched(self):
         rep = SimpleNamespace(published=lambda: {"source": None, "translations": []})
         the_job = {"kind": "gloss", "lang": "fr", "key": "12" * 32, "formatVersion": job.FORMAT_VERSION, "base": "base",

@@ -671,6 +671,61 @@ describe('adding a translation to a source', () => {
 			expect(await zh(t)).toEqual([]);
 			await t.finishAllScheduledFunctions(vi.runAllTimers);
 		});
+
+		describe('as a new learnsub\'s gloss', () => {
+			/** A new job glossing in Chinese, in Taiwan's words unless `more` says otherwise, as the pipeline finds it. */
+			const create = (t: TestConvex<typeof schema>, more: { target?: string; targetRegion?: string; trLanguage?: string } = {}) =>
+				t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, target: 'zh', targetRegion: 'TW', ...more });
+			const running = async (t: TestConvex<typeof schema>, more: { trLanguage?: string } = {}) => {
+				const jobId = await create(t, more);
+				await asDispatched(t, jobId);
+				return jobId;
+			};
+
+			it('stores the region on the job, its page and what the pipeline is sent; a job without one has none', async () => {
+				const t = convexTest(schema, modules), taiwan = await create(t), plain = await t.mutation(api.jobs.create, { ...createInput, audioTrack: 0, target: 'zh' });
+				expect(await t.query(api.jobs.get, { jobId: taiwan })).toMatchObject({ kind: 'entry', target: 'zh', targetRegion: 'TW' });
+				expect(await t.query(api.jobs.get, { jobId: plain })).toMatchObject({ kind: 'entry', target: 'zh' });
+				expect(await t.query(api.jobs.get, { jobId: plain })).not.toHaveProperty('targetRegion');
+				expect(await t.run((ctx) => ctx.db.get(plain))).not.toHaveProperty('targetRegion');
+				vi.stubEnv('LIBRARY_KEY_SECRET', 'c'.repeat(64)); vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+				const bodies: Record<string, unknown>[] = [];
+				vi.stubGlobal('fetch', vi.fn(async (_url: unknown, opts: RequestInit) => { bodies.push(JSON.parse(opts.body as string)); return new Response('{}'); }));
+				for (const jobId of [taiwan, plain]) {
+					await t.run((ctx) => ctx.db.patch(jobId, { status: 'queued' }));
+					await t.action(internal.jobs.dispatch, { jobId });
+				}
+				expect(bodies[0]).toMatchObject({ job_id: taiwan, kind: 'entry', target: 'zh', targetRegion: 'TW' });
+				expect(bodies[1]).toMatchObject({ job_id: plain, kind: 'entry', target: 'zh' });
+				expect(bodies[1]).not.toHaveProperty('targetRegion');
+			});
+
+			it('is refused for a language without the region and a region the language hasn\'t, before any job is made', async () => {
+				const t = convexTest(schema, modules);
+				for (const refused of [{ target: 'en' }, { targetRegion: 'XX' }, { targetRegion: '' }])
+					await expect(create(t, refused)).rejects.toMatchObject({ data: { code: 'make.reloadLanguage' } });
+				expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([]);
+				expect(await t.run((ctx) => ctx.db.query('jobKeys').collect())).toEqual([]);
+			});
+
+			it('publishes a gloss in the region\'s words beside subtitles in none\'s', async () => {
+				const t = convexTest(schema, modules), jobId = await running(t, { trLanguage: 'de' });
+				await deliver(t, jobId, [source(jobId), subtitles(jobId, 'de'), gloss(jobId, 'zh', 2, 'TW'), DONE]);
+				expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done' });
+				expect((await translations(t)).map((x) => [x.kind, x.language, x.region, x.current, x.jobId])).toEqual([
+					['subtitles', 'de', undefined, true, jobId], ['gloss', 'zh', 'TW', true, jobId]]);
+				expect((await translations(t))[0]).not.toHaveProperty('region');
+				await t.finishAllScheduledFunctions(vi.runAllTimers);
+			});
+
+			it('fails a job answered with a gloss in no region\'s words, publishing no gloss', async () => {
+				const t = convexTest(schema, modules), jobId = await running(t);
+				await deliver(t, jobId, [source(jobId), gloss(jobId, 'zh'), DONE]);
+				expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made a translation this job did not ask for.' });
+				expect(await zh(t)).toEqual([]);
+				await t.finishAllScheduledFunctions(vi.runAllTimers);
+			});
+		});
 	});
 
 	describe('from the video\'s own subtitle track', () => {
