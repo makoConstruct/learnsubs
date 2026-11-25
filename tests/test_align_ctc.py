@@ -108,6 +108,19 @@ class AlignSectionTest(unittest.TestCase):
         self.assertEqual({k: note[k] for k in ("t0", "t1", "text", "line", "why", "shift_s")},
                          {"t0": 4000, "t1": 5000, "text": "Bonjour mon ami", "line": 0, "why": "sung", "shift_s": 0.0})
 
+    def test_a_lines_last_word_runs_its_tail_no_later_than_the_next_lines_first_word(self):
+        from learnsubs.align import align_section
+        write_section(self.d, "")
+        (self.d / "src.srt").write_text("1\n00:00:04,000 --> 00:00:04,400\nBonjour\n\n"
+                                        "2\n00:00:04,420 --> 00:00:05,000\nami\n", encoding="utf-8")
+        a = synthetic(engine.CtcAligner(replace(SPEC, tail_s=0.08), VOCAB, remote=True), "", [],
+                      said=[(4.0, "bonjour"), (4.42, "ami")])
+        align_section(a, self.d, langs.get("fr"))
+        first, second = (c["words"] for c in json.loads((self.d / "src_aligned.json").read_text())["cues"])
+        # Bonjour's r is said at 4.36 s, its path ends at 4.38; ami 0.04 s later. Its tail would run to 4.46.
+        self.assertEqual(second[0]["start"], 4.42)
+        self.assertEqual(first[-1]["end"], 4.42)
+
     def test_cache_is_not_reused_with_different_columns(self):
         import torch
         from learnsubs.align import align_section

@@ -839,7 +839,7 @@ class OwnShiftTest(unittest.TestCase):
 @unittest.skipUnless(HAS_TORCH, "needs torch")
 class PeakyModelTest(unittest.TestCase):
     """What a spec for a peaky model asks of the engine: letters renormalised among the film's own, any-letter tokens
-    for characters the vocabulary lacks, a tail after each word's last letter, and wide characters weighed as more."""
+    for characters the vocabulary lacks, and wide characters weighed as more (the tail: FinishTailTest)."""
 
     def test_renormalised_takes_each_letter_among_the_letters(self):
         import torch
@@ -908,19 +908,6 @@ class PeakyModelTest(unittest.TestCase):
             _, stats = a.estimate_offsets(em, FRAME_S, [((4.0, 5.0), words)])
         self.assertEqual(stats["left_out"], {0: "unheard"})
 
-    def test_a_words_end_runs_a_tail_past_its_last_letter(self):
-        peaks = {53: VOCAB["a"], 57: VOCAB["b"], 61: VOCAB["k"], 65: VOCAB["o"],
-                 80: VOCAB["c"], 84: VOCAB["o"], 88: VOCAB["g"]}
-        em = with_synthetic(film(150, [(50, 95)], peaks))
-        words = cue("ab", "ko", "cog")
-        aligner(replace(SPEC, tail_s=0.08)).align_cue(em, FRAME_S, 1.0, 1.9, words)
-        self.assertEqual([w.start for w in words], [1.06, 1.22, 1.6])
-        # ab's last letter ends at 1.16: the tail would take it past ko's start; ko's ends at 1.32, cog's at 1.78
-        self.assertEqual([w.end for w in words], [1.22, 1.4, 1.86])
-        words = cue("ab", "ko", "cog")
-        aligner().align_cue(em, FRAME_S, 1.0, 1.9, words)
-        self.assertEqual([w.end for w in words], [1.16, 1.32, 1.78])  # no tail: where the path ends
-
     def test_a_wide_character_counts_for_more_when_a_line_is_judged(self):
         import torch
         vocab = {**VOCAB, "你": len(VOCAB), "好": len(VOCAB) + 1}
@@ -939,6 +926,46 @@ class PeakyModelTest(unittest.TestCase):
                     a = aligner(replace(SPEC, stream="han", wide=wide), vocab)
                     own = a.own_shift(em, FRAME_S, 4.9, 5.4, [Word("你好", "你好", "", "", "")], SHIFTS)
                     self.assertEqual(own is not None, judged)
+
+
+class FinishTailTest(unittest.TestCase):
+    """finish runs a timed word's end the spec's tail past where its path ended it, at its last letter's start."""
+
+    def timed(self, *spans):
+        words = cue(*"abcdefg"[:len(spans)])
+        for w, span in zip(words, spans):
+            if span is not None:
+                w.start, w.end, w.score = *span, 0.9
+        return words
+
+    def test_the_tail_is_added_where_the_next_word_starts_later(self):
+        words = self.timed((1.0, 1.16), (1.6, 1.78))
+        engine.CtcAligner.finish(words, 1.0, 2.5, tail_s=0.08)
+        self.assertEqual([w.end for w in words], [1.24, 1.86])
+
+    def test_the_tail_stops_at_the_next_timed_words_start(self):
+        words = self.timed((1.0, 1.16), None, (1.2, 1.4))
+        engine.CtcAligner.finish(words, 1.0, 2.5, tail_s=0.08)
+        self.assertEqual([(w.start, w.end) for w in words], [(1.0, 1.2), (1.2, 1.2), (1.2, 1.48)])
+
+    def test_the_tail_stops_at_until(self):
+        words = self.timed((1.0, 1.16), (1.6, 1.78))
+        engine.CtcAligner.finish(words, 1.0, 2.5, tail_s=0.08, until=1.8)
+        self.assertEqual([w.end for w in words], [1.24, 1.8])
+
+    def test_an_end_is_never_pulled_before_where_the_path_ended_it(self):
+        # a reading that borrows its word's span (Targets.borrow) starts where that word does, before it ends; and a
+        # bound before the last word's end
+        words = self.timed((1.0, 1.16), (1.0, 1.16), (1.6, 1.78))
+        engine.CtcAligner.finish(words, 1.0, 2.5, tail_s=0.08, until=1.7)
+        self.assertEqual([(w.start, w.end) for w in words], [(1.0, 1.16), (1.0, 1.24), (1.6, 1.78)])
+
+    def test_with_no_tail_until_changes_nothing(self):
+        words, again = self.timed((1.0, 1.16), (1.6, 1.78)), self.timed((1.0, 1.16), (1.6, 1.78))
+        engine.CtcAligner.finish(words, 1.0, 2.5)
+        engine.CtcAligner.finish(again, 1.0, 2.5, until=1.1)
+        self.assertEqual([(w.start, w.end) for w in again], [(w.start, w.end) for w in words])
+        self.assertEqual([w.end for w in words], [1.16, 1.78])
 
 
 class BilledTest(unittest.TestCase):

@@ -231,7 +231,7 @@ class FakeAligner:
     equal shares of it, each recognised with 0.9 confidence. `emitted`: how often emissions were computed (align.py
     takes them from its cache when it can)."""
 
-    spec = SimpleNamespace(key="fake", low_conf=0.0)
+    spec = SimpleNamespace(key="fake", low_conf=0.0, tail_s=0.0)
     usd_per_s = 0.0
 
     def __init__(self):

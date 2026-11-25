@@ -227,11 +227,12 @@ class CtcAligner:
         which tokens are any-letter ones. A character the vocabulary lacks (ANY) takes the two any-letter columns in
         turn through the cue, so that two in a row are not a repeat, which CTC would part with a blank."""
         t = STREAMS[self.spec.stream](words, self.vocab, self.spec.blank)
-        tokens, owner, any_letter = [self.star], [-1], [False]
+        tokens, owner, any_letter, n = [self.star], [-1], [False], 0
         for i, ids in enumerate(t.ids):
             for c in ids:
                 if c == ANY:
-                    tokens.append(self.any[sum(any_letter) % 2])
+                    tokens.append(self.any[n % 2])
+                    n += 1
                 elif c in self.local:
                     tokens.append(self.local[c])
                 else:
@@ -501,10 +502,9 @@ class CtcAligner:
 
     def align_cue(self, em, frame_s, start_s, end_s, words, not_before=None, not_after=None):
         """Times `words` (start, end, score) inside start_s - PAD_S to end_s + PAD_S, and no earlier than not_before
-        or later than not_after (s) when given, unless that leaves too few frames for the words. A word starts where
-        its path does and ends spec.tail_s after its path ends, no later than the next word with targets starts (the
-        path ends a word where its last letter starts). Its score is the mean of its letters' probabilities, its
-        any-letter tokens left out: they say nothing of whose speech it is, and a word of only those scores 0.0."""
+        or later than not_after (s) when given, unless that leaves too few frames for the words. A word's times are
+        its path's (finish adds the spec's tail). Its score is the mean of its letters' probabilities, its any-letter
+        tokens left out: they say nothing of whose speech it is, and a word of only those scores 0.0."""
         import torch
         import torchaudio.functional as AF
         tokens, owner, borrow, any_letter = self.targets(words)
@@ -534,21 +534,28 @@ class CtcAligner:
             w[0], w[1] = min(w[0], sp.start), max(w[1], sp.end)
             if not is_any:
                 w[2].append(sp.score)
-        order = list(per_word)  # the words with targets, in order
-        for i, nxt in zip(order, order[1:] + [None]):
-            a, b, ps = per_word[i]
-            end = (f0 + b) * frame_s
-            until = math.inf if nxt is None else (f0 + per_word[nxt][0]) * frame_s
+        for i, (a, b, ps) in per_word.items():
             words[i].start = round((f0 + a) * frame_s, 3)
-            words[i].end = round(max(end, min(end + self.spec.tail_s, until)), 3)
+            words[i].end = round((f0 + b) * frame_s, 3)
             words[i].score = word_score(ps)
         for k, j in borrow.items():
             if words[j].start is not None:
                 words[k].start, words[k].end, words[k].score = words[j].start, words[j].end, words[j].score
 
     @staticmethod
-    def finish(words, start_s, end_s):
-        """Interpolate unaligned words; extend each word's end towards the next word's start."""
+    def finish(words, start_s, end_s, tail_s=0.0, until=None):
+        """Ends each timed word tail_s (the spec's) after its path end, no later than the next timed word starts or
+        `until` (s) when given, and never earlier than it ended: the path ends a word where its last letter starts.
+        Then interpolates the unaligned words and extends each word's end towards the next word's start.
+
+        A word that borrows another's span (Targets.borrow) is timed as that word, and is tailed and capped as any
+        timed word. Where the two are neighbours they share a start, so the first of them keeps its path end (the next
+        timed word starts before it ends, and no end is pulled back) and the second takes the tail."""
+        timed = [w for w in words if w.start is not None]
+        for w, nxt in zip(timed, timed[1:] + [None]):
+            caps = [x for x in (None if nxt is None else nxt.start, until) if x is not None]
+            if (end := min([w.end + tail_s] + caps)) > w.end:
+                w.end = round(end, 3)
         known = [i for i, w in enumerate(words) if w.start is not None]
         for i, w in enumerate(words):
             if w.start is None:

@@ -103,10 +103,26 @@ def realign_separated(aligner: CtcAligner, d: Path, spans, cues_words, columns, 
                 if w.start is not None:
                     w.start, w.end = round(w.start + w0, 3), round(w.end + w0, 3)
             if cue_conf(words) > cue_conf(old):
-                CtcAligner.finish(words, s, e)
+                CtcAligner.finish(words, s, e, aligner.spec.tail_s, bounds[i][1])
                 cues_words[i] = (cues_words[i][0], words)
                 improved += 1
     return len(low), improved
+
+
+def tails_until(cues_words, bounds) -> list[float | None]:
+    """How late each line's words may end with the spec's tail (CtcAligner.finish), from where the path put them,
+    before any line is finished: no later than the bound align_lines held the line to (its not_after), nor than the
+    next line's first found word starts where that is at or after this line's words end (lines the file shows
+    together may share audio: a next line found before this one ends is no cap). None where neither applies."""
+    found = [[w for w in words if w.score is not None] for _, words in cues_words]
+    out = []
+    for k, words in enumerate(found):
+        caps = [] if bounds[k][1] is None else [bounds[k][1]]
+        if words and k + 1 < len(found) and found[k + 1]:
+            if (nxt := min(w.start for w in found[k + 1])) >= max(w.end for w in words):
+                caps.append(nxt)
+        out.append(min(caps, default=None))
+    return out
 
 
 def decoded(d: Path, audio_path: Path) -> None:
@@ -179,8 +195,8 @@ def align_section(aligner: CtcAligner, d: Path, lang, separate=False, spend=lamb
                                                                           placed=True)]
     if written:
         trace.note("align.written", words=written)
-    for (s, e), (_, words) in zip(spans, cues_words):
-        CtcAligner.finish(words, s, e)
+    for (s, e), (_, words), until in zip(spans, cues_words, tails_until(cues_words, bounds)):
+        CtcAligner.finish(words, s, e, aligner.spec.tail_s, until)
     result = {"lang": lang.code, "offset_stats": stats, "guard": guard, "audio": audio_path.name, "readings": aids}
     if hybrid:
         n_low, n_better = realign_separated(aligner, d, spans, cues_words, columns, bounds)
@@ -300,8 +316,8 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
     letters for (Latin words, for MMS's pinyin; Cantonese's 㗎 and 嗰 have letters since 2026-11-24, yue._unread: a
     chunk of only such words isn't aligned at all). A word the aligner timed ends no later than its characters take to
     say (capped); then the words without a time are put beside their timed neighbours, each no longer than its
-    characters take to say (spread), and each word's end runs on to the next's start where that is under 0.25 s away
-    (CtcAligner.finish).
+    characters take to say (spread), and each word's end runs the spec's tail past it, no later than the next word
+    starts or the chunk ends, and on to the next's start where that is under 0.25 s away (CtcAligner.finish).
     Raises ValueError, before anything is paid for, when no chunk has a word the model has letters for: as asr_section
     does for a transcript none of whose words have times, nothing would be heard to time it."""
     audio_path = d / "src_mono16k.wav"
@@ -322,7 +338,7 @@ def chunk_words(aligner: CtcAligner, d: Path, lang, segments: list[dict]) -> lis
         untimed += sum(w.start is None for w in words)
         shortened += sum(capped(w) for w in words if w.start is not None)  # before the words without a time are placed
         spread(words, start, end)
-        CtcAligner.finish(words, start, end)  # every word has a time now: only each one's end runs on
+        CtcAligner.finish(words, start, end, aligner.spec.tail_s, end)  # every word has a time now: its end runs on
         out += [{"word": w.surface, "start": w.start, "end": w.end, "score": w.score} for w in words]
     trace.note("align.chunks", chunks=len(chunks), words=len(out), untimed=untimed, capped=shortened)
     print(f"  {len(out)} words aligned in {len(chunks)} chunks, {untimed} without a time of their own, {shortened} "
