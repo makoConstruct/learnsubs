@@ -24,7 +24,7 @@
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
-	import { audioFits, audioFor, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
+	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
 	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages } from '#lib/native-language.svelte.ts';
 	import { ownFirstInOrder } from '#lib/language-order.ts';
@@ -117,8 +117,9 @@
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
-	// The rule that took `lang` with the file's defaults (track-choice.ts chooseTracks), and whether the viewer has chosen
-	// from the spoken-language list since: together they say whether the audio left the language a guess (cautioned).
+	// The rule that took `lang` with the file's defaults (track-choice.ts chooseTracks), or 'track' or 'family' once a track
+	// chosen or a found family's form set it, and whether the viewer has chosen from the spoken-language list since:
+	// together they say whether the audio left the language a guess (cautioned).
 	let langRule = $state(''), langTouched = $state(false);
 	const chosenAudio = $derived(audio.find((a) => a.number === audioTrack));
 	// The audio chosen says only Chinese, so may be Mandarin or Cantonese (design part 1): the Chinese spoken languages
@@ -160,7 +161,7 @@
 	function makeInFamily(row: NonNullable<typeof found>) {
 		makingFor = row.entry;
 		audioTrack = row.audioTrack ?? audioTrack;
-		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; pickSubtitles(); }
+		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; langRule = 'family'; pickSubtitles(); }
 		error = ''; declined = false;
 	}
 	// /get?make=N, from the notice on /watch: on the Found view of entry N, once its versions and the file's tracks are
@@ -427,19 +428,18 @@
 	}
 	/** The track chosen: its language (audioIn: its tag, read with its title where the tag says only Chinese), if a spoken
 	 * one, is what's spoken, unless the language chosen fits it already (audioFits: a track that says only Chinese leaves
-	 * Mandarin or Cantonese as it is). An untagged track leaves the language. */
+	 * Mandarin or Cantonese as it is). An untagged track leaves the language. A language the track set is no longer the one
+	 * a series or the defaults chose (langRule), so a series' word no longer holds back the caution. */
 	function followTrack() {
 		const current = audio.find((a) => a.number === audioTrack), language = current ? audioIn(current) : '';
 		if (current && lang && audioFits(current, lang)) return;
-		if (isSpoken(language) && language !== lang) { lang = language; pickSubtitles(); }
+		if (isSpoken(language) && language !== lang) { lang = language; langRule = 'track'; pickSubtitles(); }
 	}
-	/** The language chosen from the list: the track stays if it fits it (audioFits: a track that says only Chinese fits
-	 * Mandarin and Cantonese), else the one for it (audioFor: the first that names it, else the first that fits), if the
-	 * file has one. Otherwise the track stays, as when the viewer is correcting a mis-tagged one. */
+	/** The language chosen from the list, and the track for it (track-choice.ts trackForChosen: this one if it fits and no
+	 * other names the language, else the one that does or fits, else this one, as when correcting a mis-tagged track). */
 	function followLanguage() {
 		langTouched = true;
-		const current = audio.find((a) => a.number === audioTrack);
-		if (lang && !(current && audioFits(current, lang))) audioTrack = audioFor(audio, lang)?.number ?? audioTrack;
+		if (lang) audioTrack = trackForChosen(audio, audioTrack, lang);
 		pickSubtitles();
 	}
 	/** The translation subtitles' language: the viewer's choice, else what the track's tag or name, a file's name or the

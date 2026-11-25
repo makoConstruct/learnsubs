@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SPOKEN } from '../languages';
 import { readFileSync } from 'node:fs';
-import { audioFits, audioName, audioTitle, audioTrackLanguage, reportedAudioLanguage, saysOnlyChinese, type AudioChoice, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
+import { audioFits, audioName, audioTitle, trackForChosen, audioTrackLanguage, reportedAudioLanguage, saysOnlyChinese, type AudioChoice, chooseSubtitles, chooseTracks, defaultAudio, defaultSpoken, defaultSubtitles, defaultSpokenSubtitles, hasScriptPair, isPartialSubtitle, trackLanguage, trackScript, type TrackChoice, likelyDub, isSecondaryTrack } from './track-choice';
 
 const track = (number: number, language: string, name = '', extra: Partial<TrackChoice> = {}): TrackChoice => ({ number, language, name, isDefault: false, supported: true, ...extra });
 describe('embedded track defaults', () => {
@@ -666,6 +666,31 @@ describe('an audio track that says only Chinese (design part 1)', () => {
 		expect(choose(['yue', 'zh'], null)).toMatchObject({ value: 'zh', rule: 'series' }); // a series with zh reads it as zh
 		expect(choose(['yue'], 'zh')).toMatchObject({ value: 'yue', rule: 'series' });
 		expect(choose(['ja', 'yue'], null)).toMatchObject({ value: 'yue', rule: 'series' }); // no Japanese track: the series' variety
+		// Ahead of a later series language that has a track of its own: a series in Cantonese and English whose file has
+		// an untitled Chinese track and an English one is taken in Cantonese (before: English), as the Chinese track is
+		// likely the original and the English one a dub.
+		expect(chooseTracks({ audio: [only, { number: 4, language: 'eng' }], text: [], spoken, native: 'en', learning: null, preferred: ['yue', 'en'] }).lang)
+			.toMatchObject({ value: 'yue', rule: 'series' });
+	});
+	describe('the track for a language the viewer chooses from the list (trackForChosen)', () => {
+		const only2: AudioChoice = { number: 5, language: 'zh' }, eng: AudioChoice = { number: 4, language: 'eng' };
+		type Move = { audio: AudioChoice[]; current: AudioChoice | null; lang: string; track: number; why: string };
+		const moves: Move[] = [
+			{ audio: [only], current: only, lang: 'yue', track: 1, why: 'stays: it fits, and no track names Cantonese' },
+			{ audio: [only], current: only, lang: 'zh', track: 1, why: 'stays: it fits, and no track names Mandarin' },
+			{ audio: [only, cantonese], current: only, lang: 'yue', track: 3, why: 'moves to the track titled Cantonese' },
+			{ audio: [mandarin, only], current: only, lang: 'zh', track: 2, why: 'moves to the track titled Mandarin' },
+			{ audio: [mandarin, only], current: mandarin, lang: 'yue', track: 1, why: 'moves to the track that says only Chinese' },
+			{ audio: [only, only2], current: only2, lang: 'yue', track: 5, why: 'stays on the second of two that say only Chinese' },
+			{ audio: [eng, only], current: eng, lang: 'yue', track: 1, why: 'moves from English to the track that says only Chinese' },
+			{ audio: [eng, only], current: only, lang: 'ja', track: 1, why: 'stays where no track fits, as when correcting a mis-tagged one' },
+		];
+		for (const m of moves) it(`${m.lang} from track ${m.current?.number}: ${m.why}`, () => {
+			expect(trackForChosen(m.audio, m.current!.number, m.lang)).toBe(m.track);
+		});
+		it('changes nothing on a file with no audio tracks', () => {
+			expect(trackForChosen([], 0, 'yue')).toBe(0);
+		});
 	});
 });
 

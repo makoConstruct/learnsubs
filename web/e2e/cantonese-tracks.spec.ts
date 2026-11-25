@@ -39,13 +39,19 @@ function film(info: TestInfo, name: string, audio: Track[], subs: (Track & { lin
 	return path;
 }
 
+/** The learner each page's init script sets (drop): one script a page, so a later drop can't depend on the order scripts
+ * run in. */
+const learners = new WeakMap<Page, string | null>();
 /** /get in English for a viewer learning nothing in particular (or `learning`), with `path` dropped on it, once its form
- * shows. */
+ * shows. A page keeps the learner of its first drop: another learner needs a fresh page. */
 async function drop(page: Page, path: string, timeout = 30_000, learning: string | null = null) {
-	await page.addInitScript((learning) => {
-		localStorage.setItem('native-language', 'en');
-		if (learning) localStorage.setItem('learning-language', learning); else localStorage.removeItem('learning-language');
-	}, learning);
+	if (!learners.has(page)) {
+		learners.set(page, learning);
+		await page.addInitScript((learning) => {
+			localStorage.setItem('native-language', 'en');
+			if (learning) localStorage.setItem('learning-language', learning); else localStorage.removeItem('learning-language');
+		}, learning);
+	} else if (learners.get(page) !== learning) throw new Error(`this page's learner is ${learners.get(page)}: drop ${learning} on a fresh page`);
 	await page.goto(`${base()}/get`);
 	await page.locator('input[type=file]').first().setInputFiles(path);
 	await expect(page.locator('#lang')).toBeVisible({ timeout });
@@ -151,10 +157,25 @@ test.describe('a Cantonese film\'s tracks on the Get page', () => {
 		await expect(page.locator('#audio')).toHaveValue(track);
 		await expect(page.locator('#lang')).toHaveValue('yue');
 
-		// Anyone else gets Mandarin, as before, with the same caution.
-		await drop(page, path);
-		await expect(page.locator('#lang')).toHaveValue('zh');
-		await expect(caution).toBeVisible();
+		// Anyone else gets Mandarin, as before, with the same caution (a fresh page: this one's learner is Cantonese).
+		const other = await page.context().newPage();
+		await drop(other, path);
+		await expect(other.locator('#lang')).toHaveValue('zh');
+		await expect(other.getByText('The audio doesn\'t say which language is spoken. Choose it.')).toBeVisible();
+	});
+
+	test('D2: beside a track titled Mandarin, a learner of Cantonese gets the untitled Chinese track, and choosing Mandarin takes the titled one', async ({ page }, info) => {
+		const path = film(info, 'mandarin-and-only-chinese', [{ language: 'chi', title: '国语' }, { language: 'chi' }], [{ language: 'eng', line: ENGLISH }]); // 国语 "Mandarin"
+		await drop(page, path, 30_000, 'yue');
+		const values = await page.locator('#audio option').evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+		expect(values).toHaveLength(2);
+		await expect(page.locator('#lang')).toHaveValue('yue');
+		await expect(page.locator('#audio')).toHaveValue(values[1]); // the untitled track, more likely Cantonese
+		await expect(page.getByText('The audio doesn\'t say which language is spoken. Choose it.')).toBeVisible();
+		await page.locator('#lang').selectOption('zh');
+		await expect(page.locator('#audio')).toHaveValue(values[0]); // the track titled 国语 "Mandarin"
+		await page.locator('#lang').selectOption('yue');
+		await expect(page.locator('#audio')).toHaveValue(values[1]); // back to the one that says only Chinese
 	});
 
 	test('an English film is as before: its one titled track shows no title, and its own track as translation selects no language', async ({ page }, info) => {

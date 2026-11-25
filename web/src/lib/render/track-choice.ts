@@ -68,8 +68,8 @@ export function reportedAudioLanguage(t: { language: string; name?: string }): s
 	return variety === 'yue' ? 'yue' : variety === 'zh' ? 'cmn' : 'zh';
 }
 
-/** What the Get page adds to an audio track's label (`#1 · zh · 6 ch`): its title, where another of the file's tracks has
- * the language the label shows (its tag, normalised), so the two can be told apart. The Last Dance's two tracks, both
+/** What the Get page adds to an audio track's label (`#1 · Cantonese · 6 ch`, its language as audioName names it): its
+ * title, where another of the file's tracks has the same tag (normalised), so the two can be told apart. The Last Dance's two tracks, both
  * tagged Chinese, are titled 粤语 "Cantonese" and 国语 "Mandarin". Undefined for a track alone in its language, or untitled. */
 export function audioTitle(track: { language: string; name?: string }, audio: readonly { language: string; name?: string }[]): string | undefined {
 	const name = track.name?.trim(), language = normalizeLanguage(track.language);
@@ -418,6 +418,16 @@ export function audioFits(a: AudioChoice, lang: string): boolean {
  * track that says only Chinese comes after any that names the variety, Mandarin or Cantonese, whatever their order. */
 export function audioFor<A extends AudioChoice>(audio: readonly A[], lang: string): A | undefined {
 	return audio.find((a) => audioIn(a) === lang && !saysOnlyChinese(a)) ?? audio.find((a) => audioFits(a, lang));
+}
+/** The audio track for a language the viewer chose from the Get page's list, `current` the one chosen before: it stays
+ * if it fits the language (audioFits) and either names it or no track does, so choosing Mandarin or Cantonese on a file
+ * whose only Chinese track says only Chinese keeps that track; else the one for the language (audioFor: the first that
+ * names it, else the first that fits), so a track titled 国语 "Mandarin" or 粤语 "Cantonese" is taken over one that says
+ * only Chinese; else `current`, as when the viewer is correcting a mis-tagged track. */
+export function trackForChosen(audio: readonly AudioChoice[], current: number, lang: string): number {
+	const now = audio.find((a) => a.number === current), names = (a: AudioChoice) => audioIn(a) === lang && !saysOnlyChinese(a);
+	if (now && audioFits(now, lang) && (names(now) || !audio.some(names))) return current;
+	return audioFor(audio, lang)?.number ?? current;
 }
 /** An audio track's language as the Get page's track list names it, by what the track says it is, in the site's
  * language (design part 2): a track that says only Chinese (saysOnlyChinese) is "Chinese" (languageName), all the file
