@@ -215,11 +215,13 @@ spoken language is the table's `zh` entry.
 **Where.** `spokenName` wherever the language named is what a film's speech is in: a job's or entry's `lang`, a member
 of `SPOKEN` offered as a spoken or learning language, a list of the spoken languages.
 
-- Long: the Get form's spoken-language list; the archive's spoken filter and column; the title, entry and job pages'
-  spoken language where it stands alone; the profile's learning list.
+- Long: the lists a spoken language is chosen from: the Get form's spoken-language list, the archive's spoken filter,
+  the profile's learning list.
 - Short: the Get form's "{language} subtitles" row label and found-entry line; the drop zone's and the series form's
-  lists; the `notYet` sentence; the better-version notice; "{language} (dub)" in `LanguageName.svelte` (and its plain
-  and bold forms, to match); the home strip, where each name is a small button in a row of twenty.
+  lists; the `notYet` sentence; the better-version notice; `LanguageName.svelte`, which draws the archive's column and
+  the title and entry pages' spoken language (its "{language} (dub)" form would nest parentheses, and its plain and
+  bold forms match it, so a column reads one way); the job page; the home strip, where each name is a small button in
+  a row of twenty.
 
 `languageName` stays wherever the language is what text is written in: a translation's or gloss's language, a subtitle
 track's, the viewer's native language, "Gloss Chinese into Chinese?" (`SameLanguage`), and Convex's notifications of a
