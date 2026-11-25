@@ -1,8 +1,9 @@
 """A model that writes each language in its own script: a word is the characters it would write.
 
 `targets`: every language but Japanese, a token for each character of Word.written (langs/ fills it: numbers spelled
-out as said, a Cantonese word as it is said, NFC and lower case), or of the core in lower case for a word nothing
-filled it for. A Han character the vocabulary lacks is tried in the other script (学 for 學). A character still without
+out as said, a Cantonese word as it is said, NFC and lower case). A word with nothing written has no target, as a word
+with no roman had none for MMS: the words of a Cantonese number span after the first, which says it all (2、3月15日).
+A Han character the vocabulary lacks is tried in the other script (学 for 學). A character still without
 a token is ANY, and so is every digit: the model writes a number in words, so a digit still in a word (Hindi's 15, which
 no speller wrote out) stands for letters nobody named, one ANY a digit. Spaces and punctuation are never targets.
 
@@ -46,7 +47,7 @@ def _id(c: str, vocab: dict[str, int], blank: int) -> int:
 
 
 def targets(words: list[Word], vocab: dict[str, int], blank: int) -> Targets:
-    return Targets([[_id(c, vocab, blank) for c in w.written or w.core.lower() if _written(c)] for w in words])
+    return Targets([[_id(c, vocab, blank) for c in w.written if _written(c)] for w in words])
 
 
 _longest: tuple[dict | None, int] = (None, 0)

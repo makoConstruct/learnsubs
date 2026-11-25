@@ -61,9 +61,10 @@ class WrittenTest(unittest.TestCase):
         self.assertEqual(self.ids(word("学", written="学"), vocab=char_vocab([word("學")])), [[1]])
         self.assertEqual(self.ids(word("學", written="學"), vocab=char_vocab([word("x")])), [[ANY]])
 
-    def test_a_word_without_written_falls_back_to_its_core_lowercased(self):
+    def test_a_word_with_nothing_written_has_no_target(self):
+        # as a word with no roman had none for MMS: a word inside a number span another word says
         vocab = char_vocab([word("ab")])
-        self.assertEqual(self.ids(word("Ab"), word("B"), vocab=vocab), [[1, 2], [2]])
+        self.assertEqual(self.ids(word("Ab"), word("B", written="b"), vocab=vocab), [[], [2]])
 
     def test_punctuation_and_spaces_are_never_targets(self):
         vocab = char_vocab([word("ab")])

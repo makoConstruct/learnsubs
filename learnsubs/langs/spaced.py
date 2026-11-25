@@ -91,16 +91,18 @@ def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
 
 
 # Hebrew's points and cantillation marks, and Arabic's harakat and superscript alef: subtitles mostly leave them out,
-# and so does the aligner's model.
-_POINTS = re.compile("[\u0591-\u05c7\u064b-\u065f\u0670]")
-_APOSTROPHES = str.maketrans("’ʼ", "''")
+# and so does the aligner's model. And the Arabic tatweel, which only stretches a line between letters (الـكتاب).
+_POINTS = re.compile("[\u0591-\u05c7\u064b-\u065f\u0670\u0640]")
+# ’ and ʼ as the apostrophe; Turkish İ as i, which lower() would leave a combining dot on (i̇stanbul)
+_FOLD = str.maketrans({"’": "'", "ʼ": "'", "İ": "i"})
 
 
 def as_written(text: str) -> str:
     """`text` as the aligner's model writes it (Word.written): NFC, lower case, its letters, marks and digits and an
     apostrophe inside the word, without Hebrew or Arabic points. "Don't" is don't, "well-known" wellknown, שָׁלוֹם
-    שלום; Hindi's पता keeps its vowel sign. Numbers are spelled out before, where the language has a speller."""
-    s = unicodedata.normalize("NFC", text).lower().translate(_APOSTROPHES)
+    שלום, İstanbul istanbul; Hindi's पता keeps its vowel sign. Numbers are spelled out before, where the language has
+    a speller."""
+    s = unicodedata.normalize("NFC", text).translate(_FOLD).lower()
     s = "".join(c for c in _POINTS.sub("", s) if c == "'" or unicodedata.category(c)[0] in "LM"
                 or unicodedata.category(c) == "Nd")
     return s.strip("'")

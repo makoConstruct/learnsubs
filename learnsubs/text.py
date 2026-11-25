@@ -37,8 +37,8 @@ class Word:
     said: str = ""
     # The word as the aligner's model writes it, in the language's own script, from what roman is made from: numbers
     # spelled out as said, NFC and lower case, letters, marks and digits and an apostrophe inside the word only, Hebrew
-    # and Arabic vowel points left out (שלום for שָׁלוֹם: langs/spaced.as_written). Japanese: its core, NFKC. "" where
-    # no tokenizer set it.
+    # and Arabic vowel points left out (שלום for שָׁלוֹם: langs/spaced.as_written). Japanese: its core, NFKC. "" for a
+    # word that says nothing of its own (a Cantonese number span's words after the first), or no tokenizer set it.
     written: str = ""
 
 

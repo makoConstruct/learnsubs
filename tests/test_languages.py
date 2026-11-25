@@ -70,6 +70,14 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(spaced.as_written("'Tis’"), "tis")  # an apostrophe only inside the word
         self.assertEqual(spaced.as_written("rock-’n’-roll 5,000"), "rock'n'roll5000")
 
+    def test_turkish_capital_dotted_i_is_written_i(self):
+        self.assertEqual(langs.get("tr").tokenize("İstanbul")[0].written, "istanbul")
+        self.assertEqual(spaced.as_written("I\u0307STANBUL"), "istanbul")  # decomposed, as NFC composes it
+
+    def test_the_arabic_tatweel_is_dropped(self):
+        word = langs.get("ar").tokenize("الـكتاب")[0]
+        self.assertEqual((word.surface, word.written), ("الـكتاب", "الكتاب"))
+
     def test_turkish_dotless_i_is_read_as_i(self):
         self.assertEqual(langs.get("tr").tokenize("Anlamıyorum")[0].roman, "anlamiyorum")
 

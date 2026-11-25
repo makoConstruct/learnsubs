@@ -224,6 +224,17 @@ class WordsTest(unittest.TestCase):
         self.assertEqual([(w.core, w.written) for w in yue.tokenize("$20")], [("20", "二十蚊")])
         self.assertEqual([w.written for w in yue.tokenize("佢哋喺邊度？")], ["佢哋", "喺", "邊度"])
 
+    def test_a_number_span_over_several_words_is_targeted_once(self):
+        from learnsubs.ctc import streams
+        from learnsubs.langs import yue
+        # "the 15th of the 2nd or 3rd month": the span's spoken form is the first word's, the others say nothing
+        words = yue.tokenize("2、3月15日")
+        self.assertEqual([(w.core, w.written) for w in words],
+                         [("2", "兩三月十五號"), ("3", ""), ("月", ""), ("15", ""), ("日", "")])
+        vocab = {"<blank>": 0, **{c: i for i, c in enumerate("兩三月十五號", 1)}}
+        self.assertEqual(streams.STREAMS["written"](words, vocab, 0).ids, [[1, 2, 3, 4, 5, 6], [], [], [], []])
+        self.assertEqual([(w.core, w.written) for w in yue.tokenize("No.1")], [("No", "numberone"), ("1", "")])
+
     def test_latin_words_are_whole_and_have_no_reading(self):
         from learnsubs.langs import yue
         self.assertEqual([(w.core, w.above, w.roman) for w in yue.tokenize("阿John話close file")][:2],  # "John said 'close file'"
