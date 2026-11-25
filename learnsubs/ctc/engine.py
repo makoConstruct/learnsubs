@@ -70,6 +70,12 @@ def per_call(spec: ModelSpec) -> int:
 
 
 def load_model(spec: ModelSpec, device="cpu"):
+    """The spec's model at its pinned revision, from safetensors only, in eval mode on `device`."""
+    if spec.layout == "omniasr":
+        from huggingface_hub import hf_hub_download
+
+        from learnsubs.ctc import omniasr
+        return omniasr.load(hf_hub_download(spec.hf_id, "model.safetensors", revision=spec.revision)).to(device)
     from transformers import Wav2Vec2ForCTC
     return Wav2Vec2ForCTC.from_pretrained(spec.hf_id, revision=spec.revision, use_safetensors=True).eval().to(device)
 

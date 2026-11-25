@@ -38,6 +38,19 @@ class ModelSpec:
     # web/convex/estimator.ts's ALIGN_CONTAINERS is max_containers (tests/test_ctc_models.py).
     max_containers: int = 4
     scaledown_s: int = 10
+    # How the repository names its tensors: "wav2vec2", Wav2Vec2ForCTC's own (from_pretrained loads them); "omniasr",
+    # Omnilingual ASR's, renamed into Wav2Vec2ForCTC (ctc/omniasr.py).
+    layout: str = "wav2vec2"
+    # A word's score is taken from each letter's probability among the film's kept columns with the blank left out
+    # (engine.renormalised), not as the model gives it. The Omnilingual model writes nothing or stray letters in noisy
+    # scenes: raw, 59% of an English episode's words scored under 0.1; renormalised, 8%.
+    renorm: bool = False
+    # Seconds added to a word's path end, no later than the next word's start: a CTC spike sits where a letter starts,
+    # so the path ends a word at its last letter's start (the Omnilingual model's ends a median 22 to 70 ms early).
+    tail_s: float = 0.0
+    # What a token for a character beyond U+2E7F (Han, kana, Hangul) weighs against min_tokens when a line is judged:
+    # one such character says as much as several letters.
+    wide: float = 1.0
 
 
 # Revisions resolved from the Hub (HfApi().model_info(hf_id).sha) on 2026-11-07.
@@ -52,6 +65,12 @@ REGISTRY: dict[str, ModelSpec] = {s.key: s for s in (
               # given the 30 s, in 9 of all 1,499; given the 32 s the pipeline cut, in 1. Its card says to put 0.5 s
               # of silence either side of what it hears.
               chunk_s=5.0, context_s=2.0, pad_s=0.5, marker="pieces-2"),
+    # Meta's Omnilingual ASR CTC 300M (v2), from its official safetensors. Reached by force only until its gates pass.
+    # Pieces as the spike ran it; the tail as the spike's ends2.py set it (an 80 ms tail put stored word ends within
+    # 100 ms at or above production's on 11 of 14 films).
+    ModelSpec("omniasr-300m-v2", "hf-audio/omniasr-ctc-300m-v2", "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+              "apache-2.0", commercial=True, blank=0, stream="written", min_tokens=8, low_conf=0.15, outputs=10288,
+              layout="omniasr", renorm=True, tail_s=0.08, wide=3.0),
 )}
 
 def default_key(code: str) -> str:

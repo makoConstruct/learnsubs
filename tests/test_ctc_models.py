@@ -88,7 +88,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_registry_values_match_the_spec(self):
         mms, ja = models.REGISTRY["mms"], models.REGISTRY["reazon-ja"]
-        self.assertEqual(set(models.REGISTRY), {"mms", "reazon-ja"})
+        self.assertEqual(set(models.REGISTRY), {"mms", "reazon-ja", "omniasr-300m-v2"})
         self.assertEqual((mms.hf_id, mms.license, mms.commercial, mms.stream),
                          ("MahmoudAshraf/mms-300m-1130-forced-aligner", "cc-by-nc-4.0", False, "mms_roman"))
         self.assertEqual((ja.hf_id, ja.license, ja.commercial, ja.stream),
@@ -104,8 +104,26 @@ class RegistryTest(unittest.TestCase):
                 self.assertAlmostEqual(spec.usd_per_s * 3600, 0.59)
                 self.assertEqual((spec.max_containers, spec.scaledown_s), (4, 10))
 
+    def test_the_new_spec_is_registered_and_pinned(self):
+        omni = models.REGISTRY["omniasr-300m-v2"]
+        self.assertEqual((omni.key, omni.hf_id, omni.revision, omni.license, omni.commercial),
+                         ("omniasr-300m-v2", "hf-audio/omniasr-ctc-300m-v2", "fb9c4942543c9f3dbfa09df7d448618dd47cd1b5",
+                          "apache-2.0", True))
+        self.assertEqual((omni.blank, omni.outputs, omni.stream, omni.layout), (0, 10288, "written", "omniasr"))
+        self.assertEqual((omni.chunk_s, omni.context_s, omni.pad_s, omni.gpu), (30.0, 2.0, 0.0, "T4"))
+        self.assertEqual((omni.renorm, omni.tail_s, omni.wide, omni.min_tokens, omni.low_conf),
+                         (True, 0.08, 3.0, 8, 0.15))
+        # the old specs keep what they had before the new fields
+        for spec in (models.REGISTRY["mms"], models.REGISTRY["reazon-ja"]):
+            with self.subTest(spec.key):
+                self.assertEqual((spec.layout, spec.renorm, spec.tail_s, spec.wide), ("wav2vec2", False, 0.0, 1.0))
+        # reachable by force only: no language's default is it
+        self.assertNotIn("omniasr-300m-v2", {models.default_key(code) for code in langs.SPOKEN})
+        self.assertIs(models.for_language("en", force="omniasr-300m-v2"), omni)
+
     def test_outputs_are_the_models_vocab_size(self):
-        self.assertEqual({k: s.outputs for k, s in models.REGISTRY.items()}, {"mms": 31, "reazon-ja": 3003})
+        self.assertEqual({k: s.outputs for k, s in models.REGISTRY.items()},
+                         {"mms": 31, "reazon-ja": 3003, "omniasr-300m-v2": 10288})
         home = Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface")
         hub = Path(os.environ.get("HF_HUB_CACHE") or home / "hub")
         for spec in models.REGISTRY.values():
