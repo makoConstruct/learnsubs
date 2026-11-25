@@ -883,6 +883,17 @@ class PeakyModelTest(unittest.TestCase):
         em[30] = torch.full((len(VOCAB),), -40.0).index_fill(0, torch.tensor([BLANK]), 0.0)
         self.assertTrue(torch.isfinite(engine._table([em], [(0, 0, 0, 60)], SPEC, BLANK)[30, len(VOCAB)]))
 
+    def test_renormalised_the_any_letter_columns_are_made_of_the_renormalised_blank(self):
+        import torch
+        em = film(60, [(10, 50)], {20: VOCAB["a"], 21: VOCAB["b"]})
+        em[30] += math.log(0.5)  # a frame whose kept columns hold half of the model's mass: the blank's 0.9 is 0.45
+        table = engine._table([em], [(0, 0, 0, 60)], replace(SPEC, renorm=True), BLANK)
+        renormalised = engine.renormalised(em, BLANK)
+        self.assertTrue(torch.allclose(table[:, len(VOCAB)], torch.log(1 - renormalised[:, BLANK].exp())))
+        # not the model's own blank: on frame 30, log(1 - 0.9) and not log(1 - 0.45)
+        self.assertAlmostEqual(table[30, len(VOCAB)].item(), math.log(0.1), places=5)
+        self.assertNotAlmostEqual(table[30, len(VOCAB)].item(), math.log(1 - em[30, BLANK].exp().item()), places=2)
+
     def hidden_film(self, f0=50, n_frames=150):
         """`bad ??? cog` said from frame f0, its middle word's letters x y z where the vocabulary has no character for
         them, in a film the blank has but for its letters: an any-letter token costs what the blank leaves, and on a

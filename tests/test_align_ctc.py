@@ -53,9 +53,10 @@ def write_section(d: Path, text: str):
     (d / "src.srt").write_text(SRT.format(text), encoding="utf-8")
 
 
-def synthetic(aligner, text: str, calls: list, said=None):
+def synthetic(aligner, text: str, calls: list, said=None, vocab=VOCAB):
     """Stands in for the model: 0.9 of each frame's mass on the blank, except where each letter of `text` peaks, every
-    3 frames from 4.0 s; or, given `said` ([(start s, letters)]), each piece's letters every 3 frames from its start."""
+    3 frames from 4.0 s; or, given `said` ([(start s, letters)]), each piece's letters every 3 frames from its start.
+    `vocab`: the model's, whose characters are the letters that peak."""
     import math
 
     import torch
@@ -66,8 +67,8 @@ def synthetic(aligner, text: str, calls: list, said=None):
         n = int(len(audio) / 16000 / FRAME_S)
         top = torch.full((n,), aligner.blank)
         for at, letters in said or [(4.0, text)]:
-            for k, ch in enumerate(ch for ch in letters.lower() if ch in VOCAB):
-                top[round(at / FRAME_S) + 3 * k] = aligner.local[VOCAB[ch]]
+            for k, ch in enumerate(ch for ch in letters.lower() if ch in vocab):
+                top[round(at / FRAME_S) + 3 * k] = aligner.local[vocab[ch]]
         em = torch.full((n, len(aligner.local)), math.log(0.1 / max(1, len(aligner.local) - 1)))  # the rest shared
         em[torch.arange(n), top] = math.log(0.9)
         # no two exactly equal, as a model's: torchaudio's forced_align can return a worse path than either of two ties
@@ -251,12 +252,13 @@ class ChunkWordsTest(unittest.TestCase):
         self.yue = langs.get("yue")
         hearing_pinyin(self)
 
-    def words(self, chunks, said, seconds=30, spec=PINYIN):
-        """chunk_words for `chunks` ((start, end, text) each), the model hearing `said`; and its align_cue calls."""
+    def words(self, chunks, said, seconds=30, spec=PINYIN, vocab=VOCAB):
+        """chunk_words for `chunks` ((start, end, text) each), the model (its vocabulary `vocab`) hearing `said`; and
+        its align_cue calls."""
         from learnsubs.align import chunk_words
         write_audio(self.d, seconds)
         calls, cues = [], []
-        aligner = recorded(synthetic(engine.CtcAligner(spec, VOCAB, remote=True), "", calls, said), cues)
+        aligner = recorded(synthetic(engine.CtcAligner(spec, vocab, remote=True), "", calls, said, vocab), cues)
         with contextlib.redirect_stdout(io.StringIO()):
             out = chunk_words(aligner, self.d, self.yue, [{"start": a, "end": b, "text": t} for a, b, t in chunks])
         return out, cues
@@ -396,6 +398,27 @@ class ChunkWordsTest(unittest.TestCase):
         self.assertEqual((out[0]["word"], out[0]["start"]), ("OK，", 1.0))
         self.assertGreater(out[0]["score"], 0.5)
         self.assert_in_order([(0.0, 6.0, "OK，你好。")], out)
+
+    def test_a_model_that_writes_han_times_each_word_at_its_first_characters_peak(self):
+        # "Leave on 15 March." as Cantonese is given to the CTC app since 2026-11-25: the production stream, each word
+        # as written (Word.written), over a vocabulary with the chunk's characters. The number span 15日 is said all
+        # by its first word (十五號), and 日 has nothing written: no target. Each character peaks 3 frames after the one
+        # before, 三 at 1.0 s, 走 at 3.0 s.
+        han = {**VOCAB, **{ch: len(VOCAB) + k for k, ch in enumerate("三月十五號走啦")}}
+        chunks = [(0.0, 6.0, "3月15日走啦。")]
+        self.assertEqual([(w.core, w.written) for w in self.yue.tokenize(chunks[0][2])],
+                         [("3", "三"), ("月", "月"), ("15", "十五號"), ("日", ""), ("走啦", "走啦")])
+        out, cues = self.words(chunks, [(1.0, "三月十五號"), (3.0, "走啦")], spec=SPEC, vocab=han)
+        self.assertEqual([c[2] for c in cues], [["3", "月", "15", "日", "走啦。"]])
+        starts = {w["word"]: w["start"] for w in out}
+        self.assertEqual([starts[k] for k in ("3", "月", "15", "走啦。")], [1.0, 1.06, 1.12, 3.0])
+        fifteen, day = out[2], out[3]
+        self.assertTrue(all(w["score"] is not None for w in out if w is not day))
+        # 日 is put straight after 15, its timed neighbour (whose path ends at 1.26 s), for the 1.0 s a word of one
+        # character may last, with no score of its own
+        self.assertEqual(fifteen["end"], 1.26)
+        self.assertEqual((day["word"], day["start"], day["end"], day["score"]), ("日", 1.26, 2.26, None))
+        self.assert_in_order(chunks, out)
 
     def test_a_transcript_with_no_words_is_refused_before_anything_is_paid_for(self):
         from learnsubs.align import chunk_words

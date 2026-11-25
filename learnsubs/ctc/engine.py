@@ -128,7 +128,11 @@ def _table(parts, ps, spec: ModelSpec, blank: int) -> "torch.Tensor":
         raise ValueError("no audio")
     em = em[:t]
     # The any-letter columns: log(1 - p_blank), any letter the model writes, for a character with no column of its own.
-    # Two, taken in turn, so that two such characters in a row need no blank between them.
+    # Two, taken in turn, so that two such characters in a row need no blank between them. p_blank is the table's blank
+    # as it is here, renormalised where the spec renormalises. Set on five films with a tenth of the words hidden
+    # (2026-11-25), against making them from the model's own blank (before renormalisation): hidden words' starts within
+    # 100 ms 84.6 against 81.1% (Alice and Steve S01E01), 93.3 against 92.6% (Link Click S01E01), 92.9 against 92.9%
+    # (Sebasi Talk), 88.6 against 87.1% (Ghost in the Shell S01E01), 93.2 against 90.0% (a TEDx talk in Russian).
     em[:, -3] = torch.log1p(-em[:, blank].exp().clamp(max=BLANK_AT_MOST))
     em[:, -2] = em[:, -3]
     # <star>: a flat mildly-penalised "anything" token that soaks up neighbouring speech at cue edges.

@@ -63,6 +63,10 @@ def _max_len(vocab: dict[str, int]) -> int:
 def encode(text: str, vocab: dict[str, int], blank: int) -> tuple[list[int], bool]:
     """Token ids of `text`, and whether some character had no token. Such a character is ANY where it is a letter, a
     mark or a digit, and is left out where it is not."""
+    # A digit keeps its own token where the vocabulary has one, as Japanese gives it (`targets` makes every digit ANY).
+    # Measured on three films (2026-11-25; 28 words with a digit that have a reference): starts within 100 ms of the
+    # transcriber's 82.1% as written, 85.7% from the kana reading, 28.6% as any-letter tokens, where other words are
+    # 96.1%; the median offset was 59 ms early either way, so they are left as written.
     text = unicodedata.normalize("NFKC", text).lower()  # full-width digits and Latin
     longest = _max_len(vocab)
     ids, missed, i = [], False, 0
