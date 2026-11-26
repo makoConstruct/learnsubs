@@ -13,7 +13,7 @@ const film = { id: 'film-1', kind: 'movie', title: 'Moon', entryCount: 2, langua
 const legacy = { id: 'legacy-1', kind: 'unresolved', title: 'Legacy title', entryCount: 1, languages: ['ja'], href: '/entry/99' };
 const genre = { id: 'Q130232', labels: [{ language: 'en', text: 'Drama' }] };
 const metadata = { qid: 'Q155653', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true, romanizations: [{ text: 'Sen to Chihiro no Kamikakushi', language: 'ja', source: 'wikidata', property: 'P2125', scheme: 'Revised Hepburn' }] }, { language: 'en', text: 'Spirited Away' }], aliases: [{ language: 'en', text: 'Sen to Chihiro no Kamikakushi' }], descriptions: [{ language: 'en', text: '2001 animated film' }], years: [2001], genres: [genre], countries: [{ id: 'Q17', labels: [{ language: 'en', text: 'Japan' }] }], creators: [], runtimes: [], animated: true, fetchedAt: 1 };
-const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', entries: [], seasons: [] };
+const nativeFilm = { ...film, id: 'film-native', title: '千と千尋の神隠し', metadata, href: '/library/film-native', thanks: [], entries: [], seasons: [] };
 const adminEntry = { _id: 'entry-admin', no: 99, title: 'Spirited Away', year: 2001, lang: 'ja' };
 const recording = { _id: 'entry-1', _creationTime: 1, no: 42, title: 'Voyagers', minutes: 25, lang: 'ja', words: 1200, workId: 'episode-1',
 	sources: [{ _id: 'source-1', kind: 'transcript', level: 2, mine: false, createdAt: 1793500000000, translations: [{ _id: 'translation-1', kind: 'gloss', language: 'en' }, { _id: 'translation-2', kind: 'subtitles', language: 'de' }] }] };
@@ -27,7 +27,7 @@ const cy = { name: 'Cy', hue: 120, angle: 270, sat: 60, shift: 10, info: '' };
 const credited = { ...film, id: 'film-credits', href: '/library/film-credits', seasons: [], thanks: [ana, cy, bo], entries: [{ ...recording, workId: 'film-credits',
 	sources: [{ ...recording.sources[0], by: ana, translations: [{ _id: 'translation-1', kind: 'gloss', language: 'en', by: bo }, { _id: 'translation-2', kind: 'subtitles', language: 'de' }] },
 		{ ...recording.sources[0], _id: 'source-2', kind: 'subtitles', level: 3, by: cy, translations: [] }] }] };
-const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm, 'film-credits': credited, 'film-recordings': { ...film, id: 'film-recordings', href: '/library/film-recordings', entries: [{ ...recording, workId: 'film-recordings' }], seasons: [] } }, nativeFilm, adminEntry, metadata };
+const fixtures = { facets: { kinds: ['movie', 'series', 'episode', 'unresolved'], languages: ['fr', 'ja'], genres: [genre] }, first: { items: [film, legacy], nextCursor: 'film-1' }, second: { items: [{ ...film, id: 'film-2', title: 'Moon: second page', href: '/library/film-2' }], nextCursor: null }, works: { 'series-1': series, 'episode-1': episode, 'film-native': nativeFilm, 'film-credits': credited, 'film-recordings': { ...film, id: 'film-recordings', href: '/library/film-recordings', thanks: [], entries: [{ ...recording, workId: 'film-recordings' }], seasons: [] } }, nativeFilm, adminEntry, metadata };
 test.beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), 'learnsubs-library-ui-'));
 	writeFileSync(join(directory, 'tsconfig.json'), '{}');
@@ -284,7 +284,7 @@ test('a file known for a recording shows Watch and what it can add, under that r
 	const mine = yours(page, 42);
 	await expect(mine.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=42&gloss=ko');
 	await expect(mine.getByRole('link', { name: 'Watch it' })).toHaveClass(/\balt\b/); // the notice's track is the one filled
-	await expect(mine.getByText('Your video has Japanese subtitles. A version made from them would be more accurate than the transcribed one.')).toBeVisible();
+	await expect(mine.getByText('This learnsub was produced from audio transcription, which can be inaccurate. There are Japanese subtitles present, which we could use to make a better learnsub.')).toBeVisible();
 	expect(await mine.locator('.version-rows [data-row]').evaluateAll((all) => all.map((e) => e.getAttribute('data-row')))).toEqual(['t3', 'file']);
 	await expect(mine.locator('[data-row="t3"]')).not.toHaveClass(/\balt\b/);
 	await expect(mine.getByRole('button', { name: 'Make another version' })).toHaveCount(0);
@@ -477,9 +477,10 @@ test.describe('an en-US browser whose viewer reads Swedish', () => {
 test('the home page lists what was added last, in the language being learned', async ({ page }) => {
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat', 'Plain']);
-	await expect(added.getByRole('link').first()).toHaveAttribute('href', '/entry/31');
-	await expect(added).toContainText('Chainsmoker Cat');
+	await expect(added.getByRole('heading').getByRole('link')).toHaveAttribute('href', '/recent');
+	// The title in the viewer's language first, where there is one, then the one it was added under.
+	await expect(added.locator('ul').getByRole('link')).toHaveText(['Chainsmoker Cat | ヤニねこ · S01E01', 'Plain']);
+	await expect(added.locator('ul').getByRole('link').first()).toHaveAttribute('href', '/entry/31');
 	if (process.env.SHOT_DIR) await added.screenshot({ path: `${process.env.SHOT_DIR}/home.png` });
 });
 test('the home page filters what was added by the learning language only when learnsubs can be in it', async ({ page }) => {
@@ -487,11 +488,11 @@ test('the home page filters what was added by the learning language only when le
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'it'));
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat', 'Plain']);
+	await expect(added.locator('ul').getByRole('link')).toHaveText(['Chainsmoker Cat | ヤニねこ · S01E01', 'Plain']);
 	expect(await recent()).toEqual({ display: 'en' });
 	await page.addInitScript(() => localStorage.setItem('learning-language', 'ja'));
 	await page.goto(`${base}home-test`);
-	await expect(added.getByRole('link')).toHaveText(['ヤニねこ · S01E01 | Chainsmoker Cat']);
+	await expect(added.locator('ul').getByRole('link')).toHaveText(['Chainsmoker Cat | ヤニねこ · S01E01']);
 	expect(await recent()).toEqual({ lang: 'ja', display: 'en' });
 });
 test('the home page does not ask for the archive totals it does not show', async ({ page }) => {

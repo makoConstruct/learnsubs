@@ -1425,7 +1425,7 @@ const openOwn = async (page: Page, film: string) => {
 	await page.addInitScript(() => { (window as unknown as { fileAccess: object }).fileAccess = { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 }; });
 	await open(page, timings, film);
 };
-const betterVersion = (page: Page) => page.getByText('Your video has French subtitles. A version made from them would be more accurate than the transcribed one.');
+const betterVersion = (page: Page) => page.getByText('This learnsub was produced from audio transcription, which can be inaccurate. There are French subtitles present, which we could use to make a better learnsub.');
 const seen = (page: Page, entryId: string) => page.evaluate((id) => localStorage.getItem(`better-version-seen:${id}`), entryId);
 
 test('a family with only a transcript, opened with a file that has subtitles in its language, says so under the player once; another family still does', async ({ page }) => {

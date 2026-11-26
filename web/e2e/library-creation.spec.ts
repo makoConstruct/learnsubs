@@ -922,7 +922,7 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await page.goto(`${base}creation-test${o.query ?? ''}`);
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
  };
- const notice = (page: Page) => page.getByText('Your video has Japanese subtitles. A version made from them would be more accurate than the transcribed one.');
+ const notice = (page: Page) => page.getByText('This learnsub was produced from audio transcription, which can be inaccurate. There are Japanese subtitles present, which we could use to make a better learnsub.');
  const makeFromSubtitles = (page: Page) => page.getByRole('button', { name: 'Make a version from the subtitles' });
  const matched = (page: Page) => page.locator('dt:has-text("Matched entry") + dd');
  const spokenSubtitles = (page: Page) => page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
