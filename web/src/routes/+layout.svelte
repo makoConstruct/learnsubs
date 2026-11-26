@@ -104,6 +104,6 @@
 	{@render children()}
 </main>
 
-{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap"><span>{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}</span><a href="/ai" aria-current={here('/ai')}>{t('footer.ai')}</a></div></footer>{/if}
+{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap"><span>{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}</span>{#if page.url.pathname === '/'}<a href="/ai">{t('footer.ai')}</a>{/if}</div></footer>{/if}
 {#if reporting}<ReportDialog />{/if}
 {#if Tweaks}<Tweaks />{/if}
