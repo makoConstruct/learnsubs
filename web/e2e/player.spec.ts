@@ -70,9 +70,11 @@ test('displays both translations with independent timing and matching, and swaps
 	// Over the gloss, the provided subtitles are their translated text alone: the gloss below carries the spoken words.
 	await expect(top).not.toContainText('Bonjour');
 	await expect(bottom).toContainText('Bonjour');
-	// The unlinked gloss word stays dim while the independently matched words light up.
+	// The unlinked gloss word stays dim while the independently matched words take their set's colour (paused, the study
+	// look: theme pause_colors).
 	await expect(bottom.locator('.fill span').filter({ hasText: /^Good$/ })).toHaveCSS('color', 'rgb(208, 208, 208)');
-	await expect(bottom.locator('.fill span').filter({ hasText: /^day$/ })).toHaveCSS('color', 'rgb(255, 255, 255)');
+	const [r, g, b] = [1, 3, 5].map((i) => parseInt(defaultTheme.pause_colors[0].slice(i, i + 2), 16));
+	await expect(bottom.locator('.fill span').filter({ hasText: /^day$/ })).toHaveCSS('color', `rgb(${r}, ${g}, ${b})`);
 	// ...and still, in the plain look of words with nothing to link to.
 	await expect(top.locator('.fill span').filter({ hasText: /^Hello$/ })).toHaveCSS('color', `rgba(255, 255, 255, ${defaultTheme.tr_only_opacity})`);
 	// Taking the upper one away leaves the lower where it is, and ⇅ shows the other alone.

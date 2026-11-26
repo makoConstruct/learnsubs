@@ -161,11 +161,18 @@ test('applies the stored correction to rendering, navigation and loops, and shar
 	await open(page);
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 	await expectOffset(page, 1);
+	// Paused, the line is drawn still (the study look), so a word's timing shows only while playing: played slowly enough
+	// to stay about where it is sought.
+	const video = page.locator('video');
+	await video.evaluate((v: HTMLVideoElement) => { v.playbackRate = 0.0625; });
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
 	await seek(page, 1.25);
 	await expect(page.locator('.subs-layer')).toContainText('Hello');
 	const idleWord = await page.locator('.subs-layer .fill span').first().getAttribute('style');
 	await seek(page, 2.25);
 	expect(await page.locator('.subs-layer .fill span').first().getAttribute('style')).not.toBe(idleWord);
+	await video.evaluate((v: HTMLVideoElement) => { v.pause(); v.playbackRate = 1; });
 	await page.locator('media-container').focus();
 	await page.keyboard.press('ArrowRight');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(6, 1);
