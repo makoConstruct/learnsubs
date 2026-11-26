@@ -636,7 +636,7 @@ class FilmWordsTest(unittest.TestCase):
     cut = staticmethod(lambda tokenize, text: "|".join(w.core for w in tokenize(text)))
 
     def test_lexicon_is_e8_s(self):
-        lines = Path("/Users/jmz/git/learnsubs/work/chinese-support/experiments/e8-segmentation/out/pyc_lexicon.txt")
+        lines = Path("/Volumes/aux/git/learnsubs/work/chinese-support/experiments/e8-segmentation/out/pyc_lexicon.txt")
         if not lines.exists():  # outside the tree: checked on the machine that has it
             self.skipTest("E8's lexicon file is not on this machine")
         self.assertEqual(yue._lexicon(), frozenset(w for w in lines.read_text(encoding="utf-8").split("\n") if w))

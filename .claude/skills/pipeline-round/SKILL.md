@@ -29,7 +29,7 @@ the code: the rule, a test built from the real lines that decided it, a comment 
 | `FILM --confirm` | the tracks the site would choose, and why (free) |
 | `FILM --source=both --run=NAME [--offline]` | one run |
 
-Paid runs need `--env-file /Users/jmz/git/learnsubs/.env` on `uv run`. `--offline` pays nothing: a request not in the
+Paid runs need `--env-file /Volumes/aux/git/learnsubs/.env` on `uv run`. `--offline` pays nothing: a request not in the
 run's cache fails its stage and says how many were missing.
 
 ## The round
