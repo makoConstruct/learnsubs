@@ -349,7 +349,7 @@ export const applyIdentity = internalMutation({ args: { entryId: v.id('entries')
   if (work?.kind === 'episode' && (draft.seasonNumber !== work.seasonNumber || draft.episodeNumber !== work.episodeNumber)) throw new ConvexError('Use Link this entry to change episode numbering.');
   draft = { ...draft, existingId: root._id };
  }
- const selected = await resolveIdentity(ctx, draft, a.enrich);
+ const selected = await resolveIdentity(ctx, draft, a.enrich, entry.lang);
  // Enrichment rewrites the root's identity, which the sync copies to every entry under it. An entry moved to another
  // work takes that work's spoken-language title, as linkEntry does, not the one it had.
  const moved = selected.workId !== entry.workId && await ctx.db.get(selected.workId);

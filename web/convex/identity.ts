@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 import { fault, userError } from './errors';
 import { internalMutation, query, type MutationCtx, type DatabaseReader } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
-import { displayTitles, manualMetadata, metadataIn, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, type IdentityDraft, type WorkMetadata } from '../src/lib/library/metadata';
+import { displayTitles, manualMetadata, metadataIn, normalizedTitle, searchableTitle, titleSearchTexts, portableMedia, preserveRomanizationChoices, withSpokenOriginal, type IdentityDraft, type WorkMetadata } from '../src/lib/library/metadata';
 
 /** The viewer's language, which library and identity queries give names and descriptions in (metadataIn). */
 export const display = v.optional(v.string());
@@ -47,8 +47,9 @@ export const suggest = query({ args: { title: v.string(), kind, display }, handl
 	}));
 } });
 
-/** Resolve only an explicit choice. Called in the job/admin transaction, never during lookup. */
-export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrichExisting = false) {
+/** Resolve only an explicit choice. Called in the job/admin transaction, never during lookup. `spoken`: the language of
+ * the recording it is chosen for, whose label is the native title where the provider marks none (withSpokenOriginal). */
+export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrichExisting = false, spoken?: string) {
 	let title = clean(a.title);
 	if (!title || title.length > 200) throw userError('site.titleLength');
 	let seasonNumber: number | undefined, episodeNumber: number | undefined;
@@ -65,7 +66,10 @@ export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrich
 		if (root && root.wikidataId !== a.qid && !enrichExisting) throw userError('site.changeProvider');
 		if (root && matches[0] && matches[0]._id !== root._id) throw userError('site.providerExists');
 		root ??= matches[0] ?? null;
-		const metadata = preserveRomanizationChoices(provider.data, root?.metadata);
+		// A snapshot of this provider record that already took an original keeps its language, through whichever recording
+		// it is enriched (a dub's, say).
+		const kept = root?.metadata?.qid === a.qid ? root.metadata.titles.find(t => t.native)?.language : undefined;
+		const metadata = withSpokenOriginal(preserveRomanizationChoices(provider.data, root?.metadata), kept ?? spoken);
 		title = displayTitles(metadata).title;
 		const fields = { kind: a.kind, title, wikidataId: a.qid, metadata, year: metadata.years[0], search: titleSearchTexts(metadata).join(' '), updatedAt: Date.now() };
 		if (root) {

@@ -133,7 +133,7 @@ export const create = mutation({
 		} else {
 			if (identity) {
 				if (a.workId) throw fault('make.oneIdentity');
-				const selected = await resolveIdentity(ctx, identity);
+				const selected = await resolveIdentity(ctx, identity, false, a.lang);
 				a.workId = selected.workId; a.title = selected.title;
 			}
 			if (a.workId) {

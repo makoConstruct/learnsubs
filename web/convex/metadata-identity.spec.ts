@@ -28,6 +28,33 @@ it('commits provider identity with the job and concurrent requests converge by Q
 	expect(records[0]).toMatchObject({ title: 'Native title', media: { version: 1, qid: 'Q1', verification: 'provider-linked' } });
 	expect(await t.run(ctx => ctx.db.query('works').collect())).toHaveLength(1);
 });
+// As Wikidata gives Q136691804: labels only, no title (P1476) and no original language (P364), so none is native.
+const world = { ...manualMetadata('Another World'), kind: 'movie' as const, qid: 'Q2', titles: [{ language: 'en', text: 'Another World' }, { language: 'mul', text: 'Another World' }, { language: 'zh', text: '世外' }] };
+const worldDraft = { kind: 'movie' as const, title: 'Another World', qid: 'Q2' };
+it('takes the label in the recording\'s language as the native title when the provider marks none', async () => {
+	const t = convexTest(schema, modules);
+	await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q2', data: world }));
+	const jobId = await t.mutation(api.jobs.create, { ...job, lang: 'yue', identity: worldDraft });
+	const { record, work, cached } = await t.run(async ctx => {
+		const record = (await ctx.db.get(jobId))!;
+		return { record, work: (await ctx.db.get(record.workId!))!, cached: (await ctx.db.query('metadataEntities').unique())!.data };
+	});
+	expect(record.title).toBe('世外');
+	expect(work.title).toBe('世外');
+	expect(work.metadata?.titles.filter(t => t.native).map(t => t.text)).toEqual(['世外']);
+	expect(cached).toEqual(world);
+});
+it('keeps the original language when an admin enriches through a dub', async () => {
+	const t = convexTest(schema, modules);
+	await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q2', data: world }));
+	const jobId = await t.mutation(api.jobs.create, { ...job, lang: 'yue', identity: worldDraft });
+	const workId = (await t.run(ctx => ctx.db.get(jobId)))!.workId!;
+	const entryId = await t.run(ctx => add(ctx.db, { no: 1, workId, title: '世外', lang: 'en', minutes: 90 }));
+	await t.mutation(internal.library.applyIdentity, { entryId, draft: worldDraft, enrich: true });
+	const work = (await t.run(ctx => ctx.db.get(workId)))!;
+	expect(work.title).toBe('世外');
+	expect(work.metadata?.titles.filter(t => t.native).map(t => t.language)).toEqual(['zh']);
+});
 it('keeps same-title unverified works distinct unless explicitly selected', async () => {
 	const t = convexTest(schema, modules);
 	const first = await t.mutation(internal.identity.confirm, { title: 'Same', kind: 'movie' });
