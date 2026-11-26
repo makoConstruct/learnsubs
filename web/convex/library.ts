@@ -7,7 +7,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { draftValue, type named } from './metadataModel';
 import { display, identitySnapshot, identityTitle, resolveIdentity, shownIn } from './identity';
-import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, type WorkMetadata } from '../src/lib/library/metadata';
+import { displayTitles, hasLanguage, isLatinReading, searchableTitle, titlesIn, titleSearchTexts, withSpokenOriginal, type WorkMetadata } from '../src/lib/library/metadata';
 import type { Pairs } from '../src/lib/library/library';
 import { sourceLevel, type Level } from '../src/lib/learnsub/level';
 import { setCounter } from './entries';
@@ -102,11 +102,20 @@ async function entryFields(db: DatabaseReader, entry: Doc<'entries'>, work: Doc<
 async function buildRow(db: DatabaseWriter, key: string): Promise<{ row: Row; genres: Genre[] } | null> {
 	const workId = db.normalizeId('works', key);
 	if (workId) {
-		const root = await db.get(workId);
+		let root = await db.get(workId);
 		if (!root || root.kind === 'episode' && root.seriesId && await db.get(root.seriesId)) return null; // listed under its series
-		const episodes = (await db.query('works').withIndex('by_series', (q) => q.eq('seriesId', root._id)).take(GROUP_WORKS)).filter((w) => w.kind === 'episode');
+		const episodes = (await db.query('works').withIndex('by_series', (q) => q.eq('seriesId', root!._id)).take(GROUP_WORKS)).filter((w) => w.kind === 'episode');
+		const groups = await Promise.all([root, ...episodes].map(async (work) => ({ work, entries: await db.query('entries').withIndex('by_work', (q) => q.eq('workId', work._id)).take(WORK_ENTRIES) })));
+		// Metadata linked with no native title takes the label in its first recording's language (withSpokenOriginal).
+		const first = groups.flatMap((g) => g.entries).reduce<Doc<'entries'> | undefined>((a, e) => !a || e.no < a.no ? e : a, undefined);
+		const marked = root.metadata && withSpokenOriginal(root.metadata, first?.lang);
+		if (marked && marked !== root.metadata) {
+			await db.patch(root._id, { metadata: marked, title: displayTitles(marked).title, updatedAt: Date.now() });
+			root = (await db.get(root._id))!;
+			groups[0].work = root;
+		}
 		const entries: Doc<'entries'>[] = [], texts: (string | undefined)[] = [root.title, root.search, ...titleSearchTexts(root.metadata)];
-		for (const work of [root, ...episodes]) for (const entry of await db.query('entries').withIndex('by_work', (q) => q.eq('workId', work._id)).take(WORK_ENTRIES)) {
+		for (const { work, entries: rows } of groups) for (const entry of rows) {
 			const fields = await entryFields(db, entry, work, work === root ? null : root);
 			if (stable(fields) !== stable({ title: entry.title, year: entry.year, media: entry.media })) await db.patch(entry._id, fields);
 			entries.push(entry); texts.push(work.title, fields.title, entry.titleSrc);
@@ -244,7 +253,8 @@ export const history = query({ args: { after: v.optional(v.number()), display },
 
 /** The library pass's (rebuild's) version: raise it whenever syncGroup, or what it calls, would write other rows, facets or
  * entry copies than before, so the next release runs the pass. library-version.spec.ts fails until it is raised. */
-export const LIBRARY_VERSION = 1;
+// 2: metadata with no native title takes the label in its first recording's language (withSpokenOriginal).
+export const LIBRARY_VERSION = 2;
 /** Brings the library rows, their facets, the entries' copies of their identity and the totals up to date with the
  * entries and works, a page per transaction, syncing each group once: `rows` each existing row's (taking out those whose
  * group is gone), then `entries` each group that has none, counting the entries and their first sources' words. Normal

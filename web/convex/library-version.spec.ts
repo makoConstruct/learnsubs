@@ -65,7 +65,20 @@ describe('the library pass', () => {
 		// A group emptied after its row was made: its entry went, its row stayed.
 		const gone = name((await t.mutation(internal.identity.confirm, { kind: 'other', title: 'Gone' })).workId, 'gone');
 		const goneEntry = await entry(t, 6, 'de', gone); name(goneEntry.id, 'gone entry');
+		// Films whose provider metadata marks no title native, as Wikidata gives Q136691804, linked before the label in their
+		// first recording's language was taken for it: one with a Cantonese recording (and a later English one), and one
+		// whose recording's language has no label.
+		const unmarked = (qid: string, titles: { language: string; text: string }[]) => ({ kind: 'movie' as const, title: 'Another World', wikidataId: qid, year: 2025, search: 'another world', updatedAt: 1,
+			metadata: { qid, kind: 'movie' as const, titles, aliases: [], descriptions: [], years: [2025], genres: [], countries: [], creators: [], runtimes: [], fetchedAt: 1 } });
+		const worldFields = unmarked('Q136691804', [{ language: 'en', text: 'Another World' }, { language: 'mul', text: 'Another World' }, { language: 'zh', text: '世外' }]);
+		const world = name(await t.run(ctx => ctx.db.insert('works', worldFields)), 'world');
+		name((await entry(t, 7, 'yue', world)).id, 'world entry yue');
+		name((await entry(t, 8, 'en', world)).id, 'world entry en');
+		const nolabel = name(await t.run(ctx => ctx.db.insert('works', unmarked('Q2', [{ language: 'en', text: 'Another World' }]))), 'nolabel');
+		name((await entry(t, 9, 'ja', nolabel)).id, 'nolabel entry');
 		await t.run(async ctx => {
+			await ctx.db.replace(world, worldFields); // as linked before
+
 			for (const s of await ctx.db.query('sources').withIndex('by_entry', q => q.eq('entryId', goneEntry.id)).collect()) await ctx.db.delete(s._id);
 			await ctx.db.delete(goneEntry.id);
 			// As before a release: the rows, facets and totals not there (but the emptied group's row), the entries' copies stale.
@@ -86,6 +99,11 @@ describe('the library pass', () => {
 				entries: (await ctx.db.query('entries').collect()).sort((a, b) => a.no - b.no).map(({ no, title, year, media }) => ({ no, title, year, media })) };
 		});
 		expect(built.items.map(i => i.key)).not.toContain(gone);
+		// The pass takes the label in a film's first recording's language as its native title, where none is marked.
+		expect(built.entries.filter(e => e.no === 7 || e.no === 8).map(e => e.title)).toEqual(['世外', '世外']);
+		expect(built.entries.find(e => e.no === 9)?.title).toBe('Another World');
+		const marked = await t.run(async ctx => [(await ctx.db.get(world))!, (await ctx.db.get(nolabel))!]);
+		expect(marked.map(w => w.metadata!.titles.filter(t => t.native).map(t => t.text))).toEqual([['世外'], []]);
 		// Every document id as the fixture names it, so the hash doesn't depend on the ids a run gives out.
 		const named = (text: string) => [...names].sort(([a], [b]) => b.length - a.length).reduce((s, [id, as]) => s.split(id).join(`<${as}>`), text);
 		const rows = {

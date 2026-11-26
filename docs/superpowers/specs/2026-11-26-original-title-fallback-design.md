@@ -38,10 +38,13 @@ the original.
   function to the provider metadata before the title, search text and snapshot are worked out. Callers pass it: the job
   path (`jobs.ts`, `a.lang`) and admin `applyIdentity` (`entry.lang`, also when enriching). `confirm` (unverified, no
   metadata) needs none. A work reused by a later recording keeps its snapshot as it is.
-- **Works already linked:** a one-off internal mutation (admin, never public) finds works with provider metadata and
-  no native title, applies the function with the language of the work's first entry (for a series, its earliest
-  episode entry), and saves the title, search text and metadata, then refreshes its entries' copies as `setRomanization`
-  does (`syncGroup`). Reads are bounded. The user runs it on prod after deploy; the command goes in the hand-off.
+- **Works already linked:** the library pass (`syncGroup` → `buildRow` in convex/library.ts) applies the function to a
+  root work with the language of its first entry by number (for a series, its earliest episode entry), saves the
+  metadata and title, and refreshes its entries' copies as it already does. `LIBRARY_VERSION` goes to 2, so the release
+  runs the pass over every work (`releaseRebuild`); nothing is run by hand. Changed 2026-11-26 from a hand-run one-off
+  mutation while planning, since the pass already exists and runs on release.
+- **Enriching again:** a work whose snapshot already took an original for the same provider record keeps that language
+  when an admin enriches it through another recording (a dub, say).
 - **Tests:** vitest for the function (exact match, Cantonese → `zh`, already native, no match, `mul`) and a convex
   test that a job for a Cantonese recording of a work like this one saves 世外 as its title.
 
