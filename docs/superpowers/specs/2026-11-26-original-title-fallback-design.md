@@ -43,11 +43,15 @@ the original.
   metadata and title, and refreshes its entries' copies as it already does. `LIBRARY_VERSION` goes to 2, so the release
   runs the pass over every work (`releaseRebuild`); nothing is run by hand. Changed 2026-11-26 from a hand-run one-off
   mutation while planning, since the pass already exists and runs on release.
-- **Enriching again:** a work whose snapshot already took an original for the same provider record keeps that language
-  when an admin enriches it through another recording (a dub, say).
+- **Enriching again:** an admin enrich saves the provider's metadata as given and the relink's library pass marks the
+  original from the work's earliest entry, whichever entry it was enriched through (a dub's, say). An original taken from
+  a dub is corrected by moving the dub away and enriching again.
+- **Chinese and Cantonese count together as originals** (`isOriginalLanguage`, used by `LanguageName` and
+  `originalFirst`), as `likelyDub` already counted them: a Hong Kong film's Chinese title is tagged `zh`, and its
+  Cantonese recording would otherwise be labelled a dub. This also fixes films whose P1476 title is `zh-hant`.
 - **Tests:** vitest for the function (exact match, Cantonese → `zh`, already native, no match, `mul`) and a convex
   test that a job for a Cantonese recording of a work like this one saves 世外 as its title.
 
 ## Left to the builder
 
-Names, where the backfill lives (beside the other one-off admin mutations), and its batching.
+Names.

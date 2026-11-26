@@ -66,10 +66,7 @@ export async function resolveIdentity(ctx: MutationCtx, a: IdentityDraft, enrich
 		if (root && root.wikidataId !== a.qid && !enrichExisting) throw userError('site.changeProvider');
 		if (root && matches[0] && matches[0]._id !== root._id) throw userError('site.providerExists');
 		root ??= matches[0] ?? null;
-		// A snapshot of this provider record that already took an original keeps its language, through whichever recording
-		// it is enriched (a dub's, say).
-		const kept = root?.metadata?.qid === a.qid ? root.metadata.titles.find(t => t.native)?.language : undefined;
-		const metadata = withSpokenOriginal(preserveRomanizationChoices(provider.data, root?.metadata), kept ?? spoken);
+		const metadata = withSpokenOriginal(preserveRomanizationChoices(provider.data, root?.metadata), spoken);
 		title = displayTitles(metadata).title;
 		const fields = { kind: a.kind, title, wikidataId: a.qid, metadata, year: metadata.years[0], search: titleSearchTexts(metadata).join(' '), updatedAt: Date.now() };
 		if (root) {

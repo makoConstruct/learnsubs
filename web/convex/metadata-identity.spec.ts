@@ -5,7 +5,7 @@ import { api, internal } from './_generated/api';
 import { manualMetadata } from '../src/lib/library/metadata';
 import { entryAdded } from './entries';
 import type { DatabaseWriter } from './_generated/server';
-import type { Doc } from './_generated/dataModel';
+import type { Doc, Id } from './_generated/dataModel';
 import { layered, deliver, entryEvents, asDispatched } from './jobs.fixture';
 vi.mock('./r2', () => ({ r2: { deleteObject: vi.fn() } }));
 /** Inserts an entry and lists it, as jobs do. */
@@ -44,16 +44,38 @@ it('takes the label in the recording\'s language as the native title when the pr
 	expect(work.metadata?.titles.filter(t => t.native).map(t => t.text)).toEqual(['世外']);
 	expect(cached).toEqual(world);
 });
-it('keeps the original language when an admin enriches through a dub', async () => {
-	const t = convexTest(schema, modules);
-	await t.run(ctx => ctx.db.insert('metadataEntities', { qid: 'Q2', data: world }));
-	const jobId = await t.mutation(api.jobs.create, { ...job, lang: 'yue', identity: worldDraft });
-	const workId = (await t.run(ctx => ctx.db.get(jobId)))!.workId!;
-	const entryId = await t.run(ctx => add(ctx.db, { no: 1, workId, title: '世外', lang: 'en', minutes: 90 }));
-	await t.mutation(internal.library.applyIdentity, { entryId, draft: worldDraft, enrich: true });
+/** An unverified work with entries in `langs`, numbered from 1. */
+async function unverified(t: ReturnType<typeof convexTest>, langs: string[]) {
+	const { workId } = await t.mutation(internal.identity.confirm, { title: 'Another World', kind: 'movie' });
+	const entries = await t.run(async ctx => {
+		await ctx.db.insert('metadataEntities', { qid: 'Q2', data: world });
+		const ids = [];
+		for (const [i, lang] of langs.entries()) ids.push(await add(ctx.db, { no: i + 1, workId, title: 'Another World', lang, minutes: 90 }));
+		return ids;
+	});
+	return { workId, entries };
+}
+const originalOf = async (t: ReturnType<typeof convexTest>, workId: Id<'works'>) => {
 	const work = (await t.run(ctx => ctx.db.get(workId)))!;
-	expect(work.title).toBe('世外');
-	expect(work.metadata?.titles.filter(t => t.native).map(t => t.language)).toEqual(['zh']);
+	return { title: work.title, native: work.metadata?.titles.filter(t => t.native).map(t => t.language) };
+};
+it('takes the earliest recording\'s language when an admin enriches through a later one (a dub)', async () => {
+	const t = convexTest(schema, modules);
+	const { workId, entries } = await unverified(t, ['yue', 'en']);
+	await t.mutation(internal.library.applyIdentity, { entryId: entries[1], draft: worldDraft, enrich: true });
+	expect(await originalOf(t, workId)).toEqual({ title: '世外', native: ['zh'] });
+	await t.mutation(internal.library.applyIdentity, { entryId: entries[1], draft: worldDraft, enrich: true });
+	expect(await originalOf(t, workId)).toEqual({ title: '世外', native: ['zh'] });
+});
+it('corrects an original taken from a dub once the dub is moved away and the work enriched again', async () => {
+	const t = convexTest(schema, modules);
+	const { workId, entries } = await unverified(t, ['en', 'yue']);
+	await t.mutation(internal.library.applyIdentity, { entryId: entries[0], draft: worldDraft, enrich: true });
+	expect(await originalOf(t, workId)).toEqual({ title: 'Another World', native: ['en'] });
+	const other = await t.mutation(internal.identity.confirm, { title: 'Dub', kind: 'movie' });
+	await t.mutation(internal.library.linkEntry, { entryId: entries[0], workId: other.workId });
+	await t.mutation(internal.library.applyIdentity, { entryId: entries[1], draft: worldDraft, enrich: true });
+	expect(await originalOf(t, workId)).toEqual({ title: '世外', native: ['zh'] });
 });
 it('keeps same-title unverified works distinct unless explicitly selected', async () => {
 	const t = convexTest(schema, modules);

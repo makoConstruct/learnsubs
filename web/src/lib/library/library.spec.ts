@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { browseArgs, firstPageHref, pageHref, createRequestGate, translationFilter, translationStates, withGloss, glossParam, originalLanguagesOf, originalFirst, type Pairs } from './library';
+import { isOriginalLanguage } from '../languages';
 
 describe('library navigation', () => {
 	it('reads supported filters and ignores retired metadata filters from a restored URL', () => {
@@ -112,6 +113,13 @@ describe('original language first', () => {
 	it('puts the original first and keeps the rest in order', () => {
 		expect(originalFirst(['de', 'en', 'ja', 'fr'], (c) => c, ['ja'])).toEqual(['ja', 'de', 'en', 'fr']);
 		expect(originalFirst(['de', 'en'], (c) => c, [])).toEqual(['de', 'en']);
+	});
+	it('counts Chinese and Cantonese together, since a Hong Kong film\'s Chinese title is tagged zh', () => {
+		expect(originalFirst(['en', 'yue'], (c) => c, ['zh'])).toEqual(['yue', 'en']);
+		expect(isOriginalLanguage('yue', ['zh'])).toBe(true);
+		expect(isOriginalLanguage('zh', ['yue'])).toBe(true);
+		expect(isOriginalLanguage('en', ['zh'])).toBe(false);
+		expect(isOriginalLanguage('ja', ['zh'])).toBe(false);
 	});
 	it('leaves out a recording in the language being read, unless it\'s all there is, and puts the original first', () => {
 		expect(translationStates(pairs, 'en')).toEqual([{ spoken: 'ja', state: 'all', kinds: ['subtitles', 'gloss'] }]);

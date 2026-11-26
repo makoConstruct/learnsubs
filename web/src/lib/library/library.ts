@@ -1,4 +1,4 @@
-import { isSpoken, isTranslationLanguage, normalizeLanguage, parseTranslationTag } from '../languages';
+import { isOriginalLanguage, isSpoken, isTranslationLanguage, normalizeLanguage, parseTranslationTag } from '../languages';
 
 /** The listing's filters from its URL. Without a language there, it's the one the viewer is learning; `lang=all` is all. */
 export function browseArgs(params: Pick<URLSearchParams, 'get' | 'getAll' | 'toString'>, learning: string | null = null, native = 'en') {
@@ -62,7 +62,7 @@ export const originalLanguagesOf = (titles?: readonly { language: string; native
 	[...new Set((titles ?? []).filter((t) => t.native).map((t) => normalizeLanguage(t.language)))];
 /** The items in a work's original languages first, the rest in their order. */
 export const originalFirst = <T>(items: readonly T[], code: (item: T) => string, originals: readonly string[]) =>
-	[...items].sort((a, b) => Number(originals.includes(normalizeLanguage(code(b)))) - Number(originals.includes(normalizeLanguage(code(a)))));
+	[...items].sort((a, b) => Number(isOriginalLanguage(code(b), originals)) - Number(isOriginalLanguage(code(a), originals)));
 
 export function translationStates(pairs: Pairs, language: string, spoken?: string | null, originals: readonly string[] = []): TranslationState[] {
 	// A recording in the language being read has nothing to translate: it's left out, unless it's all there is.
