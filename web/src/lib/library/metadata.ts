@@ -1,6 +1,6 @@
 /** Provider-neutral display and portable identity. No file-compatibility evidence belongs here. */
 import type { Id } from '../../../convex/_generated/dataModel';
-import { LANGUAGES } from '../languages';
+import { LANGUAGES, NO_LANGUAGE_CODES, isChinese, normalizeLanguage, primarySubtag } from '../languages';
 /** Readings are attached to the exact source title, never inferred from a translated label. */
 export interface Romanization { text: string; language: string; source: 'wikidata'; property?: string; aliasLanguage?: string; scheme?: string }
 export interface LocalizedText { language: string; text: string; native?: boolean; romanizations?: Romanization[] }
@@ -79,6 +79,17 @@ export function displayTitles(metadata: Pick<WorkMetadata, 'titles'>, language =
 	const primary = metadata.titles.find(t => t.native) ?? local ?? metadata.titles[0];
 	const title = primary?.text ?? 'Untitled', romanized = primary?.romanizations?.[0]?.text;
 	return { title, ...(romanized && romanized !== title ? { romanized } : {}), ...(local && local.text !== title && local.text !== romanized ? { localized: local.text } : {}) };
+}
+/** Metadata with a native title where the provider marks none: the label in `spoken`, the language of the recording it
+ * is attached for. Wikidata items with no title (P1476) and no original language (P364) mark nothing native, and the
+ * title would otherwise be the viewer's. A Chinese variety with no label of its own takes `zh`, then a regional `zh-*`.
+ * The same object where a title is already native, or none is in `spoken`. */
+export function withSpokenOriginal<M extends Pick<WorkMetadata, 'titles'>>(metadata: M, spoken?: string): M {
+	if (!spoken || metadata.titles.some(t => t.native)) return metadata;
+	const code = normalizeLanguage(spoken), labels = metadata.titles.filter(t => !NO_LANGUAGE_CODES.includes(normalizeLanguage(t.language)));
+	const label = labels.find(t => t.language === spoken) ?? labels.find(t => normalizeLanguage(t.language) === code)
+		?? (isChinese(code) && code !== 'zh' ? labels.find(t => t.language === 'zh') ?? labels.find(t => primarySubtag(t.language) === 'zh') : undefined);
+	return label ? { ...metadata, titles: metadata.titles.map(t => t === label ? { ...t, native: true } : t) } : metadata;
 }
 /** What goes beside a title already shown as `shown` (which may carry an episode's numbers): its romanization and the viewer's translation. */
 export function otherTitles(metadata: Pick<WorkMetadata, 'titles'>, language = 'en', shown?: string) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, shownTexts, type WorkMetadata } from './metadata';
+import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, shownTexts, withSpokenOriginal, type WorkMetadata } from './metadata';
 
 const film: WorkMetadata = { qid: 'Q1', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [], years: [2001], genres: [], countries: [], creators: [], runtimes: [{ amount: 125, unit: 'Q7727', seconds: 7500 }], fetchedAt: 1 };
 describe('media identity evidence', () => {
@@ -135,5 +135,28 @@ describe('otherTitles', () => {
 	it('titlesIn keeps what displayTitles needs for that language', () => {
 		expect(displayTitles({ titles: titlesIn(titles, 'fr') }, 'fr')).toEqual(displayTitles({ titles }, 'fr'));
 		expect(titlesIn(titles, 'fr')).toHaveLength(2);
+	});
+});
+describe('withSpokenOriginal', () => {
+	const world = { titles: [{ language: 'en', text: 'Another World' }, { language: 'mul', text: 'Another World' }, { language: 'zh', text: '世外' }, { language: 'vi', text: 'Vùng đất luân hồi' }] };
+	const native = (m: { titles: { text: string; native?: boolean }[] }) => m.titles.filter(t => t.native).map(t => t.text);
+	it('marks the label in the spoken language native', () => {
+		const m = withSpokenOriginal(world, 'yue');
+		expect(native(m)).toEqual(['世外']);
+		expect(displayTitles(m, 'en')).toEqual({ title: '世外', localized: 'Another World' });
+	});
+	it('prefers a label in the variety, then zh, then a regional zh', () => {
+		expect(native(withSpokenOriginal({ titles: [{ language: 'zh', text: 'A' }, { language: 'yue', text: 'B' }] }, 'yue'))).toEqual(['B']);
+		expect(native(withSpokenOriginal({ titles: [{ language: 'zh-hk', text: 'A' }, { language: 'zh', text: 'B' }] }, 'yue'))).toEqual(['B']);
+		expect(native(withSpokenOriginal({ titles: [{ language: 'en', text: 'A' }, { language: 'zh-hk', text: 'B' }] }, 'yue'))).toEqual(['B']);
+	});
+	it('leaves metadata alone that has a native title, no spoken language or no label in it', () => {
+		const made = { titles: [{ language: 'ja', text: '映画', native: true }, { language: 'zh', text: '电影' }] };
+		expect(withSpokenOriginal(made, 'yue')).toBe(made);
+		expect(withSpokenOriginal(world, undefined)).toBe(world);
+		expect(withSpokenOriginal(world, 'ja')).toBe(world);
+	});
+	it('never marks a mul label', () => {
+		expect(withSpokenOriginal({ titles: [{ language: 'mul', text: 'X' }, { language: 'en', text: 'X' }] }, 'en').titles.map(t => [t.language, !!t.native])).toEqual([['mul', false], ['en', true]]);
 	});
 });
