@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, shownTexts, withSpokenOriginal, type WorkMetadata } from './metadata';
+import { displayTitles, otherTitles, titlesIn, entityLabel, inLanguage, metadataIn, rankCandidates, portableMedia, readMedia, preserveRomanizationChoices, shownTexts, withSpokenOriginal, type LocalizedText, type WorkMetadata } from './metadata';
 
 const film: WorkMetadata = { qid: 'Q1', kind: 'movie', titles: [{ language: 'ja', text: '千と千尋の神隠し', native: true }, { language: 'en', text: 'Spirited Away' }], aliases: [], descriptions: [], years: [2001], genres: [], countries: [], creators: [], runtimes: [{ amount: 125, unit: 'Q7727', seconds: 7500 }], fetchedAt: 1 };
 describe('media identity evidence', () => {
@@ -157,6 +157,7 @@ describe('withSpokenOriginal', () => {
 		expect(withSpokenOriginal(world, 'ja')).toBe(world);
 	});
 	it('never marks a mul label', () => {
-		expect(withSpokenOriginal({ titles: [{ language: 'mul', text: 'X' }, { language: 'en', text: 'X' }] }, 'en').titles.map(t => [t.language, !!t.native])).toEqual([['mul', false], ['en', true]]);
+		const titles: LocalizedText[] = [{ language: 'mul', text: 'X' }, { language: 'en', text: 'X' }];
+		expect(withSpokenOriginal({ titles }, 'en').titles.map(t => [t.language, !!t.native])).toEqual([['mul', false], ['en', true]]);
 	});
 });
