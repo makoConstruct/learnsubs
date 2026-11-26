@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { convexTest } from 'convex-test';
+import { convexTest, type TestConvex } from 'convex-test';
 import schema from './schema';
 import { api, internal } from './_generated/api';
 import { manualMetadata } from '../src/lib/library/metadata';
@@ -45,7 +45,7 @@ it('takes the label in the recording\'s language as the native title when the pr
 	expect(cached).toEqual(world);
 });
 /** An unverified work with entries in `langs`, numbered from 1. */
-async function unverified(t: ReturnType<typeof convexTest>, langs: string[]) {
+async function unverified(t: TestConvex<typeof schema>, langs: string[]) {
 	const { workId } = await t.mutation(internal.identity.confirm, { title: 'Another World', kind: 'movie' });
 	const entries = await t.run(async ctx => {
 		await ctx.db.insert('metadataEntities', { qid: 'Q2', data: world });
@@ -55,7 +55,7 @@ async function unverified(t: ReturnType<typeof convexTest>, langs: string[]) {
 	});
 	return { workId, entries };
 }
-const originalOf = async (t: ReturnType<typeof convexTest>, workId: Id<'works'>) => {
+const originalOf = async (t: TestConvex<typeof schema>, workId: Id<'works'>) => {
 	const work = (await t.run(ctx => ctx.db.get(workId)))!;
 	return { title: work.title, native: work.metadata?.titles.filter(t => t.native).map(t => t.language) };
 };
