@@ -144,7 +144,7 @@ class CardTest(Temp):
         self.assertEqual([i["name"] for i in c["invariants"]], [
             "the bundle is valid", "no stage failed", "no source line over 7 s",
             "nothing unsaid in shown text or words", "no overlap alignment made",
-            "no song line dropped over a subtitle's dialogue line"])
+            "no translation unit after the audio's end", "no song line dropped over a subtitle's dialogue line"])
         self.assertEqual((c["status"], c["against"]), (0, None))
 
     def test_a_job_recorded_before_a_number_was_there_reads_as_not_having_it(self):
@@ -239,6 +239,24 @@ class InvariantTest(Temp):
             "transcript/gloss/text: Offline: the run is offline, and 2 gloss requests"]})
         film(self.run, 2, state="failed").write()
         self.assertEqual(self.failed(self.scored()), {"no stage failed": ["the run is failed"]})
+
+    def test_a_translation_unit_after_the_audio_s_end_fails(self):
+        """Te Karere 2022-03-02's captions, kept in the broadcast's timing, ran 7 minutes past its 24:52.7 of audio
+        and the scorecard said nothing: a unit starting at or after the end of the job's audio (src_full.wav) fails.
+        The film's last unit, STATION, starts at 0:12.0."""
+        import wave
+        for seconds, failed in ((12.5, {}), (12.0, {"no translation unit after the audio's end": [
+                "subtitles/subtitles 0:12.0 (the audio ends at 0:12.0): STATION"]})):
+            with self.subTest(seconds=seconds):
+                film(self.run).write()
+                d = self.run / "job.1" / "subtitles"
+                d.mkdir(parents=True, exist_ok=True)
+                with wave.open(str(d / "src_full.wav"), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(bytes(2 * round(16000 * seconds)))
+                self.assertEqual(self.failed(self.scored()), failed)
 
     def test_a_line_over_the_limit_fails_in_either_source(self):
         from learnsubs.transcribe import MAX_CUE_S
@@ -409,7 +427,7 @@ class InvariantTest(Temp):
         self.assertEqual(code, 1)
         lines = out.splitlines()
         self.assertEqual(lines[1], "SCORE: 1 INVARIANT FAILED")
-        at = lines.index("INVARIANTS: 5 pass, 1 fail")
+        at = lines.index("INVARIANTS: 6 pass, 1 fail")
         self.assertEqual(lines[at + 1:at + 4], ["  FAIL  nothing unsaid in shown text or words (2)",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'"])
@@ -584,7 +602,7 @@ class CommandTest(Temp):
         lines = out.splitlines()
         self.assertEqual(lines[0], "film job 2 (2026-11-16 10:02 UTC, done), against job 1")
         self.assertEqual(lines[1], "SCORE: ok")
-        for heading in ("INVARIANTS: 6 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
+        for heading in ("INVARIANTS: 7 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
                         "are only reported", "RULES (what each decided; `decisions RUN --rule=NAME` lists them)",
                         "CHECKS: 2 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
             self.assertIn(heading, lines)

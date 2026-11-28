@@ -36,7 +36,7 @@ import traceback
 from pathlib import Path
 
 from . import artefact, trace
-from .ingest import ENOUGH_LINES, as_srt, coarse_sync, subtitle_overlap, sync_translation
+from .ingest import ENOUGH_LINES, as_srt, coarse_sync, lyrics_without_source, moved_windows, subtitle_overlap, sync_translation
 from .report import LogLines, Refused, Reporter, error_text, retrying
 
 FORMAT_VERSION = 5
@@ -489,6 +489,21 @@ def source_table(lang, d: Path, transcribed: bool) -> bool:
     return module.follows_table([c.text for c in load_cues(d / "src.srt", lang.clean)])
 
 
+def closing(audio: Path):
+    """Whether a song (its window, [start, end] ms, on the timeline of the subtitles it is read from) closes the film
+    whose audio this is: ends within transcribe.CLOSING_S of its end (ffprobe's duration). A song anywhere else is
+    kept (ingest.as_srt, transcribe.closing_songs). Subtitles made for another release are read on their own
+    timeline, before they are put on the audio's (coarse_sync): Link Click's, made for one with a 35 s promo the
+    film lacks, end their closing songs 9 s before the end on it. Without a duration, every song closes it."""
+    from .transcribe import CLOSING_S
+    try:
+        length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                       str(audio)], capture_output=True, text=True, check=True).stdout)
+    except (subprocess.CalledProcessError, ValueError, OSError):
+        return None
+    return lambda window: length - window[1] / 1000 <= CLOSING_S
+
+
 def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dict:
     """Step 1: the job's source layer, from its inputs fetched into `d` (in a `source` job, once `key` has opened the
     family's first source at `base`, before anything is paid for). It is uploaded under role "source" and reported,
@@ -513,6 +528,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         src, tr = d / "src.subs", d / "tr.subs"
         if inputs.get("src_subs"):
             fetch(inputs["src_subs"], src, MAX_SUBS_BYTES)
+        closes = closing(d / "audio")
 
         # The supplied translation is only evidence for the source. Its line starts tell typeset dialogue from signs
         # (tr.subs, as the source's `other`); when the source is transcribed, its lines (tr.srt, put on the audio's
@@ -525,7 +541,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
                 tr.unlink(missing_ok=True)  # step 2 fetches them again, and says why it can't
                 raise
             with contextlib.redirect_stdout(sys.__stdout__):  # the job's log has their reading from step 2
-                songs = as_srt(tr, d / "tr.srt", other=src if src.exists() else None)
+                songs = as_srt(tr, d / "tr.srt", other=src if src.exists() else None, closes=closes)
             if not src.exists():  # a transcript also leaves out what the file's lines mark as sung (♪), in any style
                 songs = merged([*songs, *marked_songs(tr)])
             check_chars("translation", d / "tr.srt", job.get("trChars"), free=job.get("free"))
@@ -542,7 +558,7 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
             except Exception as e:
                 left_out = e
         if src.exists():
-            as_srt(src, d / "src.srt", lang=lang, other=tr if tr_songs is not None else None)
+            as_srt(src, d / "src.srt", lang=lang, other=tr if tr_songs is not None else None, closes=closes)
             check_chars("source", d / "src.srt", job.get("srcChars"), free=job.get("free"))
         if left_out:  # said once the source's own file is read: one that can't be fails the reading of both, and the job
             without(left_out)
@@ -685,13 +701,14 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     The timed source is rebuilt from the layer in d/translations (rebuilt; in a job whose step 1 just wrote the layer,
     that is the rebuild step 1 made before uploading it). Then, a stage at a time for all of them, subtitles first: the
     subtitles (d/tr.subs, fetched if step 1 didn't) are read (Chinese ones in the script their lines are in, which
-    their word glosses are asked for in: langs.translation), synced to the source's line starts
-    (ingest.sync_translation) and checked against the source, and the gloss is written; each is paired with the
-    source, in a directory of its own (the subtitles moved with the source's shifts or left as they are, whichever fits
-    its spoken lines: pair.choose_placement); their influences are scored together, and once a translation's are, its
-    word glosses are made (word_glosses); each layer is written, the subtitles' with the signs of their file moved as
-    their lines were and a Chinese one with its script and its lines in the other (layers.translation_layer), then
-    uploaded and reported.
+    their word glosses are asked for in: langs.translation), put on the audio piece by piece by the words they share
+    with the source where they are off it in pieces (anchors.retime_translation), synced to the source's line starts
+    (ingest.sync_translation), less their lines after the audio's end (sync.drop_after), and checked against the
+    source, and the gloss is written; each is paired with the source, in a directory of its own (the subtitles moved
+    with the source's shifts or left as they are, whichever fits its spoken lines: pair.choose_placement); their
+    influences are scored together, and once a translation's are, its word glosses are made (word_glosses); each
+    layer is written, the subtitles' with the signs of their file moved as their lines were and a Chinese one with its
+    script and its lines in the other (layers.translation_layer), then uploaded and reported.
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
     the others go on. When the job published none, in this run or (published_before) an earlier one, the last one's
@@ -703,11 +720,13 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     import pysubs2
 
     from . import langs, wordgloss
+    from .anchors import audio_seconds, retime_translation, then
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
     from .layers import translation_layer, with_signs
     from .pair import pair_section
     from .serve import built, translation_engine
+    from .sync import drop_after
     from .timings import export
 
     assert lang.script is None, f"add_translations takes the language's own Lang, not one reading {lang.script}"
@@ -754,20 +773,36 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             raise Refused("freeLimit", f"this source has {n} characters of dialogue, more than the {FREE_MAX_CHARS} of a "
                           "free job")
 
-        tr_signs = {}  # the subtitles' signs (job_signs), and the map their lines were moved by (sync_translation)
+        # the subtitles' signs (job_signs), and the map their lines were moved by (retime_translation, then
+        # sync_translation)
+        tr_signs = {}
 
         def text(kind):
             """The translation's text beside the rebuilt source: tr.srt, the supplied subtitles, or gloss.srt."""
             if kind == "subtitles":
                 if not (d / "tr.subs").exists():
                     fetch(job["inputs"]["tr_subs"], d / "tr.subs", MAX_SUBS_BYTES)
-                as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt")
+                # every song's lyrics as lines, those the source has no line under then taken out: the source
+                # left out what closes the film, and supplied subtitles can leave a song out
+                as_srt(d / "tr.subs", root / "tr.srt", other=root / "src.srt", closes=lambda window: False,
+                       kept_songs=(sung := []))
                 # In the script its lines are in (Chinese's two), for its word glosses and their check as for its layer
                 trs[kind] = langs.translation(tr_language, allow_und=True,
                                               lines=[e.plaintext for e in pysubs2.load(str(root / "tr.srt"))])
                 check_chars("translation", root / "tr.srt", job.get("trChars"), free=free)
                 trace.keep(root / "tr.srt", "tr.before-sync")
-                time_map = sync_translation(root / "tr.srt", root / "src.srt")
+                # Off the audio in pieces (a broadcast's, its ad breaks in its timing): put on it by the words it
+                # shares with the source, before its line starts are compared with the source's
+                anchored = retime_translation(root / "tr.srt", root / "src_aligned.json", d / "src_full.wav")
+                synced = sync_translation(root / "tr.srt", root / "src.srt")
+                time_map = then(anchored, synced)
+                # What is still after the audio's end once on its timeline is shown over nothing
+                drop_after(root / "tr.srt", audio_seconds(d / "src_full.wav"))
+                windows = sung  # the song windows follow the translation through both moves
+                for moved in (anchored, synced):
+                    if moved:
+                        windows = moved_windows(moved, windows)
+                lyrics_without_source(root / "tr.srt", root / "src.srt", windows)
                 check_coverage(root / "tr.srt", source)
                 # The signs read from its file. In a new job step 1 put the others on the source; an addition takes
                 # only these (placed_signs refuses the others).

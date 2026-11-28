@@ -46,6 +46,18 @@ from .credentials import Offline, provider, sending
 CACHE: Path | None = None
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
 MAX_CHUNK_S = 25.0
+# A chunk is cut again in the cues' gaps of CUE_GAP_S or more (chunks_from_cues), at the gap's quietest, and a piece
+# that leaves under MIN_PIECE_S is joined to one it touches (joined_pieces). Cut at a gap's middle, at two touching
+# cues and every 25 s of a gap longer than 37.5 s, the pieces of He Paki Taonga i a Māui E15 (Māori, its English
+# captions in whole seconds) had 12 of 41 cuts louder than -40 dB and 7 pieces of 0.37 to 2.85 s, two answered
+# "[outro jingle]", one "Ah whakahau mā" ("ah, command for": whakamā "ashamed", cut short); Te Karere 2022-03-02 had
+# 37 of 155 cuts inside a word of its transcript or with under 0.1 s between the words either side, most in its
+# captions' 243 s gap. Simulated on the 15 corpus films with a translation (2026-11-28, from each run's audio and
+# cues): cuts 1,858 to 1,316, louder than -40 dB 952 to 483 (the rest mostly the chunks' own, in a film's music),
+# pieces under 3 s that touch another 255 to 1, in or between close words 58 to 13 (Paki 12 to 1 loud, 7 to 0 short;
+# Te Karere 37 to 4). Not a thin choice: a gap of 0.15, 0.3 or 0.5 s leaves 509, 483 or 473 loud cuts and 16, 13, 14
+# in speech; joining under 2 s leaves 54 pieces of 2 to 3 s, under 4 s about the same as 3 s (459 loud, 12 in speech).
+CUE_GAP_S, MIN_PIECE_S = 0.3, 3.0
 ATTEMPTS = 4  # per chunk, 2, 4 and 8 s apart, on transport errors, 408, 429 and 5xx
 MAX_CUE_S = 7.0  # longer transcript segments are split into sentences
 SNAP = 3  # letters; how far a translation cue boundary inside a transcript segment may move to punctuation
@@ -60,6 +72,35 @@ MAX_SONG_S = 360.0  # a longer stretch isn't taken for one song
 # such stretch of dialogue is 2 lines over 0.5 s (a yelp), and The Apothecary Diaries S01E01 has none longer than 1.
 SONG_LINES, SONG_S = 5, 45.0
 SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stretches, the translation isn't a whole one
+# Nor is a stretch said faster than this share of the film's own speech (its letters a second over the stretch's span,
+# against those of the transcript's lines a line of the translation overlaps, over the time their words take): it is
+# dialogue the translation has a gap over. Te Karere 2022-03-02's English captions keep the timing of its ad breaks:
+# no caption is over the 235 s (48 lines) of news that follow its first, back at 13:13.3 ("Hei rā e te iwi hoki mai
+# anō rā ki Te Karere", "well everyone, back again to Te Karere"), said at 0.93 of the bulletin's rate. The corpus's
+# songs (2026-11-28) are said at 0.38 to 0.55: Ghost in the Shell S01E01's opening and ending 0.53 and 0.45, S01E02's
+# 0.45 and 0.40, Chainsmoker Cat S01E01's two 0.52 and 0.55, Replay EP01's 0.54, Alice and Steve S01E01's 0.38. The
+# margin is wide (0.55 against 0.93) but on one case of dialogue. A film's translated dialogue measured the same way
+# over any stretch as long as a song's is said at a median 0.43 to 0.90 of its rate, so a slow stretch of dialogue the
+# translation leaves out (background talk) is still taken for a song.
+SONG_RATE = 0.75
+# A song's first or last line more than EDGE_GAP_S from the rest of it is no part of it (apart): Alice and Steve
+# S01E01's closing song took in "And..." (27:19.7), said 13.2 s before the lyrics start ("Silver and sunshine", the
+# song the SDH marks from 27:31.5) under a line of its SDH's dialogue ("Oh, that's really funny. Um…"), and Ghost in
+# the Shell S01E02's opening a breath, "ふっ。" ("hmph"), 10.4 s before its first lyric. The other edges of the corpus's
+# songs are 0.0 to 4.0 s from the lines beside them; inside a song, lines are up to 34.3 s apart (an instrumental
+# break: Ghost in the Shell S01E02's ending), so a song is never cut in two this way.
+EDGE_GAP_S = 8.0
+# A song is left out only when it closes the film (the owner's decision, 2026-11-28: a song anywhere else is kept,
+# an opening after a cold open too, with no test of how well it was heard: the aligner's fit was measured on the
+# corpus and told good transcripts of songs from garbled ones no better than how loud the voice is over the music):
+# when what of it the transcript has ends within CLOSING_S of the film's end. The
+# corpus's closing songs end 0 to 37 s before it (Replay EP01 0, Alice and Steve S01E01 1, Chainsmoker Cat S01E01 12,
+# then its translator's credit and an on-screen notice; Ghost in the Shell S01E01 and S01E02 37 and 35, its ending in
+# two pieces, 22:37-23:08 and 23:33-23:53, then 5 s of sound and silence; Link Click's lyric styles 9 s); the nearest
+# song that doesn't close one ends 120 s before it (Link Click S01E02's insert song, 19:00-21:04 of 23:04, its
+# ending after), then 1,045 s (Ghost in the Shell S01E01's opening). A film whose credits song is followed by a scene
+# over a minute long keeps it, as a song in the middle.
+CLOSING_S = 60.0
 # A transcript line no line of the translation overlaps is left out as no dialogue (stray_lines) only inside translated
 # dialogue: from the end of the translation's line before it to the start of the one after is this at most. On Another
 # World's transcript (2026-11-24), of the 118 lines that would go with no such limit, at 20 s 35 stay left out, at 30 s
@@ -71,6 +112,16 @@ SONG_SHARE = 0.25  # with more of the transcript's lines than this in such stret
 # nothing is left out by it (transcript_lines).
 STRAY_GAP_S = 90.0
 WORD_S = 1.0  # a word counts for this long at most: the last one before music comes back stretched over it (7 s)
+# A transcriber's word lasts no longer than CAPPED_WORD_S and CAPPED_LETTER_S for each letter beyond its first
+# (capped_words): MAI and Scribe stretch a word to where the speech comes back, over music or a pause, and a line is
+# as long as its words (frames.by_words). Ghost in the Shell S01E01's kept opening ends "Just you.", its "you."
+# stretched over the music from 6:59.2 for 7.13 s, a line of 7.5 s, over MAX_CUE_S; Alice and Steve S01E01's
+# "Tomorrow." (1:45.9) runs 9.20 s into a song, Underground Mea Shearim EP01's "זה?" ("this?") 6.90 s. Of the
+# corpus's 42,503 transcribed words (2026-11-28), 24 are shortened: those, to 3.1 and 1.3 s; "green." 11.99 s to
+# 2.2; the most a word that sounds said in full loses is 0.58 s ("busy." 2.48 s, 5 letters, to 1.9) and 0.08 s
+# ("Yeah.", 1.98 s); the longest left as they are, 1.96 s ("Goodbye.") and 2.20 s ("понятно...", "clear..."). A
+# Japanese or Chinese word, a character as MAI gives them (0.08 s mostly), may last 1.0 s; none does more.
+CAPPED_WORD_S, CAPPED_LETTER_S = 1.0, 0.3
 # A line of the transcript is a fragment (join_fragments) when its words take less than FRAGMENT_S and it ends at no
 # mark (or is an opener), and is joined to the next when that is the next segment within JOIN_GAP_S. In Ghost in the
 # Shell S01E01 the pieces of an utterance the chunks cut apart follow at 0.00 s ("泳い" + "よ。") and are 0.26 to
@@ -141,22 +192,35 @@ TIE_S = 0.02
 MOVE_S = 0.2
 
 
-def chunks_from_cues(cues, total_s):
-    """Chunk boundaries placed in gaps between cues, each chunk <= MAX_CHUNK_S where possible."""
-    bounds, cur = [], 0.0
+def chunks_from_cues(cues, total_s, rms):
+    """Spans (s) cut in the gaps between the cues (those of CUE_GAP_S or more, after the latest end so far), at the
+    gap's quietest 0.1 s by `rms` (_rms: per 0.1 s; ties toward the gap's middle), one at least every MAX_CHUNK_S * 0.6
+    s. Each transcription chunk is cut at them too (sound_chunks), so a span can be as long as a gap the cues leave:
+    the chunks are cut to MAX_CHUNK_S in their own quiet. The gap's middle was the cut until 2026-11-28, and two
+    touching cues made one: on loosely timed captions both are in speech (He Paki Taonga i a Māui E15, 12 of 41 cuts
+    louder than -40 dB: "Nō te rā-", "From the …-", cut off at 0:58.98)."""
+    bounds, cur, reach = [], 0.0, 0
     for a, b in zip(cues, cues[1:]):
-        gap_mid = (a.end + b.start) / 2000
-        if gap_mid - cur > MAX_CHUNK_S * 0.6 and b.start >= a.end:
-            bounds.append((cur, gap_mid))
-            cur = gap_mid
-    bounds.append((cur, total_s))
-    out = []
-    for a, b in bounds:  # hard split anything still too long
-        while b - a > MAX_CHUNK_S * 1.5:
-            out.append((a, a + MAX_CHUNK_S))
-            a += MAX_CHUNK_S
-        out.append((a, b))
-    return out
+        reach = max(reach, a.end)  # a cue inside a longer one leaves no gap
+        if b.start - reach < CUE_GAP_S * 1000 or b.start / 1000 - cur <= MAX_CHUNK_S * 0.6:
+            continue
+        cut = quietest(rms, reach / 1000, b.start / 1000)
+        if cut - cur > MAX_CHUNK_S * 0.6:  # else the next gap: a quieter cut in this one is too soon
+            bounds.append((cur, cut))
+            cur = cut
+    return [*bounds, (cur, total_s)]
+
+
+def quietest(rms, a, b) -> float:
+    """The middle of the quietest 0.1 s frame (`rms`, _rms's) wholly inside a to b s, those as quiet the one nearest
+    the middle; the middle of a to b when no frame is wholly inside."""
+    lo, hi = int(np.ceil(a * 10 - 1e-9)), min(int(np.floor(b * 10 + 1e-9)), len(rms))
+    if hi <= lo:
+        return (a + b) / 2
+    frames = rms[lo:hi]
+    least = np.flatnonzero(frames == frames.min())
+    k = lo + int(min(least, key=lambda k: abs(lo + k + 0.5 - (a + b) * 5)))
+    return (k + 0.5) / 10
 
 
 def detect_sound(wav: Path, min_gap=1.0):
@@ -189,7 +253,9 @@ def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=(), songs=(
     Provided dialogue cues rescue speech too quiet to pass as sound. Retain unpadded regions
     to reject segments the transcriber puts in padding and silent gaps inside merged chunks.
     `songs` ((start, end) s: where the subtitles' song lyrics were) don't count as sound, so they are sent only where
-    a dialogue cue is, and what the transcriber hears of them elsewhere is rejected."""
+    a dialogue cue is, and what the transcriber hears of them elsewhere is rejected.
+    With `cues`, each chunk is cut again in the gaps between them (chunks_from_cues), the pieces neither sound nor a
+    dialogue cue supports left out, and a piece under MIN_PIECE_S joined to one it touches (joined_pieces)."""
     x, sound = detect_sound(wav)
     sound = without(sound, songs)
     rms = _rms(x)
@@ -211,10 +277,46 @@ def sound_chunks(wav: Path, total_s, pad=0.4, merge_gap=2.0, *, cues=(), songs=(
             out.append((a, cut))
             a = cut
         out.append((a, b))
+    if cues:
+        subtitles, bounds = cue_support(cues), chunks_from_cues(cues, total_s, rms)
+        out = joined_pieces([(max(a, c), min(b, e)) for a, b in out for c, e in bounds
+                             if supported(max(a, c), min(b, e), sound, subtitles, songs)], rms)
     sung = f", {sum(b - a for a, b in songs):.0f} s of songs left out" if songs else ""
     print(f"  {len(sound)} non-silent regions{sung}; with dialogue hints, {sum(b - a for a, b in out):.0f} of {total_s:.0f} s sent to the transcriber",
           flush=True)
     return out, sound
+
+
+def joined_pieces(pieces, rms) -> list[tuple[float, float]]:
+    """The chunks (s, in order) with each under MIN_PIECE_S joined to one it touches (a piece of the same stretch of
+    sound, cut off it at a cue's gap), across the louder of its two cuts (`rms`, _rms's), when the two together fit in
+    MAX_CHUNK_S; each joined, or kept for want of room, noted (transcribe.piece)."""
+    out, k = [list(p) for p in pieces], 0
+    loud = lambda t: float(rms[min(max(int(t * 10), 0), len(rms) - 1)]) if len(rms) else 0.0
+    while k < len(out):
+        a, b = out[k]
+        if b - a >= MIN_PIECE_S:
+            k += 1
+            continue
+        touching = [j for j in (k - 1, k + 1) if 0 <= j < len(out) and (out[j][1] == a if j < k else out[j][0] == b)]
+        fits = [j for j in touching if max(b, out[j][1]) - min(a, out[j][0]) <= MAX_CHUNK_S]
+        if not fits:
+            if touching:
+                trace.note("transcribe.piece", t0=_ms(a), t1=_ms(b),
+                           why=f"kept: {b - a:.2f} s, under {MIN_PIECE_S:g} s, but joined to the piece it touches it "
+                               f"would be over {MAX_CHUNK_S:g} s")
+            k += 1
+            continue
+        j = max(fits, key=lambda j: loud(a if j < k else b))  # the louder cut goes: the earlier one when as loud
+        cut = a if j < k else b
+        db = 20 * np.log10(max(loud(cut), 1e-9))
+        trace.note("transcribe.piece", t0=_ms(a), t1=_ms(b),
+                   why=f"joined: {b - a:.2f} s, under {MIN_PIECE_S:g} s, to the piece {'before' if j < k else 'after'} "
+                       f"it, across its cut at {_clock(cut)} ({db:.0f} dB)")
+        out[min(j, k)] = [min(a, out[j][0]), max(b, out[j][1])]
+        del out[max(j, k)]
+        k = min(j, k)
+    return [tuple(p) for p in out]
 
 
 def without(regions, windows):
@@ -312,6 +414,32 @@ def _note_sound(sound, chunks, subtitles, songs) -> None:
                    subtitle_support=spans((s["start"], s["end"]) for s in subtitles), songs=spans(songs))
 
 
+def word_limit(word: str) -> float:
+    """How long a transcriber's word may last (s): CAPPED_WORD_S, and CAPPED_LETTER_S for each letter beyond its
+    first."""
+    return CAPPED_WORD_S + CAPPED_LETTER_S * max(0, _letters(word) - 1)
+
+
+def capped_words(words) -> list[dict]:
+    """The transcriber's words ({"word", "start", "end"} s, in order), each ending no later than word_limit after its
+    start, which stays; each one shortened noted (transcribe.capped), with how long it was. A word without times
+    stays as it is, and so does one the aligner timed (it has a score: align.chunk_words, which caps its own)."""
+    out, capped = [], []
+    for w in words:
+        start, end = w.get("start"), w.get("end")
+        if ("score" in w or not all(type(t) in (int, float) for t in (start, end))
+                or end - start <= (limit := word_limit(w["word"]))):
+            out.append(w)
+            continue
+        out.append({**w, "end": round(start + limit, 3)})
+        capped.append({"t": _ms(start), "word": w["word"], "was_s": round(end - start, 2), "now_s": round(limit, 2)})
+    if capped:
+        trace.note("transcribe.capped", words=capped, limits={"word_s": CAPPED_WORD_S, "letter_s": CAPPED_LETTER_S})
+        longest = max(c["was_s"] for c in capped)
+        print(f"  {len(capped)} words the transcriber stretched ended sooner (the longest {longest:.1f} s)", flush=True)
+    return out
+
+
 def filter_silence(res, sound, subtitles=(), songs=()):
     """Reject ASR segments supported by neither audio nor provided dialogue timing, or sung (sound_chunks)."""
     original_segments = res.get("raw_segments", res["segments"])
@@ -319,8 +447,8 @@ def filter_silence(res, sound, subtitles=(), songs=()):
     kept, removed = [], []
     for segment in original_segments:
         (kept if supported(segment["start"], segment["end"], sound, subtitles, songs) else removed).append(segment)
-    words = [w for w in original_words
-             if any(s["start"] <= (w["start"] + w["end"]) / 2 <= s["end"] for s in kept)]
+    words = capped_words([w for w in original_words
+                          if any(s["start"] <= (w["start"] + w["end"]) / 2 <= s["end"] for s in kept)])
     print(f"  Silence check: rejected {len(removed)} unsupported transcript segments", flush=True)
     for segment in removed if trace.active() else ():  # silent, or sung without a dialogue cue
         _note_dropped(segment["start"], segment["end"], segment["text"],
@@ -447,17 +575,13 @@ def transcribe_section(d: Path, lang, chunk_cues=None, prompt=None, spend=lambda
     wav = d / "src_full.wav"  # the transcriber copes with music; keeps it independent of the separator
     total = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                                   str(wav)], capture_output=True, text=True, check=True).stdout)
-    chunks, sound = sound_chunks(wav, total, cues=cues, songs=songs)
+    chunks, sound = sound_chunks(wav, total, cues=cues, songs=songs)  # cut in the cues' gaps too
     if cached is not None:
         # Validate older cached results without making another paid transcription request.
         _note_sound(sound, None, subtitles, songs)
         res = filter_silence(cached, sound, subtitles, songs)
         out.write_text(json.dumps(res, ensure_ascii=False, indent=1))
         return res
-    if cues:
-        boundaries = chunks_from_cues(cues, total)
-        chunks = [(max(a, c), min(b, e)) for a, b in chunks for c, e in boundaries
-                  if supported(max(a, c), min(b, e), sound, subtitles, songs)]
     _note_sound(sound, chunks, subtitles, songs)
     res = {"segments": [], "words": [], "cost": 0.0, "audio": wav.name, "model": lang.transcriber}
     unsent = None  # in an offline run (the debugger's): the first clip that wasn't in the cache
@@ -689,8 +813,15 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
         made[k] = (place, t)
         if ending:
             ended[k] = ending
+    def lead(k) -> int:
+        """Where the piece that starts at letter k starts in the text: what leads its word goes with it, from the space
+        before it, as widest() cuts ('rawa atu. | "Kōinei', not 'rawa atu. "| Kōinei'; «), and with no space there
+        (an unspaced script) at the letter."""
+        space = [i for i in range(pos[k - 1] + 1, pos[k]) if text[i].isspace()]
+        return space[-1] + 1 if space else pos[k]
+
     ks = sorted(made)
-    parts = [[at(k0, False), at(k1 - 1, True), text[pos[k0] if k0 else 0:pos[k1] if k1 < total else None].strip(), k0]
+    parts = [[at(k0, False), at(k1 - 1, True), text[lead(k0) if k0 else 0:lead(k1) if k1 < total else None].strip(), k0]
              for k0, k1 in zip([0] + ks, ks + [total])]
     parts[0][0], parts[-1][1] = a, b
 
@@ -764,27 +895,60 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=(),
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
     silence detection. spend, aligner: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics
-    were (ingest.song_windows), left untranscribed."""
+    were (ingest.song_windows, marked_songs): those that close the film (closing_songs) are left untranscribed, the
+    others transcribed, and what the translation has no line for in them is a song, kept (transcript_lines)."""
     en = d / "tr.srt"
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
+    wav = d / "src_full.wav"
+    length = _seconds(wav) if wav.exists() else None
     songs = [(a / 1000, b / 1000) for a, b in songs]
+    closing = closing_songs(songs, length)
+    heard = [w for w in songs if w not in closing]
+    if songs:
+        trace.note("transcribe.song_windows", closing=[[_ms(a), _ms(b)] for a, b in closing],
+                   heard=[[_ms(a), _ms(b)] for a, b in heard], length_ms=None if length is None else _ms(length),
+                   limits={"closing_s": CLOSING_S})
     # A line the translation marks as sung (♪) is no dialogue's hint: its song is among `songs` (marked_songs)
-    res = transcribe_section(d, lang, [c for c in tr_cues if not sung(c.raw)], prompt, spend, songs=songs,
+    res = transcribe_section(d, lang, [c for c in tr_cues if not sung(c.raw)], prompt, spend, songs=closing,
                              aligner=aligner)
+    # A translation off the audio in pieces (a broadcast's, timed with its ad breaks in) is put on it by the words it
+    # shares with what was heard, before its lines support any of it or cut it (anchors.py): nothing is asked again
+    from .anchors import retime_evidence
+    if en.exists() and (moved := retime_evidence(d, res, songs)) is not None:
+        tr_cues, songs = load_cues(en, clean_tr), moved
+        # the songs moved with it: which of them close the film is asked again where they now are
+        closing = closing_songs(songs, length)
+        heard = [w for w in songs if w not in closing]
+        res = filter_silence(res, res["sound"], cue_support([c for c in tr_cues if not sung(c.raw)]), closing)
+        (d / "transcript.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
     subs = pysubs2.SSAFile()
-    for a, b, text in transcript_lines(res, lang, tr_cues, songs):
+    for a, b, text in transcript_lines(res, lang, tr_cues, closing, length=length, heard=heard):
         subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))
     subs.save(str(d / "src.srt"))
     print(f"  src.srt transcribed: {len(subs)} cues, ${res['cost']:.5f}", flush=True)
 
 
-def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float, str]]:
+def _seconds(wav: Path) -> float:
+    """How long an audio file is, s (ffprobe)."""
+    return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                 str(wav)], capture_output=True, text=True, check=True).stdout)
+
+
+def closing_songs(windows, length) -> list:
+    """Of song `windows` ((start, end) s), those that close a film `length` s long: ending within CLOSING_S of its
+    end. Without a length, all of them, as every song was left out before."""
+    return [w for w in windows if length is None or length - w[1] <= CLOSING_S]
+
+
+def transcript_lines(res, lang, tr_cues=(), songs=(), *, length=None, heard=()) -> list[tuple[float, float, str]]:
     """The source's lines (start, end s, text) from a transcript (transcribe_section's): each segment as
     sentence_cues cuts it at the lines of the translation (tr_cues, tr.srt's; those marked as sung and those that
     are text on the screen aside: neither is a line of dialogue starting, nor a translation of what is heard under
-    it), less what nothing supports, less the songs the translation leaves untranslated (untranslated_songs), the
-    fragments joined (join_fragments), less the lines of sounds alone or invented Latin letters it has no line over
-    (stray_lines). songs: (start, end) s, as sound_chunks."""
+    it), less what nothing supports, less the film's closing song (judged_songs), the fragments joined (join_fragments), less the lines of sounds
+    alone or invented Latin letters it has no line over (stray_lines), a kept song's aside. songs: (start, end) s,
+    as sound_chunks. A song is a stretch the translation leaves untranslated (untranslated_songs), or the lines it
+    has no line for in a window its subtitles mark as sung (`heard`, (start, end) s, transcribed). length: the film's,
+    s, which tells its closing song: without it, every song is left out, as before."""
     said = [s and not sung(c.raw) for c, s in zip(tr_cues, dialogue(tr_cues))]
     spoken = [c for c, s in zip(tr_cues, said) if s]
     cuts = cue_cuts(spoken)  # not at "[music]", nor at "THE PREVIOUS DAY"
@@ -814,18 +978,20 @@ def transcript_lines(res, lang, tr_cues=(), songs=()) -> list[tuple[float, float
                 continue
             lines.append([a, b, text, whys[k] if k < len(whys) else "segment"])
     found, whole = _songs(lines, res["words"], spoken)
-    for i, j in found if whole else ():
-        n, over = j - i, lines[j - 1][1] - lines[i][0]
-        print(f"  {_clock(lines[i][0])}-{_clock(lines[j - 1][1])}: {n} lines no line of the translation overlaps, "
-              "left out as a song", flush=True)
-        for a, b, text, _ in lines[i:j]:
-            _note_dropped(a, b, text, f"song: one of {n} lines over {over:.0f} s that no line of the translation overlaps")
     if found and whole:
         trace.note("transcribe.untranslated", songs=[[_ms(lines[i][0]), _ms(lines[j - 1][1])] for i, j in found])
-        lines = [l for k, l in enumerate(lines) if not any(i <= k < j for i, j in found)]
+    out, kept = judged_songs(lines, res["words"], spoken, found if whole else [], heard, length)
+    for i, j, why in out:
+        print(f"  {_clock(lines[i][0])}-{_clock(lines[j - 1][1])}: {j - i} lines no line of the translation overlaps, "
+              f"left out as a song", flush=True)
+        for a, b, text, _ in lines[i:j]:
+            _note_dropped(a, b, text, why)
+    lines = [l for k, l in enumerate(lines) if not any(i <= k < j for i, j, _ in out)]
     # A sound the chunks cut off what it opens is joined to it first: 嗯 "mm" then 走啊！ "go!" is one line, and stays.
     lines = join_fragments(lines, getattr(lang, "joiner", ""), res["words"])
     strays = stray_lines(lines, res["words"], spoken, lang) if whole else []
+    # a kept song's lines are the song's: an English lyric in a Japanese song, its "yeah", are no strays
+    strays = [(k, why) for k, why in strays if not any(a <= (lines[k][0] + lines[k][1]) / 2 <= b for a, b in kept)]
     for k, why in strays:
         a, b, text, _ = lines[k]
         _note_dropped(a, b, text, STRAYS[why])
@@ -848,7 +1014,8 @@ def untranslated_songs(lines, words, cues) -> list[tuple[int, int]]:
     starting between them. Subtitles translate the dialogue and seldom the songs; they also leave out a scene's
     background talk, so a stretch is long before it is a song, and with more than SONG_SHARE of the lines in such
     stretches the translation isn't a whole one (forced subtitles, a part of the film) and says nothing of songs.
-    A line is measured to WORD_S past its last word's start (`words`, the transcript's): its end can be the end of
+    A stretch said faster than SONG_RATE of the film's own speech is dialogue the translation has a gap over (an ad
+    break its timing keeps), and stays, noted (transcribe.unsung). A line is measured to WORD_S past its last word's start (`words`, the transcript's): its end can be the end of
     the music after it. None without a translation."""
     found, whole = _songs(lines, words, cues)
     return found if whole else []
@@ -878,7 +1045,108 @@ def _songs(lines, words, cues) -> tuple[list[tuple[int, int]], bool]:
         print(f"  {sum(j - i for i, j in found)} of the transcript's {len(lines)} lines are in long stretches the "
               "translation has no line for: it isn't a whole one, and no song or stray line is told by it", flush=True)
         return found, False
-    return found, True
+    pace = _pace([line for line in lines if translated(line)], words)
+    songs = []
+    for i, j in found:  # a stretch said as fast as the film's dialogue is dialogue (SONG_RATE)
+        over = said(lines[j - 1]) - lines[i][0]
+        rate = sum(_letters(line[2]) for line in lines[i:j]) / over
+        if pace and rate > SONG_RATE * pace:
+            why = (f"dialogue: {j - i} lines over {over:.0f} s that no line of the translation overlaps, said at "
+                   f"{rate:.1f} letters a second, {rate / pace:.2f} of the {pace:.1f} the lines it overlaps are said at "
+                   f"(a song at most {SONG_RATE:g})")
+            print(f"  {_clock(lines[i][0])}-{_clock(lines[j - 1][1])}: {j - i} lines no line of the translation "
+                  f"overlaps, kept: said at {rate / pace:.2f} of the film's rate, as dialogue is", flush=True)
+            trace.note("transcribe.unsung", t0=_ms(lines[i][0]), t1=_ms(lines[j - 1][1]), text=lines[i][2],
+                       next=lines[j - 1][2], why=why, limits={"share": SONG_RATE},
+                       measured={"share": round(rate / pace, 3), "letters_per_s": round(rate, 2),
+                                 "film_letters_per_s": round(pace, 2), "lines": j - i, "s": round(over, 1)})
+            continue
+        songs.append(apart(lines, i, j))
+    return songs, True
+
+
+def apart(lines, i, j) -> tuple[int, int]:
+    """A song's stretch ([i, j) places in `lines`, [start, end, text, ...] s) less a first or a last line more than
+    EDGE_GAP_S from the rest of it: a line said before the music, or after it, that the stretch took in because the
+    translation has no line over it either. Each is noted (transcribe.apart)."""
+    for k, other, gap in ((i, i + 1, lines[i + 1][0] - lines[i][1] if j - i > 1 else 0),
+                          (j - 1, j - 2, lines[j - 1][0] - lines[j - 2][1] if j - i > 1 else 0)):
+        if gap > EDGE_GAP_S and j - i > 1:
+            trace.note("transcribe.apart", t0=_ms(lines[k][0]), t1=_ms(lines[k][1]), text=lines[k][2],
+                       next=lines[other][2], why=f"not the song's: {gap:.1f} s from the rest of it (over {EDGE_GAP_S:g})",
+                       measured={"gap_s": round(gap, 1)}, limits={"gap_s": EDGE_GAP_S})
+            i, j = (i + 1, j) if k == i else (i, j - 1)
+    return i, j
+
+
+def judged_songs(lines, words, cues, found, heard=(), length=None
+                 ) -> tuple[list[tuple[int, int, str]], list[tuple[float, float]]]:
+    """Which songs of the transcript's `lines` ([start, end, text, ...] s, in order) go: the stretches
+    untranslated_songs `found` ([first, after the last) places in `lines`), and in each window the subtitles mark as
+    sung (`heard`, (start, end) s) the lines centred in it that no line of the translation (`cues`, its spoken ones)
+    overlaps, a stretch and such lines that share a line taken as one song. A song that ends (where its last line is
+    said, as _overlaps measures it) within CLOSING_S of the film's end (`length`, s) is its closing song and goes;
+    one anywhere else is kept. Without a length every song goes, as every song did before. Each song is noted
+    (transcribe.song) with what decided it. Returns the songs that go, (first, after the last, why each of its lines
+    goes), and the (start, end) s of those kept."""
+    if not lines or not cues:
+        return [], []
+    said, translated = _overlaps(words, cues)
+    spans = [tuple(s) for s in found]
+    for a, b in heard:
+        run = []  # each run of such lines in a row, a line the translation overlaps between two runs
+        for k, line in enumerate([*lines, None]):
+            if line is not None and a <= (line[0] + line[1]) / 2 <= b and not translated(line):
+                run.append(k)
+            elif run:
+                spans.append((run[0], run[-1] + 1))
+                run = []
+    songs = []
+    for i, j in sorted(spans):
+        if songs and i < songs[-1][1]:
+            songs[-1][1] = max(songs[-1][1], j)
+        else:
+            songs.append([i, j])
+    marked = lambda i, j: any(a <= (lines[k][0] + lines[k][1]) / 2 <= b for k in range(i, j) for a, b in heard)
+    out, kept = [], []
+    for i, j in songs:
+        end, n = said(lines[j - 1]), j - i
+        what = (f"{n} lines over {lines[j - 1][1] - lines[i][0]:.0f} s that no line of the translation overlaps"
+                + (", where the subtitles mark a song" if marked(i, j) else ""))
+        before = None if length is None else length - end
+        if before is None:
+            why = f"song: one of {what}, the film's length not known"
+        elif before <= CLOSING_S:
+            why = f"song: one of {what}, the film's closing song, said until {before:.0f} s before its end " \
+                  f"(within {CLOSING_S:g})"
+        else:
+            why = f"kept: {what}, a song said until {before:.0f} s before the film's end (over {CLOSING_S:g})"
+        trace.note("transcribe.song", t0=_ms(lines[i][0]), t1=_ms(lines[j - 1][1]), text=lines[i][2],
+                   next=lines[j - 1][2], kept=why.startswith("kept"), why=why,
+                   measured={"lines": n, "s": round(end - lines[i][0], 1),
+                             "before_end_s": None if before is None else round(before, 1)},
+                   limits={"closing_s": CLOSING_S})
+        if why.startswith("kept"):
+            print(f"  {_clock(lines[i][0])}-{_clock(lines[j - 1][1])}: {why}", flush=True)
+            kept.append((lines[i][0], lines[j - 1][1]))
+        else:
+            out.append((i, j, why))
+    return out, kept
+
+
+def _pace(lines, words) -> float | None:
+    """Letters a second the transcript's `lines` ([start, end, text, ...] s) are said at: their letters over the time
+    their words take (those centred in each, as sentence_cues takes them: from the first's start, or the line's, to
+    WORD_S past the last's start, or the line's end), a line without words over its own span. None for none."""
+    timed = sorted(((w["start"] + w["end"]) / 2, w["start"]) for w in words)
+    mids = [m for m, _ in timed]
+    letters = spoken = 0.0
+    for line in lines:
+        heard = timed[bisect_left(mids, line[0]):bisect_left(mids, line[1])]
+        took = (min(line[1], heard[-1][1] + WORD_S) - max(line[0], heard[0][1])) if heard else line[1] - line[0]
+        if took > 0:
+            letters, spoken = letters + _letters(line[2]), spoken + took
+    return letters / spoken if spoken else None
 
 
 def _overlaps(words, cues) -> tuple[Callable, Callable]:

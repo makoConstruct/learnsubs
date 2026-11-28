@@ -1194,7 +1194,11 @@ class PipelineTranslationsTest(unittest.TestCase):
                 subs.append(pysubs2.SSAEvent(start=t, end=t + 5_000, style="OP", text="la la"))
         ass = subs.to_string("ass")  # in hundredths of a second
         cut = next(e.start for e in pysubs2.SSAFile.from_string(ass) if e.style != "OP" and e.start >= 643_200)
-        self.produce(english=True, native=False, lang=langs.get("fr"), translation=ass, activity=activity)
+        # every window taken for the film's closing song, so left untranscribed, as all were before: the mapping is
+        # what is left out (a window elsewhere is transcribed: transcribe.closing_songs)
+        from learnsubs import transcribe
+        with patch.object(transcribe, "CLOSING_S", 1e9):
+            self.produce(english=True, native=False, lang=langs.get("fr"), translation=ass, activity=activity)
         [line] = self.moved()
         self.assertRegex(line, r"^tr: subtitles off the audio in 2 parts \(\+35\.2 s to 10:00, \+43\.2 s after\), moved$")
         self.assertEqual(self.sung, [(0.0, 14.8), (400.0, 430.0), ((630_000 - 35_200) / 1000, (cut - 35_200) / 1000),

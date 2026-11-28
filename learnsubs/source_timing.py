@@ -18,6 +18,18 @@ def _key(text):
                    if unicodedata.category(c)[0] in "LNM")
 
 
+def _timed(start, end) -> bool:
+    """Whether a transcriber's word has times: finite, from 0, and ending no sooner than it starts. A word that starts
+    where it ends has an instant and no length, and is timed there: ElevenLabs Scribe gives some particles none (He
+    Paki Taonga i a Māui's "e" at 0:49.56, in Kāore e rite te kaitā ki taku waka "Its size isn't equal to my waka"; 29
+    of Te Karere 2022-03-02's 4,296 words), and a word without times would leave its whole line untimed (15 words of
+    that line; 369 in 22 lines of Te Karere). It keeps its instant, not the time up to the next word, which is a time
+    the transcriber didn't give: 30 of those films' 32 such words are within 0.06 s of the next word, under the
+    player's 0.08 s rise into a word (themes/default.json attack), so the viewer sees the word lit as briefly as any;
+    the other two are 0.33 and 0.47 s before it, a pause they would be lit through."""
+    return all(type(t) in (int, float) and math.isfinite(t) for t in (start, end)) and 0 <= start <= end
+
+
 def _records(provider_words):
     """The provider's words as records ({"start", "end", "valid", "lo", "hi": its letters' place in the text}), the
     text of their letters (_key), each letter's record, and the number of words with invalid text or times."""
@@ -34,8 +46,7 @@ def _records(provider_words):
         if not key:
             continue
         start, end = raw.get("start"), raw.get("end")
-        valid = (all(type(t) in (int, float) and math.isfinite(t) for t in (start, end))
-                 and 0 <= start < end)
+        valid = _timed(start, end)
         invalid += int(not valid)
         records.append({"start": start, "end": end, "valid": valid, "lo": position, "hi": position + len(key)})
         pieces.append(key)
@@ -140,16 +151,16 @@ def by_character(words: list[dict]) -> list[dict]:
     """A transcriber's words ({"word", "start", "end" (s), "score"}, in order), each word whose letters (as _key reads
     them) are 2 or more Han characters cut into one word a character, the marks after a character staying with it
     (靚仔。 "handsome guy." is 靚 and 仔。; marks before the first, with the first), the pieces sharing its interval in
-    equal parts, the last ending at its end exactly, each keeping its other fields (its score). Other words (Latin, one
-    character, no valid times) as they are. So inherit_timestamps, given them as pieces, gives a word equal to a word of
-    `words` exactly its interval, a word joining several their union, and a word cut out of one its characters' share
-    of its time."""
+    equal parts, the last ending at its end exactly, each keeping its other fields (its score); a word of no length,
+    each at its instant. Other words (Latin, one character, no valid times: _timed) as they are. So inherit_timestamps,
+    given them as pieces, gives a word equal to a word of `words` exactly its interval, a word joining several their
+    union, and a word cut out of one its characters' share of its time."""
     out = []
     for raw in words:
         text, start, end = raw.get("word"), raw.get("start"), raw.get("end")
         letters = [k for k, c in enumerate(text) if _key(c)] if isinstance(text, str) else []
         if (raw.get("type") in ("audio_event", "spacing") or len(letters) < 2
-                or not all(type(t) in (int, float) and math.isfinite(t) for t in (start, end)) or not 0 <= start < end
+                or not _timed(start, end)
                 or len(_key(text)) != len(letters) or not all(_HAN.fullmatch(text[k]) for k in letters)):
             out.append(raw)
             continue

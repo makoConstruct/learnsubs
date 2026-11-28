@@ -55,8 +55,23 @@ ENGINES = {
     # translated dialogue, a line of the translation within STRAY_GAP_S either side; one in Latin letters only where
     # the translation's lines are mostly in other letters; and no call alone (嘿 哎 欸 "hey") or sound that asks (啊？).
     # lines-13: and only of a whole translation (as songs are), inside a gap of its lines of STRAY_GAP_S (90 s) at most;
-    # a call doubled in a clause (嘿嘿 "heh heh") is a sound
-    "transcribe": "speech-filter-2 lines-13",
+    # a call doubled in a clause (嘿嘿 "heh heh") is a sound. chunks-2: a chunk is cut in a gap of the translation's
+    # lines at the gap's quietest 0.1 s, not its middle, at no gap under 0.3 s (nor where two lines touch), and a piece
+    # under 3 s is joined to one it touches (transcribe.chunks_from_cues, joined_pieces): the clips sent change.
+    # lines-14: a stretch the translation has no line over is no song when it is said faster than 0.75 of the film's
+    # translated lines (transcribe.SONG_RATE: Te Karere's news over its captions' ad-break gap). lines-15: a line cut
+    # where a quotation opens starts at the space before its word, so the quote mark (" «) goes with it. lines-16: a
+    # song (a stretch the translation has no line over) is left out only when it closes the film (transcribe.CLOSING_S).
+    # chunks-3: a window the translation marks as sung (♪, or a song style taken out) is transcribed unless it closes
+    # the film, the lines it has no line for there a song (transcribe.closing_songs). capped-1: a transcriber's word
+    # stretched over music or a pause ends 1.0 s and 0.3 s a letter after its start at most (transcribe.capped_words).
+    # lyrics-1: a song style's lyrics in the translation, where the song doesn't close the film, are its lines and
+    # hints (ingest.as_srt closes): the song's audio is transcribed and cut at them. lines-17: a song's first or last
+    # line more than 8 s from the rest of it is no part of it (transcribe.apart)
+    # anchors-1: a translation off the audio in pieces (a broadcast's, timed with its ad breaks in) is put on it by
+    # the words it shares with the transcript before its lines support what is heard, cut the lines or leave a stretch
+    # out as a song (anchors.py); a translation in one piece, or sharing too few words, is as it was
+    "transcribe": "speech-filter-2 chunks-3 lines-17 capped-1 lyrics-1 anchors-1",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese
@@ -75,8 +90,10 @@ ENGINES = {
     # thousands are grouped as its language writes them (Hebrew 5,000, German 5.000: spaced.spell_numbers), in the
     # letters the aligner is given and Korean's romanisation shown. han-1 (here and for supplied subtitles): a Chinese
     # source records the script its lines are in and carries them in the other (layers.py, langs/han.py: OpenCC 1.4.2's
-    # t2s with 著 as the particle 着, or s2tw alone)
-    "align-transcript": "transcriber-timestamps frames-1 words-3 han-1",
+    # t2s with 著 as the particle 着, or s2tw alone). transcriber-timestamps-2: a word the transcriber gave no length
+    # (start == end: ElevenLabs Scribe's particles, Māori's "e", "i") is timed at that instant, and its line with it,
+    # where its line was left untimed (source_timing._timed)
+    "align-transcript": "transcriber-timestamps-2 frames-1 words-3 han-1",
     # after the aligner's model key (and marker), for a transcript with no word times of its own (Lang.times "aligner":
     # Cantonese's, one segment of text a chunk). chunks: each chunk's words aligned inside it, its span the path's
     # bounds, with <star> ends; a word found outside it, or with no letters for the model, put beside its neighbours
@@ -139,8 +156,10 @@ ENGINES = {
     # translation's names and terms are words of the film, but the lines are never rewritten; words-8 as there).
     # Rule 14's extension to 咁 before a verb or opening a clause before 先, 要, 可能, 可以 (han._GAM_VERB, _GAM_OPENS)
     # reaches supplied simplified Cantonese subtitles too, their readings (yue._analysis) and traditional rendering
-    # (layers._han_rendering); not bumped, since no run of that extension is on main. any-1: as for align-chunks
-    "align-subtitles": "shown-5 frames-7 words-8 han-1 letters-1 any-1",
+    # (layers._han_rendering); not bumped, since no run of that extension is on main. any-1: as for align-chunks.
+    # shown-6: a WebVTT file's character references are read as the characters they name (ingest.read_subtitles).
+    # songs-1: a song style's lyrics in the source are its lines where the song doesn't close the film (ingest.as_srt)
+    "align-subtitles": "shown-6 songs-1 frames-7 words-8 han-1 letters-1 any-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
@@ -206,8 +225,14 @@ ENGINES = {
     "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1 copies-3 written-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
-    # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER)
-    "pair": "overlap-3 credits-1",
+    # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER). vtt-1: a WebVTT
+    # translation's character references (&nbsp;, &amp;, &#8212;) are the characters they name, not text
+    # (ingest.read_subtitles). lyrics-1: a song style's lyrics are translation lines where the source has a line
+    # under them (ingest.as_srt, lyrics_without_source): a song the source keeps keeps its translation
+    # anchors-1: a supplied translation off the audio in pieces is put on it by the words it shares with the source
+    # before it is synced to the source's line starts (anchors.retime_translation). after-1: and its lines whose middle
+    # is after the audio's end, once on its timeline, are dropped (sync.drop_after)
+    "pair": "overlap-3 credits-1 vtt-1 lyrics-1 anchors-1 after-1",
     # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
     # lines, nor a line that opens by repeating the one before it). claims: each word is asked which word of the other
     # side it is aligned with, both ways, and the pairs the answers claim are kept (influence.directions, claims.py).

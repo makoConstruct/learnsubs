@@ -416,13 +416,14 @@ def srt_mask(srt: Path, n: int, onsets: bool = False) -> np.ndarray:
     return (onset_mask if onsets else cue_mask)(_dialogue(_load(srt)), n)
 
 
-def _note_map(srt: Path, onsets: bool, m: TimeMap | None, dropped=()) -> None:
+def _note_map(srt: Path, reference: str, m: TimeMap | None, dropped=()) -> None:
     """The trace's sync.map: the segments in subtitle time (ms; null for an open end), each with the map's z (time_map
     has one for the whole map), and the lines the map dropped ({"t0", "t1" in the file's time, "text", "why":
     TimeMap.why_dropped, "at": where the segment holding it puts it, null in none}). Without a move, no segments and
-    no z0: the sync.fit time_map noted just before has the scores it was not moved by."""
+    no z0: the sync.fit time_map noted just before has the scores it was not moved by. reference: what the file was
+    put on ("audio", "source"; "words" for anchors.py's map, from the words the file shares with the source)."""
     ms = lambda t: round(t) if math.isfinite(t) else None
-    trace.note("sync.map", side=srt.stem, reference="source" if onsets else "audio", moved=m is not None,
+    trace.note("sync.map", side=srt.stem, reference=reference, moved=m is not None,
                segments=[{"t0": ms(s.sub_from_ms), "t1": ms(s.sub_to_ms), "lag_s": round(s.lag_ms / 1000, 3),
                           "rate": s.rate, "z": m.z} for s in m.segments] if m else [],
                z0=m.z0 if m else None, dropped=list(dropped))
@@ -431,14 +432,21 @@ def _note_map(srt: Path, onsets: bool, m: TimeMap | None, dropped=()) -> None:
 def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | None:
     """Rewrites srt onto the reference's timeline by its time_map when it is clearly off it: the audio's activity, or
     (onsets) the onset mask of the source a translation goes with, compared with the translation's own onsets and held
-    to ONSET_MIN_Z. Every cue goes through TimeMap.apply (what it drops is removed, and its dialogue traced in
-    sync.map). Returns {"lag": the median shift (s), "rate", "segments": [(from s, to s, rate, lag s)], "z", "z0",
-    "dropped": cues removed, "map"} when it was moved; otherwise the file is untouched."""
+    to ONSET_MIN_Z. Every cue goes through TimeMap.apply (rewrite). Returns rewrite's account when it was moved;
+    otherwise the file is untouched."""
     subs = _load(srt)
     m = time_map(reference, _dialogue(subs), onsets)
     if m is None:
-        _note_map(srt, onsets, m)
+        _note_map(srt, "source" if onsets else "audio", m)
         return None
+    return rewrite(srt, subs, m, "source" if onsets else "audio")
+
+
+def rewrite(srt: Path, subs, m: TimeMap, reference: str) -> dict:
+    """srt (its subtitles `subs`, as _load read them) rewritten through the map: every cue goes through TimeMap.apply
+    (what it drops is removed, and its dialogue traced in sync.map, with the `reference` it was put on). Returns {"lag":
+    the median shift (s), "rate", "segments": [(from s, to s, rate, lag s)], "z", "z0", "dropped": cues removed,
+    "map"}."""
     dialogue, kept, shifts, lines = itertools.count(), [], [], []  # time_map's cue indices: the dialogue cues in order
     for e in subs:
         index = next(dialogue) if _is_dialogue(e) else None
@@ -450,9 +458,38 @@ def sync_srt(srt: Path, reference: np.ndarray, onsets: bool = False) -> dict | N
         elif index is not None:
             lines.append({"t0": e.start, "t1": e.end, "text": e.plaintext, "why": m.why_dropped(e.start, e.end, index),
                           "at": m._mapped(e.start, e.end)})
-    _note_map(srt, onsets, m, lines)
+    _note_map(srt, reference, m, lines)
     dropped, subs.events = len(subs) - len(kept), kept
     subs.save(str(srt), format_="srt")
     return {"lag": round(float(np.median(shifts)) / 1000, 3) if shifts else 0.0, "rate": m.segments[0].rate,
             "segments": [(s.sub_from_ms / 1000, s.sub_to_ms / 1000, s.rate, s.lag_ms / 1000) for s in m.segments],
             "z": m.z, "z0": m.z0, "dropped": dropped, "map": m}
+
+
+# A translation with more of its lines than this after the audio's end, once on its timeline, doesn't fit the audio
+# (the check translation.after_audio): none of the corpus's in-sync translations has one, and Te Karere's captions,
+# timed with the broadcast's ad breaks in, had 54 (unmoved). Two leave room for a credit or two after the film.
+MAX_AFTER = 2
+
+
+def drop_after(srt: Path, end_s: float) -> int:
+    """srt (a translation on the audio's timeline) without the dialogue lines whose middle is at or after the audio's
+    end (end_s; 0 for an audio of unknown length, when none is), as TimeMap.why_dropped drops a line mostly before its
+    start: each traced (sync.after), and the check translation.after_audio (how many, at most MAX_AFTER). Returns how
+    many; the file is rewritten only when there is one."""
+    if not end_s:
+        return 0
+    subs, end = _load(srt), end_s * 1000
+    after = [e for e in subs if _is_dialogue(e) and e.start + e.end >= 2 * end]
+    clock = f"{int(end_s // 60)}:{end_s % 60:04.1f}"
+    for e in after:
+        trace.note("sync.after", side=srt.stem, t0=e.start, t1=e.end, text=e.plaintext,
+                   why=f"after the audio's end ({clock})")
+    trace.note("check", name="translation.after_audio", value=len(after), op="<=", threshold=MAX_AFTER,
+               **{"pass": len(after) <= MAX_AFTER})
+    if after:
+        gone = set(map(id, after))
+        subs.events = [e for e in subs if id(e) not in gone]
+        subs.save(str(srt), format_="srt")
+        print(f"{srt.stem}: {len(after)} line{'s' * (len(after) != 1)} after the audio's end ({clock}) dropped")
+    return len(after)

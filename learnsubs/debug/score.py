@@ -358,6 +358,17 @@ def invariants(r: Reading, c: dict) -> list[dict]:
     say("no overlap alignment made",
         [f"{v} {clock(x['t0'])} over the next by {x['by_ms']} ms: {x['text']}  |  {x['next']}"
          for v, s in c["sources"].items() for x in s["detail"]["overlaps_made"]])
+    after, told = [], False
+    for v in r.variants:
+        if (end := audio_ms(r, v)) is None:
+            continue
+        told = True
+        for t in TRANSLATIONS:
+            for u in r.units(v, t):
+                if u["t0"] >= end:
+                    after.append(f"{v}/{t} {clock(u['t0'])} (the audio ends at {clock(end)}): "
+                                 + " | ".join(query.english_at(r, v, u["t0"], u["t1"])))
+    say("no translation unit after the audio's end", after, None if told else "not told: no audio in the job")
     if all(v in c["sources"] for v in ("subtitles", "transcript")):
         said = [i for i in r.items("subtitles.src.lines") if not sung(i["text"])]  # a lyric line is no dialogue
         lost = []
@@ -372,6 +383,17 @@ def invariants(r: Reading, c: dict) -> list[dict]:
     else:
         say("no song line dropped over a subtitle's dialogue line", [], "not told: the run isn't of both sources")
     return out
+
+
+def audio_ms(r: Reading, v: str) -> int | None:
+    """The length of variant v's audio (ms): its job directory's src_full.wav (16 kHz PCM), read by the standard
+    library; None without one."""
+    import wave
+    try:
+        with wave.open(str(r.job_dir / v / "src_full.wav")) as w:
+            return round(w.getnframes() * 1000 / w.getframerate())
+    except (OSError, EOFError, wave.Error):
+        return None
 
 
 # Against another job.
@@ -447,6 +469,7 @@ MEASURES = {
     "check.alignment.local_fit": ("higher", 0.05, 0),  # the least share of 40 lines in a row that fit their shift
     "check.alignment.before_cue": ("lower", 0.02, 0),  # lines first found before their cue: mostly wrong when checked
     "check.coverage": ("higher", 0.02, 0),  # the translation's lines over the source's
+    "check.translation.after_audio": ("lower", 0, 0),  # its lines after the audio's end, dropped (sync.drop_after)
     "check.unit.longest_s": ("lower", 1.0, 0),
     # A transcript's longest line as published, framed by its words (source_timing.asr_section): the lines its
     # source's longest_s measures, so it repeats that number (to rounding). Until 2026-11-24 a job noted

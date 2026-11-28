@@ -1,6 +1,6 @@
 /** Text subtitle tracks of Matroska (MKV/WebM) files, read in chunks so multi-GB files never sit in memory. */
 
-import { assText, canon, type SubCue } from './parse';
+import { assText, canon, vttPayload, type SubCue } from './parse';
 
 export interface MkvSubTrack {
 	number: number;
@@ -20,7 +20,10 @@ const EBML = 0x1a45dfa3, SEGMENT = 0x18538067, SEEKHEAD = 0x114d9b74, INFO = 0x1
 const CLUSTER = 0x1f43b675, TIMESTAMP = 0xe7, SIMPLEBLOCK = 0xa3, BLOCKGROUP = 0xa0, BLOCK = 0xa1, DURATION = 0x9b;
 // legal children of an unknown-size Cluster (anything else ends it)
 const IN_CLUSTER = new Set([TIMESTAMP, SIMPLEBLOCK, BLOCKGROUP, 0xa7, 0xab, 0xaf, 0x5854, 0xec, 0xbf]);
-const TEXT = /^S_TEXT\/(UTF8|ASS|SSA)$/;
+/** The text codecs read: SRT, ASS, SSA and WebVTT (Matroska's S_TEXT/WEBVTT, its block the cue's payload; WebM's
+ * D_WEBVTT/SUBTITLES or CAPTIONS, its block the cue's identifier and settings lines, then the payload). */
+export const TEXT = /^(S_TEXT\/(UTF8|ASS|SSA|WEBVTT)|D_WEBVTT\/(SUBTITLES|CAPTIONS))$/;
+const VTT = /WEBVTT/;
 const CHUNK = 16 << 20;
 
 /** EBML variable-length int at p: [value, length], or null if invalid or past the end. IDs keep their marker
@@ -234,9 +237,12 @@ function closeEnds(cues: (SubCue & { end: number })[]) {
 	});
 }
 
-function toSrt(blocks: Raw[], ms: (t: number) => number) {
+/** SRT cues from SRT blocks, or from WebVTT ones (codec), each payload as SRT text (vttPayload). */
+function toSrt(blocks: Raw[], ms: (t: number) => number, codec = 'S_TEXT/UTF8') {
 	const cues = blocks.map((b) => {
-		const raw = utf8.decode(b.data).replace(/\r/g, '').replace(/\n+$/, '');
+		let raw = utf8.decode(b.data).replace(/\r/g, '').replace(/\n+$/, '');
+		if (codec.startsWith('D_WEBVTT/')) raw = raw.split('\n').slice(2).join('\n');
+		if (VTT.test(codec)) raw = vttPayload(raw);
 		return { start: ms(b.time), end: b.dur === undefined ? -1 : ms(b.time + b.dur), raw, text: canon(raw) };
 	});
 	cues.sort((a, b) => a.start - b.start);
@@ -288,7 +294,7 @@ export async function mkvSubtitles(
 	const ms = (t: number) => Math.round((t * head.scale) / 1e6);
 	for (const t of text) {
 		const mine = blocks.filter((b) => b.track === t.number);
-		out.set(t.number, t.codec === 'S_TEXT/UTF8' ? toSrt(mine, ms) : toAss(mine, ms, t.priv, t.codec === 'S_TEXT/SSA'));
+		out.set(t.number, t.codec === 'S_TEXT/UTF8' || VTT.test(t.codec) ? toSrt(mine, ms, t.codec) : toAss(mine, ms, t.priv, t.codec === 'S_TEXT/SSA'));
 	}
 	onProgress?.(1);
 	return out;

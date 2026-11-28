@@ -315,7 +315,7 @@ class SourceScriptTest(unittest.TestCase):
         def fetch(url, path, limit=None):
             path.write_text("x")
 
-        def as_srt(path, out, lang=None, other=None):
+        def as_srt(path, out, lang=None, other=None, **songs):
             srt(out, TRADITIONAL)
             return []
 
@@ -377,7 +377,7 @@ class SourceScriptTest(unittest.TestCase):
         rebuilt the source with."""
         published, scripts = [], []
 
-        def as_srt(path, out, lang=None, other=None):
+        def as_srt(path, out, lang=None, other=None, **songs):
             srt(out, lines)
             return []
 
@@ -495,7 +495,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
             (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0.0, "end": 2.0, "text": "".join(
                 CANTONESE)}], "words": [], "model": lang.transcriber}, ensure_ascii=False))
 
-        def as_srt(path, out_path, lang=None, other=None):
+        def as_srt(path, out_path, lang=None, other=None, **songs):
             srt(out_path, CANTONESE)
             return []
 
@@ -584,7 +584,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.transcribed, [{}])
         self.assertEqual([name for name, _ in made.timed], ["asr_section"])
         [source] = [e for e in made.events if e["type"] == "source"]
-        self.assertEqual(source["engine"]["align"], "transcriber-timestamps frames-1 words-3 han-1")
+        self.assertEqual(source["engine"]["align"], "transcriber-timestamps-2 frames-1 words-3 han-1")
         self.assertEqual([kind for kind, _ in made.spent if kind == "align"], [])
         self.assertEqual(made.checked, [])
 
@@ -595,7 +595,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.checked, [2])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "subtitles")
-        self.assertEqual(source["engine"]["align"], "omniasr-300m-v2 shown-5 frames-7 words-8 han-1 letters-1 any-1")
+        self.assertEqual(source["engine"]["align"], "omniasr-300m-v2 shown-6 songs-1 frames-7 words-8 han-1 letters-1 any-1")
 
     def test_what_the_film_s_own_words_cost_is_spent_as_readings(self):
         """vocab.film's requests (a Cantonese film's names and guessed words) are reported as `readings` spend, as

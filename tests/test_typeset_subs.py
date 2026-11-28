@@ -276,5 +276,99 @@ class ByteOrderMarkTests(unittest.TestCase):
         self.assertEqual([e.text for e in pysubs2.SSAFile.from_string(self.convert(srt(*lines)))], lines)
 
 
+# Link Click S01E02's English subtitles (Bilibili, 23:04): its opening's lyrics after the cold open, its insert song
+# in two layers (fill and shadow) over a scene, one lyric under "This one...", and its ending, 9 s before the end.
+LINK_CLICK = (event(52_740, 52_740, "Opening Dive Back In Time", "{OP}")
+              + event(53_910, 56_410, "Opening Dive Back In Time", "{\\fad(200,200)\\blur1}It didn’t take too long to realize")
+              + event(56_410, 59_460, "Opening Dive Back In Time",
+                      "{\\fad(200,200)\\blur1}Something has changed in the back of my mind")
+              + event(59_460, 60_790, "Opening Dive Back In Time", "{\\fad(200,432)\\blur1}Your eyes")
+              + "".join(event(a, b, "Insert Song 02", f"{{\\pos(1700,90)\\blur0.5{tag}}}{text}")
+                        for a, b, text in [(1_142_330, 1_146_290, "Someone's always there, waiting in the light"),
+                                           (1_147_960, 1_151_000, "whenever you want to lean out,"),
+                                           (1_151_250, 1_155_760, "Out into that open window,")]
+                        for tag in ("\\c&H9D9D9D&", "\\bord0"))
+              + event(1_153_420, 1_154_900, "Default", "This one...")
+              + "".join(event(1_308_100 + 5000 * i, 1_312_600 + 5000 * i, "Ending OverThink", f"Overthink {i}")
+                        for i in range(14))
+              + "".join(event(100_000 + 50_000 * i, 102_000 + 50_000 * i, "Default", f"line {i}") for i in range(20)))
+LINK_CLICK_S = 1384.3
+
+
+class KeptSongTest(unittest.TestCase):
+    """A song style's lyrics are taken out only where the song closes the film (ingest.as_srt `closes`): the owner's
+    decision of 2026-11-28, a song anywhere else kept, its translation with it."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        (self.dir / "tr.subs").write_text(HEADER.replace(
+            "Style: Default,", "".join(f"Style: {s},Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,"
+                                       f"100,0,0,1,2,1,2,10,10,18,0\n" for s in
+                                       ("Opening Dive Back In Time", "Insert Song 02", "Ending OverThink"))
+            + "Style: Default,"), encoding="utf-8")
+        with (self.dir / "tr.subs").open("a", encoding="utf-8") as f:
+            f.write(LINK_CLICK)
+
+    def read(self, **kw):
+        with contextlib.redirect_stdout(io.StringIO()):
+            songs = ingest.as_srt(self.dir / "tr.subs", self.dir / "tr.srt", **kw)
+        return songs, [(e.start, e.text) for e in pysubs2.load(str(self.dir / "tr.srt")) if not e.text.startswith("line")]
+
+    def test_without_the_films_length_every_song_is_taken_out_as_before(self):
+        songs, lines = self.read()
+        self.assertEqual(lines, [(1_153_420, "This one...")])
+        self.assertEqual(len(songs), 3)
+
+    def test_the_songs_that_dont_close_the_film_keep_their_lyrics_once_and_not_over_dialogue(self):
+        kept = []
+        songs, lines = self.read(closes=lambda w: LINK_CLICK_S - w[1] / 1000 <= 60, kept_songs=kept)
+        self.assertEqual(lines, [(53_910, "It didn’t take too long to realize"),
+                                 (56_410, "Something has changed in the back of my mind"), (59_460, "Your eyes"),
+                                 (1_142_330, "Someone's always there, waiting in the light"),
+                                 (1_147_960, "whenever you want to lean out,"), (1_153_420, "This one...")])
+        self.assertEqual(songs, [[1_308_100, 1_377_600]])  # the ending, 6 s before the end: taken out
+        self.assertEqual(kept, [[52_740, 60_790], [1_142_330, 1_155_760]])
+
+    def test_a_song_in_two_styles_keeps_no_lyrics(self):
+        """EMBER's OP in romaji and English: which is the translation's can't be told."""
+        events = "".join(event(16_000 + 7000 * i, 22_000 + 7000 * i, f"OP02_{s}", f"{s} {i}")
+                         for s in ("Romaji", "English") for i in range(9))
+        events += "".join(event(100_000 + 50_000 * i, 102_000 + 50_000 * i, "Default", f"line {i}") for i in range(20))
+        (self.dir / "tr.subs").write_text(HEADER + events, encoding="utf-8")
+        songs, lines = self.read(closes=lambda w: False)
+        self.assertEqual((songs, lines), ([], []))
+
+    def test_a_sources_song_style_follows_the_same_rule(self):
+        """The same file read as a film's source (its opening sung in English): the opening stays a line of the source,
+        the ending goes."""
+        from learnsubs import langs
+        src = self.dir / "src.subs"
+        src.write_text((self.dir / "tr.subs").read_text(encoding="utf-8"), encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            songs = ingest.as_srt(src, self.dir / "src.srt", lang=langs.get("en"),
+                                  closes=lambda w: LINK_CLICK_S - w[1] / 1000 <= 60)
+        texts = [e.text for e in pysubs2.load(str(self.dir / "src.srt"))]
+        self.assertIn("It didn’t take too long to realize", texts)
+        self.assertFalse(any(t.startswith("Overthink") for t in texts))
+        self.assertEqual(songs, [[1_308_100, 1_377_600]])
+
+    def test_a_kept_songs_lyrics_the_source_has_no_line_under_are_taken_out(self):
+        """Link Click's Chinese subtitles leave its songs out: the translation's lyrics would be units with no
+        source. Where a transcript has the song, they stay."""
+        kept = []
+        with contextlib.redirect_stdout(io.StringIO()):
+            ingest.as_srt(self.dir / "tr.subs", self.dir / "tr.srt", closes=lambda w: False, kept_songs=kept)
+        src = pysubs2.SSAFile()
+        src.append(pysubs2.SSAEvent(start=56_500, end=59_000, text="变了"))  # a line heard under the second lyric
+        src.save(str(self.dir / "src.srt"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ingest.lyrics_without_source(self.dir / "tr.srt", self.dir / "src.srt", kept)
+        lyrics = [e.text for e in pysubs2.load(str(self.dir / "tr.srt"))
+                  if not e.text.startswith("line") and e.text != "This one..."]
+        self.assertEqual(lyrics, ["Something has changed in the back of my mind"])
+
+
 if __name__ == "__main__":
     unittest.main()
