@@ -300,3 +300,112 @@ class TranscriptSrtTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Common Thai news words (written for these tests; my Thai is limited, but each is a dictionary word): government,
+# police, protesters, parliament, prime minister, school, hospital, the people, economy, law, election, flood, Bangkok,
+# Chiang Mai, soldiers, students, teacher, price, oil, rice, farmers, road, train, airport, tourism, vaccine, doctor,
+# fire, market, bank, tax, budget, meeting, minister, station, border, river, sea, mountain, weather, football, sport,
+# song, film, book, university, company, employees, wage, union, electricity, temple, festival, car, motorcycle,
+# accident, village, factory, fisherman, forest.
+THAI_WORDS = ("รัฐบาล ตำรวจ ผู้ประท้วง รัฐสภา นายกรัฐมนตรี โรงเรียน โรงพยาบาล ประชาชน เศรษฐกิจ กฎหมาย การเลือกตั้ง "
+              "น้ำท่วม กรุงเทพ เชียงใหม่ ทหาร นักเรียน ครู ราคา น้ำมัน ข้าว ชาวนา ถนน รถไฟ สนามบิน ท่องเที่ยว วัคซีน หมอ "
+              "ไฟไหม้ ตลาด ธนาคาร ภาษี งบประมาณ ประชุม รัฐมนตรี สถานี ชายแดน แม่น้ำ ทะเล ภูเขา อากาศ ฟุตบอล กีฬา เพลง "
+              "ภาพยนตร์ หนังสือ มหาวิทยาลัย บริษัท พนักงาน ค่าแรง สหภาพ ไฟฟ้า วัด เทศกาล รถยนต์ มอเตอร์ไซค์ อุบัติเหตุ "
+              "หมู่บ้าน โรงงาน ชาวประมง ป่า").split()
+
+
+# Twenty more, for a second text that shares no word with the first: cat, dog, fish, chicken, pig, money, gold, city,
+# country, world, star, boat, elephant, horse, cow, tiger, bird, bee, banana, mango.
+MORE_THAI = "แมว หมา ปลา ไก่ หมู เงิน ทอง เมือง ประเทศ โลก ดาว เรือ ช้าง ม้า วัว เสือ นก ผึ้ง กล้วย มะม่วง".split()
+
+
+def vocabularies():
+    """THAI_WORDS and MORE_THAI in two lists whose words share no token (ICU cuts some compounds: ผู้ประท้วง
+    "protesters" is ผู้ + ประท้วง, "person" + "protest"), so that two texts made from them share nothing."""
+    first, second, mine, theirs = [], [], set(), set()
+    for k, word in enumerate(THAI_WORDS + MORE_THAI):
+        got = set(retime.tokens(word))
+        for words, own, other in ((first, mine, theirs), (second, theirs, mine))[::1 if k % 2 == 0 else -1]:
+            if not got & other:
+                words.append(word)
+                own |= got
+                break
+    return first, second
+
+
+def thai(n, seed, words):
+    """n made-up Thai lines, each three of `words`: as a caption (joined by "and", "at", no spaces, as Thai is
+    written) and as a gloss of the same speech in another order with other small words ("of", "in")."""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        a, b, c = rng.choice(words, 3, replace=False)
+        out.append((f"{a}และ{b}ที่{c}", f"{c}ของ{a}ใน{b}"))
+    return out
+
+
+class TokensTest(unittest.TestCase):
+    def test_spaced_chinese_japanese_and_korean_lines_are_cut_as_before(self):
+        nfd = lambda s: __import__("unicodedata").normalize("NFD", s)
+        self.assertEqual(retime.tokens("Wellington's 2022 café—Ngāti Toa"), ["welli", "2022", "cafe", "ngati"])
+        self.assertEqual(retime.tokens("我们明天去北京开会"), ["我们", "们明", "明天", "天去", "去北", "北京", "京开", "开会"])
+        self.assertEqual(retime.tokens("きょうはいいてんきですね")[:3], ["きょ", "ょう", "うは"])
+        for line in ("학교에 갔다", "학교는 크다", "학교를 봤다"):  # "went to school", "the school is big", "saw the school"
+            self.assertEqual(retime.tokens(line)[0], nfd("학교"))
+
+    def test_thai_is_cut_into_its_words(self):
+        """"Yesterday protesters gathered in front of parliament", two ways: written without spaces, it was one token a
+        line, cut to STEM letters, and the two shared nothing."""
+        a = retime.tokens("เมื่อวานนี้ผู้ประท้วงรวมตัวกันหน้ารัฐสภา")
+        b = retime.tokens("ผู้ประท้วงชุมนุมกันที่หน้ารัฐสภาเมื่อวาน")
+        self.assertGreaterEqual(len(set(a) & set(b)), 3, (a, b))
+        for line in (a, b):  # "protest" (of ผู้ประท้วง, "protesters") and "parliament", whole: no STEM cut
+            self.assertIn(retime._base("ประท้วง"), line)
+            self.assertIn(retime._base("รัฐสภา"), line)
+
+    def test_a_mixed_thai_line_keeps_its_latin_words_and_numbers(self):
+        self.assertEqual(retime.tokens("ผมไป Bangkok 25 ครั้ง")[-3:], ["bangk", "25", retime.fold("ครั้ง")])
+
+    def test_indic_words_keep_their_vowel_signs_together(self):
+        """"Meeting of the government and police in front of parliament" (Hindi): the vowel signs that are spacing marks
+        (ा ि) cut every word into pieces, so it gave no token. Now parliament, in front, government, police and meeting
+        are words; of, and (की, के, और) are too short to count."""
+        got = retime.tokens("संसद के सामने सरकार और पुलिस की बैठक")
+        self.assertEqual(len(got), 5, got)
+        for short in ("के", "और", "की"):
+            self.assertNotIn(retime.fold(short), got)
+
+    def test_lao_and_khmer_share_words(self):
+        """Lao and Khmer: "parliament" in two lines. ICU cuts these less consistently than Thai (ມື້ວານນີ້ "yesterday" is
+        one word, ມື້ວານ two), so this asks only that something is shared."""
+        lao = retime.tokens("ສະພາແຫ່ງຊາດປະຊຸມມື້ວານນີ້"), retime.tokens("ມື້ວານສະພາແຫ່ງຊາດໄດ້ປະຊຸມ")
+        khmer = retime.tokens("រដ្ឋសភាបានប្រជុំកាលពីម្សិលមិញ"), retime.tokens("កាលពីម្សិលមិញ រដ្ឋសភាបានប្រជុំ")
+        for a, b in (lao, khmer):
+            self.assertTrue(set(a) & set(b), (a, b))
+
+
+class ThaiTest(unittest.TestCase):
+    def test_a_late_stretch_of_thai_captions_moves_back_and_the_rest_stays(self):
+        """60 made-up Thai captions 5 s apart and the gloss of the same speech; captions 15 to 44 are 4 s late. That
+        stretch moves back 4 s, within 1 s; the others don't move."""
+        pairs = thai(60, 7, vocabularies()[0])
+        lines = [(5.0 * i, 5.0 * i + 4, g) for i, (_, g) in enumerate(pairs)]
+        cues = [(5.0 * i + (4 if 15 <= i < 45 else 0), 5.0 * i + 4 + (4 if 15 <= i < 45 else 0), c)
+                for i, (c, _) in enumerate(pairs)]
+        off, _ = retime.offsets(cues, lines)
+        self.assertTrue(np.all(np.abs(off[20:40] - 4) <= 1), off[15:45])
+        self.assertFalse(np.any(off[:10]), off[:15])
+        self.assertFalse(np.any(off[50:]), off[45:])
+
+    def test_thai_captions_in_sync_and_another_texts_gloss_move_nothing(self):
+        """The same captions in sync with their gloss, and against the gloss of a text sharing no word with them."""
+        first, second = vocabularies()
+        self.assertGreaterEqual(min(len(first), len(second)), 35)
+        pairs = thai(60, 7, first)
+        cues = [(5.0 * i, 5.0 * i + 4, c) for i, (c, _) in enumerate(pairs)]
+        own = [(5.0 * i, 5.0 * i + 4, g) for i, (_, g) in enumerate(pairs)]
+        other = [(5.0 * i, 5.0 * i + 4, g) for i, (_, g) in enumerate(thai(60, 8, second))]
+        for lines in (own, other):
+            off, _ = retime.offsets(cues, lines)
+            self.assertFalse(np.any(off))

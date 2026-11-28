@@ -13,7 +13,8 @@ across, 28 of its units ran over 10 s.
 What tells where a caption belongs is what it says. The transcript's own sentences, cut without the translation
 (sentences), are glossed into the translation's language (gloss.gloss_srt: one more pass of the gloss model, under its
 cache), and the captions are aligned with those lines in order (beads): a group of one to MAX_GROUP captions with a group
-of one to MAX_GROUP lines, by the words they share (tokens: folded, cut to STEM letters, a word in more than STOP_SHARE
+of one to MAX_GROUP lines, by the words they share (tokens: folded, cut to STEM letters; Chinese and kana by pairs, Thai,
+Lao, Khmer and Burmese by their ICU words, Indic words whole with their vowel signs; a word in more than STOP_SHARE
 of the captions counting for nothing, a rarer one for more), less a cost for each line in a group past one and for
 groups of unlike lengths; a caption or a line may go unmatched. A matched group's captions are laid over its lines,
 first start to first start and last end to last end, and each caption measured by where its start falls
@@ -99,24 +100,78 @@ def fold(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
 
 
-EAST = r"぀-ヿ㐀-鿿豈-﫿"
+# Scripts cut otherwise than at spaces. EAST, Chinese characters and kana: by pairs, most Chinese words being two
+# characters. UNSPACED, Thai, Lao, Khmer and Burmese, written without spaces between words: into words by ICU (as
+# text.tokenize_tr cuts them), before folding (ICU cuts folded Thai into nonsense), each a token whole when it has
+# MIN_UNSPACED base letters or more: their content words are short (หน้า "front", วาน "yesterday" have 3 and 2), and
+# STOP_SHARE takes their particles. On 12 Thai news sentences written two ways (a hand-made check, 2026-11-28; no film
+# of the corpus has a translation in these scripts, so no threshold here was tried on real captions), words of 2 letters
+# or more matched every sentence with its other way (shared weight 9.9 to 12.4 a pair, the best wrong pair 3.9), of 4 or
+# more only 11 of 12; character pairs matched too but gave 25 tokens a line, a weight past GROUP_WEIGHT and wrong pairs
+# up to 11.7. ICU cuts Lao and Khmer less consistently than Thai (ມື້ວານນີ້ "yesterday" whole in one line, ມື້ວານ in
+# another), so they match less. INDIC, the scripts of India and Sri Lanka, keep their words whole: a word is taken with
+# its vowel signs (spacing marks, Mc, at which the word pattern alone cut it: संसद "parliament" and पुलिस "police" were
+# lost, a Hindi line of 8 words gave no token) and counted by its base letters, MIN_INDIC or more, under which are its
+# particles (की, के, को "of, to").
+EAST = "぀-ヿ㐀-鿿豈-﫿"
+UNSPACED = "฀-໿က-႟ក-៿᧠-᧿ꧠ-꧿ꩠ-ꩿ"
+INDIC = "ऀ-෿"
+MIN_UNSPACED, MIN_INDIC = 2, 3
+
+
+def _words(text: str) -> list[str]:
+    """Runs of letters, digits and the marks that go with them (any combining mark: Thai, Indic and Burmese vowel signs
+    are marks, some of them spacing), unfolded."""
+    out, word = [], []
+    for ch in text:
+        if (ch.isalnum() and ch != "_") or (word and unicodedata.category(ch).startswith("M")):
+            word.append(ch)
+        elif word:
+            out.append("".join(word))
+            word = []
+    if word:
+        out.append("".join(word))
+    return out
+
+
+def _base(word: str) -> str:
+    """A word folded (no case or accents) and without its marks, spacing ones too: what is counted and compared."""
+    return "".join(c for c in unicodedata.normalize("NFD", word.lower()) if not unicodedata.category(c).startswith("M"))
+
+
+def _icu_words(run: str) -> list[str]:
+    from icu4py.breakers import WordBreaker  # as text._icu_words; in the pipeline's image
+    return [w for w in WordBreaker(run, "th") if any(c.isalnum() for c in w)]  # ICU cuts by script, whatever language
 
 
 def tokens(text: str) -> list[str]:
-    """The tokens of a line (a caption or a gloss), in order: its words of MIN_LETTERS or more cut to STEM, its runs of
-    Chinese characters and kana by their pairs, its numbers of two digits or more; markup and line breaks aside."""
+    """The tokens of a line (a caption or a gloss), in order: its words of MIN_LETTERS or more, folded, cut to STEM; its
+    runs of Chinese characters and kana by their pairs; its Thai, Lao, Khmer and Burmese words (cut by ICU) whole, of
+    MIN_UNSPACED letters or more; its Indic words of MIN_INDIC base letters or more, cut to STEM; its numbers of two
+    digits or more; markup and line breaks aside."""
     text = re.sub(r"\{[^}]*\}|<[^>]*>", " ", text).replace("\\N", " ")
     out = []
-    for m in re.finditer(r"[^\W_]+", fold(text)):
-        w = m.group(0)
-        if re.search(f"[{EAST}]", w):
-            for run in re.findall(f"[{EAST}]+", w):
-                out += [run[i:i + 2] for i in range(len(run) - 1)]
-        elif w.isdigit():
-            out += [w] if len(w) >= 2 else []
-        elif len(w) >= MIN_LETTERS:
-            out.append(w[:STEM])
+    for raw in _words(text):
+        if re.search(f"[{UNSPACED}]", raw):
+            for word in _icu_words(raw):
+                w = _base(word)
+                if re.search(f"[{UNSPACED}]", word):
+                    out += [w] if len(w) >= MIN_UNSPACED else []
+                else:
+                    out += _token(w)
+            continue
+        out += _token(_base(raw), MIN_INDIC if re.search(f"[{INDIC}]", raw) else MIN_LETTERS)
     return out
+
+
+def _token(w: str, least: int = MIN_LETTERS) -> list[str]:
+    """A folded word's tokens: Chinese characters and kana by pairs, a number of two digits or more, a word of `least`
+    letters or more cut to STEM."""
+    if re.search(f"[{EAST}]", w):
+        return [run[i:i + 2] for run in re.findall(f"[{EAST}]+", w) for i in range(len(run) - 1)]
+    if w.isdigit():
+        return [w] if len(w) >= 2 else []
+    return [w[:STEM]] if len(w) >= least else []
 
 
 def weights(cues) -> dict[str, float]:
