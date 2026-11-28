@@ -70,8 +70,10 @@ ENGINES = {
     # line more than 8 s from the rest of it is no part of it (transcribe.apart)
     # anchors-1: a translation off the audio in pieces (a broadcast's, timed with its ad breaks in) is put on it by
     # the words it shares with the transcript before its lines support what is heard, cut the lines or leave a stretch
-    # out as a song (anchors.py); a translation in one piece, or sharing too few words, is as it was
-    "transcribe": "speech-filter-2 chunks-3 lines-17 capped-1 lyrics-1 anchors-1",
+    # out as a song (anchors.py); a translation in one piece, or sharing too few words, is as it was. retime-1: then
+    # each of its captions is put on the speech it translates, by a gloss of the transcript's own sentences in the
+    # translation's language (retime.py: one more gloss, paid), before it supports or cuts; one in sync is as it was
+    "transcribe": "speech-filter-2 chunks-3 lines-17 capped-1 lyrics-1 anchors-1 retime-1",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese
@@ -231,8 +233,10 @@ ENGINES = {
     # under them (ingest.as_srt, lyrics_without_source): a song the source keeps keeps its translation
     # anchors-1: a supplied translation off the audio in pieces is put on it by the words it shares with the source
     # before it is synced to the source's line starts (anchors.retime_translation). after-1: and its lines whose middle
-    # is after the audio's end, once on its timeline, are dropped (sync.drop_after)
-    "pair": "overlap-3 credits-1 vtt-1 lyrics-1 anchors-1 after-1",
+    # is after the audio's end, once on its timeline, are dropped (sync.drop_after). retime-1: a transcript's supplied
+    # translation has each caption put on the speech it translates by the gloss step 1 made of the transcript's
+    # sentences, before it is synced and paired (retime.retime_translation)
+    "pair": "overlap-3 credits-1 vtt-1 lyrics-1 anchors-1 after-1 retime-1",
     # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
     # lines, nor a line that opens by repeating the one before it). claims: each word is asked which word of the other
     # side it is aligned with, both ways, and the pairs the answers claim are kept (influence.directions, claims.py).

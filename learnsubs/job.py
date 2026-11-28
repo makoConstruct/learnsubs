@@ -610,8 +610,11 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
                 from .align import make_aligner
                 timed["aligner"] = aligner = aligner if aligner is not None else make_aligner(lang, remote=True)
             try:
+                # the translation's captions put on the speech they translate by a gloss of the transcript's own
+                # sentences in its language (retime.py), whose cost is the gloss's
                 transcript_srt(d, lang, songs=songs, spend=lambda usd: rep.spend("transcribe", usd, generated=True),
-                               **timed)
+                               tr_language=job_languages(job)[1] if tr_songs is not None else None,
+                               gloss_spend=lambda usd: rep.spend("gloss", usd, generated=True), **timed)
             finally:
                 if timed:
                     rep.spend("align", aligner.gpu_seconds * aligner.usd_per_s)  # the CTC app's GPU, for the remote calls
@@ -702,12 +705,13 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     that is the rebuild step 1 made before uploading it). Then, a stage at a time for all of them, subtitles first: the
     subtitles (d/tr.subs, fetched if step 1 didn't) are read (Chinese ones in the script their lines are in, which
     their word glosses are asked for in: langs.translation), put on the audio piece by piece by the words they share
-    with the source where they are off it in pieces (anchors.retime_translation), synced to the source's line starts
-    (ingest.sync_translation), less their lines after the audio's end (sync.drop_after), and checked against the
-    source, and the gloss is written; each is paired with the source, in a directory of its own (the subtitles moved
-    with the source's shifts or left as they are, whichever fits its spoken lines: pair.choose_placement); their
-    influences are scored together, and once a translation's are, its word glosses are made (word_glosses); each
-    layer is written, the subtitles' with the signs of their file moved as their lines were and a Chinese one with its
+    with the source where they are off it in pieces (anchors.retime_translation), a transcript's caption by caption on
+    the speech they translate by the gloss step 1 made of its sentences (retime.retime_translation), synced to the
+    source's line starts (ingest.sync_translation), less their lines after the audio's end (sync.drop_after), and
+    checked against the source, and the gloss is written; each is paired with the source, in a directory of its own
+    (the subtitles moved with the source's shifts or left as they are, whichever fits its spoken lines:
+    pair.choose_placement); their influences are scored together, and once a translation's are, its word glosses are
+    made (word_glosses); each layer is written, the subtitles' with the signs of their file moved as their lines were and a Chinese one with its
     script and its lines in the other (layers.translation_layer), then uploaded and reported.
 
     A translation that fails at any point is reported, alone, in a `skipped` event (with the `code` of a Refused), and
@@ -719,7 +723,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     found from its lines again; a layer that records none, made before scripts were, is read as it always was."""
     import pysubs2
 
-    from . import langs, wordgloss
+    from . import langs, retime, wordgloss
     from .anchors import audio_seconds, retime_translation, then
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
@@ -794,12 +798,15 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
                 # Off the audio in pieces (a broadcast's, its ad breaks in its timing): put on it by the words it
                 # shares with the source, before its line starts are compared with the source's
                 anchored = retime_translation(root / "tr.srt", root / "src_aligned.json", d / "src_full.wav")
+                # A transcript's: each caption on the speech it translates, as step 1 put the evidence's (retime.py,
+                # by the gloss step 1 left in d), before its starts are compared with the lines cut at them
+                cued = retime.retime_translation(root / "tr.srt", d)
                 synced = sync_translation(root / "tr.srt", root / "src.srt")
-                time_map = then(anchored, synced)
+                time_map = then(then(anchored, cued), synced)
                 # What is still after the audio's end once on its timeline is shown over nothing
                 drop_after(root / "tr.srt", audio_seconds(d / "src_full.wav"))
-                windows = sung  # the song windows follow the translation through both moves
-                for moved in (anchored, synced):
+                windows = sung  # the song windows follow the translation through each move
+                for moved in (anchored, cued, synced):
                     if moved:
                         windows = moved_windows(moved, windows)
                 lyrics_without_source(root / "tr.srt", root / "src.srt", windows)

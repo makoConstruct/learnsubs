@@ -889,14 +889,18 @@ def sentence_cues(seg, words, max_s=MAX_CUE_S, cuts=(), tokenize=None, last=Fals
     return out
 
 
-def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=(), aligner=None):
+def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=(), aligner=None, tr_language=None,
+                   gloss_spend=lambda usd: None):
     """src.srt from the transcriber, for sources without subtitles in the spoken language.
 
     Non-silent audio and provided dialogue windows are transcribed. The translation's cues (tr.srt, any language:
     only their timing is used) also provide chunk and cue boundary hints, but their presence never bypasses
     silence detection. spend, aligner: as transcribe_section. songs: [start, end] ms where the subtitles' song lyrics
     were (ingest.song_windows, marked_songs): those that close the film (closing_songs) are left untranscribed, the
-    others transcribed, and what the translation has no line for in them is a song, kept (transcript_lines)."""
+    others transcribed, and what the translation has no line for in them is a song, kept (transcript_lines).
+    tr_language: the translation's language, which the transcript's sentences are glossed in to put its captions on
+    the speech they translate (retime.py; gloss_spend: what that gloss costs, as it is paid); without one, they are
+    left as they are."""
     en = d / "tr.srt"
     tr_cues = load_cues(en, clean_tr) if en.exists() else []
     wav = d / "src_full.wav"
@@ -914,13 +918,25 @@ def transcript_srt(d: Path, lang, prompt=None, spend=lambda usd: None, songs=(),
     # A translation off the audio in pieces (a broadcast's, timed with its ad breaks in) is put on it by the words it
     # shares with what was heard, before its lines support any of it or cut it (anchors.py): nothing is asked again
     from .anchors import retime_evidence
-    if en.exists() and (moved := retime_evidence(d, res, songs)) is not None:
+    from . import retime
+
+    def moved_with(moved):
+        """tr.srt was rewritten and the songs moved with it: what supports the transcript is asked again where its
+        lines now are, and which songs close the film."""
+        nonlocal tr_cues, songs, closing, heard, res
         tr_cues, songs = load_cues(en, clean_tr), moved
-        # the songs moved with it: which of them close the film is asked again where they now are
         closing = closing_songs(songs, length)
         heard = [w for w in songs if w not in closing]
         res = filter_silence(res, res["sound"], cue_support([c for c in tr_cues if not sung(c.raw)]), closing)
         (d / "transcript.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
+
+    if en.exists() and (moved := retime_evidence(d, res, songs)) is not None:
+        moved_with(moved)
+    # Then each of its captions, still off the speech by a few seconds where it was captioned live, on the speech it
+    # translates, by the gloss of the transcript's own sentences (retime.py): one more gloss, paid
+    if en.exists() and tr_cues and (moved := retime.retime_evidence(d, res, lang, tr_language, songs,
+                                                                     gloss_spend)) is not None:
+        moved_with(moved)
     subs = pysubs2.SSAFile()
     for a, b, text in transcript_lines(res, lang, tr_cues, closing, length=length, heard=heard):
         subs.append(pysubs2.SSAEvent(start=int(a * 1000), end=int(b * 1000), text=text))

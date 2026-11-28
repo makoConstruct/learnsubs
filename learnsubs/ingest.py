@@ -82,7 +82,10 @@ def moved_windows(time_map, windows) -> list[list[int]]:
     the audio. Known limit: a window inside a stretch the audio lacks (subtitle time inserted at a cut) can't be told
     from any other, since time_map's segments cover all subtitle time; it is mapped like the rest and may land on
     real speech, which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive).
-    Defensively, a part in no segment is removed, as apply drops a cue starting there."""
+    Defensively, a part in no segment is removed, as apply drops a cue starting there. A map of each caption's own move
+    (retime.CueMap) moves a window as it does (its `windows`)."""
+    if hasattr(time_map, "windows"):
+        return time_map.windows(windows)
     out = []
     for start, end in windows:
         for segment in time_map.segments:

@@ -349,7 +349,7 @@ class SourceScriptTest(unittest.TestCase):
         # No supplied file: src.srt is the transcript's, written by the transcribe step, and read after it.
         seen = []
 
-        def transcript_srt(d, lang, songs=(), spend=None):
+        def transcript_srt(d, lang, songs=(), spend=None, **_):
             srt(d / "src.srt", TRADITIONAL)
 
         def command(args, **kwargs):  # ffmpeg's audio, or ffprobe's duration
@@ -489,7 +489,8 @@ class TimedByTheAlignerTest(unittest.TestCase):
         layer published. `film` stands for vocab.film (the film's own words): by default the Lang as it is."""
         out = SimpleNamespace(timed=[], spent=[], checked=[], events=[], published=[], transcribed=[])
 
-        def transcript_srt(d, lang, songs=(), spend=None, **aligned):  # given the aligner only where it times the words
+        def transcript_srt(d, lang, songs=(), spend=None, tr_language=None, gloss_spend=None,
+                           **aligned):  # given the aligner only where it times the words
             out.transcribed.append(aligned)
             srt(d / "src.srt", CANTONESE)
             (d / "transcript.json").write_text(json.dumps({"segments": [{"start": 0.0, "end": 2.0, "text": "".join(
