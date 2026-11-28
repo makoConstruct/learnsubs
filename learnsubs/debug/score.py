@@ -193,7 +193,50 @@ def translation(r: Reading, v: str, t: str) -> dict | None:
             "longest_unit_s": round(max((u["t1"] - u["t0"]) / 1000 for u in units), 2),
             "pages": len(pages) if paged else None,
             "pages_short": sum(s < SHORT_PAGE_S for s in shown) if paged else None,
-            "pages_long": sum(s > LONG_PAGE_S for s in shown) if paged else None}
+            "pages_long": sum(s > LONG_PAGE_S for s in shown) if paged else None,
+            **(gloss_agreement(r, v, units) if t == "subtitles" else {})}
+
+
+SENTENCE_END = re.compile(r"[.?!…。！？][\"'”’)\]」』]*$")
+
+
+def gloss_agreement(r: Reading, v: str, units: list[dict]) -> dict:
+    """How the supplied translation's units (merged) agree with the gloss of the source words under them (the job's
+    gloss units that hold those words: a gloss is written line by line, so its lines say what each source line says):
+    `gloss_agree`, the mean share of a unit's tokens (retime.tokens: words of 4 letters or more, folded and cut to 5)
+    the gloss of its source holds, over the units with two or more; `gloss_none`, units of three or more sharing none;
+    `gloss_crossed`, units whose source runs on, two words or more either side, past a line whose gloss ends a sentence.
+    A translation over the wrong speech shares little with the gloss of what is said under it, and one merged across
+    speakers runs past the end of what the first one said: Te Karere's captions, late by 3 to 6 s on its live crosses,
+    put Te Okiwa's "That's when I stopped giving them the benefit of the doubt." over Scotty's "Engari Te Okiwa," ("But
+    Te Okiwa,"). None for each when the job has no gloss of this source, or one in another language."""
+    none = {"gloss_agree": None, "gloss_none": None, "gloss_crossed": None}
+    options = r.manifest.get("options") or {}
+    gloss = r.units(v, "gloss")
+    if not gloss or options.get("target", "en") != options.get("trLanguage", "en"):
+        return none
+    from ..retime import tokens
+    of = {}  # each source word's gloss unit
+    for k, g in enumerate(gloss):
+        for row in g["rows"]:
+            of.setdefault(row["ref"], k)
+    said = [" ".join(c["text"] for c in g["cols"]) for g in gloss]
+    shares, apart, crossed = [], 0, 0
+    for u in units:
+        if not u["rows"] or not u["cols"]:
+            continue
+        under = [of.get(row["ref"]) for row in u["rows"]]
+        held = set(tokens(" ".join(said[k] for k in dict.fromkeys(k for k in under if k is not None))))
+        own = set(tokens(" ".join(c["text"] for c in u["cols"])))
+        if len(own) >= 2:
+            shares.append(len(own & held) / len(own))
+        apart += len(own) >= 3 and not own & held
+        # where one gloss line gives way to the next inside the unit's source, the first ending a sentence
+        crossed += any(k is not None and k != under[i + 1] and i + 1 >= 2 and len(under) - i - 1 >= 2
+                       and SENTENCE_END.search(said[k].strip()) for i, k in enumerate(under[:-1]))
+    if not shares:
+        return none
+    return {"gloss_agree": round(sum(shares) / len(shares), 3), "gloss_none": apart, "gloss_crossed": crossed}
 
 
 def rules(r: Reading, decided: list[dict]) -> dict:
@@ -433,6 +476,12 @@ MEASURES = {
     "pages": (None, 0, 0),
     "pages_short": ("lower", 2, 0.25),  # pages flashed: from one-word lines
     "pages_long": ("lower", 1, 0.25),  # pages held past the player's own limit: a unit that couldn't be split
+    # The supplied translation against the gloss of the source under it (gloss_agreement). On the stored runs of
+    # 2026-11-28 the mean share is 0.21 to 0.25 on Te Karere and 0.33 to 0.55 on the films in sync; re-timed by
+    # caption (stand-in gloss, before merging) Te Karere's went from 0.23 to 0.30. Tolerances: a few units' worth.
+    "gloss_agree": ("higher", 0.02, 0),
+    "gloss_none": ("lower", 3, 0.1),  # units sharing nothing with the gloss under them: over another speaker
+    "gloss_crossed": ("lower", 2, 0.1),  # units running past the end of a sentence of the gloss: merged across
     # The sources compared. Neither is ground truth for the other's text, but every fix so far brought them together.
     "disagreements": ("lower", 5, 0.1),
     "different": ("lower", 5, 0.1),
@@ -730,6 +779,10 @@ def text(c: dict) -> str:
         out.append(f"  {vt:<22} {u['units']:>5}  {u['no_translation']:>14}  {u['no_source']:>9}  "
                    f"{u['longest_unit_s']:>6.2f}s  {number(u['pages']):>6}  {number(u['pages_short']):>6}  "
                    f"{number(u['pages_long']):>5}")
+    if agreed := [(vt, u) for vt, u in c["translations"].items() if u.get("gloss_agree") is not None]:
+        # the share of their words the gloss under them holds, the units sharing none, those past a sentence's end
+        out += wrapped("  against the gloss: ", [f"{vt} holds {u['gloss_agree']:.2f}, none {u['gloss_none']}, past a "
+                                                 f"sentence {u['gloss_crossed']}" for vt, u in agreed], sep="; ")
     out.append("")
     out.append("RULES (what each decided; `decisions RUN --rule=NAME` lists them)")
     for scope, found in c["rules"].items():
