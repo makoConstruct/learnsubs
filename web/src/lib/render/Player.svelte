@@ -79,9 +79,9 @@
 	let controls: HTMLElement;
 	let time = $state(0), duration = $state(0), offset = $state<number | undefined>(0);
 	let paused = $state(true), muted = $state(false), rate = $state(1);
-	let isFullscreen = $state(false), expanded = $state(false);
+	let isFullscreen = $state(false), expanded = $state(false), controlsHeight = $state(0);
 	const fullscreenActive = $derived(isFullscreen || expanded);
-	let fullscreenUi = $state({ visible: false, cursorHidden: false });
+	let fullscreenUi = $state({ visible: false, cursorHidden: false, touch: false });
 	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
 	let loop = $state<CueRange | null>(null);
 	let loopSeeking = false;
@@ -98,6 +98,7 @@
 	const keep = (key: string, value: object) => { try { localStorage.setItem(`plain-subs:${key}`, JSON.stringify(value)); } catch { /* private window */ } };
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
+	const controlsHidden = $derived(fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible);
 	let selectedSubtitle = $state<number | null>(null), subtitlesVisible = $state(true);
 	const subtitleTrack = $derived(subtitles.find((t) => t.number === selectedSubtitle && t.supported));
 	$effect(() => {
@@ -384,7 +385,7 @@
 		};
 	});
 	$effect(() => {
-		if (fullscreenActive && !subtitleMenuOpen) return fullscreenActivity(box, controls, (state) => fullscreenUi = state);
+		if (fullscreenActive && !subtitleMenuOpen) return fullscreenActivity(box, controls, playButton, (state) => fullscreenUi = state);
 	});
 
 	// On a phone, the first time a page shows the player it scrolls to just under the compact header: the title and
@@ -568,7 +569,7 @@
 </script>
 
 <video-player bind:this={player}>
-	<media-container bind:this={box} class="learn-player" class:expanded class:tight class:controls-hidden={fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}">
+	<media-container bind:this={box} class="learn-player" class:expanded class:tight class:controls-hidden={controlsHidden} class:touch-hidden={controlsHidden && fullscreenUi.touch} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}; --controls-h:{controlsHeight}px">
 		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
 		<div class="main">
 		<div class="viewport">
@@ -588,7 +589,7 @@
 			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored, storedUnits)} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
-		<div class="controls" dir="ltr" bind:this={controls}>
+		<div class="controls" dir="ltr" bind:this={controls} bind:clientHeight={controlsHeight}>
 			<media-time-slider bind:this={slider} aria-label={t('watch.player.seek')} class="seek-slider" inert={locked}>
 				<media-slider-track>
 					<media-slider-buffer style:width={sync?.shared ? `${togetherAhead * 100}%` : undefined}></media-slider-buffer><media-slider-fill></media-slider-fill>
@@ -656,7 +657,7 @@
 				<button class="icon-button" type="button" onclick={() => (advanced = !advanced)} aria-label={t('watch.player.advanced')} aria-pressed={advanced} title={t('watch.player.advanced')}>
 					<PlayerIcon name="advanced" />
 				</button>
-				<button class="icon-button" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
+				<button class="icon-button fullscreen" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
 			</div>
@@ -842,33 +843,34 @@
 	.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 64px; }
 	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--player-controls) 95%, transparent); }
 	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
+	/* Hidden, play still works where it is; and after a touch nothing else does, so that a touch only brings them back. */
+	.controls-hidden .controls .play { visibility: visible; opacity: 0; pointer-events: auto; }
+	.touch-hidden .stage, .touch-hidden .stage :global(*) { pointer-events: none !important; }
+	.learn-player.touch-hidden .controls .play { pointer-events: auto !important; }
 	.cursor-hidden, .cursor-hidden :global(*) { cursor: none !important; }
 	@media (hover: hover) {
 		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
 		.icon-button[aria-pressed="true"]:hover { color: var(--hl); background: color-mix(in srgb, var(--hl) 15%, transparent); }
 	}
-	@media (max-width: 600px) {
-		.learn-player { --bar: 55px; }
-		.controls { padding: 0 6px; }
+	/* On a phone: the icons a size up, play and fullscreen together at the row's start, and the timeline under them at the
+	   foot, in fullscreen too. Where the row is too long, the icons close up before it takes a second line. */
+	@media (max-width: 700px), (pointer: coarse) and (max-height: 500px) {
+		.learn-player { --bar: 52px; --seek: 26px; }
+		.controls { display: flex; flex-direction: column; }
+		.seek-slider { order: 1; }
+		.control-row { flex-wrap: wrap; padding: 0 4px; }
+		.icon-button { flex: 1 1 32px; width: auto; max-width: 44px; } /* wrapping goes by the basis: they grow up to 44 px */
+		.spacer { flex-grow: .01; }
+		.icon-button :global(svg) { width: 24px; height: 24px; }
+		.play { order: -2; }
+		.fullscreen { order: -1; }
 		media-volume-slider { display: none; }
-		.clock { margin-left: 4px; font-size: 11px; }
-		select { min-width: 58px; padding-left: 6px; }
+		.clock { margin-left: 4px; }
+		select { min-width: 48px; padding-left: 6px; }
 		.duration { display: none; }
-		.report-flag { position: absolute; top: 0; right: 6px; height: var(--seek); }
-		.seek-slider { margin-right: 44px; }
-		.subtitle-toggle { position: absolute; top: 0; right: 50px; height: var(--seek); }
-		.controls:has(.subtitle-toggle) .seek-slider { margin-right: 88px; }
-	}
-	@media (max-width: 380px) {
-		.seek-slider { margin-right: 116px; }
-		.report-flag { right: 72px; }
-		.chat-toggle { position: absolute; top: 0; right: 116px; height: var(--seek); }
-		.controls:has(.chat-toggle) .seek-slider { margin-right: 160px; }
-		.subtitle-toggle { right: 116px; }
-		.controls:has(.subtitle-toggle) .chat-toggle { right: 156px; }
-		.controls:has(.subtitle-toggle) .seek-slider { margin-right: 160px; }
-		.controls:has(.subtitle-toggle):has(.chat-toggle) .seek-slider { margin-right: 200px; }
-		.clock { position: absolute; top: 0; right: 8px; height: var(--seek); display: flex; align-items: center; margin: 0; font-size: 10px; }
+		.scrub-preview, .learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { top: auto; bottom: calc(100% + var(--bar) + 4px); }
+		.learn-player:fullscreen .controls, .learn-player.expanded .controls { top: auto; bottom: 0; }
+		.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 0; bottom: var(--controls-h); }
 	}
 	@media (hover: none) {
 		media-slider-thumb { opacity: 1; }

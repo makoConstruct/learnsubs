@@ -1,16 +1,20 @@
-/** Fullscreen-only activity policy: reveal on pointer movement, hide after half an idle second.
- * A pointer resting on the controls, keyboard focus, native select menus and pointer drags keep them available. */
+/** Fullscreen-only activity policy: reveal on pointer movement, hide after half an idle second, or a second and a half
+ * after a touch. A pointer resting on the controls, keyboard focus, native select menus and pointer drags keep them
+ * available. While they're hidden, a touch only reveals them, unless it is on `play`, which works hidden: the viewer
+ * knows where it is. `touch` tells the owner to let nothing else take the touch meanwhile. */
 export function fullscreenActivity(
 	surface: HTMLElement,
 	controls: HTMLElement,
-	update: (state: { visible: boolean; cursorHidden: boolean }) => void
+	play: HTMLElement,
+	update: (state: { visible: boolean; cursorHidden: boolean; touch: boolean }) => void
 ) {
 	const abort = new AbortController();
 	const signal = abort.signal;
-	let visible = false, cursorHidden = false, keyboard = false, pressed = false;
+	let visible = false, cursorHidden = false, keyboard = false, pressed = false, swallow = false;
+	let touch = matchMedia('(pointer: coarse)').matches;
 	let timer: ReturnType<typeof setTimeout>;
 	let pointer: { x: number; y: number } | null = null;
-	const publish = () => update({ visible, cursorHidden });
+	const publish = () => update({ visible, cursorHidden, touch });
 	const controlFocus = () => controls.contains(document.activeElement);
 	const supportsOpen = CSS.supports('selector(select:open)');
 	const focusLocked = () => controlFocus() && (keyboard || (
@@ -33,12 +37,13 @@ export function fullscreenActivity(
 	}
 	function arm() {
 		clearTimeout(timer);
-		timer = setTimeout(idle, 500);
+		timer = setTimeout(idle, touch ? 1500 : 500);
 	}
 	function pointerMove(event: PointerEvent) {
 		if (event.pointerType === 'touch') return;
 		pointer = { x: event.clientX, y: event.clientY };
 		keyboard = false;
+		touch = false;
 		cursorHidden = false;
 		visible = true;
 		publish();
@@ -48,7 +53,10 @@ export function fullscreenActivity(
 		keyboard = false;
 		pressed = true;
 		cursorHidden = false;
-		if (event.pointerType === 'touch' || controls.contains(event.target as Node)) visible = true;
+		touch = event.pointerType === 'touch';
+		// The click and focus a touch makes come after the controls show, on whatever is under the finger by then.
+		swallow = touch && !visible && !play.contains(event.target as Node);
+		if (touch || controls.contains(event.target as Node)) visible = true;
 		publish();
 		clearTimeout(timer);
 	}
@@ -58,6 +66,7 @@ export function fullscreenActivity(
 		arm();
 	}
 	function keydown(event: KeyboardEvent) {
+		swallow = false;
 		if (event.key !== 'Tab' && !controlFocus()) return;
 		keyboard = true;
 		cursorHidden = false;
@@ -80,6 +89,9 @@ export function fullscreenActivity(
 	surface.addEventListener('pointerdown', pointerDown, { capture: true, signal });
 	document.addEventListener('pointerup', pointerUp, { capture: true, signal });
 	document.addEventListener('pointercancel', pointerUp, { capture: true, signal });
+	// Cancelling touchend keeps the browser from making a click (and a focus) of the touch.
+	surface.addEventListener('touchend', (event) => { if (swallow) { swallow = false; event.preventDefault(); } }, { capture: true, passive: false, signal });
+	surface.addEventListener('click', (event) => { if (swallow) { swallow = false; event.preventDefault(); event.stopPropagation(); } }, { capture: true, signal });
 	surface.addEventListener('pointerleave', () => { pointer = null; arm(); }, { signal });
 	surface.addEventListener('keydown', keydown, { capture: true, signal });
 	controls.addEventListener('focusout', arm, { signal });

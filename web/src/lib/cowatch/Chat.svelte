@@ -410,4 +410,13 @@
 	.overlay .hint { background: #00000080; }
 	.overlay textarea { background: #00000059; }
 	.chatlog:focus-visible { outline: 2px solid #ffffff40; outline-offset: -2px; }
+	/* On a phone the text is a size down, over the picture too. */
+	@media (max-width: 700px), (pointer: coarse) and (max-height: 500px) {
+		.chat { font-size: 12.5px; }
+		.roster, .notice { font-size: 11.5px; }
+		.overlay { font-size: 13px; }
+		.overlay .roster, .overlay .notice, .overlay .msg.act { font-size: 12px; }
+		.overlay .t, .overlay .people, .overlay :global(.telemetry) { font-size: 11px; }
+		.overlay :global(.telemetry b) { font-size: 12px; }
+	}
 </style>
