@@ -1,0 +1,108 @@
+{
+ "lang": {
+  "iso3": "ice",
+  "quote": [
+   "„",
+   "“"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Sæll, hvað segir þú, bróðir?",
+   "Sæll, hvað segir þú, bróðir?"
+  ],
+  [
+   "- Sæll, hvað segir þú, bróðir?\\N- Sæll, hvað segir þú, bróðir?",
+   "Sæll, hvað segir þú, bróðir? Sæll, hvað segir þú, bróðir?"
+  ],
+  [
+   "{\\an8}Sæll, hvað segir þú, bróðir? ♪",
+   "Sæll, hvað segir þú, bróðir?"
+  ],
+  [
+   "(laughs) Sæll, hvað segir þú, bróðir? *sigh*",
+   "Sæll, hvað segir þú, bróðir?"
+  ]
+ ],
+ "tokens": {
+  "text": "Sæll, hvað segir þú, bróðir?",
+  "words": [
+   {
+    "surface": "Sæll,",
+    "core": "Sæll",
+    "reading": "",
+    "roman": "saell",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "hvað",
+    "core": "hvað",
+    "reading": "",
+    "roman": "hvad",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "segir",
+    "core": "segir",
+    "reading": "",
+    "roman": "segir",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "þú,",
+    "core": "þú",
+    "reading": "",
+    "roman": "thu",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "bróðir?",
+    "core": "bróðir",
+    "reading": "",
+    "roman": "brodir",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "tuttuguogfimm"
+  ],
+  [
+   "1984",
+   "eittthusundniuhundrudattatiuogfjorir"
+  ]
+ ],
+ "compare_key": [
+  "Sæll, hvað segir þú, bróðir?",
+  "saellhvadsegirthubrodir"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Skjátextar frá Amara.org samfélaginu",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Sæll, hvað segir þú, bróðir?"
+  ]
+ },
+ "prompt": null
+}

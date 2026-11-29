@@ -67,6 +67,19 @@ class CreditTest(Reader):
         ], "ru")[-1], (851411, 854697, "Это, кажется, уже не НИР."))
         self.assertEqual(self.dropped("credit"), ["Субтитры: Юрий Белов, 2024\nlinkedin.com/in/belov"])
 
+    def test_a_few_words_under_a_credit_row_are_the_credits_too(self):
+        # Grannar, Städdag (round 2026-11-29): "It's so nice in the yard."; then UR's last line, Swedish subtitling:
+        # Per Lundgren / Iyuno for UR, whose second row has no colon: it was aligned onto the closing music
+        self.assertEqual(self.convert([
+            (240240, 243520, "Vad fint det blev på gården."),
+            (256120, 260118, "Svensktextning: Per Lundgren\nIyuno för UR"),
+        ], "sv"), [(240240, 243520, "Vad fint det blev på gården.")])
+        self.assertEqual(self.dropped("credit"), ["Svensktextning: Per Lundgren\nIyuno för UR"])
+        # not under TED's shape, where no credit word says the row is one; nor a sign read out with a colon in it
+        # ("At ten: everyone cleans the yard.", the film's second line)
+        self.assertFalse(ingest.credit_line("Narrator: John Smith\nlong ago", (), first_at_0=True))
+        self.assertFalse(ingest.credit_line('"Klockan tio: alla städar gården."', langs.get("sv").credits, first_at_0=False))
+
     def test_teds_shape_is_a_credit_at_0_ms_in_a_language_whose_words_are_not_known(self):
         # The English track of the same talk, read as an English source: TED writes it in every language.
         self.convert([(0, 7000, "Translator: Maria Amelchenko\nReviewer: Yulia Kallistratova"),
@@ -135,6 +148,13 @@ class ShownTest(Reader):
         # Kan writes the Hebrew for a Yiddish word after it: "Shaygetz! (Sheketz)", the one parenthesis inside a row of
         # either Hebrew film
         self.assertEqual(self.convert([(76880, 78500, "שייגעץ! (שקץ) ")], "he"), [(76880, 78500, "שייגעץ!")])
+        self.assertEqual([c["why"] for c in self.read["changed"]], ["bracket"])
+
+    def test_a_starred_correction_in_brackets_is_not_shown_wherever_it_is(self):
+        # Why Learn Icelandic? 1:41.6 (round 2026-11-29): the speaker, a learner, corrects his own case after the word
+        # he said: "But as we see from this (*this, in the dative) survey..."
+        self.assertEqual(self.convert([(101600, 104500, "En eins og við sjáum frá þessa (*þessari) könnun...")], "is"),
+                         [(101600, 104500, "En eins og við sjáum frá þessa könnun...")])
         self.assertEqual([c["why"] for c in self.read["changed"]], ["bracket"])
 
     def test_names_in_brackets_inside_a_sentence_are_shown(self):

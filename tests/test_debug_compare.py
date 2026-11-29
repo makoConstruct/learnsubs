@@ -608,6 +608,18 @@ class SpacedTest(unittest.TestCase):
                                                                ('году', 612.6, 613.0)])])
         self.assertIn(("1911", "11-го", "different", ()), pairs)
 
+    def test_a_norwegian_number_in_digits_is_the_number_in_words(self):
+        # num2words spells Norwegian as "no", not "nb" (spaced._NUM2WORDS): førti "forty" written, 40 heard
+        c, pairs = self.kinds("nb", [(10.0, 11.0, 'Jeg er førti år', [('Jeg', 10.0, 10.2), ('er', 10.2, 10.4),
+                                                                   ('førti', 10.4, 10.8), ('år', 10.8, 11.0)])],
+                              [(10.0, 11.0, 'Jeg er 40 år', [('Jeg', 10.0, 10.2), ('er', 10.2, 10.4),
+                                                             ('40', 10.4, 10.8), ('år', 10.8, 11.0)])])
+        self.assertIn(("førti", "40", "equal", ()), pairs)
+        self.assertEqual(c["summary"]["disagreements"], 0)
+        from learnsubs import langs
+        from learnsubs.debug import spaced as debug_spaced
+        self.assertEqual(debug_spaced._numeral(langs.get("nb"), "40"), (("frt", "frtnd"), ""))  # førti, førtiende
+
     def test_one_word_the_sources_put_in_another_order_is_one_equal_pair(self):
         # No Films 4:01.0 "otherwise you would have got lost here": вы бы written, бы вы heard; TEDx Federmesser
         # 8:03.8 "from the fridge's door": дверцы холодильника written, холодильника дверцы heard. Each word once.

@@ -18,7 +18,7 @@ const style = (s: string, name: string) => s.split('\n').find((l) => l.startsWit
 
 describe('reading aids by language', () => {
 	it('names each language its aids and how the one above the words is drawn', () => {
-		expect(SPOKEN).toHaveLength(20);
+		expect(SPOKEN).toHaveLength(24);
 		expect(Object.keys(READING_AIDS).every((l) => SPOKEN.includes(l as never))).toBe(true);
 		expect(READING_AIDS.ja).toEqual({ above: { id: 'furigana', draw: 'ruby' }, below: { id: 'romaji' } });
 		expect(READING_AIDS.zh.above?.draw).toBe('ruby');

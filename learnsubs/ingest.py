@@ -443,7 +443,8 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
 # at 0 ms, the label is a word and the names are Latin names in capitals (TED's shape, in every language: "Translator:
 # Maria Amelchenko / Reviewer: Yulia Kallistratova"). Names end with no sentence mark. A row can also be an address
 # (linkedin.com/in/belov, YTS.MX); with one, a row of a few words leading to it is the line's too ("Downloaded from /
-# YTS.MX").
+# YTS.MX"), and so is a row of a few words under a row with a credit word ("Svensktextning: Per Lundgren / Iyuno för
+# UR").
 _LABELLED = re.compile(r"(?P<label>[^:：\d.!?…]{1,40}?)\s*[:：]\s*(?P<names>\S.*)")
 _ADDRESS = re.compile(r"(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:[a-z]{2,6}|[A-Z]{2,6})(?:/\S*)?")
 _SAID_ENDS = ".!?…。！？"
@@ -475,14 +476,17 @@ def credit_line(text: str, credit_words, *, first_at_0: bool) -> bool:
         if not m or names[-1] in _SAID_ENDS or len(label.split()) > 4:
             kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
         elif label.casefold().startswith(tuple(credit_words)) and len(names.split()) <= NAMES_WORDS:
-            kinds.append("credit")
+            kinds.append("worded")
         elif first_at_0 and " " not in label and _latin_names(names):
             kinds.append("credit")
         else:
             kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
     if not rows or None in kinds:
         return False
-    return all(k == "credit" for k in kinds) or "address" in kinds
+    # ... or a row with the language's credit word and under it who it was made by or for, in a few words: UR's Swedish
+    # subtitles end "Svensktextning: Per Lundgren / Iyuno för UR" (Swedish subtitling: Per Lundgren / Iyuno for UR:
+    # Grannar, Städdag), which was aligned onto the closing music and glossed as a page
+    return all(k in ("credit", "worded") for k in kinds) or "address" in kinds or kinds[0] == "worded"
 
 
 def credits(subs, lang) -> list:

@@ -17,7 +17,7 @@ from num2words import num2words
 from ..text import DIRECTIONAL, Word, _core
 from . import Lang, from_record
 
-_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "’": "'", "ʼ": "'"})
+_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i", "’": "'", "ʼ": "'"})
 
 _SW_ONES = "sifuri moja mbili tatu nne tano sita saba nane tisa".split()
 _SW_TENS = [None, "kumi", "ishirini", "thelathini", "arobaini", "hamsini", "sitini", "sabini", "themanini", "tisini"]
@@ -58,6 +58,7 @@ def maori_number(n: int) -> str:
 
 
 _SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
+_NUM2WORDS = {"nb": "no"}  # num2words' code for a language, where it isn't ours: it spells Norwegian as "no"
 
 
 def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: bool = False) -> str:
@@ -86,7 +87,7 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: boo
 
 def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
     """Lowercase a-z and apostrophe from Latin script: a word's spelling as said (Word.roman)."""
-    s = spell_numbers(text.lower().translate(_LIGATURES), num_lang, decimal)
+    s = spell_numbers(text.lower(), num_lang, decimal).translate(_LIGATURES)  # a number's letters too: dreißig, førti
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
 
@@ -143,6 +144,11 @@ def clean(text: str) -> str:
 # (هاريما) العلمية", in Harima Science City; "(دايسكي أراماكي) في اليوم نفسه", Daisuke Aramaki on the same day: 22 rows
 # of Ghost in the Shell's Arabic track), and signs a year ("76 MILLONES (EN 2029)").
 _SQUARE = re.compile(r"\[[^\]\n]*\]")
+# A correction of what was said, written after it in parentheses with an asterisk, anywhere in a row: a learner of
+# Icelandic subtitling his own talk writes "En eins og við sjáum frá þessa (*þessari) könnun..." (But as we see from
+# this (*this, in the case the preposition takes) survey...: Why Learn Icelandic? 1:41.6, the one parenthesis of its 91
+# rows). He said þessa; clean left the correction out of the words while the line's text kept it.
+_CORRECTION = re.compile(r"\s*\(\*[^)\n]*\)")
 _AFTER_SAID = re.compile(r"(?<=[.!?…])\s*\([^)\n]*\)\s*$")
 # What is left around a note once it is out, as a file writes its rows (Alice and Steve's English SDH): a row's dialogue
 # dash, which keeps the spacing the file gives it ("-[patrons] To Mike!" is "-To Mike!"; "- [x] Hi" is "- Hi"); and an
@@ -155,7 +161,7 @@ _ELLIPSIS = r"(?:…|\.\.\.)"
 def shown(text: str) -> tuple[str, list[str]]:
     """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
     "label" (a note in square brackets at a row's start, a dash or direction mark aside), "bracket" (one elsewhere in
-    the row, or a note in parentheses after its sentence). A row of nothing else goes with it, and when that leaves one
+    the row, a note in parentheses after its sentence, or a correction in parentheses that opens with *). A row of nothing else goes with it, and when that leaves one
     row of a line of dash rows, its dash goes too: one speaker is left ("-[dog whimpers] / -Goodbye, Mike." is "Goodbye,
     Mike."). A line of nothing but them is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
     rows, names, dashed = [], [], False  # dashed: a row of a dash and notes alone went
@@ -172,6 +178,8 @@ def shown(text: str) -> tuple[str, list[str]]:
             row = before.rstrip() + (" " if before.strip() and after.strip() else "") + after.lstrip()
         row, n = _AFTER_SAID.subn("", row)
         names += ["bracket"] * n
+        row, n = _CORRECTION.subn("", row)
+        names += ["bracket"] * n
         if re.search(r"\w", row):
             rows.append(row if row == was else row.strip(" \t"))
         elif _LEAD_DASH.match(was):
@@ -181,12 +189,27 @@ def shown(text: str) -> tuple[str, list[str]]:
     return ("\n".join(rows), names) if rows and names else (text, [])
 
 
+# Where an ellipsis (… or three dots or more) stands between two letters with no space, two words meet: a speaker's
+# restart or pause, written "Og...fyrir stuttu síðan" (And...a short while ago), "sem...sem hafa ekki" (who...who don't
+# have: 9 such in Why Learn Icelandic?'s 91 rows), "-Han...är inte här." (He...isn't here: Grannar, Städdag), 뭐...그
+# (what...that: Replay EP01). Read as one word they were written for the aligner as one (ogfyrir, hanär), lit across
+# the pause between them (2.7 s) and glossed as one ("and...for"). Two dots inside a word are left: Replay's Korean
+# writes a stutter and a word broken off with them (아..아니야 "n..no", 괜찮..으면 "if it's o..kay").
+_LINKED = re.compile(r"(?<=[^\W\d_])(\.{3,}|…)(?=[^\W\d_])")
+
+
+def unlinked(text: str) -> str:
+    """`text` with a space after each ellipsis that links two words (_LINKED), so that they split as words."""
+    return _LINKED.sub(r"\1 ", text)
+
+
 def tokenize(text: str, roman: Callable[[str], str], written: Callable[[str], str]) -> list[Word]:
     """roman: a word's core -> its a-z spelling as said (Word.roman: romanize or uromanize, with the language bound);
-    written: a word's core -> Word.written (as_written, its numbers spelled first)."""
+    written: a word's core -> Word.written (as_written, its numbers spelled first). Two words an ellipsis links are
+    two (_LINKED), the ellipsis with the first."""
     words: list[Word] = []
     lead = ""  # punctuation before the first word
-    for tok in text.split():
+    for tok in unlinked(text).split():
         core = _core(tok)
         if not core:
             if words:
@@ -208,7 +231,7 @@ def make(code: str, record: dict) -> Lang:
     uroman, numbers = record.get("uroman"), record.get("numbers")
     if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
         raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")
-    num, decimal = code if numbers else None, record.get("decimal", ".")
+    num, decimal = _NUM2WORDS.get(code, code) if numbers else None, record.get("decimal", ".")
     if decimal not in (".", ","):
         raise ValueError(f"{code}: decimal {decimal!r} (\".\" or \",\")")
     roman = (lambda s: uromanize(s, uroman, num, decimal)) if uroman else (lambda s: romanize(s, num, decimal))

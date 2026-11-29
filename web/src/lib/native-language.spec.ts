@@ -50,6 +50,11 @@ describe('a spoken language\'s own name', () => {
 		expect(spokenNames('zh')).toEqual({ own: '普通话', english: 'Mandarin', site: 'Mandarin', ownKnown: true, ownLang: 'zh-Hans' });
 		expect(spokenNames('ja')).toEqual({ ...languageNames('ja'), site: 'Japanese', ownLang: 'ja' });
 	});
+	it('is the table\'s for Norwegian and Icelandic, with a capital as the others have', () => {
+		// Norsk "Norwegian", not norsk bokmål; Íslenska "Icelandic", which Chromium's Intl gave as "Icelandic"
+		expect(spokenNames('nb')).toEqual({ own: 'Norsk', english: 'Norwegian', site: 'Norwegian', ownKnown: true, ownLang: 'nb' });
+		expect(spokenNames('is')).toEqual({ own: 'Íslenska', english: 'Icelandic', site: 'Icelandic', ownKnown: true, ownLang: 'is' });
+	});
 	it('is known where the table gives it, and else where the runtime does', () => {
 		const Real = Intl.DisplayNames;
 		vi.stubGlobal('Intl', { ...Intl, DisplayNames: class extends Real {

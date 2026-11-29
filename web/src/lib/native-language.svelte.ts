@@ -151,7 +151,9 @@ export function languageNames(tag: string): { own: string; english: string; ownK
  * Reactive as readerScript is. */
 export function spokenNames(code: string): { own: string; english: string; site: string; ownKnown: boolean; ownLang: string } {
 	const names = languageNames(code), catalogue = catalogueOf(code, readerScript());
-	const read = spokenNameIn(code, catalogue, 'short'), own = read ?? spokenNameIn(code, code, 'short');
+	const read = spokenNameIn(code, catalogue, 'short'), listed = read ?? spokenNameIn(code, code, 'short');
+	// With a capital, as languageNames gives a language's own name: CLDR writes 'norsk' and 'íslenska' in lower case.
+	const own = listed === undefined ? undefined : listed.charAt(0).toLocaleUpperCase(code) + listed.slice(1);
 	const script = (read !== undefined && scriptOfTag(catalogue)) || info(code)?.script;
 	return { own: own ?? names.own, english: spokenNameIn(code, 'en', 'short') ?? names.english, site: spokenName(code, 'short'),
 		ownKnown: own !== undefined || names.ownKnown, ownLang: isChinese(code) ? langTag(code, script) : code };

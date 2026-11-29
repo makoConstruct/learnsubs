@@ -224,8 +224,10 @@ export const languageList = (codes: readonly string[], type: 'conjunction' | 'di
 /** A spoken language's name as one: 'long' where it stands alone as a choice or a label ("Chinese (Mandarin)", which
  * sorts beside "Chinese"), 'short' inside a sentence or a joined list ("Mandarin"). */
 export type NameForm = 'long' | 'short';
-/** spoken-names.json: for a spoken language Intl names wrongly as one (Mandarin, which it calls only "Chinese"), its
- * names in each language the site is shown in, keyed by catalogue code, plus 'en' and 'sr-Latn'. */
+/** spoken-names.json: for a spoken language Intl names wrongly as one (Mandarin, which it calls only "Chinese";
+ * Norwegian, which it names by its written standard, "Norwegian Bokmål") or has no name for in itself in some browsers
+ * (Icelandic in Chromium), its names in each language the site is shown in, keyed by catalogue code, plus 'en' and
+ * 'sr-Latn'. */
 const SPOKEN_NAMES: Record<string, Record<string, Record<NameForm, string>>> = spokenNamesTable.names;
 /** The table's name of spoken `code` in the language of `tag` ('zh-Hant', 'yue-Hant', 'sr-Latn'): `tag`'s entry, else
  * that of `tag` without its last subtag, repeatedly ('zh-Hans' → 'zh', 'yue-Hant' → 'yue'). Undefined where the table

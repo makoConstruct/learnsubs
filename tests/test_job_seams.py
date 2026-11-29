@@ -585,7 +585,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.transcribed, [{}])
         self.assertEqual([name for name, _ in made.timed], ["asr_section"])
         [source] = [e for e in made.events if e["type"] == "source"]
-        self.assertEqual(source["engine"]["align"], "transcriber-timestamps-2 frames-1 words-3 han-1")
+        self.assertEqual(source["engine"]["align"], "transcriber-timestamps-2 frames-1 words-4 han-1")
         self.assertEqual([kind for kind, _ in made.spent if kind == "align"], [])
         self.assertEqual(made.checked, [])
 
@@ -596,7 +596,7 @@ class TimedByTheAlignerTest(unittest.TestCase):
         self.assertEqual(made.checked, [2])
         [source] = [e for e in made.events if e["type"] == "source"]
         self.assertEqual(source["kind"], "subtitles")
-        self.assertEqual(source["engine"]["align"], "omniasr-300m-v2 shown-6 songs-1 frames-7 words-8 han-1 letters-1 any-1")
+        self.assertEqual(source["engine"]["align"], "omniasr-300m-v2 shown-7 songs-1 frames-7 words-9 han-1 letters-1 any-1")
 
     def test_what_the_film_s_own_words_cost_is_spent_as_readings(self):
         """vocab.film's requests (a Cantonese film's names and guessed words) are reported as `readings` spend, as

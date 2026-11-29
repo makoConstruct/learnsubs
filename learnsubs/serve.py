@@ -97,7 +97,7 @@ ENGINES = {
     # t2s with 著 as the particle 着, or s2tw alone). transcriber-timestamps-2: a word the transcriber gave no length
     # (start == end: ElevenLabs Scribe's particles, Māori's "e", "i") is timed at that instant, and its line with it,
     # where its line was left untimed (source_timing._timed)
-    "align-transcript": "transcriber-timestamps-2 frames-1 words-3 han-1",
+    "align-transcript": "transcriber-timestamps-2 frames-1 words-4 han-1",
     # after the aligner's model key (and marker), for a transcript with no word times of its own (Lang.times "aligner":
     # Cantonese's, one segment of text a chunk). chunks: each chunk's words aligned inside it, its span the path's
     # bounds, with <star> ends; a word found outside it, or with no letters for the model, put beside its neighbours
@@ -163,7 +163,12 @@ ENGINES = {
     # (layers._han_rendering); not bumped, since no run of that extension is on main. any-1: as for align-chunks.
     # shown-6: a WebVTT file's character references are read as the characters they name (ingest.read_subtitles).
     # songs-1: a song style's lyrics in the source are its lines where the song doesn't close the film (ingest.as_srt)
-    "align-subtitles": "shown-6 songs-1 frames-7 words-8 han-1 letters-1 any-1",
+    # shown-7: in a language written with spaces, a correction in parentheses that opens with * is not shown wherever
+    # it is in a row ("frá þessa (*þessari) könnun": spaced.shown), and a few words under a row with a credit word are
+    # the credits' too ("Svensktextning: Per Lundgren / Iyuno för UR": ingest.credit_line). words-9 (here and, as
+    # words-4, for a transcript with its transcriber's times): in a language written with spaces, two words an
+    # ellipsis links with no space are two ("Og...fyrir", "Han...är": spaced.tokenize); two dots inside a word stay
+    "align-subtitles": "shown-7 songs-1 frames-7 words-9 han-1 letters-1 any-1",
     # after gloss.MODEL: the aids an LLM writes (Lang.asks), during alignment. matres: a Hebrew form that leaves out a
     # vav or yod the subtitle spells has it put back, not dropped (readings._matres); stress: a stress mark is one acute
     # on a vowel of each part of a word of more than one vowel, none beside ё (readings._stress); rr: Korean's line under
@@ -238,7 +243,9 @@ ENGINES = {
     # is after the audio's end, once on its timeline, are dropped (sync.drop_after). retime-1: a transcript's supplied
     # translation has each caption put on the speech it translates by the gloss step 1 made of the transcript's
     # sentences, before it is synced and paired (retime.retime_translation). retime-2: as transcribe's
-    "pair": "overlap-3 credits-1 vtt-1 lyrics-1 anchors-1 after-1 retime-2",
+    # linked-1: in a translation written with spaces, two words an ellipsis links with no space are two
+    # ("page...not": text.tokenize_tr), as in the source
+    "pair": "overlap-3 credits-1 vtt-1 lyrics-1 anchors-1 after-1 retime-2 linked-1",
     # merge: which neighbours are merged as crossed (influence.merge_crossed: 2, both answers weighed; 3, never a gloss's
     # lines, nor a line that opens by repeating the one before it). claims: each word is asked which word of the other
     # side it is aligned with, both ways, and the pairs the answers claim are kept (influence.directions, claims.py).

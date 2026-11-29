@@ -10,7 +10,7 @@ from learnsubs import langs, readings, transcribe
 from learnsubs.langs import spaced, zh
 from learnsubs.text import load_cues
 
-SPOKEN = "zh yue ru ar en hi ur fa es ko tr he uk id pt fr de sw mi".split()  # and ja, which needs MeCab
+SPOKEN = "zh yue ru ar en hi ur fa es ko tr he uk id pt fr de sw mi sv da nb is".split()  # and ja, which needs MeCab
 SAMPLES = {
     "zh": "你好！我不知道。", "yue": "佢哋喺邊度？", "ru": "Привет, как дела?", "ar": "مرحبا، كيف حالك؟", "en": "Hello, how are you?",
     "hi": "पता नहीं, आप कैसे हैं?", "ur": "آپ كيسے ہيں؟", "fa": "سلام، نمی‌دونم.", "es": "¿Qué tal, amigo?",
@@ -18,6 +18,8 @@ SAMPLES = {
     "uk": "Привіт, як справи?", "id": "Apa kabar, teman?", "pt": "Olá, tudo bem?", "fr": "« Quoi ? » dit-il.",
     "de": "Wie geht's, Straße?", "sw": "Habari yako, rafiki?",
     "mi": "Kia ora, kei te pēhea koe?",
+    "sv": "Hej, hur är läget på ön?", "da": "Hej, hvordan går det på øen?", "nb": "Hei, hvordan går det på øya?",
+    "is": "Sæll, hvað segir þú, bróðir?",
 }
 
 
@@ -98,6 +100,34 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual(spaced.maori_number(10), "tekau")
         self.assertEqual(langs.get("mi").tokenize("24")[0].roman, "ruatekaumawha")
 
+    def test_norwegian_numbers_are_spelled_though_num2words_knows_it_as_no(self):
+        word = langs.get("nb").tokenize("40")[0]
+        self.assertEqual((word.written, word.roman), ("førti", "forti"))
+
+    def test_icelandic_eth_and_thorn_are_read_as_d_and_th(self):
+        self.assertEqual([w.roman for w in langs.get("is").tokenize("Það er þriðjudagur")], ["thad", "er", "thridjudagur"])
+        self.assertEqual(langs.get("is").tokenize("13")[0].roman, "threttan")  # þrettán: a number's letters too
+
+    def test_a_spelled_number_keeps_its_letters_that_are_not_a_to_z(self):
+        self.assertEqual(langs.get("de").tokenize("30")[0].roman, "dreissig")  # dreißig, which was dreiig
+
+    def test_two_words_an_ellipsis_links_are_two_words(self):
+        # Why Learn Icelandic? (round 2026-11-29): "And...a short while ago, I sent out a survey..."; Grannar, Städdag:
+        # "He...isn't here."; each was one word (ogfyrir, hanär), lit across the pause
+        words = langs.get("is").tokenize("Og...fyrir stuttu síðan, þá sendi ég út könnun...")
+        self.assertEqual([(w.surface, w.written) for w in words[:3]], [("Og...", "og"), ("fyrir", "fyrir"), ("stuttu", "stuttu")])
+        self.assertEqual(words[-1].surface, "könnun...")
+        self.assertEqual([w.surface for w in langs.get("sv").tokenize("Han...är inte här.")], ["Han...", "är", "inte", "här."])
+        self.assertEqual([w.surface for w in langs.get("en").tokenize("Well… I…don't know.")], ["Well…", "I…", "don't", "know."])
+        # Replay EP01: 뭐...그 "what...that" is two words; two dots are a stutter or a word broken off, and stay one
+        # (아..아니야 "n..no", 괜찮..으면 "if it's o..kay")
+        self.assertEqual([w.surface for w in langs.get("ko").tokenize("뭐...그 아..아니야 괜찮..으면")],
+                         ["뭐...", "그", "아..아니야", "괜찮..으면"])
+        # and in a translation written with spaces
+        from learnsubs.text import tokenize_tr
+        self.assertEqual([w.surface for w in tokenize_tr("on my Facebook page...not Facebook", "en")],
+                         ["on", "my", "Facebook", "page...", "not", "Facebook"])
+
     def test_maori_macrons_are_dropped_for_the_aligner(self):
         words = langs.get("mi").tokenize("Kei te pēhea koe?")
         self.assertEqual([w.roman for w in words], ["kei", "te", "pehea", "koe"])
@@ -127,11 +157,14 @@ PLAIN = {
     "tr": "Kedi eve gitti", "he": "החתול הלך הביתה", "uk": "Кіт пішов додому", "id": "Kucing itu pulang",
     "pt": "O gato preto", "ja": "猫が家に帰った", "fr": "Le chat noir", "de": "Die schwarze Katze",
     "sw": "Paka mweusi amelala", "mi": "Kei te haere ahau",
+    "sv": "Den svarta katten sover", "da": "Den sorte kat sover", "nb": "Den svarte katten sover",
+    "is": "Svarti kötturinn sefur",
 }
 FIFTEEN = {
     "ru": "Мне 15 лет", "ar": "عمري 15 سنة", "en": "I am 15", "fa": "من 15 سال دارم", "es": "Tengo 15 años",
     "ko": "나는 15살이야", "tr": "15 yaşındayım", "he": "אני בן 15", "uk": "Мені 15 років", "id": "Umur saya 15",
     "pt": "Tenho 15 anos", "fr": "J'ai 15 ans", "de": "Ich bin 15", "sw": "Miaka 15", "mi": "15 tau",
+    "sv": "Jag är 15 år", "da": "Jeg er 15 år", "nb": "Jeg er 15 år", "is": "Ég er 15 ára",
 }
 
 
@@ -543,7 +576,7 @@ class ReadinessTest(unittest.TestCase):
         checked = {code: langs.REGISTRY[code]["spoken"]["checked"] for code in langs.SPOKEN}
         by = lambda what, level: sorted(code for code, c in checked.items() if c[what] == level)
         self.assertEqual(by("transcribe", "film"), ["ja"])
-        self.assertEqual(by("transcribe", "read"), ["id", "mi", "uk"])
+        self.assertEqual(by("transcribe", "read"), ["da", "id", "is", "mi", "nb", "sv", "uk"])
         self.assertEqual(by("align", "film"), ["ja", "yue"])
         self.assertEqual(by("align", "none"), ["mi"])
         self.assertEqual(by("influence", "set"), sorted(set(langs.SPOKEN) - {"yue"}))
