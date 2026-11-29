@@ -11,7 +11,7 @@ describe('library navigation', () => {
 		expect(browseArgs(new URLSearchParams('lang=all'), 'ja')).toEqual({ limit: 24 });
 		expect(browseArgs(new URLSearchParams('lang=fr'), 'ja')).toEqual({ lang: 'fr', limit: 24 });
 		expect(browseArgs(new URLSearchParams(''), 'ko')).toEqual({ lang: 'ko', limit: 24 });
-		expect(browseArgs(new URLSearchParams(''), 'it')).toEqual({ limit: 24 });
+		expect(browseArgs(new URLSearchParams(''), 'pl')).toEqual({ limit: 24 }); // Polish: not a language films are made in here
 	});
 	it('rejects invalid URL values before they reach Convex', () => {
 		expect(browseArgs(new URLSearchParams('kind=bogus&lang=xx&year=no&decade=2001&q=%20'))).toEqual({ limit: 24 });

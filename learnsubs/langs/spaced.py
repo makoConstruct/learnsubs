@@ -17,7 +17,7 @@ from num2words import num2words
 from ..text import DIRECTIONAL, Word, _core
 from . import Lang, from_record
 
-_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "’": "'", "ʼ": "'"})
+_LIGATURES = str.maketrans({"œ": "oe", "æ": "ae", "ß": "ss", "ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i", "’": "'", "ʼ": "'"})
 
 _SW_ONES = "sifuri moja mbili tatu nne tano sita saba nane tisa".split()
 _SW_TENS = [None, "kumi", "ishirini", "thelathini", "arobaini", "hamsini", "sitini", "sabini", "themanini", "tisini"]
@@ -57,11 +57,86 @@ def maori_number(n: int) -> str:
     raise AssertionError(n)
 
 
-_SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
+_EL_ONES = "μηδέν ένα δύο τρία τέσσερα πέντε έξι επτά οκτώ εννέα δέκα έντεκα δώδεκα".split()
+_EL_TENS = [None, "δέκα", "είκοσι", "τριάντα", "σαράντα", "πενήντα", "εξήντα", "εβδομήντα", "ογδόντα", "ενενήντα"]
+_EL_HUNDREDS = [None, "εκατό", "διακόσια", "τριακόσια", "τετρακόσια", "πεντακόσια", "εξακόσια", "επτακόσια", "οκτακόσια",
+                "εννιακόσια"]
+# before χιλιάδες "thousands", a feminine noun: 3, 4 and the hundreds take its gender (τρεις χιλιάδες, διακόσιες χιλιάδες)
+_EL_FEMININE = {"τρία": "τρεις", "τέσσερα": "τέσσερις", **{h: h[:-1] + "ες" for h in _EL_HUNDREDS[2:]}}
+
+
+def greek_number(n: int) -> str:
+    """Greek cardinal (num2words has none), as counted, in the neuter: 1984 -> 'χίλια εννιακόσια ογδόντα τέσσερα',
+    25 -> 'είκοσι πέντε', 13 -> 'δεκατρία', 101 -> 'εκατόν ένα' (εκατό alone), 3000 -> 'τρεις χιλιάδες'. What is said
+    may be another gender or form (τρεις, εφτά, οχτώ, εννιά): the aligner is given the neuter."""
+    if n < 13:
+        return _EL_ONES[n]
+    if n < 20:
+        return "δεκα" + _EL_ONES[n - 10]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return _EL_TENS[t] + (f" {_EL_ONES[o]}" if o else "")
+    if n < 1000:
+        h, r = divmod(n, 100)
+        return ("εκατόν" if h == 1 and r else _EL_HUNDREDS[h]) + (f" {greek_number(r)}" if r else "")
+    if n < 10 ** 6:
+        q, r = divmod(n, 1000)
+        head = "χίλια" if q == 1 else " ".join(_EL_FEMININE.get(w, w) for w in greek_number(q).split()) + " χιλιάδες"
+        return head + (f" {greek_number(r)}" if r else "")
+    for unit, one, many in ((10 ** 9, "δισεκατομμύριο", "δισεκατομμύρια"), (10 ** 6, "εκατομμύριο", "εκατομμύρια")):
+        if n >= unit:
+            q, r = divmod(n, unit)
+            return f"{greek_number(q)} {one if q == 1 else many}" + (f" {greek_number(r)}" if r else "")
+    raise AssertionError(n)
+
+
+_VI_ONES = "không một hai ba bốn năm sáu bảy tám chín".split()
+
+
+def _vi_group(g: int, full: bool) -> str:
+    """A group of three digits; `full`, after a larger unit, where its hundreds are said though there are none."""
+    h, r = divmod(g, 100)
+    t, u = divmod(r, 10)
+    parts = [f"{_VI_ONES[h]} trăm"] if h or full else []
+    if t == 0 and u:
+        parts.append(("lẻ " if parts else "") + _VI_ONES[u])
+    elif t == 1:
+        parts.append("mười" + (" lăm" if u == 5 else f" {_VI_ONES[u]}" if u else ""))
+    elif t:
+        parts.append(f"{_VI_ONES[t]} mươi" + (" mốt" if u == 1 else " lăm" if u == 5 else f" {_VI_ONES[u]}" if u else ""))
+    return " ".join(parts)
+
+
+def vietnamese_number(n: int) -> str:
+    """Vietnamese cardinal: 2011 -> 'hai nghìn không trăm mười một', 105 -> 'một trăm lẻ năm', 21 -> 'hai mươi mốt',
+    15 -> 'mười lăm'. Ours though num2words has Vietnamese: it writes lẻ before any group under a hundred (2011 as
+    "hai nghìn lẻ mười một", 2024 "hai nghìn lẻ hai mươi bốn"; lẻ is said only before a lone unit, 105, 2005), and the
+    three years of the first Vietnamese talk aligned at 0.58 to 0.73 where its words' median is 0.90."""
+    if n == 0:
+        return _VI_ONES[0]
+    groups = []
+    while n:
+        n, g = divmod(n, 1000)
+        groups.append(g)
+    if len(groups) > 4:
+        raise OverflowError
+    out = []
+    for k in range(len(groups) - 1, -1, -1):
+        if groups[k]:
+            out.append((_vi_group(groups[k], full=bool(out)) + " " + ("", "nghìn", "triệu", "tỷ")[k]).strip())
+    return " ".join(out)
+
+
+# ours, where num2words has none (or, for Vietnamese, miswrites)
+_SPELLERS = {"sw": swahili_number, "mi": maori_number, "el": greek_number, "vi": vietnamese_number}
+# the word for the decimal mark, in the languages of ours that have one here: the fraction is spelled after it, as a
+# number, or digit by digit where it starts with 0 (3,5 "ba phẩy năm", "τρία κόμμα πέντε")
+_DECIMAL_WORD = {"vi": "phẩy", "el": "κόμμα"}
+_NUM2WORDS = {"nb": "no"}  # num2words' code for a language, where it isn't ours: it spells Norwegian as "no"
 
 
 def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: bool = False) -> str:
-    """'15h30' -> 'quinze h trente' (num2words language code; "sw" and "mi" are ours). Numbers in a language without a
+    """'15h30' -> 'quinze h trente' (num2words language code; "sw", "mi", "el" and "vi" are ours). Numbers in a language without a
     speller are dropped: the aligner places them between their neighbours; `kept`, they stay as written (Hindi's 15
     in Word.written, a letter the stream doesn't name for each digit). decimal: the mark the language writes before
     a number's fraction, "." or ","; the other one groups thousands (three digits after it, and no more): Hebrew
@@ -75,7 +150,12 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: boo
         try:
             n = float(s) if "." in s else int(s)
             if num_lang in _SPELLERS:
-                return f" {_SPELLERS[num_lang](int(n))} "
+                spell = _SPELLERS[num_lang]
+                if "." in s and num_lang in _DECIMAL_WORD:
+                    whole, fraction = s.split(".")
+                    said = spell(int(fraction)) if fraction[0] != "0" else " ".join(spell(int(c)) for c in fraction)
+                    return f" {spell(int(whole))} {_DECIMAL_WORD[num_lang]} {said} "
+                return f" {spell(int(n))} "
             if num_lang:
                 return f" {num2words(n, lang=num_lang)} "
         except (NotImplementedError, ValueError, OverflowError):
@@ -86,7 +166,7 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: boo
 
 def romanize(text: str, num_lang: str | None, decimal: str = ".") -> str:
     """Lowercase a-z and apostrophe from Latin script: a word's spelling as said (Word.roman)."""
-    s = spell_numbers(text.lower().translate(_LIGATURES), num_lang, decimal)
+    s = spell_numbers(text.lower(), num_lang, decimal).translate(_LIGATURES)  # a number's letters too: dreißig, førti
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
     return re.sub(r"[^a-z']", "", s)
 
@@ -143,6 +223,11 @@ def clean(text: str) -> str:
 # (هاريما) العلمية", in Harima Science City; "(دايسكي أراماكي) في اليوم نفسه", Daisuke Aramaki on the same day: 22 rows
 # of Ghost in the Shell's Arabic track), and signs a year ("76 MILLONES (EN 2029)").
 _SQUARE = re.compile(r"\[[^\]\n]*\]")
+# A correction of what was said, written after it in parentheses with an asterisk, anywhere in a row: a learner of
+# Icelandic subtitling his own talk writes "En eins og við sjáum frá þessa (*þessari) könnun..." (But as we see from
+# this (*this, in the case the preposition takes) survey...: Why Learn Icelandic? 1:41.6, the one parenthesis of its 91
+# rows). He said þessa; clean left the correction out of the words while the line's text kept it.
+_CORRECTION = re.compile(r"\s*\(\*[^)\n]*\)")
 _AFTER_SAID = re.compile(r"(?<=[.!?…])\s*\([^)\n]*\)\s*$")
 # What is left around a note once it is out, as a file writes its rows (Alice and Steve's English SDH): a row's dialogue
 # dash, which keeps the spacing the file gives it ("-[patrons] To Mike!" is "-To Mike!"; "- [x] Hi" is "- Hi"); and an
@@ -155,7 +240,7 @@ _ELLIPSIS = r"(?:…|\.\.\.)"
 def shown(text: str) -> tuple[str, list[str]]:
     """A source line's text (rows split by "\\n") as it is shown, and what was taken out of it, one name a piece:
     "label" (a note in square brackets at a row's start, a dash or direction mark aside), "bracket" (one elsewhere in
-    the row, or a note in parentheses after its sentence). A row of nothing else goes with it, and when that leaves one
+    the row, a note in parentheses after its sentence, or a correction in parentheses that opens with *). A row of nothing else goes with it, and when that leaves one
     row of a line of dash rows, its dash goes too: one speaker is left ("-[dog whimpers] / -Goodbye, Mike." is "Goodbye,
     Mike."). A line of nothing but them is left as it is: clean leaves nothing of it, and load_cues leaves it out."""
     rows, names, dashed = [], [], False  # dashed: a row of a dash and notes alone went
@@ -172,6 +257,8 @@ def shown(text: str) -> tuple[str, list[str]]:
             row = before.rstrip() + (" " if before.strip() and after.strip() else "") + after.lstrip()
         row, n = _AFTER_SAID.subn("", row)
         names += ["bracket"] * n
+        row, n = _CORRECTION.subn("", row)
+        names += ["bracket"] * n
         if re.search(r"\w", row):
             rows.append(row if row == was else row.strip(" \t"))
         elif _LEAD_DASH.match(was):
@@ -181,12 +268,27 @@ def shown(text: str) -> tuple[str, list[str]]:
     return ("\n".join(rows), names) if rows and names else (text, [])
 
 
+# Where an ellipsis (… or three dots or more) stands between two letters with no space, two words meet: a speaker's
+# restart or pause, written "Og...fyrir stuttu síðan" (And...a short while ago), "sem...sem hafa ekki" (who...who don't
+# have: 9 such in Why Learn Icelandic?'s 91 rows), "-Han...är inte här." (He...isn't here: Grannar, Städdag), 뭐...그
+# (what...that: Replay EP01). Read as one word they were written for the aligner as one (ogfyrir, hanär), lit across
+# the pause between them (2.7 s) and glossed as one ("and...for"). Two dots inside a word are left: Replay's Korean
+# writes a stutter and a word broken off with them (아..아니야 "n..no", 괜찮..으면 "if it's o..kay").
+_LINKED = re.compile(r"(?<=[^\W\d_])(\.{3,}|…)(?=[^\W\d_])")
+
+
+def unlinked(text: str) -> str:
+    """`text` with a space after each ellipsis that links two words (_LINKED), so that they split as words."""
+    return _LINKED.sub(r"\1 ", text)
+
+
 def tokenize(text: str, roman: Callable[[str], str], written: Callable[[str], str]) -> list[Word]:
     """roman: a word's core -> its a-z spelling as said (Word.roman: romanize or uromanize, with the language bound);
-    written: a word's core -> Word.written (as_written, its numbers spelled first)."""
+    written: a word's core -> Word.written (as_written, its numbers spelled first). Two words an ellipsis links are
+    two (_LINKED), the ellipsis with the first."""
     words: list[Word] = []
     lead = ""  # punctuation before the first word
-    for tok in text.split():
+    for tok in unlinked(text).split():
         core = _core(tok)
         if not core:
             if words:
@@ -208,7 +310,7 @@ def make(code: str, record: dict) -> Lang:
     uroman, numbers = record.get("uroman"), record.get("numbers")
     if numbers not in (None, "num2words", "own") or (numbers == "own") != (code in _SPELLERS):
         raise ValueError(f"{code}: numbers {numbers!r} (\"own\" is for {', '.join(_SPELLERS)})")
-    num, decimal = code if numbers else None, record.get("decimal", ".")
+    num, decimal = _NUM2WORDS.get(code, code) if numbers else None, record.get("decimal", ".")
     if decimal not in (".", ","):
         raise ValueError(f"{code}: decimal {decimal!r} (\".\" or \",\")")
     roman = (lambda s: uromanize(s, uroman, num, decimal)) if uroman else (lambda s: romanize(s, num, decimal))

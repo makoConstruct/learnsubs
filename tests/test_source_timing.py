@@ -172,6 +172,60 @@ class SourceTimingTests(unittest.TestCase):
             self.assertIsNone(units[0][1][0].start)
             self.assertEqual(stats["timed_words"], 0)
 
+    # He Paki Taonga i a Māui E15 (Te Papa), Scribe's words at 0:49: Kāore e rite te kaitā ki taku waka, arā ki te waka
+    # a Maui. Engari "Its size isn't equal to my waka, that is, Māui's waka. But". Its "e" starts and ends at 49.56 s
+    # (Scribe gives no length to some particles), which had left the line's 15 words untimed.
+    PAKI = [("Kāore", 49.18, 49.56), ("e", 49.56, 49.56), ("rite", 49.62, 49.88), ("te", 49.94, 50.06),
+            ("kaitā", 50.1, 50.56), ("ki", 50.62, 50.72), ("taku", 50.78, 51.04), ("waka,", 51.08, 51.34),
+            ("arā", 51.88, 52.14), ("ki", 52.56, 52.64), ("te", 52.7, 52.8), ("waka", 52.84, 53.16),
+            ("a", 53.18, 53.26), ("Maui.", 53.32, 53.78), ("Engari", 54.46, 54.84)]
+
+    def test_a_word_the_transcriber_gave_no_length_is_timed_at_its_instant_and_its_line_with_it(self):
+        mi = langs.get("mi")
+        text = "Kāore e rite te kaitā ki taku waka, arā ki te waka a Maui. Engari"
+        units = [(Cue(49180, 54840, text), mi.tokenize(text))]
+        stats = source_timing.inherit_timestamps(units, [{"word": w, "start": a, "end": b} for w, a, b in self.PAKI])
+        self.assertEqual([(w.surface, w.start, w.end) for w in units[0][1]], self.PAKI)
+        self.assertEqual(stats, {"timed_words": 15, "untimed_words": 0, "unmatched_cues": 0,
+                                 "invalid_provider_words": 0})
+
+    def test_a_word_of_no_length_where_two_lines_meet_belongs_to_the_line_that_says_it(self):
+        # Te Karere 2022-03-02 (TVNZ) at 19:41: Mō tō mahi i tō mahi? "About your work?" ends at 1181.28 s, where
+        # I muri i pā tērā tuāhuatanga ki aku hoa mahi o "After that situation befell my colleagues of" starts on its
+        # "I", of no length (my English is approximate); and at 10:31, i tēnei- "in this-", two words of no length
+        # together at the end of a line.
+        mi = langs.get("mi")
+        lines = [(1176750, 1181280, "Mō tō mahi i tō mahi?"),
+                 (1181280, 1184360, "I muri i pā tērā tuāhuatanga ki aku hoa mahi o"),
+                 (630000, 631240, "i tōku pūrongo i tēnei-")]
+        units = [(Cue(a, b, text), mi.tokenize(text)) for a, b, text in lines]
+        words = [("Mō", 1177.03, 1177.15), ("tō", 1177.17, 1177.31), ("mahi", 1177.37, 1177.57), ("i", 1177.61, 1177.65),
+                 ("tō", 1177.71, 1177.85), ("mahi?", 1177.89, 1178.15), ("I", 1181.28, 1181.28),
+                 ("muri", 1181.28, 1181.3799999999999), ("i", 1181.48, 1181.54), ("pā", 1181.66, 1181.86),
+                 ("tērā", 1181.94, 1182.32), ("tuāhuatanga", 1182.3999999999999, 1183.22), ("ki", 1183.32, 1183.42),
+                 ("aku", 1183.46, 1183.72), ("hoa", 1183.76, 1183.96), ("mahi", 1184.04, 1184.26), ("o", 1184.3, 1184.36),
+                 ("i", 630.49, 630.51), ("tōku", 630.53, 630.75), ("pūrongo", 630.8100000000001, 631.19),
+                 ("i", 631.21, 631.21), ("tēnei-", 631.21, 631.21)]
+        stats = source_timing.inherit_timestamps(units, [{"word": w, "start": a, "end": b} for w, a, b in words])
+        self.assertEqual(stats["untimed_words"], 0)
+        self.assertEqual([(w.surface, w.start, w.end) for _, ws in units for w in ws], words)
+
+    def test_a_line_framed_by_a_word_of_no_length_starts_or_ends_at_its_instant(self):
+        # the Paki line as asr_section writes it: from its first word's start to its last's end (frames.by_words)
+        for first, second, want in (("Kāore e", "rite te", [(49.18, 49.56), (49.62, 50.06)]),
+                                    ("Kāore", "e rite te", [(49.18, 49.56), (49.56, 50.06)])):
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as tmp:
+                d = Path(tmp)
+                (d / "src.srt").write_text(f"1\n00:00:49,180 --> 00:00:49,600\n{first}\n\n"
+                                           f"2\n00:00:49,560 --> 00:00:50,100\n{second}\n", encoding="utf-8")
+                (d / "transcript.json").write_text(json.dumps({"model": "elevenlabs/scribe-v2", "words": [
+                    {"word": w, "start": a, "end": b} for w, a, b in self.PAKI[:4]]}, ensure_ascii=False),
+                    encoding="utf-8")
+                with patch("builtins.print"):
+                    source_timing.asr_section(d, langs.get("mi"))
+                cues = json.loads((d / "src_aligned.json").read_text(encoding="utf-8"))["cues"]
+                self.assertEqual([(c["start"], c["end"]) for c in cues], want)
+
     def test_file_output_preserves_cues_readings_and_provenance_without_the_aligner(self):
         with tempfile.TemporaryDirectory() as tmp:
             d = Path(tmp)
@@ -226,10 +280,16 @@ class ByCharacterTests(unittest.TestCase):
         # 啊？ a particle "huh?"; 佢哋 "they" with no times; OK㗎 Latin and Han together
         words = [{"word": "啊？", "start": 1.0, "end": 1.2, "score": 0.5},
                  {"word": "佢哋", "start": None, "end": None, "score": None},
-                 {"word": "佢哋", "start": 2.0, "end": 2.0, "score": 0.1},
+                 {"word": "佢哋", "start": 2.0, "end": 1.9, "score": 0.1},
                  {"word": "OK㗎", "start": 2.0, "end": 2.5, "score": 0.3},
                  {"word": "3:15", "start": 3.0, "end": 3.5, "score": 0.3}]
         self.assertEqual(source_timing.by_character(json.loads(json.dumps(words))), words)
+
+    def test_a_word_of_no_length_is_cut_into_characters_at_its_instant(self):
+        # as inherit_timestamps takes it (a word starting where it ends is timed there): 佢哋 "they"
+        self.assertEqual(source_timing.by_character([{"word": "佢哋", "start": 2.0, "end": 2.0, "score": 0.1}]),
+                         [{"word": "佢", "start": 2.0, "end": 2.0, "score": 0.1},
+                          {"word": "哋", "start": 2.0, "end": 2.0, "score": 0.1}])
 
     def write_transcript(self, d, lines, words):
         (d / "src.srt").write_text("".join(f"{k + 1}\n00:00:0{a},000 --> 00:00:0{b},000\n{text}\n\n"

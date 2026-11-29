@@ -1,0 +1,117 @@
+{
+ "lang": {
+  "iso3": "nor",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Hei, hvordan går det på øya?",
+   "Hei, hvordan går det på øya?"
+  ],
+  [
+   "- Hei, hvordan går det på øya?\\N- Hei, hvordan går det på øya?",
+   "Hei, hvordan går det på øya? Hei, hvordan går det på øya?"
+  ],
+  [
+   "{\\an8}Hei, hvordan går det på øya? ♪",
+   "Hei, hvordan går det på øya?"
+  ],
+  [
+   "(laughs) Hei, hvordan går det på øya? *sigh*",
+   "Hei, hvordan går det på øya?"
+  ]
+ ],
+ "tokens": {
+  "text": "Hei, hvordan går det på øya?",
+  "words": [
+   {
+    "surface": "Hei,",
+    "core": "Hei",
+    "reading": "",
+    "roman": "hei",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "hvordan",
+    "core": "hvordan",
+    "reading": "",
+    "roman": "hvordan",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "går",
+    "core": "går",
+    "reading": "",
+    "roman": "gar",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "det",
+    "core": "det",
+    "reading": "",
+    "roman": "det",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "på",
+    "core": "på",
+    "reading": "",
+    "roman": "pa",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "øya?",
+    "core": "øya",
+    "reading": "",
+    "roman": "oya",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "tjuefem"
+  ],
+  [
+   "1984",
+   "entusennihundreogattifire"
+  ]
+ ],
+ "compare_key": [
+  "Hei, hvordan går det på øya?",
+  "heihvordangardetpaoya"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Teksting av Nicolai Winther",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Hei, hvordan går det på øya?"
+  ]
+ },
+ "prompt": null
+}

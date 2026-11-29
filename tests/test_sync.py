@@ -1,5 +1,6 @@
 """Coarse sync: subtitles far off the audio are found by their on/off pattern against the audio's speech energy, and a
 translation far off its source by its line starts against the source's."""
+import json
 import os
 import tempfile
 import unittest
@@ -1022,6 +1023,58 @@ class DriftAndStepTest(unittest.TestCase):
         before, mtime = path.read_bytes(), aged(path)
         self.assertIsNone(sync.sync_srt(path, source, onsets=True))
         self.assertEqual((path.read_bytes(), path.stat().st_mtime_ns), (before, mtime))
+
+
+class AfterAudioTest(unittest.TestCase):
+    """Te Karere 2022-03-02's English captions as supplied run to 32:16.9 on 24:52.7 of audio (they keep the broadcast's
+    ad breaks): what is shown after the audio ends is over nothing."""
+
+    LINES = [(1485760, 1491600, "Awesome, it’s awesome to hear what\nyou’ve just explained, Te Okiwa."),
+             (1491600, 1496720, "I’m glad that you weren’t impacted\nby the abusive language,"),
+             (1496720, 1500200, "that you weren’t insulted\nor assaulted."),
+             (1922320, 1923880, "Kia ora tātou."),
+             (1928000, 1934600, "Captions were made possible\nwith funding from Te Māngai Pāho."),
+             (1934600, 1936920, "Copyright TVNZ 2020.")]
+    END_S = 1492.73
+
+    def written(self, temp, lines):
+        path = Path(temp) / "tr.srt"
+        stamp = lambda ms: f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+        path.write_text("".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{t}\n\n" for i, (a, b, t) in enumerate(lines, 1)),
+                        encoding="utf-8")
+        return path
+
+    def test_lines_whose_middle_is_after_the_audios_end_are_dropped_traced_and_checked(self):
+        """The line across the end (24:51.6-24:56.7, its middle 1.4 s after it) goes with the four after it; the check
+        fails, as more than MAX_AFTER lines were past the end."""
+        from learnsubs import trace
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.written(temp, self.LINES)
+            with trace.recording(Path(temp)):
+                self.assertEqual(sync.drop_after(path, self.END_S), 5)
+            self.assertEqual(sync._dialogue(sync._load(path)), [(1485760, 1491600)])
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        dropped = [n for n in notes if n["kind"] == "sync.after"]
+        self.assertEqual([(n["t0"], n["text"]) for n in dropped][-1], (1934600, "Copyright TVNZ 2020."))
+        self.assertTrue(all(n["why"] == "after the audio's end (24:52.7)" for n in dropped))
+        [check] = [n for n in notes if n["kind"] == "check"]
+        self.assertEqual((check["name"], check["value"], check["threshold"], check["pass"]),
+                         ("translation.after_audio", 5, sync.MAX_AFTER, False))
+
+    def test_a_file_within_the_audio_is_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.written(temp, self.LINES[:1])
+            before = path.read_bytes()
+            self.assertEqual(sync.drop_after(path, self.END_S), 0)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_without_the_audio_nothing_is_dropped(self):
+        """A translation added to a stored source has no audio to measure: its lines are kept."""
+        with tempfile.TemporaryDirectory() as temp:
+            path = self.written(temp, self.LINES)
+            self.assertEqual(sync.drop_after(path, 0.0), 0)
+            self.assertEqual(len(sync._dialogue(sync._load(path))), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

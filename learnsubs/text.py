@@ -101,14 +101,16 @@ def tokenize_tr(text: str, code: str = "en") -> list[TrWord]:
     The language's `segmenter` (langs/languages.json) splits it: "spaces" (most languages), every
     whitespace-separated token is a word; "mecab" (Japanese), "jieba" (Chinese) and "pycantonese" (Cantonese), the
     spoken-language tokenizer's words (langs/ja.py, langs/zh.py, langs/yue.py); "icu" (Thai, Lao, Khmer, Burmese),
-    ICU's dictionary word breaks. Punctuation sticks to the word before it."""
+    ICU's dictionary word breaks. Punctuation sticks to the word before it, and two words an ellipsis links with no
+    space ("page...not") are two, as in a spoken language (langs/spaced.py _LINKED)."""
     from . import langs
+    from .langs.spaced import unlinked
     segmenter = langs.REGISTRY.get(code, {}).get("segmenter", "spaces")
     if segmenter != "spaces":
         return _tokenize_unspaced(text, segmenter, code)
     out, depth = [], 0
     for k, line in enumerate(text.split("\n")):
-        for n, t in enumerate(line.split()):
+        for n, t in enumerate(unlinked(line).split()):
             opens = t.count("[") + t.count("(")
             core = "" if depth or opens else _core(t)
             depth = max(0, depth + opens - t.count("]") - t.count(")"))

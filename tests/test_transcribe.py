@@ -126,6 +126,98 @@ class PunctuationTest(unittest.TestCase):
         self.assertEqual([t for _, _, t in cues], ["我从小跟爸妈在这店里长大，", "他们回来之前我哪都不会去"])
 
 
+# He Paki Taonga i a Māui E15 (Māori, Te Papa's English captions): its lines 6 to 9, loosely timed (whole seconds), and
+# the audio's loudness from 57.5 s, dB a 0.1 s frame, as transcribe._rms measures it. The narrator says "Nō te rā-
+# Ko tōtara tēnei." ("From the …- It is tōtara.", "rā-" 58.76-58.92 s) from 58.44 to 60.14 s, in the captions' gap.
+PAKI_CUES = [Cue(50_000, 55_000, "Not as big as my waka – that\nturned into the whole South Island!"),
+             Cue(55_000, 57_960, "But it's still beautiful, eh?"), Cue(60_000, 61_000, "It’s made of tōtara,"),
+             Cue(61_000, 64_079, "the best carving wood.")]
+PAKI_DB = [-42.3, -43.6, -48.4, -44.9, -45.0, -45.8, -43.1, -40.4, -39.5, -29.6, -32.3, -26.6, -22.0, -19.3, -32.1,
+           -28.6, -31.1, -30.4, -22.9, -41.7, -31.0, -32.9, -33.7, -29.8, -35.7, -43.7, -43.4, -52.7, -43.0, -43.6]
+
+
+def loudness(db_from, seconds=70.0, at=57.5, rest=-20.0):
+    """A per-0.1 s rms (transcribe._rms's) `seconds` long, `rest` dB but for the frames of `db_from` from `at` s."""
+    db = np.full(int(seconds * 10), rest)
+    db[int(at * 10):int(at * 10) + len(db_from)] = db_from
+    return 10 ** (db / 20)
+
+
+class ChunkCutTest(unittest.TestCase):
+    """A transcription chunk is cut in a gap of the captions at its quietest, not its middle, and not where two
+    captions touch; a piece the cut leaves too short is joined to one it touches."""
+
+    def test_a_cut_in_a_captions_gap_is_at_its_quietest(self):
+        """The gap's middle, 58.98 s, cut "rā-" off: "Nō te rā-" came back alone. The quietest 0.1 s wholly inside it
+        is 58.0-58.1 s (-45.8 dB), before the narrator starts. Where lines 6 and 7 touch (55.0 s) and 8 and 9 (61.0 s)
+        no cut is made: the middle of a sentence as often as not."""
+        self.assertEqual(transcribe.chunks_from_cues(PAKI_CUES, 70.0, loudness(PAKI_DB)), [(0.0, 58.05), (58.05, 70.0)])
+
+    def test_a_gap_under_cue_gap_s_is_no_cut(self):
+        cues = [Cue(50_000, 57_960, "a"), Cue(58_200, 61_000, "b")]  # 0.24 s apart
+        self.assertEqual(transcribe.chunks_from_cues(cues, 70.0, loudness(PAKI_DB)), [(0.0, 70.0)])
+
+    def test_a_cue_inside_a_longer_one_leaves_no_gap(self):
+        cues = [Cue(50_000, 61_000, "a"), Cue(55_000, 57_960, "b"), Cue(60_000, 64_079, "c")]
+        self.assertEqual(transcribe.chunks_from_cues(cues, 70.0, loudness(PAKI_DB)), [(0.0, 70.0)])
+
+    def test_a_cut_too_soon_after_the_last_waits_for_the_next_gap(self):
+        """The quietest of a gap that ends after MAX_CHUNK_S * 0.6 s may be before it: that cut isn't made, and the
+        next gap's is."""
+        cues = [Cue(10_000, 14_900, "a"), Cue(16_000, 20_000, "b"), Cue(21_000, 24_000, "c")]
+        rms = loudness([-60.0, -20.0, -20.0, -20.0, -30.0], at=14.9)  # 14.9-15.0 s quietest, 15.3 s next
+        self.assertEqual(transcribe.chunks_from_cues(cues, 30.0, rms), [(0.0, 20.45), (20.45, 30.0)])
+
+    def test_the_quietest_frame_nearest_the_gaps_middle_wins_a_tie(self):
+        self.assertEqual(transcribe.quietest(np.zeros(100), 2.0, 5.0), 3.45)
+        self.assertEqual(transcribe.quietest(np.zeros(100), 2.02, 2.08), 2.05)  # no frame wholly inside: the middle
+
+    # The run's chunks from 2:09.15 (He Paki Taonga i a Māui E15, as sent on 2026-11-28), and the loudness at their
+    # cuts: 0.37 and 0.45 s pieces, each sent alone and answered "[outro jingle]"; and a 1.45 s piece at 5:39.0 heard
+    # as "Ah whakahau mā" ("ah, command for", likely whakamā "ashamed" cut short).
+    PIECES = [(129.15, 129.52), (129.52, 145.0), (145.0, 145.45), (145.45, 161.26), (339.0, 340.45), (340.45, 357.5)]
+    PIECE_DB = {129.15: -57.2, 129.52: -54.0, 145.0: -50.1, 145.45: -51.5, 161.26: -50.7, 339.0: -34.9, 340.45: -49.9,
+                357.5: -45.7}
+
+    def pieces_rms(self):
+        db = np.full(4000, -20.0)
+        for t, v in self.PIECE_DB.items():
+            db[int(t * 10)] = v
+        return 10 ** (db / 20)
+
+    def test_a_piece_under_min_piece_s_is_joined_across_its_louder_cut(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)):
+                joined = transcribe.joined_pieces(self.PIECES, self.pieces_rms())
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(joined, [(129.15, 145.45), (145.45, 161.26), (339.0, 357.5)])
+        self.assertEqual([(n["kind"], n["t0"], n["t1"]) for n in notes],
+                         [("transcribe.piece", 129150, 129520), ("transcribe.piece", 145000, 145450),
+                          ("transcribe.piece", 339000, 340450)])
+        self.assertIn("0.37 s, under 3 s, to the piece after it, across its cut at 2:09.5 (-54 dB)", notes[0]["why"])
+        self.assertIn("to the piece before it, across its cut at 2:25.0 (-50 dB)", notes[1]["why"])  # not -51.5 dB's
+
+    def test_a_piece_is_not_joined_past_max_chunk_s_and_says_so(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)):
+                kept = transcribe.joined_pieces([(100.0, 124.0), (124.0, 126.0), (130.0, 131.0)], self.pieces_rms())
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(kept, [(100.0, 124.0), (124.0, 126.0), (130.0, 131.0)])  # 131-130: a sound of its own
+        self.assertEqual([(n["t0"], n["t1"]) for n in notes], [(124000, 126000)])
+        self.assertIn("kept: 2.00 s, under 3 s, but joined to the piece it touches it would be over 25 s", notes[0]["why"])
+
+    def test_the_chunks_sent_are_cut_in_the_captions_gaps_and_none_is_a_sliver(self):
+        """sound_chunks with the captions: 40-70 s of sound, too long for one chunk, cut at its quietest from 15 s in
+        (60.2 s, -52.7 dB) and at the captions' gap (58.05 s), which leaves 2.2 s between them, joined across the louder
+        cut: nowhere in the narrator's line."""
+        rms = loudness(PAKI_DB)
+        x = np.repeat(rms, 1600).astype(np.float32)
+        with patch.object(transcribe, "detect_sound", return_value=(x, [{"start": 40.0, "end": 70.0}])), \
+                patch("builtins.print"):
+            chunks, _ = transcribe.sound_chunks(Path("unused.wav"), 70.0, cues=PAKI_CUES)
+        self.assertEqual(chunks, [(39.6, 60.25), (60.25, 70.0)])
+
+
 class SpeechTranscriptionTest(unittest.TestCase):
     def test_everything_louder_than_silence_is_sent_and_short_pauses_are_bridged(self):
         x = np.zeros(60 * 16000, np.float32)
@@ -709,8 +801,10 @@ class SongTest(unittest.TestCase):
     """Songs are not dialogue: what the subtitles mark as sung, and what the translation leaves untranslated."""
 
     # The rest of a film: lines the translation has a line for
-    REST = [(1000.0 + 3 * k, 1002.0 + 3 * k, "了解。") for k in range(60)]
-    REST_TR = [Cue(int(a * 1000), int(b * 1000), "Roger.") for a, b, _ in REST]
+    # The rest of a film: lines the translation has a line for, said as fast as the episode's (5.4 letters a second;
+    # the episode's translated lines are said at 5.5, by their words)
+    REST = [(1000.0 + 3 * k, 1002.24 + 3 * k, "気づかれた。トグサ、緊急脱出。") for k in range(60)]
+    REST_TR = [Cue(int(a * 1000), int(b * 1000), "They're onto us!\nTogusa, emergency evac!") for a, b, _ in REST]
 
     def found(self, lines, cues, rows=OPENING_WORDS, rest=True):
         lines, cues = ([*lines, *self.REST], [*cues, *self.REST_TR]) if rest and cues else (lines, cues)
@@ -748,6 +842,70 @@ class SongTest(unittest.TestCase):
         with patch("builtins.print"):
             self.assertEqual(self.found(film, forced, rows=[], rest=False), [])
 
+    # Te Karere 2022-03-02 (TVNZ's news in Māori), as transcribed: its opening and the translation's English captions
+    # over it, and the bulletin's return from its first ad break, which the captions' timing keeps: no caption is
+    # over the next 243.5 s of the anchor and a reporter talking. "Hei rā e te iwi hoki mai anō rā ki Te Karere." is
+    # "Well everyone, back again to Te Karere."; "Kei Te Whanganui-a-Tara tonu tā tātou kaikawe kōrero tōrangapū, te
+    # Ōkiwa McLean" is "Our political reporter, Te Ōkiwa McLean, is still in Wellington".
+    KARERE = [(1.06, 8.02, "Kia ora e te iwi. Haere ake nei i Te Karere. E toru wiki ngā kaiporotēhi e tū ana i waho i te Whare Pāremata."),
+              (8.50, 14.62, "Me te aha i hō atu ngā pirihimana maha ki te pana i a rātou i te ata nei. Nā tērā te tiro,"),
+              (15.08, 18.62, "kua tū te puehu i a ia nei. Nā, ko te marae i te Hika"),
+              (18.62, 23.35, "He rua o te ika e whakarato ana i te hauora niho mō te kore utu"),
+              (23.35, 24.85, "Me tā tātou"),
+              (25.05, 31.53, "tūtaki atu ki tēnei whetū maiangi o te kapa mamaku ara ki a Rene Holmes o Ngāti Porou."),
+              (31.93, 33.80, "He uri nō Ngāti Porou, nō Te Tairāwhiti."),
+              (33.80, 40.55, "I Rawhiti e tākaro ana mā te kapa o Te Wai Pounamu mā te kapa Matatū i te whakataetae au piki")]
+    KARERE_TR = [Cue(1000, 4640, "Coming up on Te Karere..."), Cue(4640, 8200, "A major police operation\noutside Parliament"),
+                 Cue(8200, 12880, "leads to clashes with protesters\nwho have been camped there"),
+                 Cue(12880, 14920, "for more than three weeks."), Cue(14920, 18240, "You can see the action\nerupting behind me."),
+                 Cue(19000, 20800, "And we head to a Far North marae"),
+                 Cue(20800, 24840, "where the iwi have made available\nfree dental care to their people."),
+                 Cue(24840, 31960, "Plus we meet rising star\nand new Black Fern Renee Holmes"),
+                 Cue(31960, 33800, "of Ngāti Porou"),
+                 Cue(33800, 41800, "ahead of her new challenge\nin Super Rugby Aupiki with Matatū.")]
+    BACK = [(793.34, 798.82, "Hei rā e te iwi hoki mai anō rā ki Te Karere. Otirā he maha ngā kaupapa hei whakapāho atu mā mātou"),
+            (799.04, 804.28, "Kei a koutou i tēnei rā, engari aro nui ana ki te upoko o te ika me te kārangirangitanga,"),
+            (804.36, 809.26, "te hōkeketanga kua hua ake i reira i te tae ake o ngā pirihimana maha"),
+            (809.62, 813.18, "ki te whakaneke neke i te hunga porotū waho o te Whare Paremata."),
+            (813.24, 814.36, "Ko te nuinga o ngā"),
+            (814.81, 820.97, "Teneti o ngā puruku mēke kua turakina i ināianei i te tahuahi ētahi o ngā kaiporotū,"),
+            (821.07, 823.79, "engari kei te tīnei haere te ratonga patu"),
+            (824.48, 828.64, "I ngā ahi i tēnei wā nei i mumura ake nei waho atu i te Whare Pāremata."),
+            (829.00, 834.04, "Kei Te Whanganui-a-Tara tonu tā tātou kaikawe kōrero tōrangapū, te Ōkiwa McLean"),
+            (834.39, 840.15, "Mai rā anō i te timatanga o tēnei take, ā, moho anō nei, kua āta rangahau ia,"),
+            (840.25, 842.55, "kua āta whawhai ia i ngā kōrero katoa.")]
+
+    def karere(self):
+        """The opening and its captions six times over (the rest of the bulletin), then the return from the break."""
+        lines = [(a + 60 * k, b + 60 * k, t) for k in range(6) for a, b, t in self.KARERE]
+        cues = [Cue(c.start + 60_000 * k, c.end + 60_000 * k, c.raw) for k in range(6) for c in self.KARERE_TR]
+        return [*lines, *self.BACK], cues
+
+    def test_dialogue_said_as_fast_as_the_films_is_no_song_however_long_the_translations_gap(self):
+        lines, cues = self.karere()
+        with patch("builtins.print"):
+            self.assertEqual(self.found(lines, cues, rows=[], rest=False), [])
+
+    def test_dialogue_left_in_says_why(self):
+        lines, cues = self.karere()
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print") as printed:
+                transcribe.untranslated_songs([list(l) for l in lines], [], cues)
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        [note] = [n for n in notes if n["kind"] == "transcribe.unsung"]
+        self.assertEqual((note["t0"], note["t1"], note["text"]), (793340, 842550, self.BACK[0][2]))
+        self.assertEqual(note["limits"], {"share": transcribe.SONG_RATE})
+        self.assertGreater(note["measured"]["share"], 0.85)
+        self.assertIn("11 lines over 49 s", note["why"])
+        self.assertTrue(any("13:13.3-14:02.5: 11 lines no line of the translation overlaps, kept: said" in c.args[0]
+                            for c in printed.call_args_list))
+
+    def test_a_song_is_said_slower_than_the_films_dialogue(self):
+        """The opening's lyrics, 2.9 letters a second over their span, half the episode's dialogue."""
+        self.assertEqual(self.found(OPENING, OPENING_TR), [(1, 17)])
+        with patch.object(transcribe, "SONG_RATE", 0.5):
+            self.assertEqual(self.found(OPENING, OPENING_TR), [])
+
     def test_the_songs_lines_are_left_out_and_noted_as_a_song(self):
         from learnsubs import trace
         res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in [*OPENING, *self.REST]],
@@ -764,8 +922,9 @@ class SongTest(unittest.TestCase):
         # middle of the song (6:17.98), at a sentence's end in the lyric there: 17 lines of it for 16.
         lyrics = [t for _, _, t in OPENING[1:17]]
         self.assertEqual([n["text"] for n in dropped], [*lyrics[:4], "全部全部覚えてるわ。", "時にうんざりするほどに。", *lyrics[5:]])
-        self.assertEqual({n["why"] for n in dropped},
-                         {"song: one of 17 lines over 85 s that no line of the translation overlaps"})
+        self.assertEqual({n["why"] for n in dropped},  # with no film length to tell a closing song by, as before
+                         {"song: one of 17 lines over 85 s that no line of the translation overlaps, the film's length "
+                          "not known"})
         self.assertEqual([n["songs"] for n in notes if n["kind"] == "transcribe.untranslated"], [[[341690, 426280]]])
 
     SDH = ("1\n00:05:28,954 --> 00:05:29,955\n（荒巻）うん？\n\n2\n00:05:31,415 --> 00:05:36,420\n♪～\n\n"
@@ -807,6 +966,159 @@ class SongTest(unittest.TestCase):
                 transcribe.transcript_srt(d, lang, songs=[[4000, 5000]])
             self.assertEqual([(c.start, c.end) for c in section.call_args.args[2]], [(1000, 2000)])
             self.assertEqual(section.call_args.kwargs["songs"], [(4.0, 5.0)])
+
+
+class SongKeptTest(unittest.TestCase):
+    """A song is left out only when it closes the film (transcribe.judged_songs, CLOSING_S): the owner's decision of
+    2026-11-28. Elsewhere it is kept, with no test of how well it was heard."""
+
+    REST, REST_TR = SongTest.REST, SongTest.REST_TR
+    LENGTH = 1471.0  # Ghost in the Shell S01E01, 24:31
+
+    def run_lines(self, lines, cues, **kw):
+        res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in lines],
+               "words": words(OPENING_WORDS), "sound": [{"start": 0.0, "end": 9000.0}], "subtitle_support": []}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print"):
+                kept = transcribe.transcript_lines(res, langs.get("ja"), cues, **kw)
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        return (kept, [n for n in notes if n["kind"] == "transcribe.dropped"],
+                [n for n in notes if n["kind"] == "transcribe.song"])
+
+    def test_an_opening_after_a_cold_open_is_kept(self):
+        """Ghost in the Shell S01E01's opening (5:41-7:06), 17 minutes before the episode ends."""
+        kept, dropped, [song] = self.run_lines([*OPENING, *self.REST], [*OPENING_TR, *self.REST_TR],
+                                               length=self.LENGTH)
+        self.assertEqual([l for l in kept if l not in self.REST][:2], [OPENING[0], OPENING[1]])
+        self.assertIn((369.35, 374.6, "月のその景色、あなたの声、その手のぬくもり。"), kept)  # "that scene of the moon..."
+        self.assertEqual([d for d in dropped if d["why"].startswith("song")], [])
+        self.assertTrue(song["kept"])
+        self.assertEqual((song["t0"], song["t1"], song["limits"]), (341690, 426280, {"closing_s": transcribe.CLOSING_S}))
+        self.assertEqual(song["measured"]["before_end_s"], round(self.LENGTH - 420.15, 1))
+        self.assertEqual(song["why"], "kept: 17 lines over 85 s that no line of the translation overlaps, a song said "
+                                      "until 1051 s before the film's end (over 60)")
+
+    def test_the_closing_song_is_left_out(self):
+        """The same lines as the film's last, said until 37 s before its end, as Ghost in the Shell's ending is; a
+        minute and a half before it, they are kept."""
+        before = [(a - 1000, b - 1000, t) for a, b, t in self.REST]  # the rest of the film, before it
+        cues = [Cue(c.start - 1_000_000, c.end - 1_000_000, c.text) for c in self.REST_TR] + OPENING_TR[:2]
+        kept, dropped, [song] = self.run_lines([*before, *OPENING[:17]], cues, length=420.15 + 37)
+        self.assertEqual(kept, [*before, OPENING[0]])
+        self.assertFalse(song["kept"])
+        self.assertEqual(song["measured"]["before_end_s"], 37.0)
+        self.assertIn("the film's closing song, said until 37 s before its end (within 60)", dropped[0]["why"])
+        kept, _, [song] = self.run_lines([*before, *OPENING[:17]], cues, length=420.15 + 90)
+        self.assertTrue(song["kept"])
+        # and without the film's length, every song goes, as before
+        kept, dropped, [song] = self.run_lines([*before, *OPENING[:17]], cues)
+        self.assertFalse(song["kept"])
+        self.assertIn("the film's length not known", dropped[0]["why"])
+
+    # Alice and Steve S01E01's last minute, as transcribed: Alice's "And..." under her SDH's "Oh, that's really funny.
+    # Um…", then the closing song (its Chinese translation has no line over either), the film ending at 28:14.4.
+    ALICE = [(1633.73, 1637.47, "That's pretty funny."), (1639.69, 1640.37, "And..."), (1653.55, 1655.51, "Sunshine."),
+             (1656.43, 1658.73, "That's what our love is made of."),
+             (1658.73, 1665.05, "So precious and bright, how wonderful is our love."),
+             (1666.89, 1669.49, "Cherries and roses,"),
+             (1670.33, 1675.25, "that's what our hearts believe in. So sweet and so right."),
+             (1675.25, 1678.93, "How wonderful is our love?"),
+             (1679.97, 1685.85, "In these dark and angry times, when other loves fall through,"),
+             (1687.09, 1693.17, "safe inside each other's arms, our love is bright and new.")]
+
+    def test_a_line_said_well_before_the_song_is_no_part_of_it(self):
+        # the film before, translated: a line of its dialogue ("I think we're meant to. Do we have to though?")
+        rest = [(a - 1000, b - 1000, "I think we're meant to. Do we have to though?") for a, b, _ in self.REST]
+        cues = [Cue(c.start - 1_000_000, c.end - 1_000_000, "真的很好笑") for c in self.REST_TR]
+        cues.append(Cue(1_636_400, 1_637_900, "真的很好笑"))  # "That's really funny."
+        res = {"segments": [{"start": a, "end": b, "text": t} for a, b, t in [*rest, *self.ALICE]], "words": [],
+               "sound": [{"start": 0.0, "end": 9000.0}], "subtitle_support": []}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print"):
+                kept = transcribe.transcript_lines(res, langs.get("en"), cues, length=1694.4)
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual([l for l in kept if l not in rest], self.ALICE[:2])
+        [apart] = [n for n in notes if n["kind"] == "transcribe.apart"]
+        self.assertEqual((apart["text"], apart["measured"]), ("And...", {"gap_s": 13.2}))
+        [song] = [n for n in notes if n["kind"] == "transcribe.song"]
+        self.assertEqual((song["t0"], song["kept"]), (1653550, False))
+
+    def test_the_lines_the_subtitles_mark_as_sung_are_a_song_however_few(self):
+        """The opening's first four lines (under SONG_LINES), in the window the Japanese SDH marks with ♪～ and ～♪."""
+        lines = [*OPENING[:5], OPENING[17], *self.REST]
+        cues = [*OPENING_TR, *self.REST_TR]
+        kept, _, songs = self.run_lines(lines, cues, length=self.LENGTH)
+        self.assertEqual(songs, [])  # no window: no song, and kept as dialogue the translation skipped
+        heard = [(331.415, 420.963)]
+        kept, _, [song] = self.run_lines(lines, cues, length=self.LENGTH, heard=heard)
+        self.assertTrue(song["kept"])
+        self.assertIn(OPENING[1], kept)
+        self.assertIn("4 lines over 33 s that no line of the translation overlaps, where the subtitles mark a song",
+                      song["why"])
+        # the same four lines closing the film: the rest of it before them, the episode ending 30 s after them
+        before = [(a - 1000, b - 1000, t) for a, b, t in self.REST]
+        cues = [Cue(c.start - 1_000_000, c.end - 1_000_000, c.text) for c in self.REST_TR] + OPENING_TR[:1]
+        kept, dropped, [song] = self.run_lines([*before, *OPENING[:5]], cues, length=374.6 + 30, heard=heard)
+        self.assertEqual([d["text"] for d in dropped], [t for _, _, t in OPENING[1:5]])
+
+    def test_a_kept_songs_lyric_in_latin_letters_is_no_stray_line(self):
+        """"That is you success." is English in a Japanese song: against a translation not in Latin letters (the
+        episode's Chinese track, here as we would write it: "就像你一样。" for "Just like you did."), a stray line all
+        in Latin letters were it dialogue the translation skipped, with the translation's lines nearer (STRAY_GAP_S
+        patched to have them)."""
+        lines = [OPENING[0], *OPENING[14:16], OPENING[17], *self.REST]
+        chinese = {OPENING_TR[0].text: "就像你一样。", OPENING_TR[2].text: "少佐，有任务了。去南新滨4区与“水仙”会合。",
+                   self.REST_TR[0].text: "被发现了！多古沙，紧急撤离！"}
+        cues = [Cue(c.start, c.end, chinese[c.text]) for c in [OPENING_TR[0], OPENING_TR[2], *self.REST_TR]]
+        with patch.object(transcribe, "STRAY_GAP_S", 120.0):
+            kept, dropped, _ = self.run_lines(lines, cues, length=self.LENGTH)
+            self.assertNotIn(OPENING[14], kept)
+            self.assertEqual({d["why"].split(":")[0] for d in dropped}, {"latin"})
+            kept, dropped, [song] = self.run_lines(lines, cues, length=self.LENGTH, heard=[(409.0, 419.0)])
+        self.assertTrue(song["kept"])
+        self.assertIn(OPENING[14], kept)
+        self.assertEqual(dropped, [])
+
+    def test_only_the_closing_windows_the_subtitles_mark_are_left_untranscribed(self):
+        """A window that ends a minute or more before the audio does is transcribed, and its lines judged."""
+        import re
+        import soundfile as sf
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            sf.write(d / "src_full.wav", np.zeros(16000 * 70, dtype="int16"), 16000)  # 70 s
+            (d / "tr.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nThank you.\n")
+            result = {"segments": [], "words": [], "sound": [], "subtitle_support": [], "cost": 0}
+            lang = SimpleNamespace(hallucinations=re.compile("never-match"), tokenize=lambda text: [])
+            with (patch.object(transcribe, "transcribe_section", return_value=result) as section,
+                  patch.object(transcribe, "transcript_lines", return_value=[]) as made, patch("builtins.print"),
+                  trace.recording(d)):
+                transcribe.transcript_srt(d, lang, songs=[[4000, 5000], [30_000, 50_000]])
+            notes = [json.loads(l) for l in (d / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual(section.call_args.kwargs["songs"], [(30.0, 50.0)])
+        self.assertEqual(made.call_args.kwargs["heard"], [(4.0, 5.0)])
+        self.assertEqual(made.call_args.kwargs["length"], 70.0)
+        [note] = [n for n in notes if n["kind"] == "transcribe.song_windows"]
+        self.assertEqual((note["closing"], note["heard"]), ([[30000, 50000]], [[4000, 5000]]))
+
+
+class CappedWordTest(unittest.TestCase):
+    """A transcriber's word stretched over music or a pause ends where its letters could have been said
+    (transcribe.capped_words): Ghost in the Shell S01E01's "you." ran 7.13 s into the opening's music."""
+
+    def test_a_stretched_word_ends_sooner_and_is_noted(self):
+        rows = [*OPENING_WORDS, ["Goodbye.", 1330.81, 1332.77], ["Tomorrow.", 105.88, 115.08]]  # Alice and Steve S01E01
+        res = {"segments": [{"start": 0.0, "end": 2000.0, "text": "x"}], "words": words(rows)}
+        with tempfile.TemporaryDirectory() as temp:
+            with trace.recording(Path(temp)), patch("builtins.print"):
+                out = transcribe.filter_silence(res, [{"start": 0.0, "end": 2000.0}])
+            notes = [json.loads(l) for l in (Path(temp) / "trace.jsonl").read_text().splitlines()]
+        self.assertEqual([(w["word"], w["start"], w["end"]) for w in out["words"]],
+                         [("Just", 418.75, 419.089), ("you.", 419.15, 420.75), ("Goodbye.", 1330.81, 1332.77),
+                          ("Tomorrow.", 105.88, 108.98)])
+        self.assertEqual(out["raw_words"], words(rows))  # the transcriber's own, as it gave them
+        [note] = [n for n in notes if n["kind"] == "transcribe.capped"]
+        self.assertEqual([(c["word"], c["was_s"], c["now_s"]) for c in note["words"]],
+                         [("you.", 7.13, 1.6), ("Tomorrow.", 9.2, 3.1)])
 
 
 class StrayLineTest(unittest.TestCase):
@@ -1330,6 +1642,45 @@ SYNDROME = ({"text": "גילינו שבסכרים עם התסמונת יש פג�
              ["בהתנהגות", 373.91, 374.45], ["החברתית", 374.49, 375.13], ["שבאה", 375.55, 375.91],  # behaviour."
              ["לידי", 375.95, 376.229], ["ביטוי", 376.31, 376.63], ["בהתנהגות", 376.71, 377.29],
              ["חברתית", 377.35, 377.789], ["מוגברת.", 377.91, 378.57]])
+
+
+class OpeningQuoteTest(unittest.TestCase):
+    """A line cut where a quotation opens starts with the quote mark, not the line before it ends with one."""
+
+    def test_a_quote_mark_goes_with_the_word_it_opens(self):
+        """He Paki Taonga i a Māui E15 (Māori) as Scribe transcribed it, cut where the English captions leave a gap
+        (86.02 s) and where the speech stops: "Ka kite i te tōtara tino teitei rawa atu." ("He saw the very tallest
+        tōtara.") | '"Kōinei' ("This is") | 'te rākau pai hei tarai waka," tana whakaaro' ("the good tree to carve a
+        canoe," he thought). The run had the quote mark at the first line's end."""
+        seg = {"text": 'Ka kite i te tōtara tino teitei rawa atu. "Kōinei te rākau pai hei tarai waka," tana whakaaro',
+               "start": 79.55, "end": 95.0}
+        rows = [["Ka", 81.51, 81.65], ["kite", 81.77, 82.19], ["i", 82.25, 82.29], ["te", 82.37, 82.49],
+                ["tōtara", 82.59, 83.17], ["tino", 83.31, 83.75], ["teitei", 83.85, 84.27], ["rawa", 84.31, 84.55],
+                ["atu.", 84.57, 84.95], ['"Kōinei', 84.95, 89.81], ["te", 89.89, 90.07], ["rākau", 90.13, 90.57],
+                ["pai", 90.71, 90.99], ["hei", 91.47, 91.63], ["tarai", 91.69, 92.15], ['waka,"', 92.19, 92.53],
+                ["tana", 93.03, 93.25], ["whakaaro", 93.29, 93.83]]
+        lang = langs.get("mi")
+        self.assertEqual([t for _, _, t in transcribe.sentence_cues(seg, words(rows), cuts=[86.02, 89.0],
+                                                                    tokenize=lang.tokenize, spaced=True)],
+                         ["Ka kite i te tōtara tino teitei rawa atu.", '"Kōinei',
+                          'te rākau pai hei tarai waka," tana whakaaro'])
+
+    def test_a_guillemet_goes_with_the_word_it_opens(self):
+        """TEDx Nyuta Federmesser (Russian), cut where the English's "Mom, are you thirsty?" starts: "Осписи я вполне
+        стандартные для себя задавала ей вопросы:" ("In the hospice I asked her the questions standard for me:") |
+        "«Мам, ты пить хочешь?»" ("«Mum, do you want a drink?»")."""
+        seg = {"text": "Осписи я вполне стандартные для себя задавала ей вопросы: «Мам, ты пить хочешь?»",
+               "start": 438.939, "end": 442.95}
+        rows = [["Осписи", 438.979, 439.239], ["я", 439.299, 439.319], ["вполне", 439.359, 439.579],
+                ["стандартные", 439.659, 440.139], ["для", 440.259, 440.378], ["себя", 440.499, 440.698],
+                ["задавала", 440.779, 441.059], ["ей", 441.139, 441.199], ["вопросы:", 441.259, 441.559],
+                ["«Мам,", 441.599, 441.758], ["ты", 441.799, 441.879], ["пить", 441.939, 442.099],
+                ["хочешь?»", 442.139, 442.558]]
+        lang = langs.get("ru")
+        self.assertEqual(transcribe.sentence_cues(seg, words(rows), cuts=[441.359], tokenize=lang.tokenize, spaced=True,
+                                                  ends_clause=transcribe.clause_ending("ru")),
+                         [(438.939, 441.559, "Осписи я вполне стандартные для себя задавала ей вопросы:"),
+                          (441.599, 442.95, "«Мам, ты пить хочешь?»")])
 
 
 class WidestPauseTest(unittest.TestCase):

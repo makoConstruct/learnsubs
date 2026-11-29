@@ -1,0 +1,117 @@
+{
+ "lang": {
+  "iso3": "swe",
+  "quote": [
+   "”",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Hej, hur är läget på ön?",
+   "Hej, hur är läget på ön?"
+  ],
+  [
+   "- Hej, hur är läget på ön?\\N- Hej, hur är läget på ön?",
+   "Hej, hur är läget på ön? Hej, hur är läget på ön?"
+  ],
+  [
+   "{\\an8}Hej, hur är läget på ön? ♪",
+   "Hej, hur är läget på ön?"
+  ],
+  [
+   "(laughs) Hej, hur är läget på ön? *sigh*",
+   "Hej, hur är läget på ön?"
+  ]
+ ],
+ "tokens": {
+  "text": "Hej, hur är läget på ön?",
+  "words": [
+   {
+    "surface": "Hej,",
+    "core": "Hej",
+    "reading": "",
+    "roman": "hej",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "hur",
+    "core": "hur",
+    "reading": "",
+    "roman": "hur",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "är",
+    "core": "är",
+    "reading": "",
+    "roman": "ar",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "läget",
+    "core": "läget",
+    "reading": "",
+    "roman": "laget",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "på",
+    "core": "på",
+    "reading": "",
+    "roman": "pa",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "ön?",
+    "core": "ön",
+    "reading": "",
+    "roman": "on",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "tjugofem"
+  ],
+  [
+   "1984",
+   "etttusenniohundraattiofyra"
+  ]
+ ],
+ "compare_key": [
+  "Hej, hur är läget på ön?",
+  "hejhurarlagetpaon"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Undertexter från Amara.org-gemenskapen",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Hej, hur är läget på ön?"
+  ]
+ },
+ "prompt": null
+}

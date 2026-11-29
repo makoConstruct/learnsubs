@@ -1,0 +1,117 @@
+{
+ "lang": {
+  "iso3": "dan",
+  "quote": [
+   "»",
+   "«"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Hej, hvordan går det på øen?",
+   "Hej, hvordan går det på øen?"
+  ],
+  [
+   "- Hej, hvordan går det på øen?\\N- Hej, hvordan går det på øen?",
+   "Hej, hvordan går det på øen? Hej, hvordan går det på øen?"
+  ],
+  [
+   "{\\an8}Hej, hvordan går det på øen? ♪",
+   "Hej, hvordan går det på øen?"
+  ],
+  [
+   "(laughs) Hej, hvordan går det på øen? *sigh*",
+   "Hej, hvordan går det på øen?"
+  ]
+ ],
+ "tokens": {
+  "text": "Hej, hvordan går det på øen?",
+  "words": [
+   {
+    "surface": "Hej,",
+    "core": "Hej",
+    "reading": "",
+    "roman": "hej",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "hvordan",
+    "core": "hvordan",
+    "reading": "",
+    "roman": "hvordan",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "går",
+    "core": "går",
+    "reading": "",
+    "roman": "gar",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "det",
+    "core": "det",
+    "reading": "",
+    "roman": "det",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "på",
+    "core": "på",
+    "reading": "",
+    "roman": "pa",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "øen?",
+    "core": "øen",
+    "reading": "",
+    "roman": "oen",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "femogtyve"
+  ],
+  [
+   "1984",
+   "ettusindeognihundredeogfireogfirs"
+  ]
+ ],
+ "compare_key": [
+  "Hej, hvordan går det på øen?",
+  "hejhvordangardetpaoen"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Undertekster af Nicolai Winther",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Hej, hvordan går det på øen?"
+  ]
+ },
+ "prompt": null
+}

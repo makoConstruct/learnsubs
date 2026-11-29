@@ -50,7 +50,8 @@ Each source names the movie, its spoken language (`"lang"`) and where things are
 `en_audio_stream` (an English dub, optional), `src_sub_stream` / `tr_sub_stream` (subtitle tracks in the movie,
 or null), or `src_subs` / `tr_subs` (external subtitle files; the translation in any language). Without native
 subtitles, production uses the language-selected transcriber: MAI-Transcribe-2,
-or Scribe v2 for Persian. Production selects non-silent audio and supplied
+or Scribe v2 for Persian. MAI's provider, Azure, is asked not to mask words (its profanity filter wrote
+swear words, and Vietnamese mong "to hope", as asterisks: `transcribe.PROVIDER_OPTIONS`). Production selects non-silent audio and supplied
 dialogue windows and rejects unsupported silent segments. A transcript segment is
 cut into lines at the translation's line boundaries, placed by the segment's own
 word times, and where the speech stops (1 s after a sentence's end, 1.5 s between any

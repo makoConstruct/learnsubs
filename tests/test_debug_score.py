@@ -96,12 +96,37 @@ class CardTest(Temp):
         c = self.scored()
         self.assertEqual(c["translations"]["subtitles/subtitles"], {
             "units": 5, "no_translation": 1, "no_source": 1, "longest_unit_s": 3.0, "pages": 5, "pages_short": 1,
-            "pages_long": 1})
+            "pages_long": 1, "gloss_agree": 0.0, "gloss_none": 2, "gloss_crossed": 0})
         self.assertEqual(c["translations"]["subtitles/gloss"], {
             "units": 5, "no_translation": 0, "no_source": 0, "longest_unit_s": 2.0, "pages": 5, "pages_short": 1,
             "pages_long": 0})
         self.assertEqual(list(c["translations"]), ["subtitles/subtitles", "subtitles/gloss", "transcript/subtitles",
                                                    "transcript/gloss"])
+
+    def test_a_translation_is_measured_against_the_gloss_under_it(self):
+        """The supplied translation's units against the job's gloss of the source words under them: the share of a
+        unit's words its gloss holds, the units sharing none, the units whose source runs on past a gloss sentence's
+        end (two words either side). Te Karere's live captions put an answer's end over the next question: "That's
+        when I stopped giving them the benefit of the doubt." over Scotty's "Engari Te Okiwa," ("But Te Okiwa,")."""
+        words = lambda t0, text: {"words": [(w, t0 + 100 * k, t0 + 100 * k + 90, 0.9)
+                                            for k, w in enumerate(text.split())]}
+        said = [(1000, 3000, "I reira ka mutu taku tautoko."), (3500, 5000, "Engari Te Okiwa,"),
+                (6000, 8000, "ko etahi o tatou e ngana ana ki te whakatairite")]
+        job = FakeJob(self.run, variants=("transcript",))
+        job.source("transcript", [(t0, t1, text, words(t0, text)) for t0, t1, text in said])
+        job.translation("transcript", "gloss", [(1000, 3000, [0], "There my support for the protesters ends."),
+                                                (3500, 5000, [1], "But Te Okiwa,"),
+                                                (6000, 8000, [2], "some of us are trying to compare")])
+        job.translation("transcript", "subtitles", [
+            (1000, 5000, [0, 1], "That's when I stopped giving them the benefit of the doubt."),
+            (6000, 8000, [2], "Te Okiwa, some of us are trying to compare this protest")])
+        job.write()
+        u = self.scored()["translations"]["transcript/subtitles"]
+        # unit 0 shares none of its tokens, and runs on past "...ends."; unit 1 shares some, tryin, compa of okiwa,
+        # some, tryin, compa, this, prote
+        self.assertEqual((u["gloss_agree"], u["gloss_none"], u["gloss_crossed"]), (round((0 + 3 / 6) / 2, 3), 1, 1))
+        self.assertNotIn("gloss_agree", self.scored()["translations"]["transcript/gloss"])
+        self.assertEqual(score.MEASURES["gloss_agree"][0], "higher")
 
     def test_what_each_rule_decided_is_counted_from_the_trace_and_the_stages_data(self):
         film(self.run).write()
@@ -144,7 +169,7 @@ class CardTest(Temp):
         self.assertEqual([i["name"] for i in c["invariants"]], [
             "the bundle is valid", "no stage failed", "no source line over 7 s",
             "nothing unsaid in shown text or words", "no overlap alignment made",
-            "no song line dropped over a subtitle's dialogue line"])
+            "no translation unit after the audio's end", "no song line dropped over a subtitle's dialogue line"])
         self.assertEqual((c["status"], c["against"]), (0, None))
 
     def test_a_job_recorded_before_a_number_was_there_reads_as_not_having_it(self):
@@ -239,6 +264,24 @@ class InvariantTest(Temp):
             "transcript/gloss/text: Offline: the run is offline, and 2 gloss requests"]})
         film(self.run, 2, state="failed").write()
         self.assertEqual(self.failed(self.scored()), {"no stage failed": ["the run is failed"]})
+
+    def test_a_translation_unit_after_the_audio_s_end_fails(self):
+        """Te Karere 2022-03-02's captions, kept in the broadcast's timing, ran 7 minutes past its 24:52.7 of audio
+        and the scorecard said nothing: a unit starting at or after the end of the job's audio (src_full.wav) fails.
+        The film's last unit, STATION, starts at 0:12.0."""
+        import wave
+        for seconds, failed in ((12.5, {}), (12.0, {"no translation unit after the audio's end": [
+                "subtitles/subtitles 0:12.0 (the audio ends at 0:12.0): STATION"]})):
+            with self.subTest(seconds=seconds):
+                film(self.run).write()
+                d = self.run / "job.1" / "subtitles"
+                d.mkdir(parents=True, exist_ok=True)
+                with wave.open(str(d / "src_full.wav"), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(bytes(2 * round(16000 * seconds)))
+                self.assertEqual(self.failed(self.scored()), failed)
 
     def test_a_line_over_the_limit_fails_in_either_source(self):
         from learnsubs.transcribe import MAX_CUE_S
@@ -409,7 +452,7 @@ class InvariantTest(Temp):
         self.assertEqual(code, 1)
         lines = out.splitlines()
         self.assertEqual(lines[1], "SCORE: 1 INVARIANT FAILED")
-        at = lines.index("INVARIANTS: 5 pass, 1 fail")
+        at = lines.index("INVARIANTS: 6 pass, 1 fail")
         self.assertEqual(lines[at + 1:at + 4], ["  FAIL  nothing unsaid in shown text or words (2)",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'",
                                                 "        subtitles 0:01.0 brackets: '（男）今日は'"])
@@ -584,7 +627,7 @@ class CommandTest(Temp):
         lines = out.splitlines()
         self.assertEqual(lines[0], "film job 2 (2026-11-16 10:02 UTC, done), against job 1")
         self.assertEqual(lines[1], "SCORE: ok")
-        for heading in ("INVARIANTS: 6 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
+        for heading in ("INVARIANTS: 7 pass, 0 fail", "AGAINST JOB 1: 0 worse past tolerance, 0 better, 0 changed that "
                         "are only reported", "RULES (what each decided; `decisions RUN --rule=NAME` lists them)",
                         "CHECKS: 2 noted, 0 failed", "SOURCES COMPARED (the subtitles' words against the transcript's)"):
             self.assertIn(heading, lines)

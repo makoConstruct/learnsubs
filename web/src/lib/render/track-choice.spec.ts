@@ -707,7 +707,8 @@ describe('an audio track\'s language on the Get page (design part 2)', () => {
 		expect(name('jpn')).toBe('Japanese');
 		expect(name('und', '粤语')).toBe('Unknown language');
 		expect(name('')).toBe('Unknown language');
-		expect(name('ell')).toBe('Greek');             // a language not spoken on the site: its own name
+		expect(name('ell')).toBe('Greek');
+		expect(name('pol')).toBe('Polish');            // a language not spoken on the site: its own name
 	});
 });
 

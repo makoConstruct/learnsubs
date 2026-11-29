@@ -1,5 +1,5 @@
 {
-	"source": "Unicode CLDR 49 (cldr-localenames-full, languages, zh-alt-menu), read 2026-11-25. long: its name, a comma form written with parentheses, a lone word put in parentheses after the language's name for Chinese. short: the word for Mandarin where CLDR's name holds it apart, else the long form. es, fr and gl: short is the noun of CLDR's phrase itself (chino mandarín, chinois mandarin, chinés mandarín), not a word after a comma or in parentheses, as each language uses it alone. en, ar and zh-Hant are written by hand. Design: docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md, part 6.",
+	"source": "Unicode CLDR 49 (cldr-localenames-full, languages, zh-alt-menu), read 2026-11-25. long: its name, a comma form written with parentheses, a lone word put in parentheses after the language's name for Chinese. short: the word for Mandarin where CLDR's name holds it apart, else the long form. es, fr and gl: short is the noun of CLDR's phrase itself (chino mandarín, chinois mandarin, chinés mandarín), not a word after a comma or in parentheses, as each language uses it alone. en, ar and zh-Hant are written by hand. Design: docs/superpowers/specs/2026-11-25-chinese-names-and-choices-design.md, part 6. nb: Norwegian as speech, which Intl names by its written standard (Norwegian Bokmål): CLDR's name of the language `no` in each language, long and short alike, read from Node 26.8.1 (ICU 78.3, CLDR 48) on 2026-11-29. is: Icelandic, whose name in itself (íslenska) Chromium has no data for and gave in English: CLDR's names of `is`, long and short alike, read the same way the same day.",
 	"names": {
 		"zh": {
 			"af": {
@@ -321,6 +321,650 @@
 			"zu": {
 				"long": "isi-Chinese (Mandarin)",
 				"short": "Mandarin"
+			}
+		},
+		"nb": {
+			"af": {
+				"long": "Noors",
+				"short": "Noors"
+			},
+			"am": {
+				"long": "ኖርዌይኛ",
+				"short": "ኖርዌይኛ"
+			},
+			"ar": {
+				"long": "النرويجية",
+				"short": "النرويجية"
+			},
+			"az": {
+				"long": "norveç",
+				"short": "norveç"
+			},
+			"be": {
+				"long": "нарвежская",
+				"short": "нарвежская"
+			},
+			"bg": {
+				"long": "норвежки",
+				"short": "норвежки"
+			},
+			"bn": {
+				"long": "নরওয়েজীয়",
+				"short": "নরওয়েজীয়"
+			},
+			"bs": {
+				"long": "norveški",
+				"short": "norveški"
+			},
+			"ca": {
+				"long": "noruec",
+				"short": "noruec"
+			},
+			"cs": {
+				"long": "norština",
+				"short": "norština"
+			},
+			"cy": {
+				"long": "Norwyeg",
+				"short": "Norwyeg"
+			},
+			"da": {
+				"long": "norsk",
+				"short": "norsk"
+			},
+			"de": {
+				"long": "Norwegisch",
+				"short": "Norwegisch"
+			},
+			"el": {
+				"long": "Νορβηγικά",
+				"short": "Νορβηγικά"
+			},
+			"en": {
+				"long": "Norwegian",
+				"short": "Norwegian"
+			},
+			"eo": {
+				"long": "norvega",
+				"short": "norvega"
+			},
+			"es": {
+				"long": "noruego",
+				"short": "noruego"
+			},
+			"et": {
+				"long": "norra",
+				"short": "norra"
+			},
+			"eu": {
+				"long": "norvegiera",
+				"short": "norvegiera"
+			},
+			"fa": {
+				"long": "نروژی",
+				"short": "نروژی"
+			},
+			"fi": {
+				"long": "norja",
+				"short": "norja"
+			},
+			"fil": {
+				"long": "Norwegian",
+				"short": "Norwegian"
+			},
+			"fr": {
+				"long": "norvégien",
+				"short": "norvégien"
+			},
+			"ga": {
+				"long": "Ioruais",
+				"short": "Ioruais"
+			},
+			"gl": {
+				"long": "noruegués",
+				"short": "noruegués"
+			},
+			"gu": {
+				"long": "નૉર્વેજીયન",
+				"short": "નૉર્વેજીયન"
+			},
+			"he": {
+				"long": "נורווגית",
+				"short": "נורווגית"
+			},
+			"hi": {
+				"long": "नॉर्वेजियाई",
+				"short": "नॉर्वेजियाई"
+			},
+			"hr": {
+				"long": "norveški",
+				"short": "norveški"
+			},
+			"hu": {
+				"long": "norvég",
+				"short": "norvég"
+			},
+			"hy": {
+				"long": "նորվեգերեն",
+				"short": "նորվեգերեն"
+			},
+			"id": {
+				"long": "Norwegia",
+				"short": "Norwegia"
+			},
+			"is": {
+				"long": "norska",
+				"short": "norska"
+			},
+			"it": {
+				"long": "norvegese",
+				"short": "norvegese"
+			},
+			"ja": {
+				"long": "ノルウェー語",
+				"short": "ノルウェー語"
+			},
+			"ka": {
+				"long": "ნორვეგიული",
+				"short": "ნორვეგიული"
+			},
+			"kk": {
+				"long": "норвег тілі",
+				"short": "норвег тілі"
+			},
+			"km": {
+				"long": "ន័រវែស",
+				"short": "ន័រវែស"
+			},
+			"kn": {
+				"long": "ನಾರ್ವೇಜಿಯನ್",
+				"short": "ನಾರ್ವೇಜಿಯನ್"
+			},
+			"ko": {
+				"long": "노르웨이어",
+				"short": "노르웨이어"
+			},
+			"ky": {
+				"long": "норвежче",
+				"short": "норвежче"
+			},
+			"lo": {
+				"long": "ນໍເວຈຽນ",
+				"short": "ນໍເວຈຽນ"
+			},
+			"lt": {
+				"long": "norvegų",
+				"short": "norvegų"
+			},
+			"lv": {
+				"long": "norvēģu",
+				"short": "norvēģu"
+			},
+			"mi": {
+				"long": "Nōwei",
+				"short": "Nōwei"
+			},
+			"mk": {
+				"long": "норвешки",
+				"short": "норвешки"
+			},
+			"ml": {
+				"long": "നോർവീജിയൻ",
+				"short": "നോർവീജിയൻ"
+			},
+			"mn": {
+				"long": "норвег",
+				"short": "норвег"
+			},
+			"mr": {
+				"long": "नॉर्वेजियन",
+				"short": "नॉर्वेजियन"
+			},
+			"ms": {
+				"long": "Norway",
+				"short": "Norway"
+			},
+			"my": {
+				"long": "နော်ဝေ",
+				"short": "နော်ဝေ"
+			},
+			"nb": {
+				"long": "norsk",
+				"short": "norsk"
+			},
+			"ne": {
+				"long": "नर्वेली",
+				"short": "नर्वेली"
+			},
+			"nl": {
+				"long": "Noors",
+				"short": "Noors"
+			},
+			"pa": {
+				"long": "ਨਾਰਵੇਜਿਆਈ",
+				"short": "ਨਾਰਵੇਜਿਆਈ"
+			},
+			"pl": {
+				"long": "norweski",
+				"short": "norweski"
+			},
+			"ps": {
+				"long": "ناروېئي",
+				"short": "ناروېئي"
+			},
+			"pt": {
+				"long": "norueguês",
+				"short": "norueguês"
+			},
+			"ro": {
+				"long": "norvegiană",
+				"short": "norvegiană"
+			},
+			"ru": {
+				"long": "норвежский",
+				"short": "норвежский"
+			},
+			"si": {
+				"long": "නෝර්වීජියානු",
+				"short": "නෝර්වීජියානු"
+			},
+			"sk": {
+				"long": "nórčina",
+				"short": "nórčina"
+			},
+			"sl": {
+				"long": "norveščina",
+				"short": "norveščina"
+			},
+			"sq": {
+				"long": "norvegjisht",
+				"short": "norvegjisht"
+			},
+			"sr": {
+				"long": "норвешки",
+				"short": "норвешки"
+			},
+			"sr-Latn": {
+				"long": "norveški",
+				"short": "norveški"
+			},
+			"sv": {
+				"long": "norska",
+				"short": "norska"
+			},
+			"sw": {
+				"long": "Kinorwe",
+				"short": "Kinorwe"
+			},
+			"ta": {
+				"long": "நார்வேஜியன்",
+				"short": "நார்வேஜியன்"
+			},
+			"te": {
+				"long": "నార్వేజియన్",
+				"short": "నార్వేజియన్"
+			},
+			"th": {
+				"long": "นอร์เวย์",
+				"short": "นอร์เวย์"
+			},
+			"tr": {
+				"long": "Norveççe",
+				"short": "Norveççe"
+			},
+			"uk": {
+				"long": "норвезька",
+				"short": "норвезька"
+			},
+			"ur": {
+				"long": "نارویجین",
+				"short": "نارویجین"
+			},
+			"uz": {
+				"long": "norveg",
+				"short": "norveg"
+			},
+			"vi": {
+				"long": "Tiếng Na Uy",
+				"short": "Tiếng Na Uy"
+			},
+			"yue": {
+				"long": "挪威文",
+				"short": "挪威文"
+			},
+			"zh": {
+				"long": "挪威语",
+				"short": "挪威语"
+			},
+			"zh-Hant": {
+				"long": "挪威文",
+				"short": "挪威文"
+			},
+			"zu": {
+				"long": "isi-Norwegian",
+				"short": "isi-Norwegian"
+			}
+		},
+		"is": {
+			"af": {
+				"long": "Yslands",
+				"short": "Yslands"
+			},
+			"am": {
+				"long": "አይስላንድኛ",
+				"short": "አይስላንድኛ"
+			},
+			"ar": {
+				"long": "الأيسلندية",
+				"short": "الأيسلندية"
+			},
+			"az": {
+				"long": "island",
+				"short": "island"
+			},
+			"be": {
+				"long": "ісландская",
+				"short": "ісландская"
+			},
+			"bg": {
+				"long": "исландски",
+				"short": "исландски"
+			},
+			"bn": {
+				"long": "আইসল্যান্ডীয়",
+				"short": "আইসল্যান্ডীয়"
+			},
+			"bs": {
+				"long": "islandski",
+				"short": "islandski"
+			},
+			"ca": {
+				"long": "islandès",
+				"short": "islandès"
+			},
+			"cs": {
+				"long": "islandština",
+				"short": "islandština"
+			},
+			"cy": {
+				"long": "Islandeg",
+				"short": "Islandeg"
+			},
+			"da": {
+				"long": "islandsk",
+				"short": "islandsk"
+			},
+			"de": {
+				"long": "Isländisch",
+				"short": "Isländisch"
+			},
+			"el": {
+				"long": "Ισλανδικά",
+				"short": "Ισλανδικά"
+			},
+			"en": {
+				"long": "Icelandic",
+				"short": "Icelandic"
+			},
+			"eo": {
+				"long": "islanda",
+				"short": "islanda"
+			},
+			"es": {
+				"long": "islandés",
+				"short": "islandés"
+			},
+			"et": {
+				"long": "islandi",
+				"short": "islandi"
+			},
+			"eu": {
+				"long": "islandiera",
+				"short": "islandiera"
+			},
+			"fa": {
+				"long": "ایسلندی",
+				"short": "ایسلندی"
+			},
+			"fi": {
+				"long": "islanti",
+				"short": "islanti"
+			},
+			"fil": {
+				"long": "Icelandic",
+				"short": "Icelandic"
+			},
+			"fr": {
+				"long": "islandais",
+				"short": "islandais"
+			},
+			"ga": {
+				"long": "Íoslainnis",
+				"short": "Íoslainnis"
+			},
+			"gl": {
+				"long": "islandés",
+				"short": "islandés"
+			},
+			"gu": {
+				"long": "આઇસલેન્ડિક",
+				"short": "આઇસલેન્ડિક"
+			},
+			"he": {
+				"long": "איסלנדית",
+				"short": "איסלנדית"
+			},
+			"hi": {
+				"long": "आइसलैंडिक",
+				"short": "आइसलैंडिक"
+			},
+			"hr": {
+				"long": "islandski",
+				"short": "islandski"
+			},
+			"hu": {
+				"long": "izlandi",
+				"short": "izlandi"
+			},
+			"hy": {
+				"long": "իսլանդերեն",
+				"short": "իսլանդերեն"
+			},
+			"id": {
+				"long": "Islandia",
+				"short": "Islandia"
+			},
+			"is": {
+				"long": "íslenska",
+				"short": "íslenska"
+			},
+			"it": {
+				"long": "islandese",
+				"short": "islandese"
+			},
+			"ja": {
+				"long": "アイスランド語",
+				"short": "アイスランド語"
+			},
+			"ka": {
+				"long": "ისლანდიური",
+				"short": "ისლანდიური"
+			},
+			"kk": {
+				"long": "исланд тілі",
+				"short": "исланд тілі"
+			},
+			"km": {
+				"long": "អ៊ីស្លង់",
+				"short": "អ៊ីស្លង់"
+			},
+			"kn": {
+				"long": "ಐಸ್‌ಲ್ಯಾಂಡಿಕ್",
+				"short": "ಐಸ್‌ಲ್ಯಾಂಡಿಕ್"
+			},
+			"ko": {
+				"long": "아이슬란드어",
+				"short": "아이슬란드어"
+			},
+			"ky": {
+				"long": "исландча",
+				"short": "исландча"
+			},
+			"lo": {
+				"long": "ໄອສແລນດິກ",
+				"short": "ໄອສແລນດິກ"
+			},
+			"lt": {
+				"long": "islandų",
+				"short": "islandų"
+			},
+			"lv": {
+				"long": "islandiešu",
+				"short": "islandiešu"
+			},
+			"mi": {
+				"long": "Tiorangi",
+				"short": "Tiorangi"
+			},
+			"mk": {
+				"long": "исландски",
+				"short": "исландски"
+			},
+			"ml": {
+				"long": "ഐസ്‌ലാൻഡിക്",
+				"short": "ഐസ്‌ലാൻഡിക്"
+			},
+			"mn": {
+				"long": "исланд",
+				"short": "исланд"
+			},
+			"mr": {
+				"long": "आईसलँडिक",
+				"short": "आईसलँडिक"
+			},
+			"ms": {
+				"long": "Iceland",
+				"short": "Iceland"
+			},
+			"my": {
+				"long": "အိုက်စ်လန်",
+				"short": "အိုက်စ်လန်"
+			},
+			"nb": {
+				"long": "islandsk",
+				"short": "islandsk"
+			},
+			"ne": {
+				"long": "आइसल्यान्डियाली",
+				"short": "आइसल्यान्डियाली"
+			},
+			"nl": {
+				"long": "IJslands",
+				"short": "IJslands"
+			},
+			"pa": {
+				"long": "ਆਈਸਲੈਂਡਿਕ",
+				"short": "ਆਈਸਲੈਂਡਿਕ"
+			},
+			"pl": {
+				"long": "islandzki",
+				"short": "islandzki"
+			},
+			"ps": {
+				"long": "ايسلنډي",
+				"short": "ايسلنډي"
+			},
+			"pt": {
+				"long": "islandês",
+				"short": "islandês"
+			},
+			"ro": {
+				"long": "islandeză",
+				"short": "islandeză"
+			},
+			"ru": {
+				"long": "исландский",
+				"short": "исландский"
+			},
+			"si": {
+				"long": "අයිස්ලන්ත",
+				"short": "අයිස්ලන්ත"
+			},
+			"sk": {
+				"long": "islandčina",
+				"short": "islandčina"
+			},
+			"sl": {
+				"long": "islandščina",
+				"short": "islandščina"
+			},
+			"sq": {
+				"long": "islandisht",
+				"short": "islandisht"
+			},
+			"sr": {
+				"long": "исландски",
+				"short": "исландски"
+			},
+			"sr-Latn": {
+				"long": "islandski",
+				"short": "islandski"
+			},
+			"sv": {
+				"long": "isländska",
+				"short": "isländska"
+			},
+			"sw": {
+				"long": "Kiisilandi",
+				"short": "Kiisilandi"
+			},
+			"ta": {
+				"long": "ஐஸ்லேண்டிக்",
+				"short": "ஐஸ்லேண்டிக்"
+			},
+			"te": {
+				"long": "ఐస్లాండిక్",
+				"short": "ఐస్లాండిక్"
+			},
+			"th": {
+				"long": "ไอซ์แลนด์",
+				"short": "ไอซ์แลนด์"
+			},
+			"tr": {
+				"long": "İzlandaca",
+				"short": "İzlandaca"
+			},
+			"uk": {
+				"long": "ісландська",
+				"short": "ісландська"
+			},
+			"ur": {
+				"long": "آئس لینڈک",
+				"short": "آئس لینڈک"
+			},
+			"uz": {
+				"long": "island",
+				"short": "island"
+			},
+			"vi": {
+				"long": "Tiếng Iceland",
+				"short": "Tiếng Iceland"
+			},
+			"yue": {
+				"long": "冰島文",
+				"short": "冰島文"
+			},
+			"zh": {
+				"long": "冰岛语",
+				"short": "冰岛语"
+			},
+			"zh-Hant": {
+				"long": "冰島文",
+				"short": "冰島文"
+			},
+			"zu": {
+				"long": "isi-Icelandic",
+				"short": "isi-Icelandic"
 			}
 		}
 	}

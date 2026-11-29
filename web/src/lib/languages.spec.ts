@@ -236,15 +236,25 @@ describe('a spoken language\'s name (spoken-names.json)', () => {
 			expect(spokenName('zh', 'short'), tag).toBe(short);
 		}
 	});
+	it('names Norwegian as speech by the language, not by its written standard', () => {
+		expect(languageName('nb')).toBe('Norwegian Bokmål');
+		expect([spokenName('nb'), spokenName('nb', 'short')]).toEqual(['Norwegian', 'Norwegian']);
+		// Norwegisch; norska; norsk in Norwegian itself
+		for (const [tag, name] of [['de', 'Norwegisch'], ['sv', 'norska'], ['nb', 'norsk'], ['xx', 'Norwegian']] as const) {
+			setDisplayLocale(tag);
+			expect(spokenName('nb'), tag).toBe(name);
+		}
+	});
 	it('names every other spoken language as languageName does', () => {
-		for (const code of SPOKEN.filter((c) => c !== 'zh')) expect(spokenName(code)).toBe(languageName(code));
+		for (const code of SPOKEN.filter((c) => !Object.hasOwn(table.names, c))) expect(spokenName(code)).toBe(languageName(code));
+		expect(spokenName('is')).toBe('Icelandic'); // the table's, as Intl's is
 	});
 	it('has both forms for every catalogue, and no comma in a name', () => {
 		expect(catalogueCodes.length).toBeGreaterThan(70);
-		for (const code of [...catalogueCodes, 'en', 'sr-Latn']) {
-			const entry = names[code];
-			expect(entry?.long, code).toBeTruthy(); expect(entry?.short, code).toBeTruthy();
-			expect(/[,،，]/.test(entry.long + entry.short), code).toBe(false);
+		for (const spoken of Object.keys(table.names) as (keyof typeof table.names)[]) for (const code of [...catalogueCodes, 'en', 'sr-Latn']) {
+			const entry = (table.names[spoken] as typeof names)[code];
+			expect(entry?.long, `${spoken} in ${code}`).toBeTruthy(); expect(entry?.short, `${spoken} in ${code}`).toBeTruthy();
+			expect(/[,،，]/.test(entry.long + entry.short), `${spoken} in ${code}`).toBe(false);
 		}
 	});
 	it('lists spoken languages by their short names', () => {

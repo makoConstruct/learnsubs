@@ -36,12 +36,56 @@ export function validateLimits(limits: PageLimits) {
 	if (!['natural', 'word'].includes(limits.boundary)) throw new Error('Unknown boundary preference.');
 }
 
+/** A page of a group split in pages is shown for at least this long where it can be (lengthen). In the 60 translations of
+ * the 17 corpus films' last runs (2026-11-28) 68 pages of split groups were shorter: 18 under 0.6 s, one or two words
+ * (0.16-0.28 s) where a translation cue linked to nothing is drawn on every page and leaves room for little else (Te Karere
+ * unit 105, Link Click S01E03's chant), and tails of 0.4-1.0 s that the 7 s limit left or that layout cut where the next
+ * group starts, carrying a clause of English ("were unwilling to listen." for 0.64 s). Whole groups this short are lines
+ * as short, which pagination leaves. */
+export const MIN_PAGE_SECONDS = 1;
+
+/** Mends a group's pages, cut at `cuts` (places in its edges), that are shown for less than MIN_PAGE_SECONDS, shortest
+ * first. Of a page from one edge to another: `seconds`, how long it is shown; `fits`, whether it fits the limits; `loose`,
+ * whether it fits them but for maxHeight; `height`, its height. A short page merges into the page beside it where the two
+ * fit as one, else takes words from it, the two cut again where both are long enough and fit, else merges where the two
+ * fit but for their height, into the lower (a page flashed can't be read, one a line taller than the target can); one that
+ * can do none of these is left. A page is never made longer than maxSeconds. */
+function lengthen(cuts: number[], seconds: (a: number, b: number) => number, natural: (e: number) => boolean,
+	fits: (a: number, b: number) => boolean, loose: (a: number, b: number) => boolean, height: (a: number, b: number) => number) {
+	const left = new Set<number>();
+	for (;;) {
+		const short = indices(cuts.length - 1).filter(k => seconds(cuts[k], cuts[k + 1]) < MIN_PAGE_SECONDS - 1e-8 && !left.has(cuts[k]));
+		if (cuts.length < 3 || !short.length) return;
+		const k = short.reduce((a, b) => seconds(cuts[b], cuts[b + 1]) < seconds(cuts[a], cuts[a + 1]) ? b : a);
+		// The cut between page k and the one before it (k) or after it (k + 1), where there is one.
+		const sides = [k, k + 1].filter(j => j > 0 && j < cuts.length - 1);
+		const merged = (j: number) => [cuts[j - 1], cuts[j + 1]] as const;
+		// Merging: the less natural cut goes first, then the one making the shorter page.
+		const merge = sides.filter(j => fits(...merged(j)))
+			.sort((x, y) => Number(natural(cuts[x])) - Number(natural(cuts[y])) || seconds(...merged(x)) - seconds(...merged(y)))[0];
+		if (merge !== undefined) { cuts.splice(merge, 1); continue; }
+		// Cutting again: at a natural boundary first, then where the shorter of the two is longest.
+		let best: [number, number] | null = null, rank = -Infinity;
+		for (const j of sides) for (let b = cuts[j - 1] + 1; b < cuts[j + 1]; b++) {
+			const shorter = Math.min(seconds(cuts[j - 1], b), seconds(b, cuts[j + 1]));
+			const r = Number(natural(b)) * 1e6 + shorter;
+			if (b !== cuts[j] && shorter >= MIN_PAGE_SECONDS - 1e-8 && r > rank && fits(cuts[j - 1], b) && fits(b, cuts[j + 1])) { best = [j, b]; rank = r; }
+		}
+		if (best) { cuts[best[0]] = best[1]; continue; }
+		const tall = sides.filter(j => loose(...merged(j))).sort((x, y) => height(...merged(x)) - height(...merged(y)))[0];
+		if (tall !== undefined) cuts.splice(tall, 1);
+		else left.add(cuts[k]);
+	}
+}
+
 /** Pages are cut where they fit planned with `theme`, and laid out with `shown`: the same theme, or one that plans room for
  * more (Player.svelte's paused glosses), so that a page shows the same words drawn either way. */
 export function paginate(units: Unit[], theme: Theme, limits: PageLimits, sourceCues: number[][] = [], trLang = '', shown = theme): DisplayPage[] {
 	validateLimits(limits);
 	const pages: DisplayPage[] = [];
 	const fits = (b: Block) => b.t1 - b.t0 <= limits.maxSeconds + 1e-8 && b.height <= limits.maxHeight && lineCount(b) <= limits.maxLines;
+	// Where layout puts each group shown whole: where the page starting it starts and the one ending it ends.
+	const whole = new Map(layout(units.flatMap(u => planUnit(u, theme, trLang) ?? []), shown).map(b => [b.unit, [b.t0, b.t1] as const]));
 	for (const [groupIndex, unit] of units.entries()) {
 		const planned = planUnit(unit, theme, trLang);
 		if (!planned) continue;
@@ -103,18 +147,36 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 					core: [Math.max(edges[a].time, measured?.core[0] ?? edges[a].time), Math.min(edges[b].time, measured?.core[1] ?? edges[b].time)]
 				} };
 		}
-		const groupPages: DisplayPage[] = [];
+		const measured = new Map<number, Block>();
+		const measure = (a: number, b: number) => measured.get(a * edges.length + b)
+			?? measured.set(a * edges.length + b, page(a, b, 0).block).get(a * edges.length + b)!;
+		const fitsEdges = (a: number, b: number) => fits(measure(a, b));
+		const cuts = [0];
 		for (let a = 0; a < edges.length - 1;) {
 			let best = a + 1, preferred = 0;
 			for (let b = a + 1; b < edges.length; b++) {
-				if (!fits(page(a, b, groupPages.length).block)) break;
+				if (!fitsEdges(a, b)) break;
 				best = b;
 				if (edges[b].reason !== 'Word boundary') preferred = b;
 			}
 			if (limits.boundary === 'natural' && preferred) best = preferred;
-			const next = page(a, best, groupPages.length, shown);
+			cuts.push(a = best);
+		}
+		// How long a page is shown: layout (below) ends a group where the next one starts, and starts it where the one
+		// before ends, as it does the whole group's (`whole`), and gives a page at least 0.1 s.
+		const [from, to] = whole.get(unit) ?? [base.t0, base.t1], last = edges.length - 1;
+		const seconds = (a: number, b: number) => {
+			const t0 = a ? edges[a].time : Math.max(edges[0].time, from);
+			return Math.max(0, b === last ? Math.max(Math.min(edges[last].time, to), t0 + 0.1) - t0 : edges[b].time - t0);
+		};
+		lengthen(cuts, seconds, (e) => edges[e].reason !== 'Word boundary', fitsEdges,
+			(a, b) => { const m = measure(a, b); return m.t1 - m.t0 <= limits.maxSeconds + 1e-8 && lineCount(m) <= limits.maxLines; },
+			(a, b) => measure(a, b).height);
+		const groupPages: DisplayPage[] = [];
+		for (let k = 0; k < cuts.length - 1; k++) {
+			const next = page(cuts[k], cuts[k + 1], k, shown);
 			if (!goodTimes) next.warnings.push('No reliable word boundaries; group kept intact');
-			pages.push(next); groupPages.push(next); a = best;
+			pages.push(next); groupPages.push(next);
 		}
 		if (groupPages.length === 1) groupPages[0].block = { ...shownBase, unit: groupPages[0].block.unit };
 		const counts = tr.map((_, i) => groupPages.filter(p => p.translationWords.includes(i)).length);

@@ -1,0 +1,99 @@
+{
+ "lang": {
+  "iso3": "gre",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Γεια σου, τι κάνεις;",
+   "Γεια σου, τι κάνεις;"
+  ],
+  [
+   "- Γεια σου, τι κάνεις;\\N- Γεια σου, τι κάνεις;",
+   "Γεια σου, τι κάνεις; Γεια σου, τι κάνεις;"
+  ],
+  [
+   "{\\an8}Γεια σου, τι κάνεις; ♪",
+   "Γεια σου, τι κάνεις;"
+  ],
+  [
+   "(laughs) Γεια σου, τι κάνεις; *sigh*",
+   "Γεια σου, τι κάνεις;"
+  ]
+ ],
+ "tokens": {
+  "text": "Γεια σου, τι κάνεις;",
+  "words": [
+   {
+    "surface": "Γεια",
+    "core": "Γεια",
+    "reading": "",
+    "roman": "geia",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "σου,",
+    "core": "σου",
+    "reading": "",
+    "roman": "sou",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "τι",
+    "core": "τι",
+    "reading": "",
+    "roman": "ti",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "κάνεις;",
+    "core": "κάνεις",
+    "reading": "",
+    "roman": "kaneis",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "eikosipende"
+  ],
+  [
+   "1984",
+   "chiliaenniakosiaogdondatessera"
+  ]
+ ],
+ "compare_key": [
+  "Γεια σου, τι κάνεις;",
+  "geiasoutikaneis"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Υπότιτλοι AUTHORWAVE",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Γεια σου, τι κάνεις;"
+  ]
+ },
+ "prompt": null
+}

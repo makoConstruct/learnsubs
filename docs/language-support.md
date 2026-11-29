@@ -1,6 +1,6 @@
 # Transcribing the primary languages
 
-How each of the 20 spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
+How each of the 28 spoken languages (`spoken` in `learnsubs/langs/languages.json`) should be transcribed, timed and scored. Measured on
 2026-10-20. Data, scripts and cached API responses are in `work/langeval/` (git-ignored):
 
 - `whisper/`: transcription on FLEURS
@@ -1391,6 +1391,187 @@ Known limits:
 - The engine's line rules (`align_lines`) were tuned on MMS and `reazon-ja` output; the 14 films are what says they
   still serve.
 
+## Swedish, Danish, Norwegian and Icelandic as spoken languages (2026-11-29)
+
+`work/nordic-languages/` (git-ignored): the scripts, clips and answers.
+
+**Transcription, read speech.** The first 25 FLEURS test sentences a language (`sv_se`, `da_dk`, `nb_no`, `is_is`; 4.5
+to 6 minutes each), with the pipeline's request. WER %, then CER %, against the sentence as written, punctuation and
+case aside:
+
+| lang | MAI-Transcribe-2 | Scribe v2 |
+|---|---|---|
+| sv | 8.8 / 4.8 | **7.0** / 4.1 |
+| da | **3.5** / 2.0 | 4.5 / 2.0 |
+| nb | **10.8** / 6.6 | 11.2 / 8.1 |
+| is | **4.4** / 1.5 | 5.3 / 1.9 |
+
+- MAI takes all four codes (`sv`, `da`, `nb`, `is`; Norwegian asked for as `no` scored the same, 11.0), with no empty
+  answer and word times on every clip. The two models are within the 2 to 3 points that are noise on 25 clips, so **all
+  four use MAI-Transcribe-2**, as the default is.
+- Norwegian's higher figure is partly the reference: FLEURS writes numbers and some word forms another way than
+  either model does. It was not looked into further.
+- Cost: $0.14 for both models.
+
+**Alignment, read speech.** As gate 9 of the one-aligner design: the first eight clips over 6 s a language, each
+sentence as written aligned as one cue over the whole clip, word starts against MAI's word times.
+
+| lang | audio | words with a reference | median | within 100 ms | untimed |
+|---|---|---|---|---|---|
+| sv | 98 s | 123 | 31 ms | 99.2% | 0 |
+| da | 100 s | 175 | 30 ms | 98.9% | 0 |
+| nb | 99 s | 161 | 32 ms | 96.3% | 0 |
+| is | 105 s | 173 | 28 ms | 98.8% | 0 |
+
+All four are inside the gate's bars (median at most 40 ms, at least 93% within 100 ms, no word untimed), given their
+letters as written (å ä ö æ ø ð þ and the accented vowels).
+
+**Influence.** A set of 14 pairs a language into English, the same meanings in each, three of them idioms ("Det är
+ingen ko på isen", there is no cow on the ice: "There's no hurry"), with an answer key, written by Claude
+(`work/nordic-languages/jev/sets.py`; the Icelandic with less certainty than the others). Scored as the pipeline asks
+(`evaluate_targets.run`): top-1 51/51 in Swedish, Danish and Norwegian and 50/50 in Icelandic, for $0.006. As the
+note on other targets says above, sentences this short and plain show the questions hold in the language, not the
+finer distinctions.
+
+**The records.**
+
+- Numbers are spelled by num2words, which knows Norwegian as `no` (`spaced._NUM2WORDS`); all four write a decimal
+  comma.
+- A word's a-z spelling as said (`Word.roman`) reads Icelandic ð as d and þ as th, and now folds a spelled-out
+  number's letters too (þrettán "thirteen" is threttan; German dreißig "thirty" was dreiig, Norwegian førti "forty"
+  frti).
+- Norwegian is the `nb` entry. As the language a film's speech is in the site calls it Norwegian (Norsk), not
+  Norwegian Bokmål, from `web/src/lib/spoken-names.json`; the table also names Icelandic, whose name in itself
+  Chromium's Intl has no data for. A track named Nynorsk is still not read as `nb`, as before.
+- `credits` and `hallucinations` hold the conventional forms (Svensktextning, Undertekster af, Teksting av,
+  Skjátextar), not phrases seen from MAI: only UR's "Svensktextning: Per Lundgren" comes from a film here, and MAI
+  invented no stock phrase over music or silence in the four films below. The patterns hold credit phrases only, not
+  "thanks for watching": a match drops a whole MAI segment, which is a whole chunk of up to 25 s, and a vlog says it
+  for real.
+
+**Films.** Eight short films with subtitles in their spoken language were added to the test media (two a language, 4
+to 14 minutes, from YouTube; `corpus.json` has each one's source and conventions). The shorter of each pair was made
+both ways and audited line by line (round 2026-11-29; the other four are held out, not yet run):
+
+| film | lines, subtitles / transcript | the subtitles' sounds heard | same-word starts, median / 90th percentile | MAI's word error, the audit's estimate | cost |
+|---|---|---|---|---|---|
+| grannar-staddag-sv (4 min sketch for learners) | 38 / 56 | 98.9% | 30 / 82 ms | 2.5 to 3.5% | $0.02 |
+| ali-kriminalitet-da (8 min information film) | 70 / 92 | 99.8% | 22 / 59 ms | 2 to 2.5% (0.2% on the narration, 15 to 20% on street dialogue the subtitles leave out) | $0.12 |
+| flink-e01-nb (9 min youth drama) | 148 / 205 | 95.6% | 21 / 59 ms | about 3% | $0.27 |
+| whylearn-is (6 min unscripted talk) | 91 / 95 | 98.8% | 21 / 50 ms | about 0.8% (a learner's slow, clear speech) | $0.18 |
+
+- Every film passes the invariants, and every word's letters reached the aligner as written. MAI's usual mistakes:
+  names (Thea heard as "tenker jeg", I think; Alis as Alice), English slang in Norwegian (roomie as Romeo), a
+  colloquial form written as another word (Swedish "jag" said "ja" written ja, yes), and garbled slang or
+  second-language speech in the Danish street scenes.
+- The records' levels stay at read speech for transcription and alignment, as the Russian, Korean and Hebrew films of
+  2026-11-18 left theirs.
+- The reader was changed for three things these films write: two words an ellipsis links with no space are two words
+  ("Og...fyrir stuttu síðan", And...a short while ago: 9 in the Icelandic talk; two dots inside a word, as Korean
+  writes a stutter, are left); a correction in parentheses that opens with * is not shown ("frá þessa (*þessari)
+  könnun"); and a few words under a credit row are the credits' too ("Svensktextning: Per Lundgren / Iyuno för UR").
+
+**MAI masked swear words in Norwegian, Swedish and Danish** (until later the same day: "Azure's profanity filter",
+below, turns the masking off), and was kept for them (the owner's decision, 2026-11-29). It wrote "****" for faen and fuck in Flink,
+4 of 4 ("Fy **** du er så barnslig", Damn, you're so childish; "**** eksamen.", Fuck the exam), "ska vi ******?" for
+Swedish knulla and "så ******* stiv" for Danish fucking; jævla, skit, sgu and dritt pass, and English films keep
+"fuck". A token of asterisks has no letters, so the transcript's line loses the word and is glossed without it ("the
+exam."). Scribe v2 writes the words on the same clips. Flink made again with Scribe as the transcriber
+(`work/nordic-languages/runs-scribe`, $0.17): against the Norwegian subtitles 1,135 words equal (MAI 1,132), 72
+different (92), 46 only written (23), 250 only heard (316), 94.4% of the subtitles' sounds heard (95.6%), 158 lines
+(205), 16 of them under 0.5 s (29). The two are level on this film as on read speech; Scribe costs $0.22 an hour of
+audio against $0.10. Icelandic was not probed: its films have no swearing.
+
+## Italian, Dutch, Vietnamese and Greek as spoken languages (2026-11-29)
+
+`work/four-languages/` (git-ignored): the scripts, clips and answers. Measured as the four languages above were.
+
+**Transcription, read speech.** The first 25 FLEURS test sentences a language (`it_it`, `nl_nl`, `vi_vn`, `el_gr`).
+WER %, then CER %:
+
+| lang | MAI-Transcribe-2 | Scribe v2 |
+|---|---|---|
+| it | **4.2** / 3.2 | 4.3 / 3.5 |
+| nl | **4.6** / 1.5 | 6.3 / 2.4 |
+| vi | 5.1 / 3.1 | **4.9** / 3.6 |
+| el | 5.7 / 3.4 | **5.5** / 3.9 |
+
+MAI takes all four codes, with word times on every clip; the two are level, so **all four use MAI-Transcribe-2**.
+Cost: $0.10.
+
+**Alignment, read speech.** Eight clips over 6 s a language, word starts against MAI's word times:
+
+| lang | audio | words with a reference | median | within 100 ms | untimed |
+|---|---|---|---|---|---|
+| it | 99 s | 164 | 32 ms | 99.4% | 0 |
+| nl | 79 s | 169 | 21 ms | 100% | 0 |
+| vi | 96 s | 219 | 26 ms | 100% | 0 |
+| el | 84 s | 196 | 19 ms | 99.5% | 0 |
+
+Vietnamese is given with its tone marks and đ, Greek in Greek letters with its accents and final sigma.
+
+**Influence.** 14 pairs a language into English with an answer key, written by Claude
+(`work/four-languages/jev/sets.py`; the Vietnamese with less certainty): top-1 52/53 in Italian, 53/53 in Dutch, 47/48
+in Vietnamese and 52/52 in Greek, for $0.006.
+
+**The records.**
+
+- **Vietnamese is split by spaces, so a syllable is a word** (sinh viên "student" is two). On the first Vietnamese
+  talk that works acceptably: each syllable is timed on its own (same-word starts 21 ms apart at the median), the
+  gloss model repeats a compound's meaning under each of its syllables (207 adjacent pairs with one gloss; 8 to 10%
+  of a sample's compounds glossed literally, có mặt "be present" as present, face), 77% of such pairs end in one
+  group, and a line cut split a word three times (Việt | Nam). A segmenter would be a moderate gain; none is used.
+- **Numbers.** Italian and Dutch by num2words. Greek by `spaced.greek_number` (num2words has none), in the neuter
+  whatever is said. Vietnamese by `spaced.vietnamese_number`, though num2words has Vietnamese: it writes lẻ before
+  any group under a hundred (2011 as "hai nghìn lẻ mười một"; the talk's three years aligned at 0.58 to 0.73 where
+  its words' median is 0.90) and a decimal's fraction as tens ("3,5" as ba phẩy năm mươi). All four write a decimal
+  comma, and Greek and Vietnamese decimals are spelled with their word for it (κόμμα, phẩy).
+- **Greek's a-z spelling** (`Word.roman`) is uroman's.
+- `credits` and `hallucinations` hold the conventional forms; from the films, TED's Italian "Trascrizione" and
+  "Revisore" and Vietnamese "Người ghi lời". MAI invented no stock phrase over music or silence in the eight films.
+
+**Films.** Eight short films with subtitles in their spoken language were added to the test media (two a language, 5
+to 14 minutes, from YouTube), all made both ways, and one a language audited line by line (round 2026-11-29b):
+
+| film | lines, subtitles / transcript | the subtitles' sounds heard | same-word starts, 90th percentile | MAI's word error, the audit's estimate | cost |
+|---|---|---|---|---|---|
+| fiore-it (11 min period short, literary speech over music) | 89 / 85 | 77.2% (91.7% of what is said) | 80 ms | about 7% (2% on clear speech) | $0.07 |
+| tedx-siena-it (8 min talk) | 93 / 89 | 99.9% | 79 ms | no error found | $0.07 |
+| zetmaar-nl (6 min short film) | 64 / 75 | 96.3% | 55 ms | about 4% | $0.07 |
+| rubevantienen-nl (9 min talk) | 109 / 104 | 98.9% | 64 ms | not audited | $0.12 |
+| whatieat-vi (5 min slow vlog) | 68 / 70 | 100% | 76 ms | no error left | $0.09 |
+| tedx-pewpew-vi (11 min fast talk) | 173 / 159 | 98.7% | 54 ms | 0.3 to 0.7% | $0.53 |
+| merokamato-el (14 min comedy short, slang) | 148 / 177 | 95.7% | 72 ms | about 6% | $0.21 |
+| kampies-el (7 min narrated documentary) | 71 / 71 | 96.7% | 66 ms | about 2% | $0.11 |
+
+- Fiore's subtitles carry six title cards nobody says (its epigraph, two places and dates, three closing cards: 63
+  words), unmarked, which the reader takes for speech; and MAI returned nothing for two noisy scenes (a fight, quiet
+  thanks). Three films keep a supplied line over 7 s (the invariant's FAIL): the files' own cues, one of them a title
+  card, the others several utterances with pauses and no punctuation.
+- The Vietnamese talk cost $0.53 for its density (about 200 syllables a minute against long two-row TED units;
+  12,400 influence questions a minute where the round's other films ask 2,500 to 3,400), a fifth of it for
+  syllables counted as words.
+- MAI's usual mistakes: Italian names in lower case (the great "fiore dei liberi", glossed "flower of the free"),
+  Dutch clitics written in full and a regional name made a common one (Ruurd as Ruud), Vietnamese names and English or
+  maths terms written as Vietnamese syllables (sin cos as "xin code"), Greek elided fast speech fused into non-words
+  (έχω όρεξη as "εχώρεξε") and slang made standard words.
+- Greek writes its question mark as ";", which `punctuation` lists among the clause marks for every language. On the
+  Greek films that changed no cut (no question was followed by a pause between the two limits), and MAI itself writes
+  "?" and ";" by turns; left as it is.
+- The records' levels stay at read speech for transcription and alignment, as above.
+
+**Azure's profanity filter.** OpenRouter serves MAI-Transcribe-2 from one provider, Azure's speech service, whose
+profanity filter masks listed words with asterisks unless a request says otherwise. The lists are per language and
+not only swear words: Norwegian faen and fuck, Swedish knulla, Danish fucking, Dutch godver, Greek βλάκας "idiot",
+and in Vietnamese the everyday verb mong "to hope", 6 of 6 times in two films ("Vậy mình **** là bạn đã thích video
+này", So I hope you liked this video). A token of asterisks has no letters, so the line lost the word and was glossed
+without it. OpenRouter passes a provider's options through in the request's `provider` field: with
+`{"options": {"azure": {"profanityFilterMode": "None"}}}` every one of those clips comes back whole, with word
+times, and `transcribe_clip` now sends it for MAI (`transcribe.PROVIDER_OPTIONS`; the debugger's relay passes exactly
+that and no other `provider`). An answer is kept by what was asked, so MAI's cached answers are asked again when a
+film is next made. The Vietnamese talk made with Scribe v2 for comparison, before this was found: 77 of the
+subtitles' words different or missing against MAI's 63 with its masks, so MAI stays.
+
 ## Per language
 
 What each spoken language uses and what was checked for it, as its record in `learnsubs/langs/languages.json` says
@@ -1420,6 +1601,14 @@ What each spoken language uses and what was checked for it, as its record in `le
 | German (`de`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | unscripted | read | set | – |
 | Swahili (`sw`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | our speller | – | – | unscripted | read | set | – |
 | Māori (`mi`) | elevenlabs/scribe-v2 | omniasr-300m-v2 | the word as written | our speller | – | – | read | none | set | – |
+| Swedish (`sv`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Danish (`da`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Norwegian Bokmål (`nb`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Icelandic (`is`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Italian (`it`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Dutch (`nl`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | num2words | – | – | read | read | set | – |
+| Vietnamese (`vi`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | our speller | – | – | read | read | set | – |
+| Greek (`el`) | microsoft/mai-transcribe-2 | omniasr-300m-v2 | the word as written | our speller | – | – | read | read | set | – |
 <!-- end generated -->
 
 The levels come from the runs above: transcription on twelve stretches of a film against its native subtitles

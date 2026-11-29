@@ -78,6 +78,18 @@ def keep(path: Path, label: str) -> None:
 
 
 @contextlib.contextmanager
+def silenced():
+    """No notes until it ends: a stage's own code run again on the side, whose decisions aren't the job's (the
+    transcript cut without the translation, for its gloss: retime.sentences)."""
+    global _open
+    outer, _open = _open, None
+    try:
+        yield
+    finally:
+        _open = outer
+
+
+@contextlib.contextmanager
 def recording(directory: Path):
     """Notes go to directory/trace.jsonl until it ends; a recording opened inside another takes its place until then."""
     global _open

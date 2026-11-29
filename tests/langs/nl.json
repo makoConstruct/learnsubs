@@ -1,0 +1,117 @@
+{
+ "lang": {
+  "iso3": "dut",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Hé, hoe gaat het met jou?",
+   "Hé, hoe gaat het met jou?"
+  ],
+  [
+   "- Hé, hoe gaat het met jou?\\N- Hé, hoe gaat het met jou?",
+   "Hé, hoe gaat het met jou? Hé, hoe gaat het met jou?"
+  ],
+  [
+   "{\\an8}Hé, hoe gaat het met jou? ♪",
+   "Hé, hoe gaat het met jou?"
+  ],
+  [
+   "(laughs) Hé, hoe gaat het met jou? *sigh*",
+   "Hé, hoe gaat het met jou?"
+  ]
+ ],
+ "tokens": {
+  "text": "Hé, hoe gaat het met jou?",
+  "words": [
+   {
+    "surface": "Hé,",
+    "core": "Hé",
+    "reading": "",
+    "roman": "he",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "hoe",
+    "core": "hoe",
+    "reading": "",
+    "roman": "hoe",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "gaat",
+    "core": "gaat",
+    "reading": "",
+    "roman": "gaat",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "het",
+    "core": "het",
+    "reading": "",
+    "roman": "het",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "met",
+    "core": "met",
+    "reading": "",
+    "roman": "met",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "jou?",
+    "core": "jou",
+    "reading": "",
+    "roman": "jou",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "vijfentwintig"
+  ],
+  [
+   "1984",
+   "duizendnegenhonderdvierentachtig"
+  ]
+ ],
+ "compare_key": [
+  "Hé, hoe gaat het met jou?",
+  "hehoegaathetmetjou"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Ondertitels ingediend door de Amara.org gemeenschap",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Hé, hoe gaat het met jou?"
+  ]
+ },
+ "prompt": null
+}

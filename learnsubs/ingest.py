@@ -1,6 +1,7 @@
 """The viewer's subtitles read for a job (job.py): SRT or ASS as src.srt / tr.srt, with furigana, signs, karaoke and
 songs taken out and typeset pieces joined (as_srt), put on the audio's timeline (coarse_sync) or a translation on its
 source's (sync_translation), and their overlap with a source (subtitle_overlap)."""
+import html
 import json
 import math
 import re
@@ -81,7 +82,10 @@ def moved_windows(time_map, windows) -> list[list[int]]:
     the audio. Known limit: a window inside a stretch the audio lacks (subtitle time inserted at a cut) can't be told
     from any other, since time_map's segments cover all subtitle time; it is mapped like the rest and may land on
     real speech, which a transcribed job then leaves untranscribed (as promo lines in such a stretch can survive).
-    Defensively, a part in no segment is removed, as apply drops a cue starting there."""
+    Defensively, a part in no segment is removed, as apply drops a cue starting there. A map of each caption's own move
+    (retime.CueMap) moves a window as it does (its `windows`)."""
+    if hasattr(time_map, "windows"):
+        return time_map.windows(windows)
     out = []
     for start, end in windows:
         for segment in time_map.segments:
@@ -127,13 +131,48 @@ def sync_translation(tr_srt: Path, src_srt: Path) -> "sync.TimeMap | None":
     return None
 
 
-def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> list[list[int]]:
-    """The viewer's subtitles (SRT or ASS, as extracted in the browser) as the src.srt / tr.srt the stages read
-    (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings help tell
-    typeset dialogue from signs. Returns where the songs whose lyrics were taken out play (song_windows)."""
+# A character reference in a WebVTT cue's text: named (&amp;, &nbsp;, &lrm;) or numbered (&#8212;, &#x2014;)
+_REFERENCE = re.compile(r"&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);?")
+
+
+def read_subtitles(path: Path):
+    """A subtitle file (SRT, ASS or WebVTT) as pysubs2 reads it, and how many character references were read in it.
+
+    A WebVTT file's text may write a character as a reference, as HTML does (&amp; &lt; &gt; &nbsp; &lrm; &rlm;, or
+    numbered: &#8212;), which pysubs2 leaves as written: Te Papa's English for He Paki Taonga i a Māui ends two cues in
+    &nbsp;, which was shown on two pages and read into a word ("waka.&nbsp"). Each is read as the character it names,
+    by HTML's table (html.unescape), as a browser reads a WebVTT track; one naming nothing stays as written (AT&T).
+    SRT's and ASS's text is literal: theirs stay."""
     import pysubs2
-    from .text import DIRECTIONAL
     subs = pysubs2.SSAFile.from_string(path.read_text(encoding="utf-8"))
+    read = 0
+    if subs.format == "vtt":
+        def character(m):
+            nonlocal read
+            was = m.group()
+            now = html.unescape(was)
+            read += now != was
+            return now
+        for e in subs:
+            e.text = _REFERENCE.sub(character, e.text)
+    return subs, read
+
+
+def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None, closes=None,
+           kept_songs: list | None = None) -> list[list[int]]:
+    """The viewer's subtitles (SRT or ASS, as extracted in the browser, or a WebVTT file) as the src.srt / tr.srt the
+    stages read (tr.srt: the translation, whatever its language). `other`: the other side's subtitles, whose timings
+    help tell typeset dialogue from signs. A song style's lyrics (song_styles) are taken out where `closes` says their
+    song (its window, [start, end] ms on the file's timeline) closes the film, and kept as lines elsewhere (the owner's
+    decision, 2026-11-28: a song not at the very end is kept), each once (a typeset lyric comes in two layers, its fill
+    and its shadow), less those over a line of dialogue (a song under a scene: Link Click S01E02's insert song under
+    "This one..."), noted (song-under-dialogue); without `closes`, every song closes it, as every song's lyrics were
+    taken out before. The windows of the songs kept are added to `kept_songs`. Returns where the songs whose lyrics
+    were taken out play (song_windows). A WebVTT
+    file's character references are read as the characters they name (read_subtitles), before the direction marks
+    are taken out (&lrm; is one)."""
+    from .text import DIRECTIONAL
+    subs, references = read_subtitles(path)
     # Text written right to left keeps its direction marks on screen: the source's by its language, a translation's
     # (its language isn't told here) by its letters.
     rtl = getattr(lang, "rtl", False) if lang is not None else any(
@@ -148,6 +187,8 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
         raise ValueError(f"these subtitles have {styles} styles, more than the {MAX_STYLES} that can be processed")
     count = lambda: sum(not e.is_comment for e in subs)
     total, tally = count(), []  # what was taken out or joined, with counts: the log's summary and the error's
+    if references:
+        tally.append(f"{references} character reference{'s' * (references != 1)} read")
     if marks:
         tally.append(f"{marks} direction mark{'s' * (marks != 1)} taken out")
     traced, dropped = trace.active(), []  # the lines taken out, for the trace
@@ -158,18 +199,28 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
             dropped += [_dropped(e, "furigana") for e in subs if not e.is_comment and e.style in ruby]
         subs.events = [e for e in subs if e.style not in ruby]
         tally.append(f"{n - count()} furigana ({', '.join(sorted(had))})")
-    other_subs = None if other is None else pysubs2.SSAFile.from_string(other.read_text(encoding="utf-8"))
+    other_subs = None if other is None else read_subtitles(other)[0]
     starts = [] if other_subs is None else sorted(e.start for e in other_subs if not e.is_comment)
     signs, typeset = sign_styles(subs, starts)
     # before the signs, songs among them, are taken out; captions: twinned styles taken for signs, not songs
     songs = song_windows(subs, sung := song_styles(subs, captions := {}))
+    heard = [w for w in songs if closes is not None and not closes(w)]  # the songs kept: their lyrics stay lines
+    songs = [w for w in songs if w not in heard]
+    lyric = lambda e: e.style in sung and any(a <= (e.start + e.end) / 2 <= b for a, b in heard)
+    lyrics = kept_lyrics([e for e in subs if not e.is_comment and lyric(e)],
+                         [e for e in subs if not e.is_comment and e.style not in signs], heard, dropped)
     if signs:
         n = count()
         if traced:
             dropped += [_dropped(e, "song" if e.style in sung else "sign")
-                        for e in subs if not e.is_comment and e.style in signs]
-        subs.events = [e for e in subs if e.style not in signs]
+                        for e in subs if not e.is_comment and e.style in signs and not lyric(e)]
+        keep = {id(e) for e in lyrics}
+        subs.events = [e for e in subs if e.style not in signs or id(e) in keep]
         tally.append(f"{n - count()} signs or karaoke ({', '.join(sorted(signs))})")
+        if lyrics:
+            tally.append(f"{len(lyrics)} lines of {len(heard)} song{'s' * (len(heard) != 1)} kept")
+    if kept_songs is not None:
+        kept_songs += heard
     pieces = 0
     if typeset:
         n, pieces = count(), sum(not e.is_comment and e.style in typeset for e in subs)
@@ -193,8 +244,9 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
     summary = f"{total} lines in, {dialogue} dialogue lines out" + "".join(f"; {t}" for t in tally)
     print(f"{out.stem}: {summary}")
     trace.note("ingest.read", side=out.stem, lines=dialogue, sign_styles=sorted(signs - sung), song_styles=sorted(sung),
-               ruby_styles=sorted(had), caption_styles=captions, joined=pieces, songs=songs, dropped=dropped,
-               changed=changed, marks=marks, kept=kept)
+               ruby_styles=sorted(had), caption_styles=captions, joined=pieces, songs=songs, kept_songs=heard,
+               dropped=dropped,
+               changed=changed, marks=marks, references=references, kept=kept)
     if not dialogue:
         side = {"src": "source", "tr": "translation"}.get(out.stem, out.stem)
         raise Refused("noDialogue", f"the {side} subtitles have no dialogue left once signs and karaoke are taken out: "
@@ -207,6 +259,51 @@ def as_srt(path: Path, out: Path, *, lang=None, other: Path | None = None) -> li
             else:
                 kept_beside.unlink(missing_ok=True)
     return songs
+
+
+def kept_lyrics(lyrics, dialogue, windows, dropped: list) -> list:
+    """Of the kept songs' lyric lines (pysubs2 events, in the songs' `windows`), those to keep: each text once at a
+    time (a typeset lyric comes in layers with the same text and times), none with no text, and none over a line of
+    `dialogue` (the file's other lines), which the song plays under; and none of a song whose lyrics are in two
+    styles or more (EMBER's OP02_Romaji and OP02_English, Evangelion's EDE and EDR), whose lines can't be told apart
+    as the translation's and a reading's. Those taken out noted in `dropped` (song-under-dialogue, song-in-two-styles)."""
+    out, seen = [], set()
+    inside = lambda e, w: w[0] <= (e.start + e.end) / 2 <= w[1]
+    twinned = [w for w in windows if len({e.style for e in lyrics if inside(e, w) and e.plaintext.strip()}) > 1]
+    for e in sorted(lyrics, key=lambda e: (e.start, e.end)):
+        if any(inside(e, w) for w in twinned):
+            dropped.append(_dropped(e, "song-in-two-styles"))
+            continue
+        key = (e.start, e.end, e.plaintext.strip())
+        if not key[2] or key in seen:
+            continue
+        seen.add(key)
+        if any(d.start < e.end and e.start < d.end and d.plaintext.strip() for d in dialogue):
+            dropped.append(_dropped(e, "song-under-dialogue"))
+            continue
+        out.append(e)
+    return out
+
+
+def lyrics_without_source(tr_srt: Path, src_srt: Path, windows) -> None:
+    """Takes out of a translation (tr.srt, on the source's timeline) the lines of the kept songs' lyrics (centred in
+    `windows`, [start, end] ms, on that timeline: as_srt's kept_songs, moved as the translation was) that no line of
+    the source overlaps: the source doesn't have the song (subtitles that leave its lyrics out, as Link Click's
+    Chinese do), and a translation's line with nothing to translate is no unit's. Each one noted (ingest.lyric)."""
+    import pysubs2
+    if not windows:
+        return
+    tr, src = pysubs2.load(str(tr_srt)), pysubs2.load(str(src_srt))
+    sung = lambda e: any(a <= (e.start + e.end) / 2 <= b for a, b in windows)
+    alone = [e for e in tr if sung(e) and not any(c.start < e.end and e.start < c.end for c in src)]
+    for e in alone:
+        trace.note("ingest.lyric", t0=e.start, t1=e.end, text=e.plaintext,
+                   why="a kept song's lyric no line of the source overlaps: the source doesn't have the song")
+    if alone:
+        gone = {id(e) for e in alone}
+        tr.events = [e for e in tr if id(e) not in gone]
+        tr.save(str(tr_srt), format_="srt")
+        print(f"{tr_srt.stem}: {len(alone)} lines of a song the source doesn't have taken out")
 
 
 def no_words(subs, lang) -> list:
@@ -346,7 +443,8 @@ def spoken_source(subs, lang, other, dropped: list, changed: list, readings: dic
 # at 0 ms, the label is a word and the names are Latin names in capitals (TED's shape, in every language: "Translator:
 # Maria Amelchenko / Reviewer: Yulia Kallistratova"). Names end with no sentence mark. A row can also be an address
 # (linkedin.com/in/belov, YTS.MX); with one, a row of a few words leading to it is the line's too ("Downloaded from /
-# YTS.MX").
+# YTS.MX"), and so is a row of a few words under a row with a credit word ("Svensktextning: Per Lundgren / Iyuno för
+# UR").
 _LABELLED = re.compile(r"(?P<label>[^:：\d.!?…]{1,40}?)\s*[:：]\s*(?P<names>\S.*)")
 _ADDRESS = re.compile(r"(?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:[a-z]{2,6}|[A-Z]{2,6})(?:/\S*)?")
 _SAID_ENDS = ".!?…。！？"
@@ -378,14 +476,17 @@ def credit_line(text: str, credit_words, *, first_at_0: bool) -> bool:
         if not m or names[-1] in _SAID_ENDS or len(label.split()) > 4:
             kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
         elif label.casefold().startswith(tuple(credit_words)) and len(names.split()) <= NAMES_WORDS:
-            kinds.append("credit")
+            kinds.append("worded")
         elif first_at_0 and " " not in label and _latin_names(names):
             kinds.append("credit")
         else:
             kinds.append("lead" if len(row.split()) <= LEAD_WORDS and row[-1] not in _SAID_ENDS else None)
     if not rows or None in kinds:
         return False
-    return all(k == "credit" for k in kinds) or "address" in kinds
+    # ... or a row with the language's credit word and under it who it was made by or for, in a few words: UR's Swedish
+    # subtitles end "Svensktextning: Per Lundgren / Iyuno för UR" (Swedish subtitling: Per Lundgren / Iyuno for UR:
+    # Grannar, Städdag), which was aligned onto the closing music and glossed as a page
+    return all(k in ("credit", "worded") for k in kinds) or "address" in kinds or kinds[0] == "worded"
 
 
 def credits(subs, lang) -> list:

@@ -38,6 +38,8 @@ RULES = {
     "furigana": "a line of a furigana style taken out (ingest.as_srt)",
     "typeset": "typeset pieces joined into lines (ingest.join_fragments)",
     "direction-marks": "invisible direction marks taken out of a file's text (ingest.as_srt)",
+    "references": "a WebVTT file's character references (&nbsp;, &amp;, &#8212;) read as the characters they name "
+                  "(ingest.read_subtitles)",
     "repeat": "a line whose rows are shown on from the line before, joined to it (ingest.shown_on)",
     "sound-line": "a supplied line of sounds alone, with no translation of its own, taken out (ingest.sounds_alone)",
     "sound-kept": "a supplied line of sounds alone that was kept: a translation line is its own, or the translation "
@@ -54,7 +56,8 @@ RULES = {
     "song-window": "where a song plays: by a song style, by lines marked with a note, or untranslated (transcribe.py)",
     "on-screen": "a translation line taken for text on the screen, in capitals or only notes in brackets: no cut is "
                  "made at it (text.on_screen_lines)",
-    "song": "a transcript line left out as a song the translation doesn't translate (transcribe.untranslated_songs)",
+    "song": "a transcript line left out as the film's closing song, which the translation doesn't translate "
+            "(transcribe.judged_songs)",
     "cry": "a transcript line of sounds alone (嗯 \"mm\", 啊 \"ah\") that no line of the translation overlaps, left out "
            "(transcribe.stray_lines)",
     "latin": "a transcript line all in Latin letters, in a language not written in them, that no line of the "
@@ -221,6 +224,9 @@ def _reader(r: Reading, v: str) -> list[dict]:
             out.append(decision("typeset", v, text=f"the {side} file", values={"pieces": read["joined"]}, side=side))
         if read.get("marks"):
             out.append(decision("direction-marks", v, text=f"the {side} file", values={"marks": read["marks"]},
+                                side=side))
+        if read.get("references"):
+            out.append(decision("references", v, text=f"the {side} file", values={"references": read["references"]},
                                 side=side))
     for id in (f"{v}.src.dropped", f"{v}.tr.dropped", f"{v}.subtitles.dropped"):
         for i in r.items(id):

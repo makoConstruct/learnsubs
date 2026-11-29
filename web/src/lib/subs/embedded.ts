@@ -1,5 +1,5 @@
 /** Original-file subtitle extraction. No media decode, subtitle uploads, or full-file buffers. */
-import { mkvSubtitleTracks, mkvSubtitles, type MkvSubTrack } from './mkv';
+import { mkvSubtitleTracks, mkvSubtitles, TEXT, type MkvSubTrack } from './mkv';
 import { canon, srtOf, type SubCue } from './parse';
 
 export type EmbeddedSubtitle = Readonly<MkvSubTrack> & {
@@ -342,7 +342,7 @@ async function matroskaMetadata(file: Blob): Promise<ReadonlyMap<number, string>
 	return reasons;
 }
 
-/** MKV/WebM UTF8/ASS/SSA and non-fragmented MP4/M4V/MOV tx3g (mov_text), rendered text-only.
+/** MKV/WebM UTF8/ASS/SSA/WebVTT and non-fragmented MP4/M4V/MOV tx3g (mov_text), rendered text-only.
  * Other embedded subtitle codecs remain in the inventory with an explicit reason. */
 export async function embeddedSubtitles(file: File, onProgress?: (n: number) => void): Promise<readonly EmbeddedSubtitle[]> {
 	return (await readEmbedded(file, onProgress)).map(({ file: _, ...track }) => track);
@@ -352,7 +352,7 @@ export async function embeddedSubtitles(file: File, onProgress?: (n: number) => 
 export async function embeddedSubtitleTracks(file: File): Promise<readonly Readonly<MkvSubTrack>[]> {
 	if (/\.(mkv|webm)$/i.test(file.name)) {
 		const reasons = await matroskaMetadata(file);
-		return (await mkvSubtitleTracks(file)).filter((t) => /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec) && !reasons.has(t.number));
+		return (await mkvSubtitleTracks(file)).filter((t) => TEXT.test(t.codec) && !reasons.has(t.number));
 	}
 	if (!/\.(mp4|m4v|mov)$/i.test(file.name)) return [];
 	const { tracks, reasonOf } = await mp4Tracks(mp4Reader(file), file.size);
@@ -372,9 +372,9 @@ async function readEmbedded(file: File, onProgress?: (n: number) => void): Promi
 		const reasons = await matroskaMetadata(file);
 		const tracks = await mkvSubtitleTracks(file);
 		if (tracks.some((t) => !Number.isSafeInteger(t.number) || t.number < 1 || !t.codec) || new Set(tracks.map((t) => t.number)).size !== tracks.length) invalid('invalid Matroska subtitle tracks');
-		const supported = tracks.filter((t) => /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec) && !reasons.has(t.number));
+		const supported = tracks.filter((t) => TEXT.test(t.codec) && !reasons.has(t.number));
 		const extracted = await mkvSubtitles(file, supported.map((t) => t.number), onProgress);
-		result = tracks.map((t) => reasons.has(t.number) ? unavailable(t, reasons.get(t.number)!) : /^S_TEXT\/(UTF8|ASS|SSA)$/.test(t.codec)
+		result = tracks.map((t) => reasons.has(t.number) ? unavailable(t, reasons.get(t.number)!) : TEXT.test(t.codec)
 			? { ...t, cues: extracted.get(t.number)?.cues ?? [], file: extracted.get(t.number)?.file, supported: true }
 			: unavailable(t, `Unsupported subtitle codec (${t.codec})${/^S_(HDMV\/PGS|VOBSUB|IMAGE\/|DVBSUB)/.test(t.codec) ? '; image subtitles require OCR' : ''}`));
 	} else if (/\.(mp4|m4v|mov)$/i.test(file.name)) result = await mp4Subtitles(file, onProgress);

@@ -94,6 +94,21 @@ describe('mkvSubtitles', () => {
 				}
 			}, 60_000);
 
+	it("reads a WebVTT track as ffmpeg muxes one (Te Papa's English for He Paki Taonga i a Māui, no hours, &nbsp;)", async () => {
+		const vtt = 'src/lib/subs/fixtures/paki-taonga.en.vtt';
+		ff('-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10:duration=420', '-i', vtt, '-map', '0:v', '-map', '1', '-c:v', 'libx264',
+			'-c:s', 'copy', '-metadata:s:s:0', 'language=eng', at('vtt.mkv'));
+		const f = await openAsBlob(at('vtt.mkv'));
+		const ts = await mkvSubtitleTracks(f);
+		expect(ts.map((t) => t.codec)).toEqual(['D_WEBVTT/SUBTITLES']); // WebM's form: each block its identifier and settings lines, then the payload
+		const sub = (await mkvSubtitles(f, [ts[0].number])).get(ts[0].number)!;
+		expect(sub.ext).toBe('srt');
+		same(sub.cues, parseTimed(readFileSync(vtt, 'utf8')), 1);
+		same(read(sub.file, 'srt'), sub.cues, 1);
+		expect(sub.file).not.toContain('&nbsp;');
+		expect(sub.file).toContain('until the tree crashed to the ground.\u00a0');
+	}, 60_000);
+
 	it('ignores non-text and unrequested tracks', async () => {
 		const f = await openAsBlob(at('srt.mkv'));
 		const ts = await mkvSubtitleTracks(f);

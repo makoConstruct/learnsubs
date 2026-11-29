@@ -32,6 +32,8 @@ import unicodedata
 
 from num2words import num2words
 
+from ..langs.spaced import _NUM2WORDS
+
 # Marks that cut a word off or join a stutter to it: a hyphen or dash, two dots or more, an ellipsis
 _CUT = r"(?:-|–|\.{2,}|…)"
 _PIECES = re.compile(rf"(?<=[\w']){_CUT}(?=\w)")  # where a word's pieces meet: 아..아니야, H-Ho-Hold, I'm-I'm-I'm
@@ -220,7 +222,7 @@ def _numeral(lang, core: str) -> tuple | None:
     heads = set()
     for to in ("cardinal", "ordinal"):
         try:
-            key = _key(lang, num2words(int(m[1]), lang=lang.code, to=to))
+            key = _key(lang, num2words(int(m[1]), lang=_NUM2WORDS.get(lang.code, lang.code), to=to))
         except Exception:  # num2words raises what it will for a number or language it can't spell (ko 0: KeyError)
             continue
         if to == "ordinal":

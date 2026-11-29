@@ -68,8 +68,11 @@ JSON_PATHS = tuple(JSON_FIELDS)  # requests the relay reads and checks
 # audio/transcriptions: the transcribers the languages name (each spoken language's `transcriber` in langs).
 TRANSCRIBERS = ("elevenlabs/scribe-v2", "microsoft/mai-transcribe-2", "qwen/qwen3-asr-1.7b")
 # A transcription request's form, as learnsubs/transcribe.py's transcribe_clip sends it: a WAV clip; the model, the
-# language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; and its prompt.
-TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt")
+# language, verbose_json (a text, srt or vtt answer has no usage.cost) and the timestamps it asks for; its prompt; and
+# what its model's provider is asked beside it, exactly transcribe.PROVIDER_OPTIONS's for that model (MAI's: Azure's
+# profanity filter off) and nothing else: a `provider` field could otherwise route or configure the request.
+TRANSCRIPTION_FIELDS = ("model", "language", "response_format", "timestamp_granularities[]", "prompt", "provider")
+PROVIDER_OPTIONS = {"microsoft/mai-transcribe-2": '{"options": {"azure": {"profanityFilterMode": "None"}}}'}
 GRANULARITIES = ("word", "segment")
 MB = 1024 * 1024
 # The most a request may send: a gloss or influence request is text; a transcription clip is a WAV of a few minutes; a
@@ -260,7 +263,8 @@ def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]
     """A transcription request's multipart body and its content type, rebuilt from its parsed form `fields` ((name, str)
     or (name, (filename, content type, bytes)) for a file), so the provider is sent exactly what was checked. ValueError
     unless they are transcribe_clip's: one WAV file, a model of TRANSCRIBERS and response_format "verbose_json", at
-    most one language and prompt, and timestamp_granularities[] of word and segment, each at most once; nothing else."""
+    most one language and prompt, timestamp_granularities[] of word and segment, each at most once, and at most the
+    model's own provider options (PROVIDER_OPTIONS); nothing else."""
     import httpx
     files = [v for k, v in fields if k == "file"]
     data = [(k, v) for k, v in fields if k != "file"]
@@ -275,7 +279,8 @@ def transcription_request(fields: list[tuple[str, object]]) -> tuple[bytes, str]
     granularities = [v for k, v in data if k == "timestamp_granularities[]"]
     if (any(names.count(k) > 1 for k in TRANSCRIPTION_FIELDS if k != "timestamp_granularities[]")
             or dict(data).get("model") not in TRANSCRIBERS or dict(data).get("response_format") != "verbose_json"
-            or len(set(granularities)) != len(granularities) or not set(granularities) <= set(GRANULARITIES)):
+            or len(set(granularities)) != len(granularities) or not set(granularities) <= set(GRANULARITIES)
+            or ("provider" in names and dict(data)["provider"] != PROVIDER_OPTIONS.get(dict(data)["model"]))):
         raise ValueError("fields")
     form = {}
     for k, v in data:

@@ -485,7 +485,7 @@ test('the home page lists what was added last, in the language being learned', a
 });
 test('the home page filters what was added by the learning language only when learnsubs can be in it', async ({ page }) => {
 	const recent = () => page.evaluate(() => (window as any).queries.filter((query: any) => query.name === 'library:recent').at(-1).args);
-	await page.addInitScript(() => localStorage.setItem('learning-language', 'it'));
+	await page.addInitScript(() => localStorage.setItem('learning-language', 'pl'));
 	await page.goto(`${base}home-test`);
 	const added = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Recent additions', exact: true }) });
 	await expect(added.locator('ul').getByRole('link')).toHaveText(['Chainsmoker Cat | ヤニねこ · S01E01', 'Plain']);
