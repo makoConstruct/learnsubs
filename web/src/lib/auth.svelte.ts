@@ -1,3 +1,4 @@
+import { untrack } from 'svelte';
 import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 import { fromBase64url, mergeMessage, sign } from './local-key';
@@ -51,7 +52,9 @@ const httpClient = () => (http ??= new ConvexHttpClient(convexUrl));
 
 let refreshing: Promise<string | null> | null = null;
 async function fetchAccessToken({ forceRefreshToken }: { forceRefreshToken: boolean }) {
-	if (!forceRefreshToken) return state.token;
+	// Untracked: the Convex client calls this inside setupAuth's effect, which reading the token would make depend on it,
+	// so a refresh would set auth up anew mid-reauthentication (see signedIn). A visit after the token expired did.
+	if (!forceRefreshToken) return untrack(() => state.token);
 	refreshing ??= (async () => {
 		const refreshToken = read(REFRESH);
 		if (!refreshToken) { keep(null); return null; }
