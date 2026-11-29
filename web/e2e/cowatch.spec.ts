@@ -428,6 +428,7 @@ test('a sync that brings older messages than one already shown leaves the log in
 		RTCPeerConnection.prototype.setRemoteDescription = async function (d) { await open; return set.call(this, d); };
 	});
 	await expect(cy.getByLabel('Session link')).toBeVisible();
+	await cy.getByRole('button', { name: 'low motion' }).click(); // the teletype, laid out by cycle.ts
 	await say(cy, 'new');
 	await said(cy, 'new');
 	expect(await neighbours(cy)).toBe(0);
@@ -1684,10 +1685,11 @@ test('a name and mark chosen once are kept in the browser and used in the next s
 	await expect(rosterRow(cy, 'Bob')).toHaveCount(1);
 });
 
-test('the chat fills from the top and wraps, scrolls up as an ordinary log, scrolling over it with nothing to see scrolls the page, and the people list rings each disc, goes compact and hides', async ({ browser }) => {
+test('the chat is pushed up from the bottom, in low motion fills from the top and wraps, scrolls up as an ordinary log, scrolling over it with nothing to see scrolls the page, and the people list rings each disc, goes compact and hides', async ({ browser }) => {
 	test.setTimeout(120_000);
 	const { page: ana } = await start(browser, 'Ana');
 	const log = ana.locator('.chatlog');
+	const lowMotion = ana.getByRole('button', { name: 'low motion' });
 	const say = async (t: string) => {
 		await ana.getByLabel('Message', { exact: true }).fill(t);
 		await ana.getByLabel('Message', { exact: true }).press('Enter');
@@ -1697,7 +1699,16 @@ test('the chat fills from the top and wraps, scrolls up as an ordinary log, scro
 	/** Where each message is in the view, newest last. */
 	const tops = () => log.evaluate((l) => [...l.querySelectorAll('.msg[data-id]')].map((m) => Math.round(m.getBoundingClientRect().top - l.getBoundingClientRect().top)));
 	const frames = () => ana.evaluate(async () => { await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); });
-	// A chat that doesn't fill yet has nothing to scroll: the page scrolls instead.
+	/** How far the newest message's bottom is above the log's. */
+	const under = () => log.evaluate((l) => Math.round(l.getBoundingClientRect().bottom - [...l.querySelectorAll('.msg[data-id]')].at(-1)!.getBoundingClientRect().bottom));
+	// By default the newest message is at the bottom, pushing the rest up.
+	await say('pushed');
+	await expect.poll(under).toBe(0);
+	await say('pushed again');
+	await expect.poll(under).toBe(0);
+	// In low motion, a chat that doesn't fill yet has nothing to scroll: the page scrolls instead.
+	await lowMotion.click();
+	await expect(lowMotion).toHaveAttribute('aria-pressed', 'true');
 	await say('first');
 	expect(await log.evaluate((l) => l.scrollHeight <= l.clientHeight)).toBe(true);
 	// Until it fills, messages stack from the top like an ordinary log, without wrapping, even once the log is laid
@@ -1707,7 +1718,7 @@ test('the chat fills from the top and wraps, scrolls up as an ordinary log, scro
 	await say('third');
 	await frames();
 	const [a, b, c] = await tops();
-	expect(a).toBe(0);
+	expect(a).toBe(0); // 'pushed', now at the top
 	expect(b).toBeGreaterThan(a);
 	expect(c).toBeGreaterThan(b);
 	// Fill it and go on: the newest messages wrap to the top, and what was on screen doesn't move when one comes in.
@@ -1738,6 +1749,12 @@ test('the chat fills from the top and wraps, scrolls up as an ordinary log, scro
 	const free = await log.evaluate((l) => Math.min(200, l.clientHeight / 2));
 	await expect.poll(() => log.evaluate((l) => l.getBoundingClientRect().bottom - [...l.querySelectorAll('.msg[data-id]')].at(-1)!.getBoundingClientRect().bottom))
 		.toBeCloseTo(free, -0.5); // within a pixel: the log scrolls by whole pixels
+	// Out of low motion, it's an ordinary log again, the newest at the bottom.
+	await lowMotion.click();
+	await expect(log.locator('.rest')).toHaveCount(0);
+	await expect.poll(under).toBe(0);
+	await say('pushed last');
+	await expect.poll(under).toBe(0);
 	// The people list: each disc ringed by how much of what's left of the film they have (the source: all of it); compact,
 	// just the ringed discs; then hidden.
 	await expect(ana.locator('.roster li .ring circle:not(.track)')).toHaveAttribute('stroke-dasharray', '100 100');

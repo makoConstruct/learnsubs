@@ -25,6 +25,7 @@
 	"cowatch.chat.here": "{count, number} here",
 	"cowatch.chat.hint": "This person can’t control playback. Click the {icon} next to them to give permission.",
 	"cowatch.chat.label": "Chat",
+	"cowatch.chat.lowMotion": "low motion",
 	"cowatch.chat.message": "Message",
 	"cowatch.chat.messages": "Messages",
 	"cowatch.chat.placeholder": "chat (C)",

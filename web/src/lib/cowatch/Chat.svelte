@@ -13,11 +13,12 @@
 	import { displayLocales } from '../languages';
 	import { errorText } from '../errors';
 
-	// The log is an ordinary one, newest at the bottom, but it fills the view from the top down, like a teletype, so
-	// nothing on screen moves when a message comes in (cycle.ts). Once a message doesn't fit, it wraps: the log is
-	// scrolled up to put it at the top, and under it, instead of blank space, is a still copy of what was on screen
-	// before, written over from the top as more come in. Scrolling up from there moves it all down together, an ordinary
-	// log; the bottom is where it was. Above the log (and hidable), who's here, how far behind the room each is, and who
+	// The log is an ordinary one, newest at the bottom, each message pushing the others up from there. In "low motion"
+	// it fills the view from the top down instead, like a teletype, so nothing on screen moves when a message comes in
+	// (cycle.ts). Once a message doesn't fit, it wraps: the log is scrolled up to put it at the top, and under it,
+	// instead of blank space, is a still copy of what was on screen before, written over from the top as more come in.
+	// Scrolling up from there moves it all down together, an ordinary log; the bottom is where it was. Above the log
+	// (and hidable), who's here, how far behind the room each is, and who
 	// may control playback. Each message is marked with where in the film its sender was. Among the messages, smaller and
 	// dimmer, what controllers did to playback (state.ts timeline): an icon of it, who, and where in the film it put
 	// everyone (or the speed it set); a drag along the bar shows as one. Beside the telemetry toggle,
@@ -45,6 +46,8 @@
 	$effect(() => keep('cowatch-people', people));
 	let showTelemetry = $state(kept('cowatch-telemetry') === 'shown');
 	$effect(() => keep('cowatch-telemetry', showTelemetry ? 'shown' : 'hidden'));
+	let lowMotion = $state(kept('cowatch-chat-motion') === 'low'); // the teletype: nothing on screen moves
+	$effect(() => keep('cowatch-chat-motion', lowMotion ? 'low' : 'push'));
 	// The server's clock, for counting down to when a slow peer is ready.
 	let now = $state(session.now());
 	$effect(() => {
@@ -85,6 +88,8 @@
 	$effect(() => {
 		void msgs;
 		if (!log) return;
+		// Pushed from the bottom, there's nothing to lay out; with no `last`, switching to the teletype starts it afresh.
+		if (!lowMotion) { last = undefined; leaving.clear(); settle(); return; }
 		tick().then(async () => {
 			const from = msgs.findIndex((m) => m._id === last) + 1;
 			// A sync's older messages go in above the newest laid out, and what's on screen no longer matches the cycle.
@@ -137,12 +142,13 @@
 	// some clear space under the newest message (as much as fits, up to 200px), for the next to be written into.
 	function onscroll() {
 		stuck = atBottom();
-		if (!stuck && shot.length && rest && rest.offsetTop >= log.scrollTop + log.clientHeight) restart(Math.min(200, log.clientHeight / 2));
+		if (lowMotion && !stuck && shot.length && rest && rest.offsetTop >= log.scrollTop + log.clientHeight) restart(Math.min(200, log.clientHeight / 2));
 	}
 	// A change in height leaves what's on screen where it is, unless it no longer fits.
 	$effect(() => {
 		void height;
 		if (log) tick().then(() => {
+			if (!lowMotion) return settle();
 			const c = refit(cycle, new Map(heights().map((m) => [m.id, m.h])), log.clientHeight);
 			if (!c) return restart();
 			cycle = c;
@@ -240,6 +246,7 @@
 				{t('cowatch.telemetry.map')} <span aria-hidden="true">{mapView.open ? '▴' : '▾'}</span>
 			</button>
 		{/if}
+		<button class="people" type="button" aria-pressed={lowMotion} onclick={() => (lowMotion = !lowMotion)}>{t('cowatch.chat.lowMotion')}</button>
 	</div>
 	{#if people === 'compact'}
 		<ul class="roster compact" aria-label={t('cowatch.chat.roster')}>
@@ -295,11 +302,11 @@
 		{/if}
 	{/snippet}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex: scrollable with the keyboard -->
-	<div class="chatlog" bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0" {onscroll}>
+	<div class="chatlog" class:push={!lowMotion} bind:this={log} bind:clientHeight={height} role="log" aria-label={t('cowatch.chat.messages')} tabindex="0" {onscroll}>
 		{#each msgs as m (m._id)}
 			<p class="msg" class:act={'act' in m} data-id={m._id} {@attach fade(m.at)}>{@render line(m)}</p>
 		{/each}
-		{#if msgs.length}
+		{#if lowMotion && msgs.length}
 			<!-- The view's height, less what's written since the latest wrap, so the bottom is the view laid out as cycle.ts
 				says; in it, the copy of what was on screen before, placed as it was. -->
 			<div class="rest" bind:this={rest} style:height="{Math.max(0, height - cycle.cursor)}px" aria-hidden="true" inert>
@@ -331,6 +338,8 @@
 	.chat { flex: 1; min-width: 0; display: flex; flex-direction: column; font: 13.5px/1.45 var(--sans); color: #eeebe9; }
 	.chatlog { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px; overscroll-behavior: contain; overflow-anchor: none; }
 	.msg { margin: 0; padding: 5px 0; overflow-wrap: anywhere; }
+	.chatlog.push { display: flex; flex-direction: column; }
+	.chatlog.push > :first-child { margin-block-start: auto; } /* few enough to fit: at the bottom */
 	.rest { position: relative; }
 	.shot { position: absolute; inset-inline: 0; overflow: hidden; pointer-events: none; }
 	.shot .msg { position: absolute; inset-inline: 0; }
@@ -351,7 +360,7 @@
 	.empty { color: #9c918c; margin: 12px 0; }
 	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
 	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--sans); color: #9c918c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
-	.people:hover { color: #eeebe9; background: #ffffff10; }
+	.people:hover, .people[aria-pressed=true] { color: #eeebe9; background: #ffffff10; }
 	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
 	.roster li { display: flex; align-items: center; min-height: 24px; }
 	.roster.compact { display: flex; flex-wrap: wrap; gap: 2px; }
