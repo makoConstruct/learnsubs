@@ -45,6 +45,14 @@ from .credentials import Offline, provider, sending
 # set for a job (job.job_caches), not otherwise.
 CACHE: Path | None = None
 EVENT = re.compile(r"\s*[\[(][^\])]*[\])]")  # Scribe's audio-event tags: "[music]", "(laughs)"
+# What a transcriber's provider is asked beside the request, as OpenRouter passes it on (the request's `provider`
+# field, JSON: options keyed by the provider's slug). MAI-Transcribe-2 is served by Azure's speech service, whose
+# profanity filter is on unless asked: it wrote "**** eksamen." for "Fuck eksamen!" (Flink EP01, Norwegian), "ska vi
+# ******?" (Swedish knulla), "Ja, **** da." (Danish), "****** ah!" (Dutch godver), "Όχι, ο ****** το πούλησα" (Greek
+# βλάκας "idiot") and, in Vietnamese, the everyday verb mong "to hope" every time it was said ("Vậy mình **** là bạn
+# đã thích video này", So I hope you liked this video: 6 of 6 in two films); a token of asterisks has no letters, so
+# the line lost the word and was glossed without it. With profanityFilterMode None the same clips come back whole.
+PROVIDER_OPTIONS = {"microsoft/mai-transcribe-2": json.dumps({"options": {"azure": {"profanityFilterMode": "None"}}})}
 MAX_CHUNK_S = 25.0
 # A chunk is cut again in the cues' gaps of CUE_GAP_S or more (chunks_from_cues), at the gap's quietest, and a piece
 # that leaves under MIN_PIECE_S is joined to one it touches (joined_pieces). Cut at a gap's middle, at two touching
@@ -471,14 +479,15 @@ def _whole(answer, lang) -> bool:
 
 def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
     """The transcriber's answer for wav's a to b s, as it came. With CACHE set, one it gave before for the same clip,
-    model, language and prompt, with its usage.cost 0: it was paid for when it was asked."""
+    model, language, prompt and provider options (PROVIDER_OPTIONS), with its usage.cost 0: it was paid for when it
+    was asked."""
     # WAV, not MP3: MAI doesn't skip an MP3 encoder's start delay, so its times came back 80 ms late
     clip = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(a), "-t", str(b - a), "-i", str(wav),
                            "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", "-f", "wav", "-"],
                           check=True, capture_output=True).stdout
-    kept = None
+    kept, options = None, PROVIDER_OPTIONS.get(lang.transcriber)
     if CACHE is not None:
-        asked = hashlib.sha256(json.dumps([lang.transcriber, lang.code, prompt or ""]).encode())
+        asked = hashlib.sha256(json.dumps([lang.transcriber, lang.code, prompt or "", *([options] if options else [])]).encode())
         asked.update(clip)
         kept = CACHE / f"{asked.hexdigest()}.json"
         if kept.exists():
@@ -494,7 +503,8 @@ def transcribe_clip(client, wav: Path, a: float, b: float, lang, prompt=None):
                             files={"file": ("clip.wav", io.BytesIO(clip), "audio/wav")},
                             data={"model": lang.transcriber, "language": lang.code, "response_format": "verbose_json",
                                   "timestamp_granularities[]": ["word", "segment"],
-                                  **({"prompt": prompt} if prompt else {})})
+                                  **({"prompt": prompt} if prompt else {}),
+                                  **({"provider": options} if options else {})})
         except httpx.TransportError:
             if attempt == ATTEMPTS - 1:
                 raise

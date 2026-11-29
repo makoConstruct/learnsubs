@@ -204,6 +204,20 @@ class TranscriptionRequestTest(unittest.TestCase):
         body, ctype = relay.transcription_request(bare + [("file", ("a.wav", "audio/wav", clip))])
         self.assertEqual(form_of(body, ctype), bare + [("file", ("clip.wav", "audio/wav", clip))])
 
+    def test_a_models_own_provider_options_pass_and_no_others(self):
+        from learnsubs import transcribe
+        self.assertEqual(relay.PROVIDER_OPTIONS, transcribe.PROVIDER_OPTIONS)  # the relay's copy is transcribe's
+        clip, unmasked = ("clip.wav", "audio/wav", wav()), relay.PROVIDER_OPTIONS["microsoft/mai-transcribe-2"]
+        asked = self.fields() + [("provider", unmasked), ("file", clip)]
+        body, ctype = relay.transcription_request(asked)
+        self.assertEqual(form_of(body, ctype), asked)
+        for fields in (self.fields() + [("provider", '{"only": ["deepinfra"]}'), ("file", clip)],  # routing
+                       self.fields() + [("provider", unmasked.replace("None", "Tags")), ("file", clip)],
+                       self.fields() + [("provider", unmasked), ("provider", unmasked), ("file", clip)],
+                       self.fields(model="elevenlabs/scribe-v2") + [("provider", unmasked), ("file", clip)]):
+            with self.assertRaises(ValueError):
+                relay.transcription_request(fields)
+
     def test_anything_transcribe_clip_doesnt_send_is_refused(self):
         clip = ("clip.wav", "audio/wav", wav())
         for fields in (self.fields(response_format="text") + [("file", clip)],

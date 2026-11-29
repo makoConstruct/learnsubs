@@ -57,12 +57,86 @@ def maori_number(n: int) -> str:
     raise AssertionError(n)
 
 
-_SPELLERS = {"sw": swahili_number, "mi": maori_number}  # ours, where num2words has none
+_EL_ONES = "μηδέν ένα δύο τρία τέσσερα πέντε έξι επτά οκτώ εννέα δέκα έντεκα δώδεκα".split()
+_EL_TENS = [None, "δέκα", "είκοσι", "τριάντα", "σαράντα", "πενήντα", "εξήντα", "εβδομήντα", "ογδόντα", "ενενήντα"]
+_EL_HUNDREDS = [None, "εκατό", "διακόσια", "τριακόσια", "τετρακόσια", "πεντακόσια", "εξακόσια", "επτακόσια", "οκτακόσια",
+                "εννιακόσια"]
+# before χιλιάδες "thousands", a feminine noun: 3, 4 and the hundreds take its gender (τρεις χιλιάδες, διακόσιες χιλιάδες)
+_EL_FEMININE = {"τρία": "τρεις", "τέσσερα": "τέσσερις", **{h: h[:-1] + "ες" for h in _EL_HUNDREDS[2:]}}
+
+
+def greek_number(n: int) -> str:
+    """Greek cardinal (num2words has none), as counted, in the neuter: 1984 -> 'χίλια εννιακόσια ογδόντα τέσσερα',
+    25 -> 'είκοσι πέντε', 13 -> 'δεκατρία', 101 -> 'εκατόν ένα' (εκατό alone), 3000 -> 'τρεις χιλιάδες'. What is said
+    may be another gender or form (τρεις, εφτά, οχτώ, εννιά): the aligner is given the neuter."""
+    if n < 13:
+        return _EL_ONES[n]
+    if n < 20:
+        return "δεκα" + _EL_ONES[n - 10]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return _EL_TENS[t] + (f" {_EL_ONES[o]}" if o else "")
+    if n < 1000:
+        h, r = divmod(n, 100)
+        return ("εκατόν" if h == 1 and r else _EL_HUNDREDS[h]) + (f" {greek_number(r)}" if r else "")
+    if n < 10 ** 6:
+        q, r = divmod(n, 1000)
+        head = "χίλια" if q == 1 else " ".join(_EL_FEMININE.get(w, w) for w in greek_number(q).split()) + " χιλιάδες"
+        return head + (f" {greek_number(r)}" if r else "")
+    for unit, one, many in ((10 ** 9, "δισεκατομμύριο", "δισεκατομμύρια"), (10 ** 6, "εκατομμύριο", "εκατομμύρια")):
+        if n >= unit:
+            q, r = divmod(n, unit)
+            return f"{greek_number(q)} {one if q == 1 else many}" + (f" {greek_number(r)}" if r else "")
+    raise AssertionError(n)
+
+
+_VI_ONES = "không một hai ba bốn năm sáu bảy tám chín".split()
+
+
+def _vi_group(g: int, full: bool) -> str:
+    """A group of three digits; `full`, after a larger unit, where its hundreds are said though there are none."""
+    h, r = divmod(g, 100)
+    t, u = divmod(r, 10)
+    parts = [f"{_VI_ONES[h]} trăm"] if h or full else []
+    if t == 0 and u:
+        parts.append(("lẻ " if parts else "") + _VI_ONES[u])
+    elif t == 1:
+        parts.append("mười" + (" lăm" if u == 5 else f" {_VI_ONES[u]}" if u else ""))
+    elif t:
+        parts.append(f"{_VI_ONES[t]} mươi" + (" mốt" if u == 1 else " lăm" if u == 5 else f" {_VI_ONES[u]}" if u else ""))
+    return " ".join(parts)
+
+
+def vietnamese_number(n: int) -> str:
+    """Vietnamese cardinal: 2011 -> 'hai nghìn không trăm mười một', 105 -> 'một trăm lẻ năm', 21 -> 'hai mươi mốt',
+    15 -> 'mười lăm'. Ours though num2words has Vietnamese: it writes lẻ before any group under a hundred (2011 as
+    "hai nghìn lẻ mười một", 2024 "hai nghìn lẻ hai mươi bốn"; lẻ is said only before a lone unit, 105, 2005), and the
+    three years of the first Vietnamese talk aligned at 0.58 to 0.73 where its words' median is 0.90."""
+    if n == 0:
+        return _VI_ONES[0]
+    groups = []
+    while n:
+        n, g = divmod(n, 1000)
+        groups.append(g)
+    if len(groups) > 4:
+        raise OverflowError
+    out = []
+    for k in range(len(groups) - 1, -1, -1):
+        if groups[k]:
+            out.append((_vi_group(groups[k], full=bool(out)) + " " + ("", "nghìn", "triệu", "tỷ")[k]).strip())
+    return " ".join(out)
+
+
+# ours, where num2words has none (or, for Vietnamese, miswrites)
+_SPELLERS = {"sw": swahili_number, "mi": maori_number, "el": greek_number, "vi": vietnamese_number}
+# the word for the decimal mark, in the languages of ours that have one here: the fraction is spelled after it, as a
+# number, or digit by digit where it starts with 0 (3,5 "ba phẩy năm", "τρία κόμμα πέντε")
+_DECIMAL_WORD = {"vi": "phẩy", "el": "κόμμα"}
 _NUM2WORDS = {"nb": "no"}  # num2words' code for a language, where it isn't ours: it spells Norwegian as "no"
 
 
 def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: bool = False) -> str:
-    """'15h30' -> 'quinze h trente' (num2words language code; "sw" and "mi" are ours). Numbers in a language without a
+    """'15h30' -> 'quinze h trente' (num2words language code; "sw", "mi", "el" and "vi" are ours). Numbers in a language without a
     speller are dropped: the aligner places them between their neighbours; `kept`, they stay as written (Hindi's 15
     in Word.written, a letter the stream doesn't name for each digit). decimal: the mark the language writes before
     a number's fraction, "." or ","; the other one groups thousands (three digits after it, and no more): Hebrew
@@ -76,7 +150,12 @@ def spell_numbers(text: str, num_lang: str | None, decimal: str = ".", kept: boo
         try:
             n = float(s) if "." in s else int(s)
             if num_lang in _SPELLERS:
-                return f" {_SPELLERS[num_lang](int(n))} "
+                spell = _SPELLERS[num_lang]
+                if "." in s and num_lang in _DECIMAL_WORD:
+                    whole, fraction = s.split(".")
+                    said = spell(int(fraction)) if fraction[0] != "0" else " ".join(spell(int(c)) for c in fraction)
+                    return f" {spell(int(whole))} {_DECIMAL_WORD[num_lang]} {said} "
+                return f" {spell(int(n))} "
             if num_lang:
                 return f" {num2words(n, lang=num_lang)} "
         except (NotImplementedError, ValueError, OverflowError):

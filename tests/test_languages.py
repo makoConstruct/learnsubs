@@ -10,7 +10,7 @@ from learnsubs import langs, readings, transcribe
 from learnsubs.langs import spaced, zh
 from learnsubs.text import load_cues
 
-SPOKEN = "zh yue ru ar en hi ur fa es ko tr he uk id pt fr de sw mi sv da nb is".split()  # and ja, which needs MeCab
+SPOKEN = "zh yue ru ar en hi ur fa es ko tr he uk id pt fr de sw mi sv da nb is it nl vi el".split()  # and ja, which needs MeCab
 SAMPLES = {
     "zh": "你好！我不知道。", "yue": "佢哋喺邊度？", "ru": "Привет, как дела?", "ar": "مرحبا، كيف حالك؟", "en": "Hello, how are you?",
     "hi": "पता नहीं, आप कैसे हैं?", "ur": "آپ كيسے ہيں؟", "fa": "سلام، نمی‌دونم.", "es": "¿Qué tal, amigo?",
@@ -20,6 +20,8 @@ SAMPLES = {
     "mi": "Kia ora, kei te pēhea koe?",
     "sv": "Hej, hur är läget på ön?", "da": "Hej, hvordan går det på øen?", "nb": "Hei, hvordan går det på øya?",
     "is": "Sæll, hvað segir þú, bróðir?",
+    "it": "Ciao, come stai, perché?", "nl": "Hé, hoe gaat het met jou?", "vi": "Xin chào, bạn khỏe không?",
+    "el": "Γεια σου, τι κάνεις;",
 }
 
 
@@ -128,6 +130,32 @@ class SpokenLanguagesTest(unittest.TestCase):
         self.assertEqual([w.surface for w in tokenize_tr("on my Facebook page...not Facebook", "en")],
                          ["on", "my", "Facebook", "page...", "not", "Facebook"])
 
+    def test_greek_numbers_are_spelled_as_counted(self):
+        # num2words has no Greek: ours, in the neuter, with 3, 4 and the hundreds feminine before χιλιάδες "thousands"
+        self.assertEqual([spaced.greek_number(n) for n in (0, 13, 25, 100, 101, 1984, 3000, 200000, 2500000)],
+                         ["μηδέν", "δεκατρία", "είκοσι πέντε", "εκατό", "εκατόν ένα", "χίλια εννιακόσια ογδόντα τέσσερα",
+                          "τρεις χιλιάδες", "διακόσιες χιλιάδες", "δύο εκατομμύρια πεντακόσιες χιλιάδες"])
+        word = langs.get("el").tokenize("15")[0]
+        self.assertEqual((word.written, word.roman), ("δεκαπέντε", "dekapende"))
+
+    def test_vietnamese_numbers_are_spelled_as_said(self):
+        # ours, where num2words writes lẻ before any group under a hundred ("hai nghìn lẻ mười một" for 2011)
+        self.assertEqual([spaced.vietnamese_number(n) for n in (0, 5, 10, 15, 21, 24, 25, 105, 110, 2005, 2011, 2024, 1984, 1000000, 1005000)],
+                         ["không", "năm", "mười", "mười lăm", "hai mươi mốt", "hai mươi bốn", "hai mươi lăm", "một trăm lẻ năm",
+                          "một trăm mười", "hai nghìn không trăm lẻ năm", "hai nghìn không trăm mười một",
+                          "hai nghìn không trăm hai mươi bốn", "một nghìn chín trăm tám mươi bốn", "một triệu",
+                          "một triệu không trăm lẻ năm nghìn"])
+        self.assertEqual(spaced.spell_numbers("3,5", "vi", ",").strip(), "ba phẩy năm")  # num2words: ba phẩy năm mươi
+        self.assertEqual(spaced.spell_numbers("3,05", "vi", ",").strip(), "ba phẩy không năm")
+        self.assertEqual(spaced.spell_numbers("3,5", "el", ",").strip(), "τρία κόμμα πέντε")
+
+    def test_greek_is_written_with_its_accents_and_final_sigma(self):
+        self.assertEqual([w.written for w in langs.get("el").tokenize("ΣΟΦΟΣ Γιατί;")], ["σοφος", "γιατί"])
+
+    def test_vietnamese_keeps_its_tone_marks_for_the_aligner_and_a_syllable_is_a_word(self):
+        words = langs.get("vi").tokenize("Sinh viên được không?")  # sinh viên "student" is two syllables, written apart
+        self.assertEqual([(w.written, w.roman) for w in words], [("sinh", "sinh"), ("viên", "vien"), ("được", "duoc"), ("không", "khong")])
+
     def test_maori_macrons_are_dropped_for_the_aligner(self):
         words = langs.get("mi").tokenize("Kei te pēhea koe?")
         self.assertEqual([w.roman for w in words], ["kei", "te", "pehea", "koe"])
@@ -159,12 +187,14 @@ PLAIN = {
     "sw": "Paka mweusi amelala", "mi": "Kei te haere ahau",
     "sv": "Den svarta katten sover", "da": "Den sorte kat sover", "nb": "Den svarte katten sover",
     "is": "Svarti kötturinn sefur",
+    "it": "Il gatto nero dorme", "nl": "De zwarte kat slaapt", "vi": "Con mèo đen đang ngủ", "el": "Η μαύρη γάτα κοιμάται",
 }
 FIFTEEN = {
     "ru": "Мне 15 лет", "ar": "عمري 15 سنة", "en": "I am 15", "fa": "من 15 سال دارم", "es": "Tengo 15 años",
     "ko": "나는 15살이야", "tr": "15 yaşındayım", "he": "אני בן 15", "uk": "Мені 15 років", "id": "Umur saya 15",
     "pt": "Tenho 15 anos", "fr": "J'ai 15 ans", "de": "Ich bin 15", "sw": "Miaka 15", "mi": "15 tau",
     "sv": "Jag är 15 år", "da": "Jeg er 15 år", "nb": "Jeg er 15 år", "is": "Ég er 15 ára",
+    "it": "Ho 15 anni", "nl": "Ik ben 15 jaar", "vi": "Tôi 15 tuổi", "el": "Είμαι 15 χρονών",
 }
 
 
@@ -550,8 +580,8 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(dict(langs.get("en").aids), {})
 
     def test_a_language_without_a_record_is_refused(self):
-        with self.assertRaisesRegex(ValueError, "'it'"):
-            langs.get("it")
+        with self.assertRaisesRegex(ValueError, "'pl'"):
+            langs.get("pl")
         with self.assertRaisesRegex(ValueError, "'xx'"):
             langs.get("xx")
 
@@ -576,7 +606,7 @@ class ReadinessTest(unittest.TestCase):
         checked = {code: langs.REGISTRY[code]["spoken"]["checked"] for code in langs.SPOKEN}
         by = lambda what, level: sorted(code for code, c in checked.items() if c[what] == level)
         self.assertEqual(by("transcribe", "film"), ["ja"])
-        self.assertEqual(by("transcribe", "read"), ["da", "id", "is", "mi", "nb", "sv", "uk"])
+        self.assertEqual(by("transcribe", "read"), ["da", "el", "id", "is", "it", "mi", "nb", "nl", "sv", "uk", "vi"])
         self.assertEqual(by("align", "film"), ["ja", "yue"])
         self.assertEqual(by("align", "none"), ["mi"])
         self.assertEqual(by("influence", "set"), sorted(set(langs.SPOKEN) - {"yue"}))

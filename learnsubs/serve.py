@@ -75,7 +75,9 @@ ENGINES = {
     # translation's language (retime.py: one more gloss, paid), before it supports or cuts; one in sync is as it was.
     # retime-2: a translation in Thai, Lao, Khmer or Burmese is matched by its words (ICU), and one in an Indic script by
     # its words whole with their vowel signs (retime.tokens), where neither matched before
-    "transcribe": "speech-filter-2 chunks-3 lines-17 capped-1 lyrics-1 anchors-1 retime-2",
+    # unmasked-1: MAI-Transcribe-2's provider is asked not to mask swear words (transcribe.PROVIDER_OPTIONS: Azure's
+    # profanity filter, which also took Vietnamese mong "to hope"); a word it wrote as asterisks was lost from its line
+    "transcribe": "speech-filter-2 chunks-3 lines-17 capped-1 lyrics-1 anchors-1 retime-2 unmasked-1",
     # after "transcribe", where the language has `heard` (Cantonese: langs/yue.py heard). guards-1: each chunk's answer
     # cut where a unit of 1 to 6 characters loops (G1), without runs of another script (G2), and dropped whole with
     # more than 9 tokens a second (G3); 2: and dropped whole with a word only Mandarin writes and none only Cantonese

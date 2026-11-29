@@ -1,0 +1,108 @@
+{
+ "lang": {
+  "iso3": "vie",
+  "quote": [
+   "“",
+   "”"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Xin chào, bạn khỏe không?",
+   "Xin chào, bạn khỏe không?"
+  ],
+  [
+   "- Xin chào, bạn khỏe không?\\N- Xin chào, bạn khỏe không?",
+   "Xin chào, bạn khỏe không? Xin chào, bạn khỏe không?"
+  ],
+  [
+   "{\\an8}Xin chào, bạn khỏe không? ♪",
+   "Xin chào, bạn khỏe không?"
+  ],
+  [
+   "(laughs) Xin chào, bạn khỏe không? *sigh*",
+   "Xin chào, bạn khỏe không?"
+  ]
+ ],
+ "tokens": {
+  "text": "Xin chào, bạn khỏe không?",
+  "words": [
+   {
+    "surface": "Xin",
+    "core": "Xin",
+    "reading": "",
+    "roman": "xin",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "chào,",
+    "core": "chào",
+    "reading": "",
+    "roman": "chao",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "bạn",
+    "core": "bạn",
+    "reading": "",
+    "roman": "ban",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "khỏe",
+    "core": "khỏe",
+    "reading": "",
+    "roman": "khoe",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "không?",
+    "core": "không",
+    "reading": "",
+    "roman": "khong",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "haimuoilam"
+  ],
+  [
+   "1984",
+   "motnghinchintramtammuoibon"
+  ]
+ ],
+ "compare_key": [
+  "Xin chào, bạn khỏe không?",
+  "xinchaobankhoekhong"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Hãy subscribe cho kênh Ghiền Mì Gõ",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Xin chào, bạn khỏe không?"
+  ]
+ },
+ "prompt": null
+}

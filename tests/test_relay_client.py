@@ -217,7 +217,10 @@ class ForwarderTest(unittest.TestCase):
         self.assertEqual((method, url, auth), ("POST", f"{RELAY}/relay/audio/transcriptions", f"Bearer {TOKEN}"))
         fields = form(body, ctype)
         self.assertEqual([k for k, _ in fields], ["model", "language", "response_format", "timestamp_granularities[]",
-                                                  "timestamp_granularities[]", "prompt", "file"])
+                                                  "timestamp_granularities[]", "prompt", "provider", "file"])
+        # MAI's provider (Azure) is asked not to mask swear words, as the relay expects it to be asked
+        self.assertEqual(dict(f for f in fields if f[0] == "provider")["provider"],
+                         '{"options": {"azure": {"profanityFilterMode": "None"}}}')
         self.assertEqual(fields[-1][1][:4], b"RIFF")
 
 

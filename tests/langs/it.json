@@ -1,0 +1,99 @@
+{
+ "lang": {
+  "iso3": "ita",
+  "quote": [
+   "«",
+   "»"
+  ],
+  "joiner": " ",
+  "cue_sep": " ",
+  "word_gap": " ",
+  "cased": true,
+  "rtl": false,
+  "transcriber": "microsoft/mai-transcribe-2",
+  "aligner": "omniasr-300m-v2"
+ },
+ "clean": [
+  [
+   "[music] Ciao, come stai, perché?",
+   "Ciao, come stai, perché?"
+  ],
+  [
+   "- Ciao, come stai, perché?\\N- Ciao, come stai, perché?",
+   "Ciao, come stai, perché? Ciao, come stai, perché?"
+  ],
+  [
+   "{\\an8}Ciao, come stai, perché? ♪",
+   "Ciao, come stai, perché?"
+  ],
+  [
+   "(laughs) Ciao, come stai, perché? *sigh*",
+   "Ciao, come stai, perché?"
+  ]
+ ],
+ "tokens": {
+  "text": "Ciao, come stai, perché?",
+  "words": [
+   {
+    "surface": "Ciao,",
+    "core": "Ciao",
+    "reading": "",
+    "roman": "ciao",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "come",
+    "core": "come",
+    "reading": "",
+    "roman": "come",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "stai,",
+    "core": "stai",
+    "reading": "",
+    "roman": "stai",
+    "pos": "",
+    "above": "",
+    "below": ""
+   },
+   {
+    "surface": "perché?",
+    "core": "perché",
+    "reading": "",
+    "roman": "perche",
+    "pos": "",
+    "above": "",
+    "below": ""
+   }
+  ]
+ },
+ "numbers": [
+  [
+   "25",
+   "venticinque"
+  ],
+  [
+   "1984",
+   "millenovecentottantaquattro"
+  ]
+ ],
+ "compare_key": [
+  "Ciao, come stai, perché?",
+  "ciaocomestaiperche"
+ ],
+ "hallucinations": {
+  "hit": [
+   "Sottotitoli e revisione a cura di QTSS",
+   "Subtitles by the Amara.org community"
+  ],
+  "miss": [
+   "Ciao, come stai, perché?"
+  ]
+ },
+ "prompt": null
+}
