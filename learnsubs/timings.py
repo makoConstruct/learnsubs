@@ -11,7 +11,7 @@ import re
 import zlib
 
 from .langs import REGISTRY
-from .text import _STRIP, canon, clean_tr, load_cues
+from .text import _STRIP, canon, clean_tr, load_cues, tokenize_tr
 
 KINDS = ("subtitles", "gloss")  # in the order translations are listed
 LANGUAGE = re.compile(r"[a-z]{2,3}")  # or "und"
@@ -82,12 +82,15 @@ def bare(s: str) -> str:
 
 
 def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = None, kind="subtitles",
-           language="en", region: str | None = None, groups=None, glosses=None):
+           language="en", region: str | None = None, groups=None, glosses=None, idioms=None):
     """The timings file (v3) for a section's units (units_merged.json) and influences, with the cues' text for
     the archive's sealed copy. Its one translation is tr.srt, of `kind` ("subtitles": supplied; "gloss": ours)
     in `language`, with its `region` where given (a gloss in the words of one of its language's regions). groups:
     {unit id: groups} (groups_jev_<mode>.json); a unit with any has them as `groups`.
-    glosses: {unit id: [gloss a spoken word]} (glosses.json); a unit with one that isn't "" has them as `glosses`."""
+    glosses: {unit id: [gloss a spoken word]} (glosses.json); a unit with one that isn't "" has them as `glosses`.
+    idioms: a gloss's {unit id: {text, influence, groups?}} (idiom.py's idioms.json): each line, at its unit's gloss
+    line's times, in the translation's `idioms` track, and the unit's `idiom` its words there (tokenized as idiom.py
+    scored them), their influence and groups."""
     if kind not in KINDS:
         raise ValueError(f"Unknown translation kind: {kind}")
     cues = {"src": load_cues(d / "src.srt", lang.clean),
@@ -106,6 +109,7 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             runs = []
         return [i, runs]
 
+    idiom_cues, idiom_texts = [], []
     out_units = []
     for u in units:
         out_units.append({
@@ -121,6 +125,19 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
             out_units[-1]["glosses"] = glosses[str(u["id"])]
         if with_text and any(w.get("above") or w.get("below") for w in u["src_words"]):
             out_units[-1]["read"] = [[w.get("above", ""), w.get("below", "")] for w in u["src_words"]]
+        if idioms and (made := idioms.get(str(u["id"]))) and u["tr_words"]:
+            n, text, at = len(idiom_cues), made["text"], cues["tr"][u["tr_words"][0]["cue"]]
+            idiom_cues.append([at.start, at.end, crc(text)])
+            idiom_texts.append(text)
+            pos, tr_refs = 0, []
+            for w in tokenize_tr(text, language):
+                runs, pos = spans(w.surface, text, pos)
+                if runs is None or bare(rebuild(text, runs)) != bare(w.surface):
+                    misses.append(("idiom", n, w.surface))
+                    runs = []
+                tr_refs.append([n, runs])
+            out_units[-1]["idiom"] = {"tr": tr_refs, "influence": made["influence"],
+                                      **({"groups": made["groups"]} if made.get("groups") else {})}
     tracks = {side: {"cues": [[c.start, c.end, crc(t)] for c, t in zip(cs, texts[side])]} for side, cs in cues.items()}
     if with_text:
         for side in tracks:
@@ -133,6 +150,8 @@ def export(d, lang, units, infl, with_text=False, *, audio_track: int | None = N
         "kind": kind, "language": language, **({} if region is None else {"region": region}), **tracks["tr"],
         "provenance": "generated" if kind == "gloss" else "provided", "units": out_units,
     }]
+    if idiom_cues:
+        out["translations"][0]["idioms"] = {"cues": idiom_cues, **({"texts": idiom_texts} if with_text else {})}
     validate_v3(out)
     return out, misses
 
@@ -206,22 +225,41 @@ def validate_v3(data):
                 return False
         return True
 
+    def matrix_fits(matrix, ne, ns):
+        return matrix is None or isinstance(matrix, list) and len(matrix) == ne and all(
+            isinstance(row, list) and len(row) == ns and all(finite(v) and 0 <= v <= 1 for v in row) for row in matrix)
+
     def translation(value):
-        """A translation's track, provenance and units."""
+        """A translation's track, provenance and units. A gloss's idiom lines: optional, a track of their own
+        (`idioms`), each line a unit's (`idiom`: its words in that one line, their influence on the unit's spoken
+        words, and groups as a unit's), no line two units'."""
         track(value)
         require(value.get("provenance") in ("provided", "generated", "unknown"), "translation provenance")
         require(isinstance(value.get("units"), list), "units")
+        if "idioms" in value:
+            require(value.get("kind") == "gloss", "idioms of a translation that isn't a gloss")
+            track(value["idioms"])
+        idiom_lines = set()
         for unit in value["units"]:
             require(isinstance(unit, dict) and finite(unit.get("start")) and finite(unit.get("end"))
                     and unit["start"] <= unit["end"], "unit timing")
             ns, ne = refs(unit.get("src"), data["source"], True), refs(unit.get("tr"), value, False)
             require("influence" in unit, "missing influence")
             matrix = unit["influence"]
-            require(matrix is None or isinstance(matrix, list) and len(matrix) == ne and all(
-                isinstance(row, list) and len(row) == ns and all(finite(v) and 0 <= v <= 1 for v in row)
-                for row in matrix), "influence dimensions or score")
+            require(matrix_fits(matrix, ne, ns), "influence dimensions or score")
             if "groups" in unit:
                 require(matrix is not None and grouped(unit["groups"], (ns, ne)), "groups")
+            if "idiom" in unit:
+                idiom = unit["idiom"]
+                require("idioms" in value and isinstance(idiom, dict) and "influence" in idiom
+                        and set(idiom) <= {"tr", "influence", "groups"}, "idiom")
+                ni = refs(idiom.get("tr"), value["idioms"], False)
+                lines = {word[0] for word in idiom["tr"]}
+                require(len(lines) == 1 and idiom_lines.isdisjoint(lines), "idiom line")
+                idiom_lines.update(lines)
+                require(matrix_fits(idiom["influence"], ni, ns), "idiom influence dimensions or score")
+                if "groups" in idiom:
+                    require(idiom["influence"] is not None and grouped(idiom["groups"], (ns, ni)), "idiom groups")
             if "glosses" in unit:
                 glosses = unit["glosses"]
                 require(isinstance(glosses, list) and len(glosses) == ns and all(isinstance(g, str) for g in glosses)

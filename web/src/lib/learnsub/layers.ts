@@ -30,6 +30,8 @@ export type TranslationLayer = {
 	/** A gloss in the words of one of its language's regions (Translation `region`); left out where it has none. */
 	region?: string;
 	cues: Cue[]; texts: string[]; units: TranslationUnit[];
+	/** A gloss's idiom lines (Translation `idioms`), each a unit's `idiom`, with their text (learnsubs/layers.py). */
+	idioms?: { cues: Cue[]; texts: string[] };
 	/** For Chinese, the Han script its text is in; `scripts` then holds the other (learnsubs/layers.py). */
 	script?: HanScript;
 	/** In its language's second script, where it has one and the text isn't in it already (learnsubs/layers.py). */
@@ -74,7 +76,7 @@ export function splitTimings(t: Timings): Layers {
 		return words.push({ cue, runs, start, end, ...(!blank(reading) && { read: reading }) }) - 1;
 	};
 	const translations = t.translations.map((tr, n): TranslationLayer => {
-		known(tr, ['kind', 'language', 'region', 'cues', 'texts', 'units', 'script', 'scripts'], 'translation');
+		known(tr, ['kind', 'language', 'region', 'cues', 'texts', 'units', 'idioms', 'script', 'scripts'], 'translation');
 		return {
 			format: 'learnsub-translation', version: 5, kind: tr.kind, language: tr.language, ...(tr.region !== undefined && { region: tr.region }),
 			cues: tr.cues, texts: texts(tr, 'translation'),
@@ -82,6 +84,7 @@ export function splitTimings(t: Timings): Layers {
 				if (read?.every(blank)) invalid('a unit\'s read is all empty');
 				return { ...rest, src: src.map((w, k) => word(w, read?.[k] ?? NO_READING, n)) };
 			}),
+			...(tr.idioms && { idioms: { cues: tr.idioms.cues, texts: texts(tr.idioms, 'idiom') } }),
 			...(tr.script && { script: tr.script }),
 			...(tr.scripts && { scripts: tr.scripts }),
 		};
@@ -107,8 +110,8 @@ export function assembleTimings({ lang, audioTrack, subtitleOffsetSeconds, sourc
 		...(audioTrack !== undefined && { audioTrack }),
 		...(subtitleOffsetSeconds !== undefined && { subtitleOffsetSeconds }),
 		source: { cues: source.cues, texts: source.texts, ...(source.script && { script: source.script }), ...(source.scripts && { scripts: source.scripts }) },
-		translations: translations.map(({ kind, language, region, cues, texts, units, script, scripts }) => ({
-			kind, language, ...(region !== undefined && { region }), cues, texts, ...(script && { script }), ...(scripts && { scripts }),
+		translations: translations.map(({ kind, language, region, cues, texts, units, idioms, script, scripts }) => ({
+			kind, language, ...(region !== undefined && { region }), cues, texts, ...(idioms && { idioms }), ...(script && { script }), ...(scripts && { scripts }),
 			units: units.map(({ src, ...rest }) => ({
 				...rest,
 				src: src.map((i): TimingUnit['src'][number] => [words[i].cue, words[i].runs, words[i].start, words[i].end]),

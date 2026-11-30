@@ -97,7 +97,7 @@ def translation_layer(source: dict, exported: dict, *, asked: str | None) -> dic
     if exported["source"]["cues"] != source["cues"] or exported["source"].get("texts") != source["texts"]:
         _invalid("the translation was made from another source")
     [tr] = exported["translations"]
-    _known(tr, ("kind", "language", "region", "provenance", "cues", "texts", "units"), "translation")
+    _known(tr, ("kind", "language", "region", "provenance", "cues", "texts", "units", "idioms"), "translation")
     index = {_identity([w["cue"], w["runs"], w["start"], w["end"]], w.get("read", _NO_READING)): i
              for i, w in enumerate(source["words"])}
 
@@ -120,6 +120,8 @@ def translation_layer(source: dict, exported: dict, *, asked: str | None) -> dic
     layer = {"format": "learnsub-translation", "version": VERSION, "kind": tr["kind"], "language": tr["language"],
              **({"region": tr["region"]} if "region" in tr else {}), "cues": tr["cues"],
              "texts": _texts(tr, "translation"), "units": [unit(u) for u in tr["units"]]}
+    if "idioms" in tr:  # a gloss's idiom lines (idiom.py), each a unit's `idiom`
+        layer["idioms"] = {"cues": tr["idioms"]["cues"], "texts": _texts(tr["idioms"], "idiom")}
     return {**layer, **_second_script(layer, asked)}
 
 
@@ -215,6 +217,11 @@ def _han_script(layer: dict, asked: str | None = None) -> dict:
     entry = {"texts": texts, "tr": [u["tr"] for u in layer["units"]]}
     if any("glosses" in u for u in layer["units"]):
         entry["glosses"] = glosses(other, layer["units"])
+    if "idioms" in layer:  # each line converted as a gloss is; left in the stored script where that changes a length
+        convert = (lambda text: han.to_hant(text, cantonese=cantonese)) if other == "Hant" else han.to_hans
+        lines = [convert(text) for text in layer["idioms"]["texts"]]
+        if all(len(a) == len(b) for a, b in zip(lines, layer["idioms"]["texts"])):
+            entry["idioms"] = {"texts": lines, "tr": [u["idiom"]["tr"] if "idiom" in u else None for u in layer["units"]]}
     return {**stored, "scripts": {other: entry}}
 
 
@@ -246,4 +253,16 @@ def _second_script(layer: dict, asked: str | None = None) -> dict:
     if any("glosses" in u for u in layer["units"]):
         entry["glosses"] = [[scripts.convert(second["by"], g)[0] for g in u["glosses"]] if "glosses" in u else None
                             for u in layer["units"]]
+    if "idioms" in layer:  # the idiom lines converted, and each unit's idiom words placed in its converted line
+        idioms = [scripts.convert(second["by"], text) for text in layer["idioms"]["texts"]]
+
+        def idiom_placed(line, runs):
+            at = idioms[line][1] if 0 <= line < len(idioms) else []
+            if any(not 0 <= r < len(at) for r in runs):
+                _invalid(f"an idiom word outside line {line}")
+            return [line, [at[r] for r in runs]]
+
+        entry["idioms"] = {"texts": [text for text, _ in idioms],
+                           "tr": [[idiom_placed(line, runs) for line, runs in u["idiom"]["tr"]] if "idiom" in u else None
+                                  for u in layer["units"]]}
     return {"scripts": {second["script"]: entry}}

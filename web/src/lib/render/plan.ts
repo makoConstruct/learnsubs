@@ -30,6 +30,10 @@ export interface Block {
 	belowLines: number[][];
 	/** the src words' glosses drawn under them (theme show_gloss, where any src word has one) */
 	gloss: boolean;
+	/** a gloss's idiom line (Unit `idiom`), drawn under the translation at the readings' size where the theme plans it
+	 * (show_idiom: Advanced view): its words' activity by their own influence on the spoken words, each word's set the
+	 * set of the spoken word its own set links it to (srcSet), so it takes that word's colour; its lines by word index */
+	idiom?: { sharp: number[][] | null; act: Act[]; set: number[]; lines: number[][] };
 	height: number;
 	core: [number, number];
 	t0: number;
@@ -177,6 +181,30 @@ function glossRows(w: Word, th: Theme) {
 	return rows;
 }
 
+/** A unit's idiom line as planUnit draws it (Block `idiom`): lit as translated words are, by its own sharpened influence;
+ * each word coloured as the spoken word its own set begins with (`srcSet`, the unit's sets), or, where that word is in
+ * none of the unit's sets, a colour after theirs, one a spoken word; broken into lines as wide as the translation's at
+ * the readings' size. */
+function planIdiom(u: Unit, idiom: NonNullable<Unit['idiom']>, srcSet: number[], th: Theme, joiner: string): NonNullable<Block['idiom']> {
+	const src = u.src_words, words = idiom.words;
+	const sharp = idiom.influence?.length && src.length
+		? sharpen(orderRepeats(idiom.influence, words.map((w) => w.core || w.surface), src.map((w) => w.core), th), th) : null;
+	const act = words.map((_, i) => sharp
+		? (t: number) => ease(Math.max(0, ...sharp[i].map((x, j) => x * activity(t, src[j].start, src[j].end, th))), th)
+		: () => 1);
+	const own = sets({ ...u, tr_words: words, influence: idiom.influence, groups: idiom.groups }, sharp);
+	const after = Math.max(-1, ...srcSet) + 1, fresh = new Map<number, number>();
+	const first = (n: number) => own.src.indexOf(n);
+	const set = own.tr.map((n) => {
+		if (n < 0) return -1;
+		const j = first(n);
+		if (srcSet[j] >= 0) return srcSet[j];
+		if (!fresh.has(j)) fresh.set(j, after + fresh.size);
+		return fresh.get(j)!;
+	});
+	return { sharp, act, set, lines: breakTr(words, Math.round(th.max_tr_cols * th.tr_size / th.above_size), joiner) };
+}
+
 /** `trLang`: the translation's language, which decides how its words are joined. */
 export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 'margin'> | null {
 	const src = u.src_words, tr = u.tr_words;
@@ -213,8 +241,11 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 	if (ruby) height += srcLines.length * th.above_size * th.line_height;
 	if (gloss) for (const line of srcLines) height += Math.max(...line.map((k) => glossRows(src[k], th))) * th.above_size * th.line_height;
 	const shown = linked ? sharp : null, set = sets(u, shown);
+	const idiom = th.show_idiom && u.idiom ? planIdiom(u, u.idiom, set.src, th, joiner) : undefined;
+	if (idiom) height += th.src_gap + idiom.lines.length * th.above_size * th.line_height;
 	return {
-		unit: u, sharp: shown, srcAct, trAct, srcSet: set.src, trSet: set.tr, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, gloss, height, core: [core0, core1],
+		unit: u, sharp: shown, srcAct, trAct, srcSet: set.src, trSet: set.tr, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, gloss,
+		...(idiom && { idiom }), height, core: [core0, core1],
 		t0: Math.min(u.start, core0 - th.lead_in),
 		t1: Math.max(u.end, core1 + th.lead_out)
 	};

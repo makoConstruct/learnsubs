@@ -133,7 +133,8 @@ export function paginate(units: Unit[], theme: Theme, limits: PageLimits, source
 			const measured = planUnit({ ...unit, src_words: sourceWords.map(j => src[j]),
 				tr_words: translationWords.map((i, k) => ({ ...tr[i],
 					br: k === 0 || translationCueIds[i] !== translationCueIds[translationWords[k - 1]] })),
-				influence: null }, th, trLang)!;
+				// an idiom line is drawn whole on every page (its block's, from the whole group), and measured so
+				influence: null, ...(unit.idiom && { idiom: { words: unit.idiom.words, influence: null } }) }, th, trLang)!;
 			const remap = (lines: number[][], words: number[]) => lines.map(line => line.map(i => words[i]));
 			return { groupId: unit.id, part, sourceWords, translationWords, ending: edges[b].reason,
 				repeatedTranslationWords: 0, warnings: [], block: { ...(th === theme ? base : shownBase),

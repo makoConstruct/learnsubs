@@ -714,6 +714,41 @@ test('paused, the page on screen shows its words\' glosses, at its edge; playing
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });
 
+/** A gloss of the first line with an idiom line under it (learnsubs/idiom.py), its two words linked to the spoken one. */
+function idiomTimings(): Timings {
+	const t = structuredClone(timings), [tr] = t.translations;
+	t.translations[0] = { ...tr, kind: 'gloss', texts: ['Good day', 'Thanks'],
+		units: [{ ...tr.units[0], tr: [[0, [0, 4]], [0, [5, 8]]], influence: [[1], [1]],
+			idiom: { tr: [[0, [0, 5]], [0, [6, 11]]], influence: [[1], [1]] } }, tr.units[1]],
+		idioms: { cues: [[2000, 5000, 'unused']], texts: ['Hello there'] } };
+	return t;
+}
+
+test('a gloss’s idiom line is drawn under its translation in Advanced view only, smaller, lit by its own links', async ({ page }, testInfo) => {
+	await page.route('**/__tweaks', (r) => r.fulfill({ status: 204 })); // the tweak panel's file is the developer's
+	await openPlayer(page, idiomTimings());
+	const layer = page.locator('.subs-layer');
+	await seek(page, 3.2); // the spoken word is said (3-3.5 s)
+	await expect(layer).toContainText('Good day');
+	await expect(layer).not.toContainText('Hello there'); // paused, Advanced view off
+	await page.screenshot({ path: testInfo.outputPath('idiom-off.png') });
+	await advancedButton(page).click();
+	await seek(page, 3.2);
+	await expect(layer).toContainText('Hello there');
+	const size = (text: string) => layer.locator('.fill', { hasText: text }).first().evaluate((e) => parseFloat(getComputedStyle(e.closest('.ln')!).fontSize));
+	expect(await size('Hello')).toBeLessThan(await size('Good'));
+	const box = (text: string) => layer.locator('.fill span', { hasText: text }).first().boundingBox();
+	expect((await box('Hello'))!.y).toBeGreaterThan((await box('Good'))!.y);
+	await page.screenshot({ path: testInfo.outputPath('idiom-paused.png') });
+	await page.getByRole('button', { name: 'Play', exact: true }).click();
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+	await expect(layer).toContainText('Hello there'); // playing, with Advanced view on
+	await page.getByRole('button', { name: 'Pause', exact: true }).click();
+	await seek(page, 3.2);
+	await page.screenshot({ path: testInfo.outputPath('idiom-advanced.png') });
+	await advancedButton(page).click();
+});
+
 test('the .ass download is the same with Advanced view off and on, playing and paused', async ({ page }) => {
 	await openPlayer(page, glossedTimings());
 	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });

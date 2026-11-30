@@ -56,8 +56,25 @@ export function keptUnits(learnsub: Timings, selection: number): { unit: Unit; k
 		const at = (keep: number[], places: number[]) => places.flatMap((p) => { const k = keep.indexOf(p); return k < 0 ? [] : [k]; });
 		const groups = (u.groups ?? []).map(([s, e]): [number[], number[]] => [at(keepS, s), at(keepE, e)])
 			.filter(([s, e]) => s.length && e.length && s.length + e.length >= 3);
+		// A gloss's idiom line (v3.ts TimingUnit `idiom`): its words in their line of the translation's `idioms`, in each
+		// other script that has the line, their influence on the kept spoken words, and their groups kept as the unit's.
+		let idiom: Unit['idiom'];
+		if (u.idiom && translation.idioms) {
+			const lines = translation.idioms.texts, i = u.idiom;
+			const words = i.tr.map(([cue, runs], k): Word => {
+				const forms = also.flatMap(([script, r]) => { const at = r.idioms?.tr[id]?.[k]; return at ? [[script, word(r.idioms!.texts[cue], at[1])] as const] : []; });
+				return { ...word(lines?.[cue], runs), ...(k === 0 && { br: true }), ...(forms.length && { scripts: Object.fromEntries(forms) }) };
+			});
+			const keepI = words.flatMap((w, k) => (w.surface ? [k] : []));
+			if (keepI.length) {
+				const inf = i.influence && keepS.length ? keepI.map((k) => keepS.map((j) => i.influence![k][j])) : null;
+				const ig = (i.groups ?? []).map(([s, e]): [number[], number[]] => [at(keepS, s), at(keepI, e)])
+					.filter(([s, e]) => s.length && e.length && s.length + e.length >= 3);
+				idiom = { words: keepI.map((k) => words[k]), influence: inf, ...(ig.length && { groups: ig }) };
+			}
+		}
 		const unit: Unit = { id, start: u.start, end: u.end, src_words: keepS.map((j) => src[j]), tr_words: keepE.map((i) => tr[i]), influence,
-			...(groups.length && { groups }) };
+			...(groups.length && { groups }), ...(idiom && { idiom }) };
 		return { unit, kept: { src: keepS, tr: keepE } };
 	});
 }

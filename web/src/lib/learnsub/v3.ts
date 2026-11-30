@@ -29,7 +29,11 @@ export interface TimingUnit {
 	/** A short gloss of each word of `src`, in the translation's language, '' for a word without; omitted when every one
 	 * is ''. */
 	glosses?: string[];
+	/** A gloss's idiom line for this unit (learnsubs/idiom.py): its words, all in one line of the translation's
+	 * `idioms`, their influence on the unit's spoken words ([idiom word][spoken word]) and their groups, as a unit's. */
+	idiom?: Idiom;
 }
+export interface Idiom { tr: [number, number[]][]; influence: number[][] | null; groups?: [number[], number[]][] }
 export interface Translation extends CueTrack {
 	kind: TranslationKind;
 	language: string; // BCP 47 primary subtag, or 'und'
@@ -42,9 +46,16 @@ export interface Translation extends CueTrack {
 	/** The translation in its language's second script (languages.json `second`), by script: every line, and for each
 	 * unit its `tr` references placed in that line. Its times, source words and influences are the units'. */
 	scripts?: Record<string, SecondScript>;
+	/** A gloss's idiom lines, each a unit's (TimingUnit `idiom`): natural translations of its idiomatic lines, shown
+	 * under them in the player's Advanced view. */
+	idioms?: CueTrack;
 }
 /** `glosses`: for each unit its glosses in that script, null for a unit without; present when some unit has them. */
-export interface SecondScript { texts: string[]; tr: [number, number[]][][]; glosses?: (string[] | null)[] }
+export interface SecondScript {
+	texts: string[]; tr: [number, number[]][][]; glosses?: (string[] | null)[];
+	/** The idiom lines in this script, and for each unit its idiom's words placed in its line (null for a unit without). */
+	idioms?: { texts: string[]; tr: ([number, number[]][] | null)[] };
+}
 export interface Timings {
 	format: 'learnsub-timings'; version: 3; lang: string;
 	audioTrack?: number; subtitleOffsetSeconds?: number;
@@ -103,7 +114,10 @@ function validateTrack(x: unknown): asserts x is CueTrack {
 	}
 	if (x.texts !== undefined && (!Array.isArray(x.texts) || x.texts.length !== x.cues.length || x.texts.some(t => t !== null && typeof t !== 'string'))) invalid('cue texts');
 }
-function validateUnits(x: unknown, source: CueTrack, translation: CueTrack): asserts x is TimingUnit[] {
+/** A gloss's idiom lines: optional, a track of their own (`idioms`), each line a unit's (`idiom`: its words in that
+ * one line, their influence on the unit's spoken words, and groups as a unit's), no line two units'. Parity with
+ * learnsubs/timings.py validate_v3. */
+function validateUnits(x: unknown, source: CueTrack, translation: CueTrack, idioms?: CueTrack): asserts x is TimingUnit[] {
 	if (!Array.isArray(x)) invalid('units');
 	const refs = (words: unknown, track: CueTrack, timed: boolean) => {
 		if (!Array.isArray(words)) invalid('words');
@@ -119,11 +133,23 @@ function validateUnits(x: unknown, source: CueTrack, translation: CueTrack): ass
 		}
 		return words.length;
 	};
+	const fits = (m: unknown, ne: number, ns: number) => m === null || Array.isArray(m) && m.length === ne
+		&& m.every(row => Array.isArray(row) && row.length === ns && row.every(v => finite(v) && v >= 0 && v <= 1));
+	const idiomLines = new Set<number>();
 	for (const u of x) {
 		if (!object(u) || !finite(u.start) || !finite(u.end) || u.end < u.start) invalid('unit timing');
 		const ns = refs(u.src, source, true), ne = refs(u.tr, translation, false);
-		if (u.influence !== null && (!Array.isArray(u.influence) || u.influence.length !== ne || u.influence.some(row => !Array.isArray(row) || row.length !== ns || row.some(v => !finite(v) || v < 0 || v > 1)))) invalid('influence dimensions or score');
+		if (!fits(u.influence, ne, ns)) invalid('influence dimensions or score');
 		if (u.groups !== undefined && !groupsFit(u.groups, u.influence, [ns, ne])) invalid('groups');
+		if (u.idiom !== undefined) {
+			const i = u.idiom;
+			if (!idioms || !object(i) || !('influence' in i) || Object.keys(i).some(k => !['tr', 'influence', 'groups'].includes(k))) invalid('idiom');
+			const ni = refs(i.tr, idioms, false), lines = new Set((i.tr as [number][]).map(w => w[0]));
+			if (lines.size !== 1 || [...lines].some(l => idiomLines.has(l))) invalid('idiom line');
+			lines.forEach(l => idiomLines.add(l));
+			if (!fits(i.influence, ni, ns)) invalid('idiom influence dimensions or score');
+			if (i.groups !== undefined && !groupsFit(i.groups, i.influence, [ns, ni])) invalid('idiom groups');
+		}
 		if (u.glosses !== undefined && (!Array.isArray(u.glosses) || u.glosses.length !== ns || u.glosses.some(g => typeof g !== 'string')
 			|| u.glosses.every(g => g === ''))) invalid('glosses');
 		if (u.read !== undefined && (!Array.isArray(u.read) || u.read.length !== ns || u.read.some(r => !Array.isArray(r) || r.length !== 2 || r.some(v => typeof v !== 'string')))) invalid('readings alignment');
@@ -147,7 +173,11 @@ export function validateV3(raw: unknown): asserts raw is Timings {
 		if (seen.has(translationKey(t))) invalid('duplicate translation');
 		seen.add(translationKey(t));
 		validateTrack(t);
-		validateUnits(t.units, source, t);
+		if (t.idioms !== undefined) {
+			if (t.kind !== 'gloss') invalid('idioms of a translation that isn\'t a gloss');
+			validateTrack(t.idioms);
+		}
+		validateUnits(t.units, source, t, t.idioms);
 		hanScript(t.script);
 		if (t.scripts !== undefined) validateScripts(t.scripts, t);
 	}
@@ -193,5 +223,24 @@ function validateScripts(x: unknown, t: Translation) {
 		});
 		if (glosses !== undefined && (!Array.isArray(glosses) || glosses.length !== t.units.length || glosses.some((g, k) => g !== null
 			&& (!Array.isArray(g) || g.length !== t.units[k].src.length || g.some(s => typeof s !== 'string'))))) bad();
+		const { idioms } = r as unknown as SecondScript;
+		if (idioms !== undefined) {
+			// its lines, one for each of the translation's, and each unit's idiom words placed in them as its stored ones are
+			if (!t.idioms || !object(idioms) || !Array.isArray(idioms.texts) || idioms.texts.length !== t.idioms.cues.length
+				|| idioms.texts.some(s => typeof s !== 'string') || !Array.isArray(idioms.tr) || idioms.tr.length !== t.units.length) bad();
+			idioms.tr.forEach((words, k) => {
+				const stored = t.units[k].idiom?.tr;
+				if (words === null ? stored !== undefined : !stored || !Array.isArray(words) || words.length !== stored.length) bad();
+				words?.forEach((w, i) => {
+					if (!Array.isArray(w) || w.length !== 2 || w[0] !== stored![i][0] || !Array.isArray(w[1]) || w[1].length % 2) bad();
+					let previous = 0;
+					for (let j = 0; j < w[1].length; j += 2) {
+						const a = w[1][j], b = w[1][j + 1];
+						if (!integer(a) || !integer(b) || a < previous || b < a || b > [...idioms.texts[w[0]]].length) bad();
+						previous = b;
+					}
+				});
+			});
+		}
 	}
 }

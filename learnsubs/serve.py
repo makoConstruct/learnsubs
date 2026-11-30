@@ -234,6 +234,11 @@ ENGINES = {
     # only Cantonese writes glossed with the written word, never itself (wordgloss._prompt); other pairs' requests as
     # they were
     "glosses": "words-3 script-2 mend-1 spell-yue-2 han-1 copies-3 written-1",
+    # idioms: a gloss's spoken lines Jev judges largely idiomatic or more (idiom.judge, 10 lines a request) get a
+    # natural translation beside the gloss, the supplied subtitles' line where it fits the line alone (idiom.fitting,
+    # then Jev: idiom.fits), else the gloss's model's, and scored against the line as a translation is (idiom.py).
+    # idioms-1: as first calibrated (2026-11-30)
+    "idioms": "idioms-1",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER). vtt-1: a WebVTT
@@ -322,7 +327,8 @@ def translation_engine(kind: str) -> dict:
     """What made a translation layer, by stage: supplied subtitles have no gloss stage; either kind's words are
     glossed."""
     from .gloss import MODEL
-    return {**({"gloss": f"{MODEL} {ENGINES['gloss']}"} if kind == "gloss" else {}),
+    return {**({"gloss": f"{MODEL} {ENGINES['gloss']}", "idioms": f"jev {MODEL} {ENGINES['idioms']}"}
+               if kind == "gloss" else {}),
             "pair": ENGINES["pair"], "influence": ENGINES["influence"], "glosses": f"{MODEL} {ENGINES['glosses']}"}
 
 

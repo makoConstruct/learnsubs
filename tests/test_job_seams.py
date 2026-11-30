@@ -10,11 +10,11 @@ import unittest
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from learnsubs import credentials, gloss, jev, job, langs, readings, source_timing, transcribe, vocab, wordgloss
+from learnsubs import credentials, gloss, idiom, jev, job, langs, readings, source_timing, transcribe, vocab, wordgloss
 from learnsubs.langs import han
 from learnsubs.sealed import unseal
 
@@ -718,6 +718,7 @@ class TargetRegionTest(unittest.TestCase):
                 patch.object(gloss, "provider", return_value=("https://provider.invalid", "offline")), \
                 patch.object(gloss, "post", post), patch.object(influence, "run_section", run_section), \
                 patch.object(wordgloss, "gloss_units", gloss_units), \
+                patch.object(idiom, "run", AsyncMock(return_value={})), \
                 patch.object(job, "upload_layers", upload_layers), \
                 patch.object(job, "store_debug"), patch.object(job, "LogLines", lambda rep, stage: io.StringIO()):
             job.run(the_job, rep)

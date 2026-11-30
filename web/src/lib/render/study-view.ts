@@ -14,10 +14,13 @@ export const studyView = (paused: boolean, advanced: boolean) =>
  * download is made from the theme without it. */
 export const glossed = (th: Theme): Theme => ({ ...th, show_gloss: true });
 
+/** `glossed`, with room for a gloss's idiom lines under the translation too (plan.ts planUnit): Advanced view's alone. */
+export const advancedTheme = (th: Theme): Theme => ({ ...glossed(th), show_idiom: true });
+
 /** The blocks the player plays, navigates and repeats by: without Advanced view exactly displayPlan's, and with it planned
- * with room for the glosses. */
+ * with room for the glosses and the idiom lines. */
 export const playingPlan = (units: Unit[], th: Theme, trLang: string, limits: PageLimits, advanced: boolean): Block[] =>
-	displayPlan(units, advanced ? glossed(th) : th, trLang, limits);
+	displayPlan(units, advanced ? advancedTheme(th) : th, trLang, limits);
 
 /** The blocks drawn while paused without Advanced view: the playing plan's pages, each showing the same words, laid out
  * with room for their glosses, and stacked again with their heights. Their times are the playing plan's. */

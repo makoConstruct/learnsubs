@@ -33,7 +33,7 @@ export interface Word {
 
 /** Whether any spoken or translation word of `units` has its form in `script`. */
 export const hasScript = (units: Unit[], script: string) =>
-	units.some((u) => [u.src_words, u.tr_words].some((ws) => ws.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
+	units.some((u) => [u.src_words, u.tr_words, u.idiom?.words ?? []].some((ws) => ws.some((w) => !!w.scripts && Object.hasOwn(w.scripts, script))));
 /** `units` as they are read in two lists of scripts, each in order of preference (a Chinese one and Latin can both be
  * read, each where a line has it: a Serbian translation of a Chinese film): `reader`, the scripts the viewer reads their
  * own language in (native-language.svelte.ts scriptsRead), and `spoken`, those the film's spoken line is drawn in
@@ -50,7 +50,8 @@ export function inScript(units: Unit[], reader: readonly string[], spoken: reado
 	const shown = (w: Word, scripts: readonly string[]): Word => { const form = first(w.scripts, scripts); return form ? { ...w, surface: form.surface, core: form.core } : w; };
 	return units.map((u) => ({ ...u,
 		src_words: u.src_words.map((w) => { const gloss = first(w.glosses, reader); return shown(gloss !== undefined ? { ...w, gloss } : w, spoken); }),
-		tr_words: u.tr_words.map((w) => shown(w, reader)) }));
+		tr_words: u.tr_words.map((w) => shown(w, reader)),
+		...(u.idiom && { idiom: { ...u.idiom, words: u.idiom.words.map((w) => shown(w, reader)) } }) }));
 }
 
 export interface Unit {
@@ -64,6 +65,10 @@ export interface Unit {
 	influence: number[][] | null;
 	/** Words that go together, by their places in `src_words` and `tr_words` (v3.ts groupsFit); omitted when none. */
 	groups?: [number[], number[]][];
+	/** A gloss's idiom line (v3.ts TimingUnit `idiom`): a natural translation of an idiomatic line, its words lit by
+	 * their own influence ([idiom word][src word]) and coloured by their own groups (by places in `src_words` and
+	 * `words`), drawn under the translation in Advanced view; omitted for a line without. */
+	idiom?: { words: Word[]; influence: number[][] | null; groups?: [number[], number[]][] };
 }
 
 /** `script`: for Chinese, the Han script its stored text is in (v3.ts Translation), where the pipeline recorded it.
@@ -85,8 +90,9 @@ export interface Learnsub {
 }
 
 /** `reading_inline`: the spoken language's `above` aid (show_above) replaces the word instead of riding over it
- * (languages.ts READING_AIDS). `show_gloss`: room is planned for the src words' glosses under them (plan.ts planUnit). */
-export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number; show_gloss?: boolean };
+ * (languages.ts READING_AIDS). `show_gloss`: room is planned for the src words' glosses under them (plan.ts planUnit).
+ * `show_idiom`: and for a gloss's idiom lines under the translation (Advanced view). */
+export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number; show_gloss?: boolean; show_idiom?: boolean };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Normalize cached/co-watch render data before it reaches the current-only player. What is wrong with it is said as a
@@ -127,8 +133,19 @@ export function parseLearnsub(raw: unknown): Learnsub {
 				u.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n)))))
 				throw new Fault('learnsub.influence');
 			if (u.groups !== undefined && !groupsFit(u.groups, u.influence, [src_words.length, tr_words.length])) throw new Fault('learnsub.groups');
+			// A gloss's idiom line, absent from a host on a build from before idiom lines (2026-11-30).
+			const idiom = u.idiom as Unit['idiom'];
+			if (idiom !== undefined) {
+				const words = idiom?.words;
+				if (!Array.isArray(words) || !words.length || !words.every((w) => form(w) && record(w.scripts, form))
+					|| idiom.influence != null && (!Array.isArray(idiom.influence) || idiom.influence.length !== words.length
+						|| idiom.influence.some((row: unknown) => !Array.isArray(row) || row.length !== src_words.length || row.some(n => !Number.isFinite(n))))
+					|| idiom.groups !== undefined && !groupsFit(idiom.groups, idiom.influence ?? null, [src_words.length, words.length]))
+					throw new Fault('learnsub.idiom');
+			}
 			return { id: u.id, start: u.start, end: u.end, src_words: src_words.map(named), tr_words, influence: u.influence ?? null,
-				...(u.groups !== undefined && { groups: u.groups }) };
+				...(u.groups !== undefined && { groups: u.groups }),
+				...(idiom !== undefined && { idiom: { words: idiom.words, influence: idiom.influence ?? null, ...(idiom.groups !== undefined && { groups: idiom.groups }) } }) };
 		});
 	};
 	let translations: RenderTranslation[] = [];

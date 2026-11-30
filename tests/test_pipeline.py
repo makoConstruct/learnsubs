@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import numpy as np
 
-from learnsubs import (addition, gloss, influence, ingest, job, langs, layers, readings, report, serve, sync,
+from learnsubs import (addition, gloss, idiom, influence, ingest, job, langs, layers, readings, report, serve, sync,
                        transcribe, vocab, wordgloss)
 from learnsubs.sealed import seal, unseal
 from learnsubs.text import Cue, _core, clean_tr, load_cues
@@ -323,6 +323,7 @@ class PipelineTranslationsTest(unittest.TestCase):
                 patch.object(job.subprocess, "run", command), patch.object(job.tempfile, "mkdtemp", return_value=str(d)), \
                 patch.object(gloss, "gloss_srt", generate), patch.object(influence, "run_section", influences), \
                 patch.object(wordgloss, "gloss_units", AsyncMock(return_value=({}, 0.0, 0))), \
+                patch.object(idiom, "run", getattr(self, "idioms", None) or AsyncMock(return_value={})), \
                 patch("httpx.put", upload), patch.object(job, "as_srt", as_srt), \
                 patch.object(job.traceback, "print_exception", lambda e, *args, **kwargs: self.tracebacks.append((e, args, kwargs))), \
                 patch.object(sync, "activity", lambda wav: np.zeros(1200) if activity is None else activity):
@@ -413,6 +414,38 @@ class PipelineTranslationsTest(unittest.TestCase):
                                       ("influence", 0.02, False), ("influence", 0.02, False)])
         self.produce(english=True)  # supplied subtitles: CTC alignment, on Modal's GPU
         self.assertEqual([kind for kind, *_ in self.spent], ["readings", "align", "gloss", "influence", "influence"])
+
+    def test_a_gloss_s_idiom_lines_are_in_its_layer_and_paid_for_as_influence(self):
+        asked = []
+
+        async def idioms(d, lang, tr, subtitles=None, spend=lambda usd: None):
+            asked.append((d.name, tr.code, subtitles and subtitles.name))
+            units = [u for u in json.loads((d / "units_merged.json").read_text()) if u["src_words"] and u["tr_words"]]
+            made = {str(units[0]["id"]): {"text": "Let bygones be bygones", "from": "model",
+                                          "influence": [[0.5] * len(units[0]["src_words"])] * 4}}
+            (d / "idioms.json").write_text(json.dumps(made))
+            spend(0.001)
+            return made
+
+        self.idioms = idioms
+        uploaded, _ = self.produce(english=True)
+        layer = uploaded["gloss"]
+        [(directory, code, subtitles)] = asked
+        self.assertEqual(directory, f"gloss-{code}")
+        # supplied subtitles are taken from only where they are in the gloss's language
+        self.assertEqual(subtitles, f"subtitles-{code}" if code == "en" else None)
+        self.assertEqual(layer["idioms"]["texts"], ["Let bygones be bygones"])
+        [with_idiom] = [u for u in layer["units"] if "idiom" in u]
+        self.assertEqual([line for line, _ in with_idiom["idiom"]["tr"]], [0] * 4)
+        self.assertNotIn("idioms", uploaded["subtitles"])
+        self.assertEqual(self.spent[-1], ("influence", 0.001, False))
+
+    def test_idiom_lines_that_fail_leave_the_gloss_without_them_and_say_so(self):
+        self.idioms = AsyncMock(side_effect=RuntimeError("no idioms today"))
+        uploaded, events = self.produce(english=True)
+        self.assertNotIn("idioms", uploaded["gloss"])
+        self.assertIn(("influence", "gloss (en): no idiom lines: RuntimeError: no idioms today", "warn"), self.logs)
+        self.assertIsNotNone(self.done)
 
     def test_reading_aids_and_gpu_time_are_separate_kinds(self):
         self.produce(english=True, gpu_seconds=3600)
@@ -724,7 +757,8 @@ class PipelineTranslationsTest(unittest.TestCase):
             {"type": "translation", "key": "stored/subtitles", "kind": "subtitles", "language": "es",
              "engine": {"pair": serve.ENGINES["pair"], "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"}, "cues": 1, "units": 1},
             {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de",
-             "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
+             "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}",
+                        "idioms": f"jev {gloss.MODEL} {serve.ENGINES['idioms']}", "pair": serve.ENGINES["pair"],
                         "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"}, "cues": 1, "units": 1},
             {"type": "done"}])
         self.assertEqual(self.events[-1], {"type": "done"})

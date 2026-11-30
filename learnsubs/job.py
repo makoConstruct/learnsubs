@@ -37,6 +37,7 @@ from pathlib import Path
 
 from . import artefact, trace
 from .ingest import ENOUGH_LINES, as_srt, coarse_sync, lyrics_without_source, moved_windows, subtitle_overlap, sync_translation
+from .credentials import Offline
 from .report import LogLines, Refused, Reporter, error_text, retrying
 
 FORMAT_VERSION = 5
@@ -70,11 +71,11 @@ def job_caches(d: Path, paid: Path | None = None):
     """The paid answer caches, the LLMs' (work/cache/... otherwise) and the transcriber's (otherwise none), in the job's
     directory, deleted with it: on a warm container they would otherwise keep every job's answers. Under `paid` instead
     when given (the local debugger's, kept across its runs)."""
-    from . import gloss, jev, readings, transcribe, vocab, wordgloss
+    from . import gloss, idiom, jev, readings, transcribe, vocab, wordgloss
     root = d / "cache" if paid is None else paid
     saved = {name: (m, m.CACHE) for name, m in
-             (("gloss", gloss), ("jev", jev), ("readings", readings), ("transcribe", transcribe), ("vocab", vocab),
-              ("wordgloss", wordgloss))}
+             (("gloss", gloss), ("idiom", idiom), ("jev", jev), ("readings", readings), ("transcribe", transcribe),
+              ("vocab", vocab), ("wordgloss", wordgloss))}
     try:
         for name, (m, _) in saved.items():
             m.CACHE = root / name
@@ -723,7 +724,7 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
     found from its lines again; a layer that records none, made before scripts were, is read as it always was."""
     import pysubs2
 
-    from . import langs, retime, wordgloss
+    from . import idiom, langs, retime, wordgloss
     from .anchors import audio_seconds, retime_translation, then
     from .gloss import gloss_srt
     from .influence import DEFAULT_MODE, run_section, together
@@ -909,6 +910,27 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 
         print(f"influences for {' and '.join(map(name, going))}")
         scored = dict(zip(going, asyncio.run(together(map(score, going)))))
+
+        def idioms():
+            """idioms.json in the gloss's directory (idiom.run): its idiomatic lines' natural translations, taken from
+            the supplied subtitles where they are in its language and fit, paid for as influence. Best effort: a
+            failure is a warning, and the gloss is published without them."""
+            if "gloss" not in going or scored["gloss"] is not None:
+                return
+            subtitles = (dirs["subtitles"] if "subtitles" in going and scored["subtitles"] is None
+                         and language["subtitles"] == language["gloss"] else None)
+            try:
+                asyncio.run(idiom.run(dirs["gloss"], lang, trs["gloss"], subtitles=subtitles,
+                                      spend=lambda usd: rep.spend("influence", usd)))
+            except Offline:
+                raise
+            except Exception as e:
+                traceback.print_exception(e)
+                rep.log("influence", f"{name('gloss')}: no idiom lines: {error_text(e)}", "warn")
+                with contextlib.suppress(Exception):
+                    (dirs["gloss"] / "idioms.json").unlink()
+
+        idioms()
         layers, questions = {}, 0
 
         def write(kind):
@@ -922,9 +944,11 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
             groups = json.loads(grouped.read_text()) if grouped.exists() else None
             glossed = td / "glosses.json"
             glosses = json.loads(glossed.read_text()) if glossed.exists() else None
+            idiomatic = td / "idioms.json"  # a gloss's (idioms)
+            idiom_lines = json.loads(idiomatic.read_text()) if kind == "gloss" and idiomatic.exists() else None
             questions += sum(len(u["src_words"]) * len(u["tr_words"]) for u in units if str(u["id"]) in infl)
             exported, misses = export(td, lang, units, infl, with_text=True, kind=kind, language=language[kind],
-                                      region=regions[kind], groups=groups, glosses=glosses)
+                                      region=regions[kind], groups=groups, glosses=glosses, idioms=idiom_lines)
             if misses:
                 rep.log("influence", f"{name(kind)}: {len(misses)} words not found in their cue's text", "warn")
             layers[kind] = translation_layer(source, exported, asked=trs[kind].script)

@@ -110,6 +110,13 @@
 		const set = (tr ? b.trSet : b.srcSet)[k];
 		return set < 0 ? look(stilled ? 0 : a, plain) : look(stilled ? 0 : a, plain, pause[set % pause.length], p3);
 	}
+	/** The look of a block's idiom word k (Block `idiom`): lit as a translated word is, by its own links, and with `study`
+	 * from the colour of the spoken word it links to. */
+	function idiomLook(b: Block, k: number): Look {
+		const i = b.idiom!, a = i.act[k](time), plain = !i.sharp, set = i.set[k];
+		if (!study || !i.sharp) return look(a, plain);
+		return set < 0 ? look(stilled ? 0 : a, plain) : look(stilled ? 0 : a, plain, pause[set % pause.length], p3);
+	}
 	/** A gloss's styles: always in the translation's font, which the spoken line's own would otherwise override, each of
 	 * its lines a row of the readings' height (plan.ts counts them so), at rest in the idle colour and outlined as a
 	 * reading is. */
@@ -152,6 +159,12 @@
 			{#each b.trLines as idx, n (n)}
 				{@render line(b.unit.tr_words, idx, (k) => wordLook(b, k, true), theme.tr_size, b.trJoiner, trSide, trText(b))}
 			{/each}
+			{#if b.idiom && b.unit.idiom}
+				<div style="height:calc({theme.src_gap} * var(--u))"></div>
+				{#each b.idiom.lines as idx, n (n)}
+					{@render line(b.unit.idiom.words, idx, (k) => idiomLook(b, k), theme.above_size, b.trJoiner, trSide)}
+				{/each}
+			{/if}
 		</div>
 	{/each}
 </div>

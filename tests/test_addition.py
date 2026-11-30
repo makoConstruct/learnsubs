@@ -7,12 +7,12 @@ import unittest
 from dataclasses import asdict
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import numpy as np
 import pysubs2
 
-from learnsubs import addition, gloss, influence, ingest, job, langs, report, serve, wordgloss
+from learnsubs import addition, gloss, idiom, influence, ingest, job, langs, report, serve, wordgloss
 from learnsubs.layers import source_layer, translation_layer
 from learnsubs.pair import pair_section
 from learnsubs.sealed import seal, unseal
@@ -382,6 +382,7 @@ class AddedTranslationTest(unittest.TestCase):
         with patch.object(job, "fetch", fetch), patch.object(gloss, "gloss_srt", generate), \
                 patch.object(influence, "run_section", influences), patch("httpx.put", upload), \
                 patch.object(wordgloss, "gloss_units", glossing or gloss_units), \
+                patch.object(idiom, "run", AsyncMock(return_value={})), \
                 patch.object(job.traceback, "print_exception", lambda e, *args, **kwargs: self.tracebacks.append(e)):
             job.run(the_job, rep)
         return uploaded, events
@@ -402,7 +403,8 @@ class AddedTranslationTest(unittest.TestCase):
         self.assertEqual(events, [
             {"type": "generated", "sides": ["gloss"]},
             {"type": "translation", "key": "stored/gloss", "kind": "gloss", "language": "de",
-             "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}", "pair": serve.ENGINES["pair"],
+             "engine": {"gloss": f"{gloss.MODEL} {serve.ENGINES['gloss']}",
+                        "idioms": f"jev {gloss.MODEL} {serve.ENGINES['idioms']}", "pair": serve.ENGINES["pair"],
                         "influence": serve.ENGINES["influence"], "glosses": f"{gloss.MODEL} {serve.ENGINES['glosses']}"},
              "cues": 1, "units": 1},
             {"type": "done"}])
