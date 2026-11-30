@@ -237,8 +237,9 @@ ENGINES = {
     # idioms: a gloss's spoken lines Jev judges largely idiomatic or more (idiom.judge, 10 lines a request) get a
     # natural translation beside the gloss, the supplied subtitles' line where it fits the line alone (idiom.fitting,
     # then Jev: idiom.fits), else the gloss's model's, and scored against the line as a translation is (idiom.py).
-    # idioms-1: as first calibrated (2026-11-30)
-    "idioms": "idioms-1",
+    # idioms-1: as first calibrated (2026-11-30), but given an idiom line only from a score of 2/3, which flagged 0.6% of
+    # the calibration's lines and no textbook idiom; idioms-2: from 0.5, a score that rounds to Largely idiomatic
+    "idioms": "idioms-2",
     # credits-1: a translation's lines of credits at its file's start or end are not translations (ingest.credits).
     # overlap-3: a translation line of nothing but notes in brackets (a message, a caller, a sign: text.bracketed) is
     # paired only with a source line said mostly under it, and else stands alone (pair.SAID_UNDER). vtt-1: a WebVTT

@@ -10,14 +10,21 @@ whose idiom line reads as its gloss gets none. Each idiom line is then scored ag
 is (influence's claims mode, with its groups), so its words light and take their colours by their own links.
 
 Calibrated 2026-11-30 on 622 lines (Nichijou 06 and 10 and Evangelion 3.33's Wunder clip in Japanese, Menus Plaisirs
-in French), glossed into English. Asked a line a request, with a first wording that didn't say a cry is literal, Jev
-put 22 at Largely or over, many of them a cry alone (おわっ! "Whoa!" three times) or a note (BGM, 意味不明 "meaning
+in French), glossed into English. Jev's score is an expectation over the levels, so a line is counted at a level where
+its score rounds to it: at Largely or over, a score of 0.5 or more (IDIOMATIC). Asked a line a request, with a first
+wording that didn't say a cry is literal, Jev put 22 at Largely or over, many of them a cry alone (おわっ! "Whoa!" three times) or a note (BGM, 意味不明 "meaning
 unclear"); with the wording here, batched 10 lines a request, 26 (4%): the puns and idioms (流しそうめんだけに水に流して
 くれ, "since it's flowing somen, let it flow away", i.e. forgive me; ああいえばこういう, "say this and they say that",
 always has a comeback; どんだけ涼しい子なんだい, "how cool a kid are you", how unflappable; Ça va fuser, "it'll shoot
 off", it'll get heated; a parody of Bashō on the Mogami river), and most of the rest a garbled transcript of a song.
 Asked a line a request with the same wording, 17, missing several of those; batched is a fifth of the requests. The
 two together cost $0.02 for the 622 lines. Scratch: the session's scratchpad (cal/), which won't last.
+
+The first build took IDIOMATIC as 2/3, the score of Largely exactly, which keeps 4 of those 26, and none of three
+textbook idioms of Tange Sazen (1935), each batched at 0.55 to 0.56 with its close gloss: 宝の持ち腐れ ("a treasure
+left to rot", a waste of a good thing), 開いた口がふさがらない ("the open mouth won't close", dumbfounded), 武士に二言は
+ない ("a samurai has no second word", a samurai's word is his bond). At 0.5, 26 of the 622 (4%), and 101 of the 1,163
+lines of Tange Sazen's rough transcript (9%), many of those a mishearing, as on the corpus clips.
 """
 import asyncio
 import dataclasses
@@ -47,7 +54,7 @@ QUESTION = ("How idiomatic is the {L} line: how far is what it means, where it i
             "by one? A close {T} gloss of it is given.")
 QUESTION_NUMBERED = ("How idiomatic is {L} line {n}: how far is what it means, where it is said, from what its words "
                      "say one by one? Its close {T} gloss is gloss {n}.")
-IDIOMATIC = 2 / 3  # the score (0..1) from which a line is given an idiom line: Largely idiomatic or over
+IDIOMATIC = 0.5  # the score (0..1) from which a line is given an idiom line: one that rounds to Largely idiomatic or over
 BATCH = 10  # lines a request, in `judge`'s batched form
 
 
