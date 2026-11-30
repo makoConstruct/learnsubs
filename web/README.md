@@ -348,8 +348,9 @@ support is required for this path. Subtitle support covers MKV/WebM UTF8/ASS/SSA
 Local selected-audio playback fills a 60-second forward buffer and retains roughly 30 seconds behind the
 playhead (peer URLs retain the smaller 12/8-second window). Browser quota pressure reduces the working set
 and retries the append; individual remux segments remain capped at 32 MiB. HEVC random-access segments omit
-leading RASL pictures that depend on pre-seek frames, while continuous segments retain them. All HEVC
-seeks create a fresh decoding pipeline, including seeks within buffered ranges. Audio and video use separate
+leading RASL pictures that depend on pre-seek frames, while continuous segments retain them. On Apple's
+decoder (VideoToolbox: any browser on a Mac, iPhone or iPad), all HEVC seeks create a fresh decoding pipeline,
+including seeks within buffered ranges; elsewhere HEVC seeks keep the buffer, as other codecs do. Audio and video use separate
 SourceBuffers so audio encoder priming cannot reset video decoding at segment boundaries. Remaining decoder errors rebuild the media
 attachment at the same position, preserving speed and play/pause state, with at most two automatic recovery
 attempts per attachment. Recovery events do not change the cowatching room's playback.

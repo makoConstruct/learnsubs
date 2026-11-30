@@ -17,6 +17,9 @@ const attachments = new WeakMap<HTMLVideoElement, () => void>();
 const sampleRates = new WeakMap<HTMLVideoElement, number>(); // of the audio track each video plays
 /** MediaSource, or where only Apple's ManagedMediaSource exists (iPhone Safari), that: the same API for what this does.
  * Undefined where neither does. */
+/** HEVC is decoded by Apple's VideoToolbox, in every browser on a Mac, iPhone or iPad (an iPad's says Macintosh). Only
+ * there does each HEVC seek take a fresh MediaSource: elsewhere a seek keeps what is buffered, as other codecs do. */
+const appleDecoder = typeof navigator !== 'undefined' && /Macintosh|iPhone|iPad|iPod/.test(navigator.userAgent);
 const mediaSource = (): typeof MediaSource | undefined =>
 	typeof MediaSource !== 'undefined' ? MediaSource : (globalThis as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource;
 
@@ -409,7 +412,7 @@ async function attachMedia(
 			clearTimeout(seekTimer);
 			if (restoringSeek && Math.abs(video.currentTime - startTime) < 0.001) {
 				restoringSeek = false;
-			} else if (visual.codec === 'hevc') {
+			} else if (visual.codec === 'hevc' && appleDecoder) {
 				// VideoToolbox can retain incompatible references across disjoint HEVC ranges.
 				// A fresh MediaSource is needed for buffered seeks as well: a native seek
 				// can begin at a CRA with leading pictures that need pre-seek references.
