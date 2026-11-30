@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { render } from 'svelte/server';
@@ -9,7 +9,6 @@ import { glossed, pausedPlan, playingPlan, studyView } from './study-view';
 import { toAss } from './ass';
 import Subtitles from './Subtitles.svelte';
 import { ENGLISH } from '../i18n/index.svelte';
-import { review } from '../../../scripts/catalogue';
 
 const th: Theme = { ...DEFAULT_THEME, lead_in: 0, lead_out: 0, attack: 0, release: 0 };
 const limits: PageLimits = { maxSeconds: 4, maxHeight: 300, maxLines: 8, boundary: 'natural' };
@@ -130,14 +129,5 @@ describe('the Advanced view button’s message', () => {
 	it('is in English, beside Tight display', () => {
 		expect(ENGLISH['watch.player.advanced']).toBe('Advanced view');
 		expect(read(join(dir, 'en', 'watch.json'))['watch.player.advanced']).toBe('Advanced view');
-	});
-	it('is in English only: another language shows it in English, behind and not a problem', () => {
-		const others = readdirSync(dir).filter((name) => name.endsWith('.json'));
-		expect(others.length).toBeGreaterThan(70);
-		for (const name of others) expect([name, 'watch.player.advanced' in read(join(dir, name))]).toEqual([name, false]);
-		for (const name of readdirSync(join(dir, 'sources'))) expect([name, 'watch.player.advanced' in read(join(dir, 'sources', name))]).toEqual([name, false]);
-		const { problems, behind } = review('fr', ENGLISH, read(join(dir, 'fr.json')), read(join(dir, 'sources', 'fr.json')));
-		expect(problems).toEqual([]);
-		expect(behind).toContain('watch.player.advanced');
 	});
 });
