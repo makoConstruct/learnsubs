@@ -1,8 +1,16 @@
-# learnsubs
+# Learnsubs
 
-Animated bilingual subtitles for learning a language by watching. Each word of the spoken language
-lights up while it's spoken. Each English word lights up in proportion to how much of its meaning
-comes from the word being spoken at that moment.
+[learnsubs.dreamshrine.org](https://learnsubs.dreamshrine.org)
+
+Augmented subtitles that facilitate language learning through watching.
+
+The primary feature is animated subtitles, where words flash as the corresponding words are spoken in the audio. There are also many other features.
+
+## License
+
+It's polyform noncommercial license. Not because we oppose commercial usage, but because if you want to use the technology commercially, you should have to talk to us, and in that case we will likely be able to come to a deal quickly and efficiently. If we ever fail in our duty to quickly and efficiently come to a deal, we commit non-bindingly to open sourcing.
+
+## navigating
 
 A spoken language is its record in `learnsubs/langs/languages.json` (Japanese, Chinese and Cantonese also have a
 module in `learnsubs/langs/`); see [Language support](docs/language-support.md) for the supported languages, what
