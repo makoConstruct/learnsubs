@@ -1,30 +1,63 @@
 <script lang="ts">
-	import { displayPlan as plan } from './pagination';
 	// The home page's preview: lines of Tange Sazen and the Pot Worth a Million Ryo (1935, out of copyright) cut into one
 	// muted clip on a loop, a 4:1 band of each shot, low in the frame where subtitles go. The text starts at once on its
 	// own clock, over a tiny still; the video fades in when it can play, from where the text has got to, and from then on
 	// the text follows the video. The text keeps to the column; the film, dimmed under it, runs the width of the screen.
+	// It pauses and plays as the player does, by a click anywhere on it, and paused its line is drawn in the player's
+	// paused study look. Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
+	// its lines, to show them that look.
 	import { DEFAULT_THEME, parseLearnsub } from './learnsub';
+	import { DEFAULT_LIMITS, displayPlan as plan } from './pagination';
+	import PlayerIcon from './PlayerIcon.svelte';
+	import { pausedPlan } from './study-view';
 
 	import Subtitles from './Subtitles.svelte';
 	import clip from './demo/tange_sazen.learnsub.json';
 	import poster from './demo/tange_sazen.poster.jpg?inline';
 
-	const LENGTH = 95.762; // the clip's length (s)
-	const blocks = plan(parseLearnsub(clip).units, DEFAULT_THEME, 'en');
-	let time = $state(0), video: HTMLVideoElement | undefined = $state(), shown = $state(false);
+	const FRAME = 1001 / 24000;
+	const LENGTH = 2296 * FRAME; // the clip's length (s)
+	// Where it pauses on its own, as frames of the clip: the ends of ten of its lines, about a tenth of the clip apart all
+	// the way round the loop, each on its speaker's shot and clear of a cut. For how long (s).
+	const AUTO_PAUSES = [181, 383, 661, 853, 1022, 1366, 1617, 1801, 1976, 2277].map((frame) => frame * FRAME), AUTO_PAUSE = 3.5;
+	const units = parseLearnsub(clip).units;
+	const blocks = plan(units, DEFAULT_THEME, 'en'), pausedBlocks = pausedPlan(units, DEFAULT_THEME, 'en', DEFAULT_LIMITS);
+	let time = $state(0), video: HTMLVideoElement | undefined = $state(), shown = $state(false), paused = $state(false);
+	let autoPausePlay = true; // until the viewer pauses or plays it themselves
+	let following = false, resumeAt: number | null = null;
+	function setPaused(to: boolean) {
+		paused = to;
+		resumeAt = null;
+		if (!following) return;
+		if (to) video!.pause();
+		else video!.play().catch(() => {});
+	}
+	function toggle() {
+		autoPausePlay = false;
+		setPaused(!paused);
+	}
 	$effect(() => {
-		let raf = 0, t0: number | null = null, following = false;
+		let raf = 0, last: number | null = null;
 		const v = video!;
 		const tick = (ms: number) => {
-			t0 ??= ms;
-			time = following ? v.currentTime : ((ms - t0) / 1000) % LENGTH;
+			const before = time;
+			if (following) time = v.currentTime;
+			else if (!paused && last !== null) time = (time + (ms - last) / 1000) % LENGTH;
+			last = ms;
+			if (autoPausePlay) {
+				if (resumeAt !== null) { if (ms >= resumeAt) setPaused(false); }
+				else if (!paused && AUTO_PAUSES.some((at) => (time < before ? at <= time : before < at && at <= time))) {
+					setPaused(true);
+					resumeAt = ms + AUTO_PAUSE * 1000;
+				}
+			}
 			raf = requestAnimationFrame(tick);
 		};
 		raf = requestAnimationFrame(tick);
 		const start = () => {
 			v.currentTime = time;
-			v.play().then(() => { following = true; shown = true; }, () => {}); // refused (power saving): the text goes on alone
+			// refused (power saving): the text goes on alone
+			v.play().then(() => { following = true; shown = true; if (paused) v.pause(); }, () => {});
 		};
 		if (v.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) start();
 		else v.addEventListener('canplay', start, { once: true });
@@ -37,8 +70,9 @@
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
 		<div class="title">TANGE SAZEN: THE MILLION RYO POT · 1935</div>
 	</div>
+	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}><PlayerIcon name={paused ? 'pause' : 'play'} /></button>
 	<div class="text">
-		<Subtitles {blocks} {time} theme={DEFAULT_THEME} unit="calc(100cqw / 900)" lang="ja" trLang="en" />
+		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="calc(100cqw / 900)" lang="ja" trLang="en" study={paused} stilled={paused} />
 	</div>
 </div>
 
@@ -51,6 +85,7 @@
 		position: absolute;
 		inset: 0;
 		container-type: size;
+		pointer-events: none; /* a click goes through to the film */
 	}
 	/* Out to the page's edges but for a line's width of black either side (the page, body, is a container). */
 	.film {
@@ -72,6 +107,20 @@
 		transition: opacity 0.6s;
 	}
 	video.shown { opacity: 1; }
+	/* All of the film, its sign (what it is doing: paused or playing) in the lower left corner, over the dimming. */
+	.toggle {
+		position: absolute;
+		inset-block: 0;
+		inset-inline: calc(50% - 50cqw + var(--line));
+		display: flex;
+		align-items: flex-end;
+		padding: 7px;
+		border: 0;
+		background: none;
+		color: var(--sep);
+		cursor: pointer;
+		direction: ltr;
+	}
 	.title {
 		position: absolute;
 		top: 5px;
