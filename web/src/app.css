@@ -28,7 +28,7 @@ colour meanings
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
   --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
-  --screen-margin-bottom:23px; --mast-aside-share:30.5%; /* the home page: the space under its clip, and how much of the row the aside beside its paragraphs takes */
+  --screen-min-height:120px; --screen-margin-bottom:23px; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, and how much of the row the aside beside its paragraphs takes */
   --line:6px;
   --thick-line:7px;
   --sans:"IBM Plex Sans",system-ui,sans-serif;
