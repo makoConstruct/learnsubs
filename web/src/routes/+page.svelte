@@ -62,6 +62,8 @@
 </div>
 <h2>{t('site.home.hostingTitle')}</h2>
 <p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>
+<h2>{t('site.home.producersTitle')}</h2>
+<p>{tAround('site.home.producers', 'contact')[0]}<a href="mailto:dreamshrinemedia@gmail.com">{t('site.home.producersContact')}</a>{tAround('site.home.producers', 'contact')[1]}</p>
 
 <style>
 	/* Three lines at most: an entry that would start a fourth is hidden whole. */
