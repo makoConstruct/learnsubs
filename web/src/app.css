@@ -28,6 +28,7 @@ colour meanings
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
   --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
+  --screen-margin-bottom:23px; --mast-aside-share:30.5%; /* the home page: the space under its clip, and how much of the row the aside beside its paragraphs takes */
   --line:6px;
   --thick-line:7px;
   --sans:"IBM Plex Sans",system-ui,sans-serif;
@@ -127,8 +128,11 @@ p{margin:0 0 14px}
 .mast > h1:first-child{margin-top:-.08em} /* an h1 has more room above its capitals than the logotype has below its baseline */
 /* the mast's aside sits beside the paragraph it answers (the second), not at the top */
 .mast > *{grid-column:1}
-.mast > .aside{grid-column:2;grid-row:2 / span 2;margin-top:18px}
-@media (max-width:900px){.mast{row-gap:0}.mast > .aside{grid-column:1;grid-row:auto}}
+/* It keeps --mast-aside-share of the row's width, and runs down beside the rest of the paragraphs; the last row is the
+   one that grows when it is taller than they are, so no gap opens between them. */
+.mast.row:has(> .aside){grid-template-columns:minmax(0,700px) var(--mast-aside-share);grid-template-rows:repeat(3,auto) 1fr}
+.mast > .aside{grid-column:2;grid-row:2 / -1;margin-top:18px}
+@media (max-width:900px){.mast{row-gap:0}.mast.row:has(> .aside){grid-template-columns:minmax(0,1fr);grid-template-rows:none}.mast > .aside{grid-column:1;grid-row:auto}}
 .kicker{font:500 12px var(--sans);color:var(--dim);margin-bottom:14px;letter-spacing:.02em}
 .intro{font-size:clamp(17px,1.8vw,19px);line-height:1.55;margin:18px 0 0}
 .sub{font-size:clamp(18px,2vw,21px);color:var(--dim);margin:12px 0 0}
@@ -180,6 +184,7 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */
 .screen{background:var(--screen);padding:32px 16px 28px;margin-top:10px;color:#fff;box-shadow:0 0 0 100vmax var(--screen);clip-path:inset(0 -100vmax)}
+.screen + .mast{margin-top:var(--screen-margin-bottom)} /* the first paragraph stands clear of the clip */
 
 /* spinner: a row of squares lit in turn (colour = work in progress) */
 .seg{display:inline-flex;gap:3px;vertical-align:middle}

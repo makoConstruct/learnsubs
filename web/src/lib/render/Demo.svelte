@@ -87,11 +87,11 @@
 		container-type: size;
 		pointer-events: none; /* a click goes through to the film */
 	}
-	/* Out to the page's edges but for a line's width of black either side (the page, body, is a container). */
+	/* Out to the page's edges (the page, body, is a container). */
 	.film {
 		position: absolute;
 		inset-block: 0;
-		inset-inline: calc(50% - 50cqw + var(--line));
+		inset-inline: calc(50% - 50cqw);
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
 		filter: brightness(0.6);
@@ -111,7 +111,7 @@
 	.toggle {
 		position: absolute;
 		inset-block: 0;
-		inset-inline: calc(50% - 50cqw + var(--line));
+		inset-inline: calc(50% - 50cqw);
 		display: flex;
 		align-items: flex-end;
 		padding: 7px;
