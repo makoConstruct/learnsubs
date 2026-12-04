@@ -708,6 +708,7 @@
 
 <div class="mast measure">
 	<h1>{t(`make.get.title.${makingFor && view === 'new' ? 'found' : view === 'new' && unknownAs === 'track' ? 'track' : view}`)}</h1>
+	{#if view === 'choose'}<h2 class="insert">{t('make.get.insert')}</h2>{/if}
 	{#if !makingFor || view !== 'new'}
 	<p class="intro">
 		{#if view === 'found'}{t('make.get.intro.found')}
@@ -715,6 +716,12 @@
 		{:else if view === 'making'}{t('make.get.intro.making')}
 		{:else}{t('make.get.intro.choose')}{/if}
 	</p>
+	{/if}
+	{#if view === 'choose'}
+	<details class="why small">
+		<summary>{t('make.get.why.summary')}</summary>
+		<p>{t('make.get.why.body')}</p>
+	</details>
 	{/if}
 </div>
 
@@ -726,7 +733,7 @@
 {#if error}<p class="error">{#if declined}<CardDeclined />{:else}{error}{/if} <ReportButton category="job" detail={error} /></p>{/if}
 
 {#if view === 'choose'}
-	<section class="measure">
+	<section class="measure pick">
 		<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs, h) => choose(fs[0], h)}>
 			<b>{seriesId ? t('make.get.chooseEpisode') : t('make.get.chooseFilm')}</b>
 			<span>{t('make.get.dropHere', { languages: spokenNames })}</span>
@@ -916,6 +923,14 @@
 		color: var(--ink);
 		max-width: 100%;
 	}
+	.insert { margin: 28px 0 0; }
+	.insert + .intro { margin-top: 8px; }
+	.why { margin-top: 12px; }
+	.pick { margin-top: 28px; }
+	.why summary { cursor: pointer; text-decoration: underline var(--line) var(--rule); text-underline-offset: 5px; list-style: none; width: fit-content; }
+	.why summary:hover { text-decoration-color: var(--ink); }
+	.why summary::-webkit-details-marker { display: none; }
+	.why p { margin-top: 8px; }
 	.analysis summary {
 		cursor: pointer;
 	}
