@@ -8,6 +8,7 @@
 	"nav.get": "Get a learnsub",
 	"footer.from": "from {link}",
 	"footer.ai": "AI Statement",
+	"footer.code": "Contribute code",
 	"language.unknown": "Unknown language",
 	"error.common.retry": "Something went wrong. Please try again.",
 	"sameLanguage.title": "Gloss {language} into {language}?",
