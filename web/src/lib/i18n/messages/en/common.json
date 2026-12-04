@@ -9,6 +9,7 @@
 	"footer.from": "from {link}",
 	"footer.ai": "AI Statement",
 	"footer.code": "Contribute code",
+	"footer.terms": "Terms of Use",
 	"language.unknown": "Unknown language",
 	"error.common.retry": "Something went wrong. Please try again.",
 	"sameLanguage.title": "Gloss {language} into {language}?",
