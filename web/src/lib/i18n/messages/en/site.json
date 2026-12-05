@@ -6,7 +6,7 @@
 	"site.home.intro2": "We propose that learnsubs make it easy to learn a language just through watching. They're also just a better kind of subtitle, as they make it clear which words the actor is emphasizing at each moment during the performance.",
 	"site.home.aside": "Learnsubs could turn out to be very useful for learning, but no one knows how useful, yet. It only became possible to test the learnsubs technique using the technologies of late 2026. Before then, it had been too laborious/expensive to produce enough learnsubs to supply a full learning course.",
 	"site.home.machine": "We have built a machine that can produce a learnsub from any video. It helps if the video has existing subtitles, but it isn't required, it can create its own subtitles from audio alone.",
-	"site.home.intro3": "We also provide a video player. It automatically imports the learnsub, and it makes it easy to repeat a line of dialog until you understand it. It also lets you cowatch stuff with friends (which has nothing to do with learnsubs, really, we just thought it would be cool).",
+	"site.home.intro3": "We also provide a video player. It automatically imports the learnsub, and it makes it easy to repeat a line of dialog until you understand it, and it provides short definitions for each foreign word when you pause. It also lets you cowatch stuff with friends (which has nothing to do with learnsubs, really, we just thought it would be cool).",
 	"site.home.browse": "Browse the archive",
 	"site.home.recent": "Recent additions",
 	"site.home.parentsTitle": "For parents/educators",
