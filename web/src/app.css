@@ -183,7 +183,7 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */
-.screen{background:var(--screen);padding:32px 16px 28px;margin-top:10px;color:#fff;box-shadow:0 0 0 100vmax var(--screen);clip-path:inset(0 -100vmax)}
+.screen{background:var(--screen);padding:0 16px;margin-top:10px;color:#fff;box-shadow:0 0 0 100vmax var(--screen);clip-path:inset(0 -100vmax)}
 .screen + .mast{margin-top:var(--screen-margin-bottom)} /* the first paragraph stands clear of the clip */
 
 /* spinner: a row of squares lit in turn (colour = work in progress) */
