@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Ez az anyanyelvem",
 	"site.langs.stop": "Ne tanuljam tovább",
 	"site.langs.learn": "Tanulom",
-	"site.langs.help": "A glosszák az anyanyelveden készülnek, a listák pedig a tanult nyelveden készült learnsubokat mutatják. Mindkettőt ez a böngésző tárolja; a {link} oldalon módosíthatod őket.",
 	"site.langs.close": "Bezárás",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

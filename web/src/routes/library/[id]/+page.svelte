@@ -22,7 +22,6 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { goto } from '$app/navigation';
 	import DropZone from '#lib/DropZone.svelte';
-	import PointingHand from '#lib/PointingHand.svelte';
 	import { rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
@@ -200,7 +199,7 @@
 					</dl>
 					{#if copy && work && (toCompare.size || assessing)}<MatchCandidates file={copy.file} fp={copy.fp} track={0} tracks={toCompare} workId={work.id as Id<'works'>} list={false} bind:assessing onmatch={() => {}} />{/if}
 					<!-- Known for nothing: a new recording of this title, already chosen on /get (an episode by its series). -->
-					{#if fits?.unknown}<p class="actions"><a class="btn alt small" href={work.kind === 'episode' && work.seriesId ? `/get?series=${work.seriesId}` : `/get?work=${work.id}`}>{t('nav.get')} <PointingHand /></a></p>{/if}
+					{#if fits?.unknown}<p class="actions"><a class="btn alt small" href={work.kind === 'episode' && work.seriesId ? `/get?series=${work.seriesId}` : `/get?work=${work.id}`}>{t('nav.get')}</a></p>{/if}
 				{:else}
 					<h2>{t('site.entry.putHere')}</h2>
 					<p>{t('site.entry.timingOnly')}</p>
@@ -234,7 +233,7 @@
 				     shows them. Where the notice holds its track's row is the one filled, and Watch is drawn as the others. -->
 				{#if mine}<tr class="yours more" data-entry={entry.no}><td colspan="6"><div class="in">
 					<div class="actions">
-						<a class="btn small" class:alt={mine.better !== null} href={withGloss(`/watch?entry=${entry.no}`, gloss)}>{t('make.get.watch')} <PointingHand /></a>
+						<a class="btn small" class:alt={mine.better !== null} href={withGloss(`/watch?entry=${entry.no}`, gloss)}>{t('make.get.watch')}</a>
 						{#if mine.readable && !mine.rows.some((r) => r.kind === 'track')}<button class="btn alt small" type="button" onclick={() => make(entry.no)}>{t('make.get.makeAnother')}</button>{/if}
 					</div>
 					{#if mine.better !== null}<div class="can-add"><BetterVersionNotice language={entry.lang}>{@render rowList(entry.no, mine.rows)}</BetterVersionNotice></div>

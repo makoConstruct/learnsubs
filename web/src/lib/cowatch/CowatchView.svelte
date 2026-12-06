@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	import { useConvexClient, useQuery } from 'convex-svelte';
 	import { onMount } from 'svelte';
 	import { api } from '../../../convex/_generated/api';
@@ -125,7 +124,7 @@
 		<section class="measure" style="display:grid;gap:16px">
 			<p>{#if filmName}{@const [before, after] = tAround('cowatch.view.reopenNamed', 'file')}{before}<span class="small">{filmName}</span>{after}{:else}{t('cowatch.view.reopenUnnamed')}{/if}</p>
 			{#if remembered}
-				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>{t('cowatch.view.open', { name: remembered.name })} <PointingHand /></button></div>
+				<div class="actions"><button class="btn" type="button" onclick={async () => { const f = await openVideo(remembered!, true).catch(() => null); if (f) reopen(f); }}>{t('cowatch.view.open', { name: remembered.name })}</button></div>
 			{/if}
 			<DropZone accept="video/*,.mkv,.mp4,.webm" picker={VIDEO_TYPES} onfiles={(fs) => reopen(fs[0])}><b>{t('cowatch.view.choose')}</b><span>{filmName ?? t('cowatch.view.drop')}</span></DropZone>
 		</section>
@@ -149,7 +148,7 @@
 			{:else}
 				<p role="alert">{t('cowatch.view.stageChannel')}</p>
 			{/if}
-			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')} <PointingHand /></button>
+			<div class="actions"><button class="btn" type="button" onclick={() => s.retry()}>{t('cowatch.view.retry')}</button>
 				<ReportButton category="together" detail={s.connectionFailure ? `${s.connectionFailure.stage}: ${s.connectionFailure.code}` : undefined} /></div>
 		</div>
 	{:else if !(s.local || (s.meta && s.src))}

@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Je to môj rodný jazyk",
 	"site.langs.stop": "Už sa ho neučím",
 	"site.langs.learn": "Učím sa ho",
-	"site.langs.help": "Glosy sa píšu vo vašom rodnom jazyku a katalóg zobrazuje learnsuby v jazyku, ktorý sa učíte. Obe nastavenia sa uchovávajú v tomto prehliadači; zmeniť ich môžete na stránke {link}.",
 	"site.langs.close": "Zavrieť",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Rómadži",

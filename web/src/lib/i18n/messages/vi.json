@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Đây là ngôn ngữ mẹ đẻ của tôi",
 	"site.langs.stop": "Ngừng học",
 	"site.langs.learn": "Tôi đang học",
-	"site.langs.help": "Bản dịch sát nghĩa được viết bằng ngôn ngữ mẹ đẻ của bạn, và danh sách hiển thị các learnsub bằng ngôn ngữ bạn đang học. Cả hai được lưu trong trình duyệt này; thay đổi tại trang {link}.",
 	"site.langs.close": "Đóng",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

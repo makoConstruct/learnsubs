@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "It’s my native language",
 	"site.langs.stop": "Stop learning it",
 	"site.langs.learn": "I’m learning it",
-	"site.langs.help": "Glosses are written in your native language, and the listings show learnsubs in the language you’re learning. Both are kept in this browser; change them on {link}.",
 	"site.langs.close": "Close",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

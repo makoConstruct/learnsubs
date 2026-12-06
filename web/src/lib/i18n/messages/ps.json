@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "دا زما مورنۍ ژبه ده",
 	"site.langs.stop": "د زده کړې بندول",
 	"site.langs.learn": "زه يې زده کوم",
-	"site.langs.help": "لفظي ژباړې ستاسو په مورنۍ ژبه لیکل کېږي، او لړليکونه هغه لرنسبونه ښيي چې په هغه ژبه دي چې تاسو يې زده کوئ. دواړه په دې براوزر کې ساتل کېږي؛ د «{link}» په پاڼه کې یې بدل کړئ.",
 	"site.langs.close": "تړل",
 	"site.reading.furigana": "فوريګانا",
 	"site.reading.romaji": "روماجي",

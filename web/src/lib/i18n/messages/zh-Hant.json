@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "這是我的母語",
 	"site.langs.stop": "不再學習",
 	"site.langs.learn": "我正在學習",
-	"site.langs.help": "直譯以你的母語撰寫，檔案庫會顯示你在學的語言的學習字幕。兩者都儲存在此瀏覽器中；可在「{link}」頁面更改。",
 	"site.langs.close": "關閉",
 	"site.reading.furigana": "振假名",
 	"site.reading.romaji": "羅馬字",

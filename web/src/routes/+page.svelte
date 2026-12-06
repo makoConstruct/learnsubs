@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
@@ -31,7 +30,7 @@
 
 <div class="mast row">
 	<div class="actions" style="margin-block:24px 48px">
-		<a class="btn" href="/get">{t('nav.get')} <PointingHand /></a>
+		<a class="btn" href="/get">{t('nav.get')}</a>
 		<a class="btn alt" href="/listings">{t('site.home.browse')}</a>
 	</div>
 	<!-- <dl class="facts section">
@@ -60,12 +59,16 @@
 	<p>{t('site.home.cost1')}</p>
 	<p>{t('site.home.cost2')}</p>
 </div>
-<h2>{t('site.home.hostingTitle')}</h2>
+<h2 class="later">{t('site.home.hostingTitle')}</h2>
 <p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>
-<h2>{t('site.home.producersTitle')}</h2>
-<p>{tAround('site.home.producers', 'contact')[0]}<a href="mailto:dreamshrinemedia@gmail.com">{t('site.home.producersContact')}</a>{tAround('site.home.producers', 'contact')[1]}</p>
+<h2 class="later">{t('site.home.producersTitle')}</h2>
+<p class="last">{tAround('site.home.producers', 'contact')[0]}<a href="mailto:dreamshrinemedia@gmail.com">{t('site.home.producersContact')}</a>{tAround('site.home.producers', 'contact')[1]}</p>
 
 <style>
+	/* The sections after the first stand off from the one above. */
+	h2.later{margin-top:40px}
+	/* The same distance above the footer's line, which brings 10px of its own; padding, since the page's last margin is zeroed. */
+	p.last{padding-bottom:44px}
 	/* Three lines at most: an entry that would start a fourth is hidden whole. */
 	.recent{margin-bottom:40px;font-size:13px;line-height:20px}
 	/* The list edge to edge in the header's colour: out of the column by half of what the page (body, a container) has beyond it. */

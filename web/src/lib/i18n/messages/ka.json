@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "ეს ჩემი მშობლიური ენაა",
 	"site.langs.stop": "მისი სწავლის შეწყვეტა",
 	"site.langs.learn": "ამ ენას ვსწავლობ",
-	"site.langs.help": "გლოსები თქვენს მშობლიურ ენაზე იწერება, კატალოგი კი იმ ენის learnsub-ებს აჩვენებს, რომელსაც სწავლობთ. ორივე ამ ბრაუზერში ინახება; შეცვალეთ ისინი აქ: {link}.",
 	"site.langs.close": "დახურვა",
 	"site.reading.furigana": "ფურიგანა",
 	"site.reading.romaji": "რომაჯი",

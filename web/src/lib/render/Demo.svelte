@@ -133,7 +133,7 @@
 		padding: 7px;
 		border: 0;
 		background: none;
-		color: var(--sep);
+		color: #ecebea; /* over the film, which is dark whatever the theme: the dark theme's ink */
 		cursor: pointer;
 		direction: ltr;
 	}

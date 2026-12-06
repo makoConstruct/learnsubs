@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	import { useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
@@ -77,7 +76,7 @@
 	{:else if !results.data?.nextCursor}<!-- An empty page with more to read says nothing: Next is below. -->
 		<p class="intro">{t('site.listings.none')}</p>
 		<p class="dim">{t('site.listings.noneHelp')}</p>
-		<a class="btn" href="/get">{t('site.listings.make')} <PointingHand /></a>
+		<a class="btn" href="/get">{t('site.listings.make')}</a>
 	{/if}
 </section>
 <nav class="actions pagination" aria-label={t('site.listings.pages')}>

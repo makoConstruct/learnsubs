@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "এটি আমার মাতৃভাষা",
 	"site.langs.stop": "শেখা বন্ধ করুন",
 	"site.langs.learn": "আমি এই ভাষাটি শিখছি",
-	"site.langs.help": "গ্লস আপনার মাতৃভাষায় লেখা হয়, আর তালিকায় আপনি যে ভাষা শিখছেন সেই ভাষার লার্নসাব দেখানো হয়। দুটিই এই ব্রাউজারে রাখা হয়; {link}-এ পরিবর্তন করুন।",
 	"site.langs.close": "বন্ধ করুন",
 	"site.reading.furigana": "ফুরিগানা",
 	"site.reading.romaji": "রোমাজি",

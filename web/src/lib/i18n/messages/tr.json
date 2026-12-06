@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Bu benim ana dilim",
 	"site.langs.stop": "Öğrenmeyi bırak",
 	"site.langs.learn": "Öğreniyorum",
-	"site.langs.help": "Birebir çeviriler ana dilinizde yazılır ve listeler öğrendiğiniz dildeki learnsub'ları gösterir. İkisi de bu tarayıcıda saklanır; bunları {link} sayfasından değiştirebilirsiniz.",
 	"site.langs.close": "Kapat",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

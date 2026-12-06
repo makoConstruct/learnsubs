@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "هذه لغتي الأم",
 	"site.langs.stop": "التوقف عن تعلمها",
 	"site.langs.learn": "أنا أتعلمها",
-	"site.langs.help": "تُكتب الترجمات الحرفية بلغتك الأم، وتعرض القوائم الـ learnsubs باللغة التي تتعلمها. يُحفظ كلاهما في هذا المتصفح، ويمكنك تغييرهما في صفحة «{link}».",
 	"site.langs.close": "إغلاق",
 	"site.reading.furigana": "فوريغانا",
 	"site.reading.romaji": "روماجي",

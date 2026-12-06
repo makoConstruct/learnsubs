@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "ນີ້ແມ່ນພາສາແມ່ຂອງຂ້ອຍ",
 	"site.langs.stop": "ເຊົາຮຽນພາສານີ້",
 	"site.langs.learn": "ຂ້ອຍກຳລັງຮຽນພາສານີ້",
-	"site.langs.help": "ຄຳແປຕາມຕົວຈະຂຽນເປັນພາສາແມ່ຂອງທ່ານ, ແລະ ລາຍຊື່ເລື່ອງຈະສະແດງ learnsub ໃນພາສາທີ່ທ່ານກຳລັງຮຽນ. ທັງສອງຢ່າງເກັບໄວ້ໃນບຣາວເຊີນີ້; ປ່ຽນໄດ້ທີ່ໜ້າ {link}.",
 	"site.langs.close": "ປິດ",
 	"site.reading.furigana": "ຟູຣິງານະ",
 	"site.reading.romaji": "ໂຣມາຈິ",

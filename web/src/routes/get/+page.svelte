@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	import SignIn from '#lib/SignIn.svelte';
 	import { account } from '#lib/auth.svelte.ts';
 	import { keepOpen } from '#lib/keep-open.ts';
@@ -767,7 +766,7 @@
 	{#if betterTrack !== null}<div class="notice-gap"><BetterVersionNotice language={found.entry.lang}>{@render versionRowList(found)}</BetterVersionNotice></div>
 	{/if}
 	<div class="actions" class:section={betterTrack === null} class:after-notice={betterTrack !== null}>
-		<a class="btn" class:alt={betterTrack !== null} href="/watch?entry={found.entry.no}">{t('make.get.watch')} <PointingHand /></a>
+		<a class="btn" class:alt={betterTrack !== null} href="/watch?entry={found.entry.no}">{t('make.get.watch')}</a>
 		{#if audio.some((a) => a.number === audioTrack) && !addable.some((r) => r.kind === 'track')}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
 		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
@@ -875,7 +874,7 @@
 			{#if offer.data?.kind === 'credit' && !subsPending && lang}<div style="margin-top:20px"><ShortCredit need={offer.data.need} bind:choice={topUpChoice} /></div>{/if}
 			{#if profile.data}<p class="small" style="margin-top:20px"><label><input type="checkbox" checked={profile.data.credited !== false} onchange={(e) => client.mutation(api.credits.setCredited, { on: e.currentTarget.checked })} /> {t('make.get.credit')}</label></p>{/if}
 			<div class="actions" style="margin-top:{offer.data?.kind === 'credit' && topUpChoice ? 8 : 20}px">
-				<button class="btn" type="submit">{t('make.get.make')}{#if !subsPending && lang && (offer.data?.kind === 'paid' || offer.data?.kind === 'credit')}<Price low={offer.data.low} high={offer.data.high} />{/if} <PointingHand /></button>
+				<button class="btn" type="submit">{t('make.get.make')}{#if !subsPending && lang && (offer.data?.kind === 'paid' || offer.data?.kind === 'credit')}<Price low={offer.data.low} high={offer.data.high} />{/if}</button>
 				{#if makingFor || separateFor === picked.file}<button class="btn alt" type="button" onclick={cancelMaking}>{t('site.picker.cancel')}</button>{/if}
 				<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 			</div>

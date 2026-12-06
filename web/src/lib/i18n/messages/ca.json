@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "És la meva llengua materna",
 	"site.langs.stop": "Deixa d'aprendre-la",
 	"site.langs.learn": "L'estic aprenent",
-	"site.langs.help": "Les glosses s'escriuen en la vostra llengua materna, i els llistats mostren els learnsubs en la llengua que apreneu. Totes dues opcions es guarden en aquest navegador; canvieu-les a {link}.",
 	"site.langs.close": "Tanca",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Es mi idioma nativo",
 	"site.langs.stop": "Dejar de aprenderlo",
 	"site.langs.learn": "Lo estoy aprendiendo",
-	"site.langs.help": "Las glosas se escriben en tu idioma nativo, y los listados muestran los learnsubs en el idioma que estás aprendiendo. Ambos ajustes se guardan en este navegador; cámbialos en {link}.",
 	"site.langs.close": "Cerrar",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

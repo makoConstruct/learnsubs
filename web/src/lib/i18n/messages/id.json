@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Ini bahasa ibu saya",
 	"site.langs.stop": "Berhenti mempelajarinya",
 	"site.langs.learn": "Saya sedang mempelajarinya",
-	"site.langs.help": "Glos ditulis dalam bahasa ibu Anda, dan daftar menampilkan learnsub dalam bahasa yang Anda pelajari. Keduanya disimpan di browser ini; ubah di {link}.",
 	"site.langs.close": "Tutup",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

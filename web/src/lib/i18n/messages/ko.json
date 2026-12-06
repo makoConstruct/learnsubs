@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "내 모국어로 설정",
 	"site.langs.stop": "학습 중단",
 	"site.langs.learn": "학습 중으로 설정",
-	"site.langs.help": "직역은 모국어로 작성되고, 목록에는 학습 중인 언어의 학습 자막이 표시됩니다. 두 설정 모두 이 브라우저에 저장되며, ‘{link}’에서 바꿀 수 있습니다.",
 	"site.langs.close": "닫기",
 	"site.reading.furigana": "후리가나",
 	"site.reading.romaji": "로마자",

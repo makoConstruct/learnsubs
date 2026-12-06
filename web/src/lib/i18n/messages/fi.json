@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Se on äidinkieleni",
 	"site.langs.stop": "Lopeta sen opiskelu",
 	"site.langs.learn": "Opiskelen sitä",
-	"site.langs.help": "Glossit kirjoitetaan äidinkielelläsi, ja listauksissa näytetään opiskelemasi kielen learnsubit. Molemmat tallennetaan tähän selaimeen; voit muuttaa niitä sivulla {link}.",
 	"site.langs.close": "Sulje",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

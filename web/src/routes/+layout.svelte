@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	// The fonts come from this site, not Google Fonts, which home connections in mainland China often can't reach.
 	import '@fontsource/ibm-plex-sans/400.css';
 	import '@fontsource/ibm-plex-sans/500.css';
@@ -94,7 +93,7 @@
 				<a href="/listings" aria-current={here('/listings')}>{t('nav.listings')}</a>
 				<a href="/watch" aria-current={here('/watch')}>{t('nav.player')}</a>
 				<a href="/you" aria-current={here('/you')}>{t('nav.you')}</a>
-				<a class="btn small" href="/get" aria-current={here('/get')}>{t('nav.get')} <PointingHand /></a>
+				<a class="btn small" href="/get" aria-current={here('/get')}>{t('nav.get')}</a>
 			</nav>
 		</div>
 	</div>

@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "これを母語にする",
 	"site.langs.stop": "学習をやめる",
 	"site.langs.learn": "学習中にする",
-	"site.langs.help": "逐語訳はあなたの母語で書かれ、作品一覧には学習中の言語のラーンサブが表示されます。どちらもこのブラウザに保存され、「{link}」で変更できます。",
 	"site.langs.close": "閉じる",
 	"site.reading.furigana": "ふりがな",
 	"site.reading.romaji": "ローマ字",

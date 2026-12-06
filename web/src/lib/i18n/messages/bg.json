@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Това е родният ми език",
 	"site.langs.stop": "Спри да го уча",
 	"site.langs.learn": "Уча го",
-	"site.langs.help": "Глосите се пишат на родния ви език, а каталогът показва learnsub-ове на езика, който учите. И двата се пазят в този браузър; можете да ги промените на страницата {link}.",
 	"site.langs.close": "Затвори",
 	"site.reading.furigana": "Фуригана",
 	"site.reading.romaji": "Ромаджи",

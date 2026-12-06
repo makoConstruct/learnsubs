@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "这是我的母语",
 	"site.langs.stop": "不再学习",
 	"site.langs.learn": "我正在学习",
-	"site.langs.help": "直译以你的母语撰写，片库会显示你在学的语言的学习字幕。两者都保存在此浏览器中；可在“{link}”页面更改。",
 	"site.langs.close": "关闭",
 	"site.reading.furigana": "振假名",
 	"site.reading.romaji": "罗马字",

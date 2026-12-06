@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "Das ist meine Muttersprache",
 	"site.langs.stop": "Nicht mehr lernen",
 	"site.langs.learn": "Ich lerne sie",
-	"site.langs.help": "Glossen werden in deiner Muttersprache geschrieben, und das Verzeichnis zeigt Learnsubs in der Sprache, die du lernst. Beides wird in diesem Browser gespeichert; ändern kannst du es auf der Seite {link}.",
 	"site.langs.close": "Schließen",
 	"site.reading.furigana": "Furigana",
 	"site.reading.romaji": "Romaji",

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import PointingHand from '#lib/PointingHand.svelte';
 	import { onDestroy } from 'svelte';
 	import { useConvexClient } from 'convex-svelte';
 	import Disc, { hueColor, shadeColor } from './Disc.svelte';
@@ -93,7 +92,7 @@
 		<span class="small dim">{t('cowatch.identity.info')}</span>
 		<textarea bind:value={identity.info} maxlength={INFO} rows="3"></textarea>
 	</label>
-	{#if action}<div class="actions"><button class="btn" disabled={busy || keeping}>{action} <PointingHand /></button></div>{/if}
+	{#if action}<div class="actions"><button class="btn" disabled={busy || keeping}>{action}</button></div>{/if}
 </form>
 
 <style>

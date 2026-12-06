@@ -521,7 +521,6 @@
 	"site.langs.makeNative": "นี่คือภาษาแม่ของฉัน",
 	"site.langs.stop": "หยุดเรียน",
 	"site.langs.learn": "ฉันกำลังเรียน",
-	"site.langs.help": "คำแปลตรงตัวจะเขียนเป็นภาษาแม่ของคุณ และรายชื่อเรื่องจะแสดง learnsub ในภาษาที่คุณกำลังเรียน ทั้งสองอย่างเก็บไว้ในเบราว์เซอร์นี้ เปลี่ยนได้ที่หน้า{link}",
 	"site.langs.close": "ปิด",
 	"site.reading.furigana": "ฟุริกานะ",
 	"site.reading.romaji": "โรมาจิ",
