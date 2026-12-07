@@ -18,6 +18,12 @@ describe('the legal texts’ Markdown', () => {
 			{ text: 'We don’t.', bold: true }, { text: ' Tell us at ' }, { text: 'a@b.c', href: 'mailto:a@b.c' }, { text: ' (really) * [not a link]' }
 		]);
 	});
+	it('reads third-level headings, code and bare links', () => {
+		expect(blocks('### Part')).toEqual([{ kind: 'h3', text: [{ text: 'Part' }] }]);
+		expect(inlines('`a [b](c)` at <https://x.org/y>, not <x>')).toEqual([
+			{ text: 'a [b](c)', code: true }, { text: ' at ' }, { text: 'https://x.org/y', href: 'https://x.org/y' }, { text: ', not <x>' }
+		]);
+	});
 });
 
 describe('the terms of use', () => {
@@ -34,5 +40,20 @@ describe('the terms of use', () => {
 		const links = texts.flat().filter((p) => p.href);
 		expect(links.length).toBeGreaterThan(0);
 		for (const link of links) expect(link.href).toBe(`mailto:${link.text}`);
+	});
+});
+
+describe('the credits (ATTRIBUTIONS.md)', () => {
+	const doc = blocks(readFileSync(new URL('../../../../ATTRIBUTIONS.md', import.meta.url), 'utf8'));
+	const texts = doc.flatMap((b) => b.kind === 'ul' ? b.items : [b.text]);
+	it('are a title and the two places their software runs', () => {
+		expect(doc[0]).toEqual({ kind: 'h1', text: [{ text: 'Credits' }] });
+		expect(doc.flatMap((b) => b.kind === 'h2' ? [plain(b.text)] : [])).toEqual(['In your browser', 'In the pipeline']);
+	});
+	it('leave no Markdown or placeholder on the page', () => {
+		for (const text of texts) for (const part of text) if (!part.code) expect(part.text).not.toMatch(/\*\*|\]\(|`|<https?:|\[[A-Z ]+\]|^#|^- /);
+	});
+	it('link only to the web and the contact address', () => {
+		for (const link of texts.flat().filter((p) => p.href)) expect(link.href).toMatch(/^https:\/\/|^mailto:dreamshrinemedia@gmail\.com$/);
 	});
 });

@@ -16,7 +16,7 @@ ROOT=$PWD
 # keep in sync with the paths filters in .github/workflows/deploy.yml
 sources() {
 	case $1 in
-	web) echo .github/workflows/deploy.yml deploy web/src web/convex web/scripts web/static themes/default.json \
+	web) echo .github/workflows/deploy.yml deploy ATTRIBUTIONS.md web/src web/convex web/scripts web/static themes/default.json \
 		web/package.json web/package-lock.json web/patches web/wrangler*.jsonc web/vite.config.ts web/tsconfig*.json learnsubs/timings.py \
 		learnsubs/langs/languages.json tests/subtitle_cases.json tests/events.json tests/scripts.json tests/sign_style_cases.json ;;
 	pipeline) echo learnsubs tests pyproject.toml uv.lock docs/language-support.md web/src/lib/subs/fixtures \

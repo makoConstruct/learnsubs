@@ -10,6 +10,22 @@ The primary feature is animated subtitles, where words flash as the correspondin
 
 It's polyform noncommercial license. Not because we oppose commercial usage, but because if you want to use the technology commercially, you should have to talk to us, and in that case we will likely be able to come to a deal quickly and efficiently. If we ever fail in our duty to quickly and efficiently come to a deal, we commit non-bindingly to open sourcing.
 
+The license's terms are in [LICENSE.txt](LICENSE.txt). Third-party code, data and models, and their licenses, are
+credited in [ATTRIBUTIONS.md](ATTRIBUTIONS.md), which the site shows at
+[/credits](https://learnsubs.dreamshrine.org/credits).
+
+## Contributing
+
+[CONTRIBUTOR AGREEMENT: have a lawyer check this section, or replace it with a link to a contributor license agreement
+that contributors sign.]
+
+By submitting a contribution to this repository (a pull request, a patch, or other code, data or text), you agree that:
+
+- you wrote it, or otherwise have the right to submit it under these terms;
+- [LICENSOR NAME] may use, copy, change and distribute it, and license it to others under any terms, including
+  commercial ones, as well as under the PolyForm Noncommercial License that the rest of the project is under;
+- you keep the copyright in it, and this grant can't be withdrawn.
+
 ## navigating
 
 A spoken language is its record in `learnsubs/langs/languages.json` (Japanese, Chinese and Cantonese also have a
