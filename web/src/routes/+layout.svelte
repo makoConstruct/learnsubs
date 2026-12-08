@@ -55,11 +55,14 @@
 	// On a phone the pattern goes on above the header (the reach, app.css): a page opens scrolled past it, and pulling
 	// down at the top brings the header down to where a thumb gets to it.
 	let head: HTMLElement, bar: HTMLElement, reach: HTMLElement;
-	let compact = $state(false), animating = false, headH = $state(190), reachH = 0;
+	// While it compacts or grows it's left unmeasured until the transition ends: a property on the root changing every
+	// frame restyles the whole page, which on a phone halves the animation's frame rate.
+	let compact = $state(false), headH = $state(190), reachH = 0;
+	const moving = () => bar.getAnimations({ subtree: true }).some((a) => a instanceof CSSTransition);
 	const measure = () => {
 		reachH = reach.offsetHeight;
+		if (moving()) return;
 		document.documentElement.style.setProperty('--head-bar', `${bar.offsetHeight}px`);
-		if (animating) return;
 		if (!compact) { headH = bar.offsetHeight; return; }
 		const h = `${bar.offsetHeight}px`, root = document.documentElement.style;
 		if (root.getPropertyValue('--head-compact') === h) return;
@@ -67,10 +70,7 @@
 		dispatchEvent(new Event('head-compact'));
 	};
 	$effect(() => {
-		const onScroll = () => {
-			const c = scrollY > reachH + 24;
-			if (c !== compact) { animating = !matchMedia('(prefers-reduced-motion: reduce)').matches; compact = c; }
-		};
+		const onScroll = () => { compact = scrollY > reachH + 24; };
 		const ro = new ResizeObserver(measure);
 		ro.observe(bar);
 		ro.observe(reach);
@@ -84,7 +84,7 @@
 
 <div class="head-reach" bind:this={reach} aria-hidden="true" style="--head-h:{headH}px"><HeadPattern from="bottom" /></div>
 <header class="site-head" class:compact bind:this={head} style="--head-h:{headH}px">
-	<div class="bar" bind:this={bar} ontransitionend={() => { animating = false; measure(); }}>
+	<div class="bar" bind:this={bar} ontransitionend={measure}>
 		<HeadPattern />
 		<div class="wrap">
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
