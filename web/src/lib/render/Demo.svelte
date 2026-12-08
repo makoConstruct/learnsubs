@@ -5,8 +5,9 @@
 	// the text follows the video. The film, dimmed under the text, runs the width of the screen. The text is sized by the
 	// band's height, as the film is, and where the column is too narrow for its widest line at that size it runs out of
 	// the column, over the play sign, and is no larger than fits that line in the screen.
+	// It sits in a frame the player's colour, one line of its title thick, the title in the top of it.
 	// It pauses and plays as the player does, by a click anywhere on it, and paused its line is drawn in the player's
-	// paused study look. Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
+	// paused study look, with the pause sign in its corner (playing, it shows no sign). Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
 	// its lines, to show them that look.
 	import { DEFAULT_THEME, parseLearnsub } from './learnsub';
 	import { DEFAULT_LIMITS, displayPlan as plan } from './pagination';
@@ -73,11 +74,11 @@
 <div class="stage">
 	<div class="film" style:background-image="url({poster})">
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
-		<div class="title">TANGE SAZEN: THE MILLION RYO POT · 1935</div>
 	</div>
-	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}><PlayerIcon name={paused ? 'pause' : 'play'} /></button>
+	<div class="title">TANGE SAZEN: THE MILLION RYO POT · 1935</div>
+	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}>{#if paused}<PlayerIcon name="pause" />{/if}</button>
 	<div class="text">
-		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="min(100cqh / 225, var(--demo-page) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
+		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="min(100cqh / 225, (var(--demo-page) - 2 * var(--demo-edge)) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
 	</div>
 </div>
 
@@ -90,24 +91,33 @@
 	}
 	.stage {
 		--demo-page: 100cqw;
+		--demo-edge: 16px; /* the frame's thickness: one line of the title */
 		position: relative;
 		width: 100%; /* stated, so the least height isn't carried over to the width by the ratio */
 		aspect-ratio: 4 / 1;
-		min-height: var(--screen-min-height); /* on a narrow screen: the film keeps this height, cropped at its sides */
+		min-height: calc(var(--screen-min-height) + 2 * var(--demo-edge)); /* on a narrow screen: the film keeps this height, cropped at its sides */
+	}
+	/* The frame, out to the page's edges (the page, body, is a container). */
+	.stage::before {
+		content: '';
+		position: absolute;
+		inset-block: 0;
+		inset-inline: calc(50% - 50cqw);
+		background: var(--player-frame);
 	}
 	.text {
 		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw); /* out to the page's edges, as the film is */
+		inset-block: var(--demo-edge);
+		inset-inline: calc(50% - 50cqw + var(--demo-edge)); /* in the frame, as the film is */
 		container-type: size;
 		pointer-events: none; /* a click goes through to the film */
 	}
 	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the screen's edges */
-	/* Out to the page's edges (the page, body, is a container). */
+	/* In the frame. */
 	.film {
 		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw);
+		inset-block: var(--demo-edge);
+		inset-inline: calc(50% - 50cqw + var(--demo-edge));
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
 		filter: brightness(0.6);
@@ -123,26 +133,27 @@
 		transition: opacity 0.6s;
 	}
 	video.shown { opacity: 1; }
-	/* All of the film, its sign (what it is doing: paused or playing) in the lower left corner, over the dimming. */
+	/* All of the film and its frame, the pause sign (when paused) in the film's lower left corner, over the dimming. */
 	.toggle {
 		position: absolute;
 		inset-block: 0;
 		inset-inline: calc(50% - 50cqw);
 		display: flex;
 		align-items: flex-end;
-		padding: 7px;
+		padding: calc(var(--demo-edge) + 7px);
 		border: 0;
 		background: none;
 		color: #ecebea; /* over the film, which is dark whatever the theme: the dark theme's ink */
 		cursor: pointer;
 		direction: ltr;
 	}
+	/* In the top of the frame. */
 	.title {
 		position: absolute;
-		top: 5px;
-		left: 7px;
-		font: 500 8px/1 var(--sans);
+		top: 0;
+		left: calc(50% - 50cqw + var(--demo-edge));
+		font: 500 8px/var(--demo-edge) var(--sans);
 		letter-spacing: 0.04em;
-		color: #000;
+		color: var(--player-dim);
 	}
 </style>
