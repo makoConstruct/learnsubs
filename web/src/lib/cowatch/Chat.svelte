@@ -385,16 +385,23 @@
 	.heads { display: flex; gap: 2px; margin: 6px 8px 0; }
 	.people { align-self: flex-start; margin: 0; padding: 2px 6px; font: 11px var(--sans); color: #9c918c; background: none; border: 0; border-radius: 4px; cursor: pointer; }
 	.people:hover, .people[aria-pressed=true] { color: #eeebe9; background: #ffffff10; }
-	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow-y: auto; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
-	.roster li { display: flex; align-items: center; min-height: 24px; }
+	/* No scrollbar either way: one would make the list taller, or push the play buttons in from the edge. */
+	.roster { list-style: none; margin: 0; padding: 2px 12px 8px; max-height: 50%; overflow: hidden auto; scrollbar-width: none; flex: 0 0 auto; font-size: 12.5px; border-bottom: 3px solid #ffffff10; }
+	.roster::-webkit-scrollbar, .roster .where::-webkit-scrollbar { display: none; }
+	/* A row never overflows: disc, a name cut short if long, what they're doing in all the room left (scrolled sideways
+	   within it when it doesn't fit), and the play button at the end edge. */
+	.roster li { display: flex; align-items: center; min-height: 24px; min-width: 0; }
+	.roster li:not(.hint) > :not(.where, .all, .name) { flex: none; }
+	.roster .name { flex: 0 1 auto; min-width: 0; max-width: 40%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-block: 4px; margin-block: -4px; }
+	.roster .t { white-space: nowrap; }
 	.roster.compact { display: flex; flex-wrap: wrap; gap: 2px; }
 	.ringed { position: relative; display: inline-grid; place-items: center; margin-inline-end: 4px; }
 	.ringed .who { margin: 0; }
 	.ring { position: absolute; width: 22px; height: 22px; fill: none; stroke-width: 1.5; stroke: #eeebe9; pointer-events: none; }
 	.ring .track { stroke: #ffffff26; }
 	.late .ring { stroke: #f0b26a; }
-	.roster .all { margin-inline-end: auto; font-weight: 600; }
-	.roster .where { margin-inline-start: auto; color: #9c918c; white-space: nowrap; font-variant-numeric: tabular-nums; }
+	.roster .all { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+	.roster .where { flex: 1 1 0; min-width: 0; overflow: auto hidden; scrollbar-width: none; text-align: end; padding-block: 4px; margin-block: -4px; color: #9c918c; white-space: nowrap; font-variant-numeric: tabular-nums; }
 	.roster .behind .where { color: #f0b26a; }
 	.ctl { display: grid; place-items: center; width: 28px; height: 28px; margin-inline-start: 8px; padding: 0; border: 0; border-radius: 4px; background: none; color: #eeebe9; cursor: pointer; }
 	.ctl svg, .hint svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
