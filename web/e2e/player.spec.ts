@@ -309,7 +309,7 @@ test('repeats a frame clipped by the end of the video', async ({ page }) => {
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });
 
-test('overlays fullscreen controls at the top without resizing the video', async ({ page }, testInfo) => {
+test('overlays fullscreen controls at the foot without resizing the video', async ({ page }, testInfo) => {
 	await openPlayer(page);
 	await seek(page, 3);
 	await page.getByRole('button', { name: 'Fullscreen', exact: true }).click();
@@ -322,7 +322,8 @@ test('overlays fullscreen controls at the top without resizing the video', async
 	const picture = await page.locator('.picture').boundingBox();
 	await page.mouse.move(200, 2);
 	await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toBeVisible();
-	expect((await page.locator('.controls').boundingBox())!.y).toBe(0);
+	const controls = (await page.locator('.controls').boundingBox())!;
+	expect(controls.y + controls.height).toBe(page.viewportSize()!.height);
 	expect(await page.locator('.picture').boundingBox()).toEqual(picture);
 	await page.screenshot({ path: testInfo.outputPath('fullscreen.png') });
 	await page.getByRole('button', { name: 'Exit fullscreen', exact: true }).click();
@@ -363,8 +364,9 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'hidden', { timeout: 5000 });
 	expect(Date.now() - moved).toBeGreaterThanOrEqual(450);
 	await expect(page.locator('media-container')).toHaveCSS('cursor', 'none');
-	// A pointer resting anywhere on the bar, including the seek strip at the screen edge, keeps it open.
-	await page.mouse.move(200, 1);
+	// A pointer resting anywhere on the bar, including its foot at the screen edge, keeps it open.
+	const bar = (await page.locator('.controls').boundingBox())!;
+	await page.mouse.move(200, bar.y + bar.height - 1);
 	await expect(page.locator('media-container')).not.toHaveCSS('cursor', 'none');
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
 	await page.waitForTimeout(1100);
@@ -375,7 +377,7 @@ test('hides fullscreen controls and cursor after half a second, while preserving
 	await expect(page.locator('media-time-slider media-slider-thumb')).toBeFocused();
 	await page.waitForTimeout(1100);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');
-	await page.mouse.move(200, 12);
+	await page.mouse.move(200, bar.y + 12); // on the timeline
 	await page.mouse.down();
 	await page.waitForTimeout(1100);
 	await expect(page.locator('.controls')).toHaveCSS('visibility', 'visible');

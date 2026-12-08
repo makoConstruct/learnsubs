@@ -610,6 +610,9 @@
 				<media-play-button bind:this={playButton} class="icon-button play" inert={locked} title={paused ? t('watch.player.play') : t('watch.player.pause')}>
 					<PlayerIcon name={paused ? 'play' : 'pause'} />
 				</media-play-button>
+				<button class="icon-button fullscreen" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
+					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
+				</button>
 				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft">
 					<PlayerIcon name="back" />
 				</button>
@@ -633,33 +636,31 @@
 					</select>
 					<PlayerIcon name="chevron" />
 				</div>
-				{#if side}
-					{#if chatOn && fullscreenActive}
-						<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label={t('watch.player.chatBeside')} aria-pressed={chatBeside} title={chatBeside ? t('watch.player.chatOver') : t('watch.player.chatShowBeside')}>
-							<PlayerIcon name="side" />
-						</button>
-					{/if}
-					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label={t('watch.player.chat')} aria-pressed={chatOn} title={chatOn ? t('watch.player.chatHide') : t('watch.player.chatShow')}>
-						<PlayerIcon name="chat" />
-					</button>
-				{/if}
 				{#if plain}
 					<button class="icon-button subtitle-toggle" type="button" onclick={() => subtitleDialog?.open()} aria-label={t('watch.subtitles')} title={t('watch.subtitles')} aria-haspopup="dialog"><PlayerIcon name="subtitles" /></button>
 				{/if}
 				<button class="icon-button report-flag" type="button" onclick={() => report({ category: sync ? 'together' : 'playback' })} aria-label={t('report.link')} title={t('report.link')}>
 					<PlayerIcon name="flag" />
 				</button>
+				<button class="icon-button" type="button" onclick={() => (advanced = !advanced)} aria-label={t('watch.player.advanced')} aria-pressed={advanced} title={t('watch.player.advanced')}>
+					<PlayerIcon name="advanced" />
+				</button>
+				{#if side}
+					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label={t('watch.player.chat')} aria-pressed={chatOn} title={chatOn ? t('watch.player.chatHide') : t('watch.player.chatShow')}>
+						<PlayerIcon name="chat" />
+					</button>
+				{/if}
+				<!-- The one control that only one way of showing the film has, last, so that nothing else moves between them:
+					Tight display windowed, and in fullscreen the chat over the picture or beside it. -->
 				{#if !fullscreenActive}
 					<button class="icon-button tight-toggle" type="button" onclick={() => (tight = !tight)} aria-label={t('watch.player.tight')} aria-pressed={tight} title={t('watch.player.tight')}>
 						<PlayerIcon name="tight" />
 					</button>
+				{:else if side && chatOn}
+					<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label={t('watch.player.chatBeside')} aria-pressed={chatBeside} title={chatBeside ? t('watch.player.chatOver') : t('watch.player.chatShowBeside')}>
+						<PlayerIcon name="side" />
+					</button>
 				{/if}
-				<button class="icon-button" type="button" onclick={() => (advanced = !advanced)} aria-label={t('watch.player.advanced')} aria-pressed={advanced} title={t('watch.player.advanced')}>
-					<PlayerIcon name="advanced" />
-				</button>
-				<button class="icon-button fullscreen" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
-					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
-				</button>
 			</div>
 		</div>
 		</div>
@@ -821,7 +822,7 @@
 	media-time-slider:hover media-slider-thumb, media-time-slider:focus-within media-slider-thumb,
 	media-volume-slider:hover media-slider-thumb, media-volume-slider:focus-within media-slider-thumb { opacity: 1; }
 	/* The time under the pointer on the timeline, and a picture of the film there: above the timeline, over the foot of
-	   the picture; where the controls are at the screen's top, under them. */
+	   the picture. */
 	.scrub-preview { bottom: calc(100% + 4px); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 6px; background: #1b1614; box-shadow: 0 2px 12px #0009; font: 12px var(--sans); font-variant-numeric: tabular-nums; color: #eae5e3; visibility: hidden; }
 	.scrub-preview.scrubbing { visibility: visible; }
 	.scrub-preview.pictured:not(.in-picture) { padding: 4px 4px 3px; }
@@ -830,7 +831,6 @@
 	/* ... or over the film, covering its subtitles, which are of where it plays. */
 	.scrub-picture { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; visibility: hidden; }
 	.scrub-picture.shown { visibility: visible; }
-	.learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { bottom: auto; top: calc(100% + var(--bar) + 4px); }
 	.loop-range { position: absolute; top: 0; height: 100%; background: color-mix(in srgb, var(--hl) 25%, transparent); border-inline: 2px solid var(--hl); pointer-events: none; box-sizing: border-box; }
 	.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 	:global(.learn-player :focus-visible) { outline: 2px solid var(--hl); outline-offset: 1px; }
@@ -840,8 +840,10 @@
 	.learn-player.expanded { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 1000; }
 	.learn-player:fullscreen .stage, .learn-player.expanded .stage { flex: 1; position: relative; }
 	.learn-player:fullscreen .viewport, .learn-player.expanded .viewport { flex: 1; aspect-ratio: auto; }
-	.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 64px; }
-	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--player-controls) 95%, transparent); }
+	/* In fullscreen the controls are where they are windowed, at the picture's foot, over it: the subtitles under them
+	   take no pointer events, and the controls hide when the pointer is still. The chat over the picture stops above them. */
+	.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { bottom: var(--controls-h); }
+	.learn-player:fullscreen .controls, .learn-player.expanded .controls { position: absolute; bottom: 0; left: 0; right: 0; z-index: 2; background: color-mix(in srgb, var(--player-controls) 95%, transparent); }
 	.controls-hidden .controls { visibility: hidden; pointer-events: none; }
 	/* Hidden, play still works where it is; and after a touch nothing else does, so that a touch only brings them back. */
 	.controls-hidden .controls .play { visibility: visible; opacity: 0; pointer-events: auto; }
@@ -852,25 +854,17 @@
 		.icon-button:not(:disabled):hover, select:hover { background: #ffffff0e; color: #fff; }
 		.icon-button[aria-pressed="true"]:hover { color: var(--hl); background: color-mix(in srgb, var(--hl) 15%, transparent); }
 	}
-	/* On a phone: the icons a size up, play and fullscreen together at the row's start, and the timeline under them at the
-	   foot, in fullscreen too. Where the row is too long, the icons close up before it takes a second line. */
+	/* On a phone: the icons a size up. Where the row is too long, they close up before it takes a second line. */
 	@media (max-width: 700px), (pointer: coarse) and (max-height: 500px) {
 		.learn-player { --bar: 52px; --seek: 26px; }
-		.controls { display: flex; flex-direction: column; }
-		.seek-slider { order: 1; }
 		.control-row { flex-wrap: wrap; padding: 0 4px; }
 		.icon-button { flex: 1 1 32px; width: auto; max-width: 44px; } /* wrapping goes by the basis: they grow up to 44 px */
 		.spacer { flex-grow: .01; }
 		.icon-button :global(svg) { width: 24px; height: 24px; }
-		.play { order: -2; }
-		.fullscreen { order: -1; }
 		media-volume-slider { display: none; }
 		.clock { margin-left: 4px; }
 		select { min-width: 48px; padding-left: 6px; }
 		.duration { display: none; }
-		.scrub-preview, .learn-player:fullscreen .scrub-preview, .learn-player.expanded .scrub-preview { top: auto; bottom: calc(100% + var(--bar) + 4px); }
-		.learn-player:fullscreen .controls, .learn-player.expanded .controls { top: auto; bottom: 0; }
-		.learn-player:fullscreen .side.over, .learn-player.expanded .side.over { top: 0; bottom: var(--controls-h); }
 	}
 	@media (hover: none) {
 		media-slider-thumb { opacity: 1; }
