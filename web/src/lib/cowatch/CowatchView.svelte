@@ -169,7 +169,7 @@
 						{@const meta = s.local?.meta ?? s.meta!}
 						<Player file={s.local?.file ?? null} src={s.local ? undefined : s.src!} name={film.title} learnsub={meta.kind === 'plain' ? null : meta.learnsub} lang={meta.kind === 'plain' ? '' : meta.lang}
 							subtitles={meta.kind === 'plain' ? meta.subtitles : []} subtitleKey={film.fp} audioTrack={meta.kind === 'plain' ? meta.audioTrack : undefined} sync={s} held={s.local ? null : s.held}>
-							{#snippet side(over: boolean)}<Chat session={s} overlay={over} map={!over} />{/snippet}
+							{#snippet side(over: boolean, fixed: boolean)}<Chat session={s} overlay={over} map={!over} {fixed} />{/snippet}
 							{#snippet overlay()}<Overlay session={s} />{@render prompt()}{/snippet}
 						</Player>
 					{/key}

@@ -23,8 +23,9 @@
 	// dimmer, what controllers did to playback (state.ts timeline): an icon of it, who, and where in the film it put
 	// everyone (or the speed it set); a drag along the bar shows as one. Beside the telemetry toggle,
 	// "network map" opens the swarm map under the player (map-open.svelte.ts); `map`: there is one to open, so not
-	// without a player or over the picture.
-	let { session, overlay = false, map = false }: { session: Session; overlay?: boolean; map?: boolean } = $props();
+	// without a player or over the picture. `fixed`: in a player filling the screen, which the page can't scroll to keep
+	// the input in view.
+	let { session, overlay = false, map = false, fixed = false }: { session: Session; overlay?: boolean; map?: boolean; fixed?: boolean } = $props();
 
 	const kept = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 	const keep = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
@@ -156,6 +157,29 @@
 		});
 	});
 
+	// Fixed, the input stays above an on-screen keyboard: the log gives up its foot to make room, so its newest messages
+	// move up above the input, and once it has none left to give, the input floats up over what's above it.
+	let shrink = $state(0), float = $state(0);
+	$effect(() => {
+		const view = window.visualViewport;
+		if (!fixed || !view) { shrink = float = 0; return; }
+		let frame = 0;
+		const measure = () => {
+			frame = 0;
+			const covered = Math.max(0, Math.round(section.getBoundingClientRect().bottom - (view.offsetTop + view.height)));
+			const room = log.clientHeight + shrink; // the log's height with nothing given up
+			shrink = Math.min(covered, room);
+			float = covered - shrink;
+		};
+		const soon = () => { frame ||= requestAnimationFrame(measure); };
+		// What's around the log changing (a notice, the roster) changes what it has to give.
+		const sized = new ResizeObserver(soon);
+		sized.observe(log);
+		view.addEventListener('resize', soon);
+		view.addEventListener('scroll', soon);
+		return () => { cancelAnimationFrame(frame); sized.disconnect(); view.removeEventListener('resize', soon); view.removeEventListener('scroll', soon); };
+	});
+
 	function send(e: SubmitEvent) {
 		e.preventDefault();
 		const body = text;
@@ -233,7 +257,7 @@
 	</span>
 {/snippet}
 
-<section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section}>
+<section class="chat" class:overlay aria-label={t('cowatch.chat.label')} bind:this={section} style:padding-bottom={shrink ? `${shrink}px` : undefined}>
 	<div class="heads">
 		<button class="people" type="button" aria-expanded={people !== 'hidden'} onclick={() => (people = PEOPLE[(PEOPLE.indexOf(people) + 1) % PEOPLE.length])}>
 			{t('cowatch.chat.here', { count: peers.length })} <span aria-hidden="true">{people === 'hidden' ? '▾' : '▴'}</span>
@@ -322,7 +346,7 @@
 		{#if !msgs.length}<p class="empty">{t('cowatch.chat.empty')}</p>{/if}
 	</div>
 	{#if session.notice}<p class="notice" role="status">{session.notice}</p>{/if}
-	<form onsubmit={send}>
+	<form onsubmit={send} class:floating={float > 0} style:transform={float ? `translateY(${-float}px)` : undefined}>
 		<!-- A one-line textarea, not an input: mobile browsers put their autofill bar (keys, cards) over the keyboard for
 			inputs whatever autocomplete says, and leave textareas alone. Enter still sends. -->
 		<textarea bind:value={text} rows="1" maxlength="500" placeholder={t('cowatch.chat.placeholder')} aria-label={t('cowatch.chat.message')}
@@ -384,6 +408,8 @@
 	.hint button:hover { color: #eeebe9; }
 	.notice { margin: 0; padding: 6px 12px; font-size: 12.5px; color: #f0b26a; }
 	form { padding: 8px 12px 10px; }
+	form.floating { position: relative; z-index: 3; }
+	form.floating textarea { background: #1c1917; } /* solid: whatever it floats over doesn't show through */
 	textarea { display: block; width: 100%; font: inherit; color: inherit; background: #ffffff0d; border: 0; border-radius: 6px; padding: 8px 10px; resize: none; overflow: hidden; white-space: nowrap; }
 	textarea:focus { outline: 2px solid #ffffff40; }
 	/* Over the picture: a hard 1 px outline from eight unblurred shadows, keeping letters crisp, and a soft shadow behind

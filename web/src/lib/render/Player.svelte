@@ -8,6 +8,8 @@
 	import { pausedPlan, playingPlan, studyView } from './study-view';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { innerHeight, innerWidth } from 'svelte/reactivity/window';
 	import '@videojs/html/video/player';
 	import '@videojs/html/ui/container';
 	import '@videojs/html/ui/play-button';
@@ -58,14 +60,14 @@
 
 	// `src` plays a URL instead of a local file (a cowatching guest's stream), called `name` (the film's title); `sync`
 	// makes the video follow a cowatching session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in
-	// fullscreen, over it. `held`: what is here of a film played from `src`, for
+	// fullscreen, over it; told whether it is over the picture and whether the player fills the screen. `held`: what is here of a film played from `src`, for
 	// pictures of it on the timeline (scrub-preview.ts).
 	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, held = null, onready }: {
 		file: File | null; src?: string; name?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		held?: HeldFilm | null;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
 		sync?: { bind(video: HTMLVideoElement): () => void; canControl: boolean; shared?(): Shared | undefined } | null;
-		side?: Snippet<[boolean]>; overlay?: Snippet; actions?: Snippet;
+		side?: Snippet<[boolean, boolean]>; overlay?: Snippet; actions?: Snippet;
 		/** what the film is played from (its audio track, the learnsub's source), drawn at the end of the lines' row */
 		source?: Snippet;
 		/** the lesser links about the film (reporting a problem, adding to it), in a row under the actions */
@@ -98,7 +100,6 @@
 	const keep = (key: string, value: object) => { try { localStorage.setItem(`plain-subs:${key}`, JSON.stringify(value)); } catch { /* private window */ } };
 	let subtitleDialog = $state<SubtitleDialog>();
 	let subtitleMenuOpen = $state(false);
-	const controlsHidden = $derived(fullscreenActive && !subtitleMenuOpen && !fullscreenUi.visible);
 	let selectedSubtitle = $state<number | null>(null), subtitlesVisible = $state(true);
 	const subtitleTrack = $derived(subtitles.find((t) => t.number === selectedSubtitle && t.supported));
 	$effect(() => {
@@ -346,7 +347,23 @@
 	const chatPrefs = (() => { try { return JSON.parse(localStorage.getItem('cowatch-chat') ?? '{}'); } catch { return {}; } })();
 	let chatOn = $state(chatPrefs.on ?? true), chatBeside = $state(chatPrefs.beside ?? false), chatWidth = $state(chatPrefs.width ?? 320);
 	$effect(() => { try { localStorage.setItem('cowatch-chat', JSON.stringify({ on: chatOn, beside: chatBeside, width: chatWidth })); } catch { /* private window */ } });
-	const chatOverlay = $derived(fullscreenActive && !chatBeside);
+	// In a window at least 1.65 times as tall as it's wide (a phone held upright), the chat goes under the film: the film
+	// at the top, the chat under it, its input, then the controls. In fullscreen, only where the film at full width
+	// leaves the chat CHAT_ROOM px; a taller film has the chat over it, as on its side. A keyboard that shrinks the window
+	// while the chat is typed in doesn't change that; turning the phone on its side does.
+	const CHAT_ROOM = 200;
+	const upright = new MediaQuery('(max-aspect-ratio: 100/165)');
+	const portrait = new MediaQuery('(orientation: portrait)');
+	let typing = $state(false), stacked = $state(false);
+	$effect(() => {
+		const roomy = !fullscreenActive || (innerHeight.current ?? 0) - (innerWidth.current ?? 0) / ar - controlsHeight >= CHAT_ROOM;
+		const s = !!side && chatOn && upright.current && roomy;
+		if (s || !typing || !portrait.current) stacked = s;
+	});
+	const chatOverlay = $derived(fullscreenActive && !chatBeside && !stacked);
+	// Stacked, the controls are under the chat, not over the picture, and stay.
+	const autoHide = $derived(fullscreenActive && !subtitleMenuOpen && !stacked);
+	const controlsHidden = $derived(autoHide && !fullscreenUi.visible);
 	function dragChat(e: PointerEvent) {
 		const handle = e.currentTarget as HTMLElement;
 		handle.setPointerCapture(e.pointerId);
@@ -385,7 +402,7 @@
 		};
 	});
 	$effect(() => {
-		if (fullscreenActive && !subtitleMenuOpen) return fullscreenActivity(box, controls, playButton, (state) => fullscreenUi = state);
+		if (autoHide) return fullscreenActivity(box, controls, playButton, (state) => fullscreenUi = state);
 	});
 
 	// On a phone, the first time a page shows the player it scrolls to just under the compact header: the title and
@@ -569,8 +586,8 @@
 </script>
 
 <video-player bind:this={player}>
-	<media-container bind:this={box} class="learn-player" class:expanded class:tight class:controls-hidden={controlsHidden} class:touch-hidden={controlsHidden && fullscreenUi.touch} class:cursor-hidden={fullscreenActive && !subtitleMenuOpen && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}; --controls-h:{controlsHeight}px">
-		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay}>
+	<media-container bind:this={box} class="learn-player" class:expanded class:tight class:controls-hidden={controlsHidden} class:touch-hidden={controlsHidden && fullscreenUi.touch} class:cursor-hidden={autoHide && fullscreenUi.cursorHidden} role="group" aria-label={t('watch.player.label')} style="--ar:{ar}; --controls-h:{controlsHeight}px">
+		<div class="stage" class:with-side={side && chatOn} class:side-over={chatOverlay} class:stacked>
 		<div class="main">
 		<div class="viewport">
 			<div class="picture" bind:this={filmBox}>
@@ -656,7 +673,7 @@
 					<button class="icon-button tight-toggle" type="button" onclick={() => (tight = !tight)} aria-label={t('watch.player.tight')} aria-pressed={tight} title={t('watch.player.tight')}>
 						<PlayerIcon name="tight" />
 					</button>
-				{:else if side && chatOn}
+				{:else if side && chatOn && !stacked}
 					<button class="icon-button" type="button" onclick={() => (chatBeside = !chatBeside)} aria-label={t('watch.player.chatBeside')} aria-pressed={chatBeside} title={chatBeside ? t('watch.player.chatOver') : t('watch.player.chatShowBeside')}>
 						<PlayerIcon name="side" />
 					</button>
@@ -665,10 +682,10 @@
 		</div>
 		</div>
 		{#if side && chatOn}
-			<div class="side" bind:this={sideBox} class:over={chatOverlay} style:--chat-w="{chatWidth}px">
+			<div class="side" bind:this={sideBox} class:over={chatOverlay} style:--chat-w="{chatWidth}px" onfocusin={(e) => (typing = e.target instanceof HTMLTextAreaElement)} onfocusout={() => (typing = false)}>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions: a splitter, moved with the arrow keys -->
 				<div class="grip" role="separator" aria-orientation="vertical" aria-label={t('watch.player.chatWidth')} aria-valuenow={chatWidth} tabindex="0" onpointerdown={dragChat} onkeydown={chatKey}></div>
-				{@render side(chatOverlay)}
+				{@render side(chatOverlay, fullscreenActive)}
 			</div>
 		{/if}
 		</div>
@@ -866,6 +883,15 @@
 		select { min-width: 48px; padding-left: 6px; }
 		.duration { display: none; }
 	}
+	/* Stacked (a window held upright): the film, the chat, then the controls, in a column; in fullscreen the chat takes
+	   what the film leaves. */
+	.stage.stacked { flex-direction: column; }
+	.stage.stacked .main { display: contents; }
+	.learn-player .stage.stacked .viewport { order: 0; flex: none; height: auto; aspect-ratio: var(--ar); }
+	.stage.stacked .side { order: 1; flex-basis: 260px; max-width: none; }
+	.learn-player:is(:fullscreen, .expanded) .stage.stacked .side { flex: 1 1 0; }
+	.stage.stacked .grip { display: none; }
+	.learn-player .stage.stacked .controls { order: 2; position: relative; }
 	@media (hover: none) {
 		media-slider-thumb { opacity: 1; }
 	}
