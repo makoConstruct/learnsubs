@@ -772,3 +772,28 @@ test('the .ass download is the same with Advanced view off and on, playing and p
 	expect(await download()).toBe(ass);
 	await page.getByRole('button', { name: 'Pause', exact: true }).click();
 });
+
+test('Subtitle hold, off unless turned on, draws lines into empty time around them and repeats the held line by its own time', async ({ page }, testInfo) => {
+	await openPlayer(page);
+	const hold = page.getByRole('button', { name: 'Subtitle hold', exact: true });
+	const layer = page.locator('.subs-layer');
+	const repeat = page.getByRole('button', { name: 'Repeat subtitle', exact: true });
+	await expect(hold).toHaveAttribute('aria-pressed', 'false');
+	// The lines are 2–5 s and 7–10 s: a 2 s gap, 1 s of it to the second line's advance and 1 s to the first's hold.
+	await seek(page, 5.5);
+	await expect(layer).not.toContainText('Hello');
+	await expect(repeat).toBeDisabled();
+	await hold.click();
+	await expect(hold).toHaveAttribute('aria-pressed', 'true');
+	expect(await page.evaluate(() => localStorage.getItem('player-hold'))).toBe('1');
+	await expect(layer).toContainText('Hello');
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('hold-5.5s.png') });
+	await seek(page, 6.5);
+	await expect(layer).toContainText('Thanks');
+	await expect(layer).not.toContainText('Hello');
+	await seek(page, 1.2);
+	await expect(layer).toContainText('Hello');
+	await seek(page, 5.5);
+	await repeat.click();
+	await expect(page.getByRole('status')).toHaveText('Repeating 2.00–5.00 s');
+});

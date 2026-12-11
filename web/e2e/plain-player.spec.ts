@@ -611,3 +611,16 @@ test('the subtitle size scales plain subtitles', async ({ page }, testInfo) => {
 	await expect.poll(size).toBeCloseTo(before * 2, 1);
 	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('plain-200.png') });
 });
+
+test('Subtitle hold draws plain subtitles into empty time around them', async ({ page }) => {
+	await learning(page, 'ja');
+	await open(page);
+	const subtitles = page.locator('.plain-subtitles');
+	// Dialogue at 2–5 s and 7–10 s: with the hold, the first stays to 6 s and the second comes up at 6 s.
+	await seek(page, 5.5);
+	await expect(subtitles).toHaveText('');
+	await page.getByRole('button', { name: 'Subtitle hold', exact: true }).click();
+	await expect(subtitles).toHaveText('Hello there');
+	await seek(page, 6.5);
+	await expect(subtitles).toHaveText('Next sentence');
+});

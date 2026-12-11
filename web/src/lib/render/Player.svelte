@@ -4,7 +4,8 @@
 
 <script lang="ts">
 	import { displayPlan as plan } from './pagination';
-	import { still, translationOnly } from './plan';
+	import { still, translationOnly, type Block } from './plan';
+	import { held as heldRanges, HOLD_BEFORE, HOLD_AFTER } from './hold';
 	import { pausedPlan, playingPlan, studyView } from './study-view';
 	// Video.js owns media controls; Learnsubs owns subtitle display and learning modes.
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
@@ -203,6 +204,11 @@
 	// Advanced view (off unless turned on): the study look while playing too. Kept in this browser.
 	let advanced = $state((() => { try { return localStorage.getItem('player-advanced') === '1'; } catch { return false; } })());
 	$effect(() => { try { localStorage.setItem('player-advanced', advanced ? '1' : '0'); } catch { /* private window */ } });
+	// Subtitle hold (hold.ts): lines drawn up to 1 s early and 3 s late into empty screen time. Only what is drawn is
+	// held; the lines' own times still drive navigation, repeat and the download.
+	let hold = $state((() => { try { return localStorage.getItem('player-hold') === '1'; } catch { return false; } })());
+	$effect(() => { try { localStorage.setItem('player-hold', hold ? '1' : '0'); } catch { /* private window */ } });
+	const holding = (bs: Block[]) => hold ? heldRanges(bs.map((b) => ({ start: b.t0, end: b.t1 }))).map((r, k) => ({ ...bs[k], t0: r.start, t1: r.end })) : bs;
 	// The study look (study-view.ts) while paused or with Advanced view. `blocks` are what the film is played, navigated and
 	// repeated by; paused without Advanced view, the same pages are drawn with room for their glosses (`pausedBlocks`,
 	// planned only when drawn). The `.ass` download is made from `th`, without them.
@@ -221,7 +227,23 @@
 	// These are the renderer's complete display intervals, not speech/word or raw cue timings.
 	// The bottom translation drives navigation, repeat and the single-track ASS download.
 	let frames = $derived(plain ? (subtitleTrack?.cues ?? []).map((c) => ({ start: c.start / 1000, end: c.end / 1000 })) : blocks.map((b) => ({ start: b.t0, end: b.t1 })));
-	let selected = $derived(currentCue(frames, time));
+	// While a line is held past its own time, it is the line repeated, over its own time.
+	const heldBlocks = $derived(holding(shownBlocks)), heldTop = $derived(holding(topBlocks));
+	const heldFrames = $derived(hold ? heldRanges(frames) : frames);
+	const lineAt = (at: number) => currentCue(frames, at) ?? (hold ? heldLine(at) : null);
+	let selected = $derived(lineAt(time));
+	function heldLine(at: number) {
+		let line: CueRange | null = null;
+		for (let k = 0; k < frames.length; k++)
+			if (heldFrames[k].start <= at && at < heldFrames[k].end && (!line || frames[k].start > line.start)) line = frames[k];
+		return line;
+	}
+	const plainCues = $derived.by(() => {
+		const cues = subtitleTrack?.cues ?? [];
+		if (!hold) return cues;
+		const shown = heldRanges(cues, HOLD_BEFORE * 1000, HOLD_AFTER * 1000);
+		return cues.map((c, k) => ({ ...c, ...shown[k] }));
+	});
 	let repeatRange = $derived(selected && mediaRange(selected, safeOffset, duration));
 	let loopRange = $derived(loop && mediaRange(loop, safeOffset, duration));
 	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
@@ -495,7 +517,7 @@
 	}
 	function toggleLoop() {
 		if (loop) { loop = null; return; }
-		const frame = currentCue(frames, video.currentTime + safeOffset);
+		const frame = lineAt(video.currentTime + safeOffset);
 		if (frame && mediaRange(frame, safeOffset, duration)) {
 			loop = frame;
 			void player.store.play().catch((e: unknown) => { error = t('watch.player.cantPlayNow', { reason: errorText(e) }); });
@@ -596,10 +618,10 @@
 					onerror={() => { if (selectedAudio == null) error = t('watch.player.cantPlay', { name }); }}
 					ontimeupdate={updateTime} onseeking={onSeeking} onended={() => loopRange && restartLoop()}></video>
 				{#if plain}
-					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each subtitleTrack?.cues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) ?? [] as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
+					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each plainCues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
-					<Subtitles blocks={shownBlocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} study={view.study} stilled={view.stilled} bind:reach={bottomReach} />
-					{#if dual}<Subtitles blocks={topBlocks} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" study={view.study} stilled={view.stilled} bind:reach={topReach} />{/if}
+					<Subtitles blocks={heldBlocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} study={view.study} stilled={view.stilled} bind:reach={bottomReach} />
+					{#if dual}<Subtitles blocks={heldTop} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" study={view.study} stilled={view.stilled} bind:reach={topReach} />{/if}
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
@@ -661,6 +683,9 @@
 				</button>
 				<button class="icon-button" type="button" onclick={() => (advanced = !advanced)} aria-label={t('watch.player.advanced')} aria-pressed={advanced} title={t('watch.player.advanced')}>
 					<PlayerIcon name="advanced" />
+				</button>
+				<button class="icon-button" type="button" onclick={() => (hold = !hold)} aria-label={t('watch.player.hold')} aria-pressed={hold} title={t('watch.player.hold')}>
+					<PlayerIcon name="hold" />
 				</button>
 				{#if side}
 					<button class="icon-button chat-toggle" type="button" onclick={() => (chatOn = !chatOn)} aria-label={t('watch.player.chat')} aria-pressed={chatOn} title={chatOn ? t('watch.player.chatHide') : t('watch.player.chatShow')}>
