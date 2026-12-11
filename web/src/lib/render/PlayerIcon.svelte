@@ -16,7 +16,7 @@
 		flag: 'M5 21V4m0 0h11l-2 4 2 4H5',
 		tight: 'M3 9h18v6H3ZM12 2v4m-2-2 2 2 2-2M12 22v-4m-2 2 2-2 2 2',
 		advanced: 'M7 16 12 4l5 12M9 11.5h6M5 20h14',
-		hold: 'M3 9h10M3 13h7M15 5v14M15 12h6M21 9v6'
+		hold: 'M3 12h13m-4-4 4 4-4 4M20 5v14'
 	};
 </script>
 
