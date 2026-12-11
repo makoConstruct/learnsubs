@@ -24,6 +24,10 @@ describe('held', () => {
 	it('works in any unit', () => {
 		expect(held(r([2000, 3000]), 1000, 3000)).toEqual(r([1000, 6000]));
 	});
+	it('leaves lines of no length as they are, and out of the gaps', () => {
+		expect(held(r([2, 5], [5, 5], [9, 10]))).toEqual(r([1, 8], [5, 5], [8, 13]));
+		expect(held(r([2, 5], [7, 7], [9, 10]))).toEqual(r([1, 8], [7, 7], [8, 13]));
+	});
 	it('takes no lines', () => {
 		expect(held([])).toEqual([]);
 	});
