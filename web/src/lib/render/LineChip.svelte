@@ -55,6 +55,11 @@
 	.chip > :global(label) :global(select ~ svg) { position: absolute; inset-inline-end: 9px; width: 12px; height: 12px; pointer-events: none; color: var(--dim); }
 	.chip > :global(label) > :global(svg:first-child) { width: 18px; height: 18px; }
 	.chip > :global(label:has(select:focus-visible)) { outline: 2px solid var(--ink); outline-offset: -2px; }
+	/* Its list is drawn by the page where the browser allows (app.css), the chip's chevron standing for the browser's. */
+	@supports (appearance: base-select) {
+		.chip > :global(label) :global(select), .step select { appearance: base-select; }
+		.chip > :global(label) :global(select)::picker-icon, .step select::picker-icon { display: none; }
+	}
 	/* A place nothing is shown in. */
 	.chip > :global(button[aria-pressed="false"]) { color: var(--dim); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--soft) 6px 12px); }
 	.chip > .step { gap: 0; padding: 0; font: 12px var(--sans); font-variant-numeric: tabular-nums; }

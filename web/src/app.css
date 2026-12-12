@@ -9,14 +9,16 @@ principles
 - focus ring should be nicely rounded, and --dim
 
 colour meanings
-- --acc: work in progress (the spinner, the bar of the stage that is running)
+- --acc: the highlight (text the viewer selects, the option a list is on) and work in progress (the spinner, the bar of the
+  stage that is running)
 - --warn: a warning in the log
 */
 :root{
   --bg:hsl(44.5 2.9% 91.4%); --ink:hsl(0 4.6% 6.7%); --dim:hsl(26 7.2% 35.3%); --rule:#dcdcdc; --sep:hsl(30 4% 64.6%); --soft:hsl(32 0% 88.4%); --head-pattern-color:hsl(27.5 21.3% 79.5%);
-  --acc:#8fb0ff; --warn:#a3360f; --caution:hsl(30.2 90.5% 43.8%);
+  --acc:hsl(4.5 69.4% 61.4%); --warn:#a3360f; --caution:hsl(30.2 90.5% 43.8%);
   --head-bg:hsl(31 11.5% 87.2%); --head-pad-top:26px; --head-pad-bottom:19px;
-  --head-pattern-scale:0.66;
+  --langs-mix:0%; /* behind the home page's languages: this much of --head-bg in --bg */
+  --head-pattern-scale:0.58;
   /* Marks (src/lib/cowatch/Disc.svelte): how much of one's width, along where it faces, is its colour; its colour's OKLCH
      lightness and chroma (past sRGB at some hues, which browsers bring back in); its shade's, at full strength, and how
      much of the text colour it is at none; within how many degrees of a compass direction it holds
@@ -26,9 +28,10 @@ colour meanings
   /* The mark's knobs (src/lib/cowatch/Knob.svelte): their size, the space between them and between them and the mark, and the length of the dash at their value; how far a bounded one turns from end to end (degrees); how far
      from its centre a drag must go before it turns; how many degrees of drag turn the hue knob one; the tap's slider. */
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
-  --screen:#000000; --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
+  --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
-  --screen-min-height:120px; --screen-margin-bottom:23px; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, and how much of the row the aside beside its paragraphs takes */
+  --screen-min-height:120px; --screen-margin-bottom:23px; --screen-fade-top:113px; --screen-fade-bottom:143px; --screen-fade-top-opacity:0.54; --screen-fade-bottom-opacity:1; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, how far its top and bottom fade into the page and how opaque each fade gets at the edge, and how much of the row the aside beside its paragraphs takes */
+  --home-actions-after:63px; /* the home page: the space between its buttons and the heading under them */
   --line:6px;
   --thick-line:7px;
   --sans:"IBM Plex Sans",system-ui,sans-serif;
@@ -39,14 +42,14 @@ colour meanings
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
+  :root:not([data-theme="light"]){color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b}
 }
-:root[data-theme="dark"]{color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:#201e1d;--acc:#8fb0ff;--warn:#f0a07a;--caution:#d5700b}
+:root[data-theme="dark"]{color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b}
 /* A mark's coloured part (Disc.svelte): its disc, cut straight across --mark-coloured of the way back from where it faces. */
 .mark-coloured{clip-path:inset(0 0 0 calc((1 - var(--mark-coloured)) * 100%))}
 
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-padding-top:var(--head-compact,84px)} /* the fixed header's compact height, once measured */
+html{-webkit-text-size-adjust:100%}
 body{margin:0;container-type:inline-size;background:var(--bg);color:var(--ink);font:var(--text-size)/1.55 var(--sans);display:flex;flex-direction:column;min-height:100dvh} /* main grows, so a short page's footer sits at the bottom of the screen */
 main.wrap{flex:1 0 auto;width:100%;padding-top:var(--head-pad-bottom)} /* the header's gap below the logotype, mirrored above the page */
 main.wrap:has(> .langs:first-child){padding-top:0} /* the home page's language list keeps its own space above it */
@@ -64,6 +67,17 @@ input[type=checkbox]:focus-visible{outline:none}
 label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
 [hidden]{display:none!important}
 :focus-visible{outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
+/* The highlight (--acc): selected text, and the option a select's list is on. The list is the system's, in its colours,
+   except where the browser lets the page draw it (Chromium's base-select). :where() keeps this under any select's own
+   look: one with appearance:none (the player's, which open a dark list of their own) keeps the system's list. */
+::selection{background:color-mix(in srgb,var(--acc) 40%,transparent)} /* see-through, so it tints whatever it is over, and the text keeps its own colour */
+@supports (appearance: base-select){
+  :where(select),:where(select)::picker(select){appearance:base-select}
+  :where(select)::picker(select){margin-block:4px;padding:4px;border:0;background:var(--soft);color:var(--ink);box-shadow:0 6px 24px #0003}
+  :where(select) option{padding:6px 10px}
+  :where(select) option:is(:hover,:focus-visible){background:var(--acc);outline:none}
+  :where(select) hr{margin:4px 0;border:0;height:3px;background:var(--bg)}
+}
 
 /* layout: a page-wide frame; text never wider than 700px; an optional aside to the right */
 .wrap{max-width:1120px;margin:0 auto;padding-inline:16px}
@@ -76,34 +90,23 @@ label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--
 .aside h3{color:var(--dim)}
 .section{margin-top:64px}
 
-/* header: a bar stuck to the top over in-flow space (the header's margin). At the top of the page the bar is tall and
-   shows the two-line logotype large; once scrolled it compacts. The space keeps its tall height, so compacting never
-   shifts the page. On a phone the reach, pattern above the header, lets the header be pulled down within a thumb's
-   reach; a page opens scrolled past it (+layout.svelte). */
-.head-reach{display:none}
-@media (max-width:700px) and (pointer:coarse){
-  body{min-height:calc(100dvh + 100svh)} /* a short page still scrolls past it */
-  .head-reach{display:block;position:relative;flex:none;height:max(0px,calc(100svh - 60px - var(--head-h)));background:var(--head-bg)}
-}
-.site-head{position:sticky;top:0;z-index:50;height:0;margin-bottom:var(--head-h,190px)}
-.site-head .bar{position:absolute;top:0;left:0;right:0;background:var(--head-bg); /*border-bottom:var(--thick-line) solid var(--soft);*/padding-top:env(safe-area-inset-top,0px)}
-.site-head .bar .wrap{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;padding-block:var(--head-pad-top) var(--head-pad-bottom);transition:padding .28s ease}
-.brand{display:flex;flex-direction:column;text-decoration:none;font-size:clamp(34px,5.6vw,var(--brand-size));line-height:.92;letter-spacing:var(--brand-tracking);font-weight:var(--brand-weight);transition:font-size .28s ease,letter-spacing .28s ease}
-.site-head.compact .bar .wrap{padding-block:10px}
-.site-head.compact .brand{font-size:17px;letter-spacing:-.01em}
+/* header: at the top of the page, scrolling away with it (no page is long enough to need it kept in view). The home
+   page's is tall, its two-line logotype large; every other page's is slim. */
+.site-head .bar{position:relative;background:var(--head-bg);padding-top:env(safe-area-inset-top,0px)}
+.site-head .bar .wrap{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;padding-block:10px}
+.site-head.full .bar .wrap{padding-block:var(--head-pad-top) var(--head-pad-bottom)}
+.brand{display:flex;flex-direction:column;text-decoration:none;font-size:17px;line-height:.92;letter-spacing:-.01em;font-weight:var(--brand-weight)}
+.site-head.full .brand{font-size:clamp(34px,5.6vw,var(--brand-size));letter-spacing:var(--brand-tracking)}
 .site-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;font-size:14.5px}
 .site-nav a:not(.btn){text-decoration:none}
 .site-nav a:not(.btn):hover,.site-nav a:not(.btn)[aria-current=page]{text-decoration:underline;text-decoration-thickness:var(--line);text-decoration-color:var(--ink)}
-@media (prefers-reduced-motion: reduce){.site-head .bar .wrap,.brand{transition:none}}
 .site-foot{margin-top:10px}
 .site-foot .wrap{padding-block:0 10px;font-size:13.5px;color:var(--dim);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
 .site-foot .wrap::before{content:"";flex-basis:100%;border-top:var(--line) solid var(--soft);}
 
 /* With the player: keep navigation, give the film the width and height instead of the masthead. */
 body:has(video-player){--player-head:calc(64px + env(safe-area-inset-top,0px))}
-body:has(video-player) .site-head{margin-bottom:var(--player-head)}
-body:has(video-player) .site-head .bar .wrap{height:var(--player-head);padding-block:10px;align-items:center;flex-wrap:nowrap;transition:none}
-body:has(video-player) .site-head .brand{font-size:17px;letter-spacing:-.01em;transition:none}
+body:has(video-player) .site-head .bar .wrap{height:var(--player-head);align-items:center;flex-wrap:nowrap}
 main.wrap:has(video-player){max-width:none;padding-top:0}
 main:has(video-player) .mast{display:none}
 @media (max-width:700px){body:has(video-player) .site-head .brand{display:none}}
@@ -111,12 +114,10 @@ main:has(video-player) .mast{display:none}
 .head-title{display:none}
 body:has(video-player) .head-title{display:block;flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;font-weight:500}
 /* on a phone the nav leaves it a sliver: it takes its own line or two under the nav, and the header grows to fit (as it
-   does when a language's nav wraps), the page keeping clear of it by its measured height */
+   does when a language's nav wraps) */
 @media (max-width:560px){
-  body:has(video-player) .site-head{margin-bottom:var(--head-bar,var(--player-head))}
   body:has(video-player) .site-head .bar .wrap{height:auto;min-height:var(--player-head);flex-wrap:wrap;align-content:center;row-gap:6px}
   body:has(video-player) .head-title{order:1;flex-basis:100%;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
-  html:has(video-player){scroll-padding-top:var(--head-bar,var(--player-head))}
 }
 
 /* type */
@@ -182,7 +183,7 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 
 /* subtitle screen */
 /* full-bleed: the black extends to both edges of the viewport (via shadow + clip, so no horizontal scroll) */
-.screen{background:var(--screen);padding:0 16px;margin-top:10px;color:#fff;box-shadow:0 0 0 100vmax var(--screen);clip-path:inset(0 -100vmax)}
+.screen{padding:0 16px;margin-top:10px;color:#fff}
 .screen + .mast{margin-top:var(--screen-margin-bottom)} /* the first paragraph stands clear of the clip */
 
 /* spinner: a row of squares lit in turn (colour = work in progress) */

@@ -74,12 +74,12 @@
 
 <style>
 	/* Bare names, flowing left to right, kept apart by their own padding: 16 px of space between names, between rows,
-	   and above and below the list. The side margins line the first name up with the column; the bottom one takes 2 px
+	   and below the list (above it, the home page's own). The side margins line the first name up with the column; the bottom one takes 2 px
 	   off the 10 px top margin of the clip under it on the home page. Line heights are whole pixels, so the list is a whole
 	   number of pixels tall: on a fraction, the clip under it gets a pale top row, blended with the page. */
-	.langs { list-style:none; padding:0; margin:8px -8px -2px; display:flex; flex-wrap:wrap; }
+	.langs { list-style:none; padding:0; margin:0 -8px -2px; display:flex; flex-wrap:wrap; }
 	.langs li { display:flex; }
-	.langs button { display:inline-flex; align-items:baseline; gap:6px; font:14.5px/19px var(--sans); background:none; color:var(--ink); border:0; padding:8px; cursor:pointer; }
+	.langs button { display:inline-flex; align-items:baseline; gap:6px; font:14.5px/19px var(--sans); background:none; color:var(--dim); border:0; padding:8px; cursor:pointer; }
 	.langs button:hover { text-decoration:underline; text-decoration-thickness:var(--line); }
 	.tag { font:500 11px/1 var(--sans); color:var(--dim); }
 	dialog { position:absolute; margin:0; max-width:none; width:min(420px, calc(100vw - 32px)); box-sizing:border-box; padding:24px; border:var(--line) solid var(--rule); background:var(--bg); color:var(--ink); box-shadow:0 8px 28px rgb(0 0 0 / .18); }

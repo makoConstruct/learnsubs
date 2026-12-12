@@ -5,7 +5,6 @@
 	// the text follows the video. The film, dimmed under the text, runs the width of the screen. The text is sized by the
 	// band's height, as the film is, and where the column is too narrow for its widest line at that size it runs out of
 	// the column, over the play sign, and is no larger than fits that line in the screen.
-	// It sits in a frame the player's colour, one line of its title thick, the title in the top of it.
 	// It pauses and plays as the player does, by a click anywhere on it, and paused its line is drawn in the player's
 	// paused study look, with the pause sign in its corner (playing, it shows no sign). Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
 	// its lines, to show them that look.
@@ -75,10 +74,10 @@
 	<div class="film" style:background-image="url({poster})">
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
 	</div>
-	<div class="title">TANGE SAZEN: THE MILLION RYO POT · 1935</div>
+	<div class="fade" aria-hidden="true"></div>
 	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}>{#if paused}<PlayerIcon name="pause" />{/if}</button>
 	<div class="text">
-		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="min(100cqh / 225, (var(--demo-page) - 2 * var(--demo-edge)) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
+		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="min(100cqh / 225, var(--demo-page) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
 	</div>
 </div>
 
@@ -91,33 +90,24 @@
 	}
 	.stage {
 		--demo-page: 100cqw;
-		--demo-edge: 16px; /* the frame's thickness: one line of the title */
 		position: relative;
 		width: 100%; /* stated, so the least height isn't carried over to the width by the ratio */
 		aspect-ratio: 4 / 1;
-		min-height: calc(var(--screen-min-height) + 2 * var(--demo-edge)); /* on a narrow screen: the film keeps this height, cropped at its sides */
-	}
-	/* The frame, out to the page's edges (the page, body, is a container). */
-	.stage::before {
-		content: '';
-		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw);
-		background: var(--player-frame);
+		min-height: var(--screen-min-height); /* on a narrow screen: the film keeps this height, cropped at its sides */
 	}
 	.text {
 		position: absolute;
-		inset-block: var(--demo-edge);
-		inset-inline: calc(50% - 50cqw + var(--demo-edge)); /* in the frame, as the film is */
+		inset-block: 0;
+		inset-inline: calc(50% - 50cqw); /* over the film */
 		container-type: size;
 		pointer-events: none; /* a click goes through to the film */
 	}
 	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the screen's edges */
-	/* In the frame. */
+	/* Out to the page's edges (the page, body, is a container). */
 	.film {
 		position: absolute;
-		inset-block: var(--demo-edge);
-		inset-inline: calc(50% - 50cqw + var(--demo-edge));
+		inset-block: 0;
+		inset-inline: calc(50% - 50cqw);
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
 		filter: brightness(0.6);
@@ -133,27 +123,31 @@
 		transition: opacity 0.6s;
 	}
 	video.shown { opacity: 1; }
-	/* All of the film and its frame, the pause sign (when paused) in the film's lower left corner, over the dimming. */
+	/* The film's top and bottom fade into the page: the page's colour laid over it, eased (smoothstep), as far in as
+	   --screen-fade-top / -bottom and at most --screen-fade-top / -bottom-opacity opaque. A linear fade ends in a visible
+	   line where it meets the picture; this one leaves and arrives gently. Under the text. */
+	.fade {
+		--ease: color-mix(in srgb, var(--bg) 100%, transparent) 0%, color-mix(in srgb, var(--bg) 95.7%, transparent) 12.5%, color-mix(in srgb, var(--bg) 84.4%, transparent) 25%, color-mix(in srgb, var(--bg) 68.4%, transparent) 37.5%, color-mix(in srgb, var(--bg) 50%, transparent) 50%, color-mix(in srgb, var(--bg) 31.6%, transparent) 62.5%, color-mix(in srgb, var(--bg) 15.6%, transparent) 75%, color-mix(in srgb, var(--bg) 4.3%, transparent) 87.5%, color-mix(in srgb, var(--bg) 0%, transparent) 100%;
+		position: absolute;
+		inset-block: 0;
+		inset-inline: calc(50% - 50cqw);
+		pointer-events: none;
+	}
+	.fade::before, .fade::after { content: ''; position: absolute; inset-inline: 0; }
+	.fade::before { top: 0; height: var(--screen-fade-top); background: linear-gradient(to bottom, var(--ease)); opacity: var(--screen-fade-top-opacity); }
+	.fade::after { bottom: 0; height: var(--screen-fade-bottom); background: linear-gradient(to top, var(--ease)); opacity: var(--screen-fade-bottom-opacity); }
+	/* All of the film, the pause sign (when paused) in the film's lower left corner, over the dimming. */
 	.toggle {
 		position: absolute;
 		inset-block: 0;
 		inset-inline: calc(50% - 50cqw);
 		display: flex;
 		align-items: flex-end;
-		padding: calc(var(--demo-edge) + 7px);
+		padding: 7px;
 		border: 0;
 		background: none;
 		color: #ecebea; /* over the film, which is dark whatever the theme: the dark theme's ink */
 		cursor: pointer;
 		direction: ltr;
-	}
-	/* In the top of the frame. */
-	.title {
-		position: absolute;
-		top: 0;
-		left: calc(50% - 50cqw + var(--demo-edge));
-		font: 500 8px/var(--demo-edge) var(--sans);
-		letter-spacing: 0.04em;
-		color: var(--player-dim);
 	}
 </style>

@@ -427,21 +427,13 @@
 		if (autoHide) return fullscreenActivity(box, controls, playButton, (state) => fullscreenUi = state);
 	});
 
-	// On a phone, the first time a page shows the player it scrolls to just under the compact header: the title and
-	// breadcrumb give way to the picture. Not once the viewer has scrolled past it, nor again for another film on that page.
+	// On a phone, the first time a page shows the player it scrolls to the player's top: the header, title and breadcrumb
+	// give way to the picture. Not once the viewer has scrolled past it, nor again for another film on that page.
 	onMount(() => {
 		const here = location.pathname + location.search;
 		if (landed === here || box.getBoundingClientRect().top < 0 || !matchMedia('(max-width: 700px)').matches) return;
 		landed = here;
 		box.scrollIntoView({ block: 'start' });
-		// That scroll compacts the header: when the layout has measured its compact height (the page's scroll padding),
-		// line up again, unless the viewer has touched, wheeled or keyed since (the page's own position can't tell: the
-		// browser's scroll anchoring moves it as the video takes its size).
-		const stop = new AbortController(), signal = stop.signal, cancel = () => stop.abort();
-		addEventListener('head-compact', () => box.scrollIntoView({ block: 'start' }), { once: true, signal });
-		for (const e of ['touchstart', 'wheel', 'keydown', 'pointerdown']) addEventListener(e, cancel, { once: true, passive: true, signal });
-		const expire = setTimeout(cancel, 3000);
-		return () => { clearTimeout(expire); stop.abort(); };
 	});
 
 	onMount(() => {

@@ -41,50 +41,15 @@
 	$effect(() => reloadOnStaleBuild(() => { const to = navigating.to?.url; if (to) location.assign(to.href); else location.reload(); }));
 	beforeNavigate(({ willUnload, to }) => { if (updated.current && !willUnload && to?.url) location.assign(to.url.href); });
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
-	// A new page (not back/forward, nor to an anchor) starts below the reach, which is only there to pull down into.
-	afterNavigate(({ type, to }) => { if (type !== 'popstate' && !to?.url.hash && scrollY < reach.offsetHeight) scrollTo(0, reach.offsetHeight); });
 	// The tweak panel (ctrl+alt+t), on the dev server only: a production build leaves it out.
 	let Tweaks: Component | undefined = $state();
 	$effect(() => { if (dev) void import('#lib/Tweaks.svelte').then((m) => (Tweaks = m.default)); });
 	const reporting = $derived(page.url.pathname !== '/console');
-
-	// Header: tall logotype at the top of the page, compact once scrolled. The spacer keeps the tall height
-	// (measured only when settled and tall), so compacting never shifts the page. The compact height, once settled, is
-	// --head-compact on the root, the page's scroll padding (app.css); a 'head-compact' event on window says it changed.
-	// --head-bar is its height now, which a phone's header beside a player grows to (app.css).
-	// On a phone the pattern goes on above the header (the reach, app.css): a page opens scrolled past it, and pulling
-	// down at the top brings the header down to where a thumb gets to it.
-	let head: HTMLElement, bar: HTMLElement, reach: HTMLElement;
-	// While it compacts or grows it's left unmeasured until the transition ends: a property on the root changing every
-	// frame restyles the whole page, which on a phone halves the animation's frame rate.
-	let compact = $state(false), headH = $state(190), reachH = 0;
-	const moving = () => bar.getAnimations({ subtree: true }).some((a) => a instanceof CSSTransition);
-	const measure = () => {
-		reachH = reach.offsetHeight;
-		if (moving()) return;
-		document.documentElement.style.setProperty('--head-bar', `${bar.offsetHeight}px`);
-		if (!compact) { headH = bar.offsetHeight; return; }
-		const h = `${bar.offsetHeight}px`, root = document.documentElement.style;
-		if (root.getPropertyValue('--head-compact') === h) return;
-		root.setProperty('--head-compact', h);
-		dispatchEvent(new Event('head-compact'));
-	};
-	$effect(() => {
-		const onScroll = () => { compact = scrollY > reachH + 24; };
-		const ro = new ResizeObserver(measure);
-		ro.observe(bar);
-		ro.observe(reach);
-		measure();
-		addEventListener('scroll', onScroll, { passive: true });
-		onScroll();
-		return () => { ro.disconnect(); removeEventListener('scroll', onScroll); };
-	});
 	const here = (p: string) => (page.url.pathname === p ? 'page' : undefined);
 </script>
 
-<div class="head-reach" bind:this={reach} aria-hidden="true" style="--head-h:{headH}px"><HeadPattern from="bottom" /></div>
-<header class="site-head" class:compact bind:this={head} style="--head-h:{headH}px">
-	<div class="bar" bind:this={bar} ontransitionend={measure}>
+<header class="site-head" class:full={page.url.pathname === '/'}>
+	<div class="bar">
 		<HeadPattern />
 		<div class="wrap">
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>

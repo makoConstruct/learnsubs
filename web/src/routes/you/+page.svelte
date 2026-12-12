@@ -151,6 +151,42 @@
 </div>
 
 <section class="section measure">
+	<h3>{t('site.you.native')}</h3>
+	<select aria-label={t('site.you.native')} value={nativeOption()} onchange={(e) => { const value = e.currentTarget.value, o = natives.find((n) => n.value === value); if (o) chooseNative(o); }}>
+		{#each native.first as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}{#if native.first.length}<hr />{/if}
+		{#each native.rest as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
+	</select>
+	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
+	<!-- The script a reader of a language written in either Han script reads it in, where the list above has no option
+		for each (Cantonese: one catalogue): it sets the reader's script, not the spoken line's (2026-11-25 design,
+		part 7). A Chinese reader chooses it in the list. -->
+	{#if isChinese(nativeLanguage.code) && !info(nativeLanguage.code)?.catalogues}{@const script = readerScript()}{#if script}<HanScript drawn={[script]} />{/if}{/if}
+	<p class="dim small" style="margin-top:10px">
+		{t('site.you.nativeHelp')}
+		{#if nativeChosen()}
+			{t('site.you.chose')}{#if fromBrowser.length}{' '}<button class="linkbtn" onclick={resetNativeLanguage}>{t('site.you.follow')}</button>{/if}
+		{:else if fromBrowser.length}
+			{t('site.you.fromBrowser')}
+		{/if}
+	</p>
+</section>
+
+<section class="section measure">
+	<h3>{t('site.you.learning')}</h3>
+	<select aria-label={t('site.you.learningLabel')} value={learningLanguage.code ?? ''} onchange={(e) => setLearningLanguage(e.currentTarget.value || null)}>
+		<option value="">{t('site.you.none')}</option>
+		{#each learning.first as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}{#if learning.first.length}<hr />{/if}
+		{#each learning.rest as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
+	</select>
+	<p class="dim small" style="margin-top:10px">
+		{t('site.you.learningHelp')}
+		{#if learningLanguage.code && !SPOKEN.includes(learningLanguage.code as never)}
+			{t('site.you.notYet', { spoken: spokenList(SPOKEN), language: spokenName(learningLanguage.code, 'short') })}
+		{/if}
+	</p>
+</section>
+
+<section class="section measure">
 	<h3>{t('site.you.account')}</h3>
 	{#if signedIn}
 		{#if me.data}
@@ -213,42 +249,6 @@
 <section class="section measure">
 	<h3>{t('site.you.kicker')}</h3>
 	{#if loaded}<Identity onkept={() => void cowatch.session?.rename()} />{/if}
-</section>
-
-<section class="section measure">
-	<h3>{t('site.you.native')}</h3>
-	<select aria-label={t('site.you.native')} value={nativeOption()} onchange={(e) => { const value = e.currentTarget.value, o = natives.find((n) => n.value === value); if (o) chooseNative(o); }}>
-		{#each native.first as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}{#if native.first.length}<hr />{/if}
-		{#each native.rest as o (o.value)}<option value={o.value}>{label(o)}</option>{/each}
-	</select>
-	{#if secondScript(nativeLanguage.code)}<LatinScript />{/if}
-	<!-- The script a reader of a language written in either Han script reads it in, where the list above has no option
-		for each (Cantonese: one catalogue): it sets the reader's script, not the spoken line's (2026-11-25 design,
-		part 7). A Chinese reader chooses it in the list. -->
-	{#if isChinese(nativeLanguage.code) && !info(nativeLanguage.code)?.catalogues}{@const script = readerScript()}{#if script}<HanScript drawn={[script]} />{/if}{/if}
-	<p class="dim small" style="margin-top:10px">
-		{t('site.you.nativeHelp')}
-		{#if nativeChosen()}
-			{t('site.you.chose')}{#if fromBrowser.length}{' '}<button class="linkbtn" onclick={resetNativeLanguage}>{t('site.you.follow')}</button>{/if}
-		{:else if fromBrowser.length}
-			{t('site.you.fromBrowser')}
-		{/if}
-	</p>
-</section>
-
-<section class="section measure">
-	<h3>{t('site.you.learning')}</h3>
-	<select aria-label={t('site.you.learningLabel')} value={learningLanguage.code ?? ''} onchange={(e) => setLearningLanguage(e.currentTarget.value || null)}>
-		<option value="">{t('site.you.none')}</option>
-		{#each learning.first as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}{#if learning.first.length}<hr />{/if}
-		{#each learning.rest as o (o.code)}<option value={o.code}>{label(o)}</option>{/each}
-	</select>
-	<p class="dim small" style="margin-top:10px">
-		{t('site.you.learningHelp')}
-		{#if learningLanguage.code && !SPOKEN.includes(learningLanguage.code as never)}
-			{t('site.you.notYet', { spoken: spokenList(SPOKEN), language: spokenName(learningLanguage.code, 'short') })}
-		{/if}
-	</p>
 </section>
 
 {#if signedIn}
@@ -316,5 +316,5 @@
 	input.limit { width:7em; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:4px 6px; }
 	#relay-urls { resize:vertical; }
 	.enter label, .enter .hint { margin:0; }
-	select { display:block; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
+	select { display:flex; width:100%; max-width:420px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 </style>

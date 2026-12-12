@@ -87,7 +87,7 @@
 	.filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0; }
 	.filters label { font-size:13px; color:var(--dim); }
 	.filters .check { align-self:end; padding-bottom:8px; }
-	select { display:block; width:100%; margin-top:4px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
+	select { display:flex; width:100%; margin-top:4px; font:15px var(--sans); background:var(--bg); color:var(--ink); border:var(--line) solid var(--rule); padding:8px; }
 	.pagination { margin-top:24px; }
 	@media(max-width:550px) { .filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 </style>

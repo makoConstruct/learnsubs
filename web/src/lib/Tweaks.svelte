@@ -3,7 +3,8 @@
 	// ctrl+alt+t. Changes go on <html>'s inline style, so they beat app.css; they're kept in this browser across reloads,
 	// and each one rewrites web/tweaks.json (vite.config.ts) with what changed, from and to, for copying back into app.css.
 	// A variable the dark theme sets is tweaked per theme (only the showing theme's changes are applied); any other is
-	// shared by both. A change that app.css has caught up with is dropped.
+	// shared by both. A change that app.css has caught up with is dropped. A variable first seen within the past hour (by
+	// this browser: on the panel's first run every variable counts as old) is highlighted and listed first, newest on top.
 	type Knob =
 		| { kind: 'color' }
 		| { kind: 'number'; unit: string; full: number; min: number; step: number }
@@ -62,8 +63,21 @@
 	let scheme = $state(theme());
 	const bucket = (name: string): Bucket => (themed.has(name) ? scheme : 'shared');
 	let bases: Record<string, string> = $state({});
+	// when each variable was first seen
+	const HOUR = 3_600_000;
+	let seen = load<Record<string, number> | null>(`${STORE}.seen`, null);
+	let recent: Record<string, number> = $state.raw({});
+	function notice(list: string[]) {
+		const now = Date.now(), first = !seen;
+		seen ??= {};
+		let added = false;
+		for (const n of list) if (!(n in seen)) { seen[n] = first ? 0 : now; added = true; }
+		if (added) save(`${STORE}.seen`, seen);
+		recent = Object.fromEntries(list.filter((n) => now - seen![n] < HOUR).map((n) => [n, seen![n]]));
+	}
 	function rebase() {
 		names = variables();
+		notice(names);
 		scheme = theme();
 		bases = Object.fromEntries(names.map((n) => [n, base(n)]));
 		// a change kept under a theme for a variable both themes share (as the flat store kept every change) moves to shared
@@ -178,7 +192,7 @@
 		return { under, over, wedge, laps };
 	}
 
-	const shown = $derived(names.filter((n) => n.includes(filter.trim())));
+	const shown = $derived(names.filter((n) => n.includes(filter.trim())).sort((a, b) => (recent[b] ?? -1) - (recent[a] ?? -1)));
 	const changed = $derived(Object.keys(overrides).filter((n) => names.includes(n)));
 
 	const set = (name: string, value: string) => { const b = changes[bucket(name)]; b[name] = { from: b[name]?.from || bases[name], to: value }; };
@@ -207,10 +221,11 @@
 		const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.altKey && e.code === 'KeyT') { e.preventDefault(); open = !open; if (open) rebase(); } };
 		const dark = matchMedia('(prefers-color-scheme: dark)');
 		const watch = new MutationObserver(rebase);
+		const tick = setInterval(() => { if (open) rebase(); }, 60_000); // picks up variables added since, and lets the hour run out
 		watch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 		addEventListener('keydown', key);
 		dark.addEventListener('change', rebase);
-		return () => { removeEventListener('keydown', key); dark.removeEventListener('change', rebase); watch.disconnect(); };
+		return () => { removeEventListener('keydown', key); dark.removeEventListener('change', rebase); watch.disconnect(); clearInterval(tick); };
 	});
 
 	const css = () => changed.map((n) => `${n}:${overrides[n]};`).join(' ');
@@ -248,8 +263,8 @@
 				{@const from = bases[name]}
 				{@const value = overrides[name] ?? from}
 				{@const k = knob(name, from)}
-				<li class:changed={name in overrides}>
-					<label for="tw{name}" title={name in overrides ? `was ${from}` : undefined}>{name.slice(2)}</label>
+				<li class:changed={name in overrides} class:recent={name in recent}>
+					<label for="tw{name}" title={[name in recent && `new: first seen ${Math.max(0, Math.round((Date.now() - recent[name]) / 60_000))} min ago`, name in overrides && `was ${from}`].filter(Boolean).join(' · ') || undefined}>{name.slice(2)}</label>
 					<div class="ctl">
 						{#if k.kind === 'color'}
 							{@const c = hsl(value) ?? { h: 0, s: 0, l: 0 }}
@@ -309,6 +324,9 @@
 	ul { list-style: none; margin: 0; padding: 0 10px 10px; overflow: auto; }
 	li { display: grid; gap: 4px; padding: 7px 0; }
 	li.changed label { color: #e8e8e6; font-weight: 600; }
+	/* new: set off by a fill, not a line */
+	li.recent { margin: 0 -10px; padding: 7px 10px; background: #2e2722; }
+	li.recent label { color: #e3b98a; }
 	label { color: #999; }
 	.ctl { display: flex; align-items: center; gap: 6px; }
 	.knob { position: relative; margin-right: 10px; padding: 0; background: none; border-radius: 50%; cursor: ns-resize; touch-action: none; line-height: 0; }
