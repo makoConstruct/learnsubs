@@ -2,7 +2,6 @@
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
-	import SpokenLanguages from '#lib/SpokenLanguages.svelte';
 	import { displayLocales, isSpoken } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
@@ -14,18 +13,14 @@
 		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
 </script>
 
-<div class="under-head">
-	<div class="backdrop" aria-hidden="true"></div>
-	<SpokenLanguages />
-</div>
-
+<!-- The language list (SpokenLanguages.svelte) is off: it can't show every language, so it misled. -->
 <div class="screen">
 	<Demo />
+	<p class="film" lang="en"><i>Tange Sazen: The Million Ryo Pot</i> · 1935</p>
 </div>
 
 <div class="mast row">
 	<p class="intro">{t('site.home.intro1')}</p>
-	<p class="film" lang="en"><i>Tange Sazen: The Million Ryo Pot</i> · 1935</p>
 	<p class="intro">{t('site.home.machine')}</p>
 	<p class="intro">{t('site.home.intro3')}</p>
 </div>
@@ -70,13 +65,9 @@
 </div>
 
 <style>
-	/* Behind the languages, a colour between the page's and the header's, out to the page's edges (body is a container),
-	   and on under the clip's top (the gap above it, and any pale row a fractional height would leave). */
-	.under-head{position:relative;isolation:isolate;display:flow-root;margin-top:calc(-1 * var(--head-pad-bottom));padding-top:8px} /* in place of the page's top padding: 16 px above the names, as below them; flow-root keeps the languages' margins inside */
-	.backdrop{position:absolute;z-index:-1;top:0;bottom:-12px;inset-inline:calc(50% - 50cqw);background:color-mix(in oklab, var(--head-bg) var(--langs-mix), var(--bg))}
-	/* The clip's film, in the row's second column, level with the first paragraph; on a narrow screen, under the clip at its right. */
-	.mast > .film{grid-column:2;grid-row:1;margin:0;padding-top:6px;font:500 12.5px/1.4 var(--sans);color:var(--dim)}
-	@media (max-width:900px){.mast > .film{grid-column:1;order:-1;padding-top:0;margin:-14px 0 10px;text-align:end}}
+	/* The clip's film, just under it at its right, in the space already under the clip: it adds none. */
+	.screen{position:relative}
+	.screen > .film{position:absolute;top:100%;inset-inline-end:0;margin:4px 0 0;font:500 12.5px/1.4 var(--sans);color:var(--dim);white-space:nowrap}
 	/* The sections after the first stand off from the one above. */
 	h2.later{margin-top:40px}
 	/* The same distance above the footer's line, which brings 10px of its own; padding, since the page's last margin is zeroed. */

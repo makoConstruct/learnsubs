@@ -2,9 +2,8 @@
 	// The home page's preview: lines of Tange Sazen and the Pot Worth a Million Ryo (1935, out of copyright) cut into one
 	// muted clip on a loop, a 4:1 band of each shot, low in the frame where subtitles go. The text starts at once on its
 	// own clock, over a tiny still; the video fades in when it can play, from where the text has got to, and from then on
-	// the text follows the video. The film, dimmed under the text, runs the width of the screen. The text is sized by the
-	// band's height, as the film is, and where the column is too narrow for its widest line at that size it runs out of
-	// the column, over the play sign, and is no larger than fits that line in the screen.
+	// the text follows the video. The film, dimmed under the text, fills the column, framed in the header pattern's colour.
+	// The text is sized by the band's height, as the film is, and is no larger than fits its widest line in the band.
 	// It pauses and plays as the player does, by a click anywhere on it, and paused its line is drawn in the player's
 	// paused study look, with the pause sign in its corner (playing, it shows no sign). Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
 	// its lines, to show them that look.
@@ -74,7 +73,6 @@
 	<div class="film" style:background-image="url({poster})">
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
 	</div>
-	<div class="fade" aria-hidden="true"></div>
 	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}>{#if paused}<PlayerIcon name="pause" />{/if}</button>
 	<div class="text">
 		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} theme={DEFAULT_THEME} unit="min(100cqh / 225, var(--demo-page) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
@@ -82,32 +80,31 @@
 </div>
 
 <style>
-	/* The page's width (the page, body, is a container) as a length, for the text, whose own container is the band. */
+	/* The band's width as a length, for the text, whose own container is the band's height too. */
 	@property --demo-page {
 		syntax: '<length>';
 		inherits: true;
 		initial-value: 0px;
 	}
 	.stage {
-		--demo-page: 100cqw;
 		position: relative;
+		container-type: inline-size; /* for --demo-page */
+		border: var(--line) solid var(--head-pattern-color);
 		width: 100%; /* stated, so the least height isn't carried over to the width by the ratio */
 		aspect-ratio: 4 / 1;
 		min-height: var(--screen-min-height); /* on a narrow screen: the film keeps this height, cropped at its sides */
 	}
 	.text {
 		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw); /* over the film */
+		inset: 0; /* over the film */
+		--demo-page: 100cqw;
 		container-type: size;
 		pointer-events: none; /* a click goes through to the film */
 	}
-	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the screen's edges */
-	/* Out to the page's edges (the page, body, is a container). */
+	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the band's edges */
 	.film {
 		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw);
+		inset: 0;
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
 		/* black drawn at --screen-black, white at --screen-white, linearly between: contrast takes 0–1 to an even span
@@ -125,27 +122,10 @@
 		transition: opacity 0.6s;
 	}
 	video.shown { opacity: 1; }
-	/* The film's top and bottom fade, eased (smoothstep), as far in as --screen-fade-top / -bottom and at most
-	   --screen-fade-top / -bottom-opacity opaque. A linear fade ends in a visible line where it meets the picture; this one
-	   leaves and arrives gently. Under the text. The bottom fades into the page; the top is a shadow, dark in either theme
-	   (the dark theme's page colour). */
-	.fade {
-		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw);
-		pointer-events: none;
-	}
-	.fade::before, .fade::after {
-		content: ''; position: absolute; inset-inline: 0;
-		--ease: color-mix(in srgb, var(--tint) 100%, transparent) 0%, color-mix(in srgb, var(--tint) 95.7%, transparent) 12.5%, color-mix(in srgb, var(--tint) 84.4%, transparent) 25%, color-mix(in srgb, var(--tint) 68.4%, transparent) 37.5%, color-mix(in srgb, var(--tint) 50%, transparent) 50%, color-mix(in srgb, var(--tint) 31.6%, transparent) 62.5%, color-mix(in srgb, var(--tint) 15.6%, transparent) 75%, color-mix(in srgb, var(--tint) 4.3%, transparent) 87.5%, color-mix(in srgb, var(--tint) 0%, transparent) 100%;
-	}
-	.fade::before { --tint: hsl(48 3.2% 5.1%); top: 0; height: var(--screen-fade-top); background: linear-gradient(to bottom, var(--ease)); opacity: var(--screen-fade-top-opacity); }
-	.fade::after { --tint: var(--bg); bottom: 0; height: var(--screen-fade-bottom); background: linear-gradient(to top, var(--ease)); opacity: var(--screen-fade-bottom-opacity); }
 	/* All of the film, the pause sign (when paused) in the film's lower left corner, over the dimming. */
 	.toggle {
 		position: absolute;
-		inset-block: 0;
-		inset-inline: calc(50% - 50cqw);
+		inset: 0;
 		display: flex;
 		align-items: flex-end;
 		padding: 7px;

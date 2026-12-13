@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+// The home page's language list is off for now (it can't show every language); these wait for its replacement.
 // Against a running site (PLAYWRIGHT_TEST_BASE_URL), with the real catalogues.
 const base = () => { if (!process.env.PLAYWRIGHT_TEST_BASE_URL) throw new Error('Set PLAYWRIGHT_TEST_BASE_URL'); return process.env.PLAYWRIGHT_TEST_BASE_URL; };
 const parts = (button: import('@playwright/test').Locator) =>
 	button.locator('[lang]').evaluateAll((spans) => spans.map((s) => [s.getAttribute('lang'), s.textContent?.trim()]));
 
-test('a language\'s choices are offered in that language, the site\'s and English', async ({ page }) => {
+test.skip('a language\'s choices are offered in that language, the site\'s and English', async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('native-language', 'de'));
 	await page.goto(base());
 	await page.locator('.langs button', { hasText: '日本語' }).click();
@@ -17,7 +18,7 @@ test('a language\'s choices are offered in that language, the site\'s and Englis
 		['ja', '学習中にする'], ['de', 'Ich lerne sie'], ['en', 'I’m learning it']]);
 });
 
-test('English appears once when the site is in English', async ({ page }) => {
+test.skip('English appears once when the site is in English', async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('native-language', 'en'));
 	await page.goto(base());
 	await page.locator('.langs button', { hasText: '日本語' }).click();
