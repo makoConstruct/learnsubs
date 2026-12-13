@@ -14,9 +14,9 @@ colour meanings
 - --warn: a warning in the log
 */
 :root{
-  --bg:hsl(44.5 2.9% 91.4%); --ink:hsl(0 4.6% 6.7%); --dim:hsl(26 7.2% 35.3%); --rule:#dcdcdc; --sep:hsl(30 4% 64.6%); --soft:hsl(32 0% 88.4%); --head-pattern-color:hsl(27.5 21.3% 79.5%);
+  --bg:hsl(44.5 2.9% 91.4%); --ink:hsl(0 4.6% 6.7%); --dim:hsl(26 7.2% 35.3%); --rule:#dcdcdc; --sep:hsl(30 4% 64.6%); --soft:hsl(32 0% 88.4%); --head-pattern-color:hsl(27.5 14.3% 79.7%);
   --acc:hsl(4.5 69.4% 61.4%); --warn:#a3360f; --caution:hsl(30.2 90.5% 43.8%);
-  --head-bg:hsl(31 11.5% 87.2%); --head-pad-top:26px; --head-pad-bottom:19px;
+  --head-bg:hsl(44.5 2.9% 91.4%); --head-pad-top:26px; --head-pad-bottom:19px;
   --langs-mix:0%; /* behind the home page's languages: this much of --head-bg in --bg */
   --head-pattern-scale:0.58;
   /* Marks (src/lib/cowatch/Disc.svelte): how much of one's width, along where it faces, is its colour; its colour's OKLCH
@@ -30,7 +30,7 @@ colour meanings
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
   --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
   --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
-  --screen-min-height:120px; --screen-margin-bottom:23px; --screen-fade-top:113px; --screen-fade-bottom:143px; --screen-fade-top-opacity:0.54; --screen-fade-bottom-opacity:1; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, how far its top and bottom fade into the page and how opaque each fade gets at the edge, and how much of the row the aside beside its paragraphs takes */
+  --screen-min-height:120px; --screen-margin-bottom:23px; --screen-fade-top:152px; --screen-fade-bottom:179px; --screen-fade-top-opacity:0.06; --screen-fade-bottom-opacity:1; --screen-black:0.69; --screen-white:1.02; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, how far its top and bottom fade into the page and how opaque each fade gets at the edge, how light the film's black and white are drawn (the fades, black and white are set per theme), and how much of the row the aside beside its paragraphs takes */
   --home-actions-after:63px; /* the home page: the space between its buttons and the heading under them */
   --line:6px;
   --thick-line:7px;
@@ -42,9 +42,9 @@ colour meanings
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]){color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b}
+  :root:not([data-theme="light"]){color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:hsl(20 6.5% 18%);--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b;--screen-fade-top:113px;--screen-fade-bottom:143px;--screen-fade-top-opacity:0.54;--screen-fade-bottom-opacity:1;--screen-black:0;--screen-white:0.6}
 }
-:root[data-theme="dark"]{color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:#312d2b;--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b}
+:root[data-theme="dark"]{color-scheme:dark;--bg:hsl(48 3.2% 5.1%);--ink:#ecebea;--dim:hsl(25 6.7% 57.5%);--rule:hsl(20 6.5% 18%);--sep:hsl(25 5% 33%);--soft:#1e1b19;--head-pattern-color:#2e2b28;--head-bg:hsl(48 3.2% 5.1%);--acc:hsl(4.5 69.4% 61.4%);--warn:#f0a07a;--caution:#d5700b;--screen-fade-top:113px;--screen-fade-bottom:143px;--screen-fade-top-opacity:0.54;--screen-fade-bottom-opacity:1;--screen-black:0;--screen-white:0.6}
 /* A mark's coloured part (Disc.svelte): its disc, cut straight across --mark-coloured of the way back from where it faces. */
 .mark-coloured{clip-path:inset(0 0 0 calc((1 - var(--mark-coloured)) * 100%))}
 

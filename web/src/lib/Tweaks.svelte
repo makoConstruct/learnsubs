@@ -83,6 +83,8 @@
 		// a change kept under a theme for a variable both themes share (as the flat store kept every change) moves to shared
 		for (const t of ['light', 'dark'] as const)
 			for (const [n, c] of Object.entries(changes[t])) if (names.includes(n) && !themed.has(n)) { changes.shared[n] ??= c; delete changes[t][n]; }
+		// and a shared change to a variable a theme now sets goes to the light theme's (where the shared ones were made)
+		for (const [n, c] of Object.entries(changes.shared)) if (themed.has(n)) { changes.light[n] ??= c; delete changes.shared[n]; }
 		for (const b of ['shared', scheme] as const)
 			for (const [n, c] of Object.entries(changes[b])) if (c.to === bases[n]) delete changes[b][n];
 	}

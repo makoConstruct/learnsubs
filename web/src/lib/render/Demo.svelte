@@ -110,7 +110,9 @@
 		inset-inline: calc(50% - 50cqw);
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
-		filter: brightness(0.6);
+		/* black drawn at --screen-black, white at --screen-white, linearly between: contrast takes 0–1 to an even span
+		   around the middle, brightness scales it into place */
+		filter: contrast(calc((var(--screen-white) - var(--screen-black)) / (var(--screen-white) + var(--screen-black)))) brightness(calc(var(--screen-white) + var(--screen-black)));
 	}
 	video {
 		position: absolute;
@@ -123,19 +125,22 @@
 		transition: opacity 0.6s;
 	}
 	video.shown { opacity: 1; }
-	/* The film's top and bottom fade into the page: the page's colour laid over it, eased (smoothstep), as far in as
-	   --screen-fade-top / -bottom and at most --screen-fade-top / -bottom-opacity opaque. A linear fade ends in a visible
-	   line where it meets the picture; this one leaves and arrives gently. Under the text. */
+	/* The film's top and bottom fade, eased (smoothstep), as far in as --screen-fade-top / -bottom and at most
+	   --screen-fade-top / -bottom-opacity opaque. A linear fade ends in a visible line where it meets the picture; this one
+	   leaves and arrives gently. Under the text. The bottom fades into the page; the top is a shadow, dark in either theme
+	   (the dark theme's page colour). */
 	.fade {
-		--ease: color-mix(in srgb, var(--bg) 100%, transparent) 0%, color-mix(in srgb, var(--bg) 95.7%, transparent) 12.5%, color-mix(in srgb, var(--bg) 84.4%, transparent) 25%, color-mix(in srgb, var(--bg) 68.4%, transparent) 37.5%, color-mix(in srgb, var(--bg) 50%, transparent) 50%, color-mix(in srgb, var(--bg) 31.6%, transparent) 62.5%, color-mix(in srgb, var(--bg) 15.6%, transparent) 75%, color-mix(in srgb, var(--bg) 4.3%, transparent) 87.5%, color-mix(in srgb, var(--bg) 0%, transparent) 100%;
 		position: absolute;
 		inset-block: 0;
 		inset-inline: calc(50% - 50cqw);
 		pointer-events: none;
 	}
-	.fade::before, .fade::after { content: ''; position: absolute; inset-inline: 0; }
-	.fade::before { top: 0; height: var(--screen-fade-top); background: linear-gradient(to bottom, var(--ease)); opacity: var(--screen-fade-top-opacity); }
-	.fade::after { bottom: 0; height: var(--screen-fade-bottom); background: linear-gradient(to top, var(--ease)); opacity: var(--screen-fade-bottom-opacity); }
+	.fade::before, .fade::after {
+		content: ''; position: absolute; inset-inline: 0;
+		--ease: color-mix(in srgb, var(--tint) 100%, transparent) 0%, color-mix(in srgb, var(--tint) 95.7%, transparent) 12.5%, color-mix(in srgb, var(--tint) 84.4%, transparent) 25%, color-mix(in srgb, var(--tint) 68.4%, transparent) 37.5%, color-mix(in srgb, var(--tint) 50%, transparent) 50%, color-mix(in srgb, var(--tint) 31.6%, transparent) 62.5%, color-mix(in srgb, var(--tint) 15.6%, transparent) 75%, color-mix(in srgb, var(--tint) 4.3%, transparent) 87.5%, color-mix(in srgb, var(--tint) 0%, transparent) 100%;
+	}
+	.fade::before { --tint: hsl(48 3.2% 5.1%); top: 0; height: var(--screen-fade-top); background: linear-gradient(to bottom, var(--ease)); opacity: var(--screen-fade-top-opacity); }
+	.fade::after { --tint: var(--bg); bottom: 0; height: var(--screen-fade-bottom); background: linear-gradient(to top, var(--ease)); opacity: var(--screen-fade-bottom-opacity); }
 	/* All of the film, the pause sign (when paused) in the film's lower left corner, over the dimming. */
 	.toggle {
 		position: absolute;
