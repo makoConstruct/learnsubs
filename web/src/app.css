@@ -98,7 +98,7 @@ label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--
 .brand{display:flex;flex-direction:column;text-decoration:none;font-size:17px;line-height:.92;letter-spacing:-.01em;font-weight:var(--brand-weight)}
 .site-head.full .brand{font-size:clamp(34px,5.6vw,var(--brand-size));letter-spacing:var(--brand-tracking)}
 .site-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;font-size:14.5px}
-.site-nav a:not(.btn){text-decoration:none}
+.site-nav a:not(.btn){text-decoration:none;background:var(--head-bg);padding:5px 7px;margin-inline:-7px;border-radius:999px} /* a pill of the header's own fill, clearing the pattern behind the link; it reaches into the gaps, so the words keep their places */
 .site-nav a:not(.btn):hover,.site-nav a:not(.btn)[aria-current=page]{text-decoration:underline;text-decoration-thickness:var(--line);text-decoration-color:var(--ink)}
 .site-foot{margin-top:10px}
 .site-foot .wrap{padding-block:0 10px;font-size:13.5px;color:var(--dim);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px}
