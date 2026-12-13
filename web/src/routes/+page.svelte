@@ -69,7 +69,7 @@
 <style>
 	/* The clip's film, just under it at its right, in the space already under the clip: it adds none. */
 	.screen{position:relative}
-	.screen > .film{position:absolute;top:100%;inset-inline-end:0;margin:4px 0 0;font:500 12.5px/1.4 var(--sans);color:var(--dim);white-space:nowrap}
+	.screen > .film{position:absolute;top:100%;inset-inline-end:0;margin:var(--screen-film-gap) 0 0;font:500 12.5px/1.4 var(--sans);color:var(--dim);white-space:nowrap}
 	/* The sections after the first stand off from the one above. */
 	h2.later{margin-top:40px}
 	/* The same distance above the footer's line, which brings 10px of its own; padding, since the page's last margin is zeroed. */

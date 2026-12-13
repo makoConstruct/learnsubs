@@ -17,6 +17,7 @@
 
 	let open = $state(load(`${STORE}.open`, false));
 	let filter = $state('');
+	let search = $state<HTMLInputElement>();
 	type Change = { from: string; to: string };
 	type Bucket = 'light' | 'dark' | 'shared';
 	// stored before per-theme changes as a flat { name: value }, all made in the light theme
@@ -147,7 +148,8 @@
 		if (!unit && name.includes('weight')) return { kind: 'number', unit, full: 1000, min: 1, step: 10 };
 		const full = unit === 'px' ? Math.max(v * 2, 20) : em ? Math.max(v * 2, 0.1) : Math.max(v * 2, 1);
 		const step = unit === 'px' ? (full > 20 ? 1 : 0.5) : em ? 0.001 : 0.01;
-		return { kind: 'number', unit, full, min: parseFloat(m[1]) < 0 ? -Infinity : 0, step };
+		// a distance that moves something (a gap, a lift) may go the other way; the rest stop at 0
+		return { kind: 'number', unit, full, min: parseFloat(m[1]) < 0 || /gap|lift|offset|shift/.test(name) ? -Infinity : 0, step };
 	}
 	const num = (v: string) => parseFloat(v) || 0;
 
@@ -215,6 +217,8 @@
 		}, 300);
 	});
 	$effect(() => save(`${STORE}.open`, open));
+	// opening the panel puts the cursor in the filter
+	$effect(() => { if (open) search?.focus(); });
 	$effect(() => {
 		applyForce();
 		save(`${STORE}.theme`, force);
@@ -256,7 +260,7 @@
 			<button type="button" onclick={() => (open = false)} title="ctrl+alt+t">×</button>
 		</header>
 		<div class="tools">
-			<input type="search" placeholder="filter" bind:value={filter} />
+			<input type="search" placeholder="filter" bind:value={filter} bind:this={search} />
 			<button type="button" disabled={!changed.length} onclick={() => navigator.clipboard.writeText(css())}>copy css</button>
 			<button type="button" disabled={!changed.length} onclick={resetAll}>reset all</button>
 		</div>

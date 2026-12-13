@@ -16,7 +16,7 @@ colour meanings
 :root{
   --bg:hsl(44.5 2.9% 91.4%); --ink:hsl(0 4.6% 6.7%); --dim:hsl(26 7.2% 35.3%); --rule:#dcdcdc; --sep:hsl(30 4% 64.6%); --soft:hsl(32 0% 88.4%); --head-pattern-color:hsl(27.5 14.3% 79.7%);
   --acc:hsl(4.5 69.4% 61.4%); --warn:#a3360f; --caution:hsl(30.2 90.5% 43.8%);
-  --head-bg:hsl(44.5 2.9% 91.4%); --head-pad-top:26px; --head-pad-bottom:19px;
+  --head-bg:hsl(44.5 2.9% 91.4%); --head-pad-top:26px; --head-pad-bottom:33px; --below-head-pad:60px;
   --head-pattern-scale:0.58;
   /* Marks (src/lib/cowatch/Disc.svelte): how much of one's width, along where it faces, is its colour; its colour's OKLCH
      lightness and chroma (past sRGB at some hues, which browsers bring back in); its shade's, at full strength, and how
@@ -28,8 +28,8 @@ colour meanings
      from its centre a drag must go before it turns; how many degrees of drag turn the hue knob one; the tap's slider. */
   --knob-size:30px; --knob-gap:9px; --knob-face-gap:32px; --knob-marker-length:8px; --knob-sweep:320; --knob-dead:9px; --knob-hue-gearing:2.76; --knob-slider-length:191px;
   --player-frame:hsl(17.1 7.9% 10.2%); --player-controls:hsl(17.1 6.1% 10.2%); --player-side:#100d0b; --player-dim:hsl(25 6.7% 57.5%); --player-buffered:hsl(25 5% 30%); --player-behind:hsl(0 75% 55% / .4); /* the home page's clip and the player: dark in both themes (--player-dim is dark mode's --dim) */
-  --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:16px;
-  --screen-min-height:120px; --screen-margin-bottom:20px; --screen-black:0.69; --screen-white:1.02; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, how light the film's black and white are drawn (set per theme), and how much of the row the aside beside its paragraphs takes */
+  --brand-size:58px; --brand-weight:700; --brand-tracking:-.025em; --text-size:17px;
+  --screen-min-height:120px; --screen-subs-lift:44px; --screen-film-gap:-33px; --screen-fade-hold:30%; --screen-fade-bottom:28%; --screen-margin-bottom:9px; --screen-black:0.72; --screen-white:0.86; --mast-aside-share:30.5%; /* the home page: the least height of its clip (a narrower screen crops the film's sides), the space under it, how light the film's black and white are drawn (set per theme), and how much of the row the aside beside its paragraphs takes */
   --home-actions-after:63px; /* the home page: the space between its buttons and the heading under them */
   --line:6px;
   --thick-line:7px;
@@ -50,7 +50,7 @@ colour meanings
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;container-type:inline-size;background:var(--bg);color:var(--ink);font:var(--text-size)/1.55 var(--sans);display:flex;flex-direction:column;min-height:100dvh} /* main grows, so a short page's footer sits at the bottom of the screen */
-main.wrap{flex:1 0 auto;width:100%;padding-top:var(--head-pad-bottom)} /* the header's gap below the logotype, mirrored above the page */
+main.wrap{flex:1 0 auto;width:100%;padding-top:var(--below-head-pad)} /* the gap between the header and the page, its own to set (it began as the gap below the logotype, mirrored) */
 main.wrap:has(> .langs:first-child){padding-top:0} /* the home page's language list keeps its own space above it */
 main.wrap > :last-child,main.wrap > :last-child > :last-child{margin-bottom:0} /* in a flex column it no longer collapses into the footer's margin */
 a{color:inherit;text-decoration-thickness:var(--line);text-decoration-color:var(--rule);text-underline-offset:5px}
@@ -95,6 +95,7 @@ label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--
 .site-head .bar .wrap{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;padding-block:10px}
 .site-head.full .bar .wrap{padding-block:var(--head-pad-top) var(--head-pad-bottom)}
 .brand{display:flex;flex-direction:column;text-decoration:none;font-size:17px;line-height:.92;letter-spacing:-.01em;font-weight:var(--brand-weight)}
+.brand span{-webkit-text-stroke:.2em var(--head-bg);paint-order:stroke fill;stroke-linejoin:round} /* a halo of the header's fill that follows the letters, clearing the pattern as the nav pills do (the stroke is centred, so only its outer half shows) */
 .site-head.full .brand{font-size:clamp(34px,5.6vw,var(--brand-size));letter-spacing:var(--brand-tracking)}
 .site-nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;font-size:14.5px}
 .site-nav a:not(.btn){text-decoration:none;background:var(--head-bg);padding:5px 7px;margin-inline:-7px;border-radius:999px} /* a pill of the header's own fill, clearing the pattern behind the link; it reaches into the gaps, so the words keep their places */
@@ -134,7 +135,7 @@ p{margin:0 0 14px}
 .mast > .aside{grid-column:2;grid-row:2 / -1;margin-top:18px}
 @media (max-width:900px){.mast{row-gap:0}.mast.row:has(> .aside){grid-template-columns:minmax(0,1fr);grid-template-rows:none}.mast > .aside{grid-column:1;grid-row:auto}}
 .kicker{font:500 12px var(--sans);color:var(--dim);margin-bottom:14px;letter-spacing:.02em}
-.intro{font-size:clamp(17px,1.8vw,19px);line-height:1.55;margin:18px 0 0}
+.intro{line-height:1.55;margin:18px 0 0}
 .sub{font-size:clamp(18px,2vw,21px);color:var(--dim);margin:12px 0 0}
 .dim{color:var(--dim)}
 :lang(ja){font-family:var(--jp)}

@@ -89,7 +89,6 @@
 	.stage {
 		position: relative;
 		container-type: inline-size; /* for --demo-page */
-		border: var(--line) solid var(--head-pattern-color);
 		width: 100%; /* stated, so the least height isn't carried over to the width by the ratio */
 		aspect-ratio: 4 / 1;
 		min-height: var(--screen-min-height); /* on a narrow screen: the film keeps this height, cropped at its sides */
@@ -99,6 +98,7 @@
 		inset: 0; /* over the film */
 		--demo-page: 100cqw;
 		container-type: size;
+		translate: 0 calc(-1 * var(--screen-subs-lift)); /* the lines stand this far above the bottom */
 		pointer-events: none; /* a click goes through to the film */
 	}
 	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the band's edges */
@@ -109,6 +109,11 @@
 		background: center bottom / cover no-repeat;
 		/* black drawn at --screen-black, white at --screen-white, linearly between: contrast takes 0–1 to an even span
 		   around the middle, brightness scales it into place */
+		/* the edges fade out into the page and are clear all round, so none shows: an ellipse that meets the sides and top
+		   exactly and is centred low (bottom-heavy), opaque inside --screen-fade-hold of it, with the bottom edge eased out
+		   by its own gradient, --screen-fade-bottom deep, which the ellipse alone can't clear without wasting the top */
+		mask-image: radial-gradient(ellipse 50% 56% at 50% 56%, #000 var(--screen-fade-hold), transparent 100%), linear-gradient(to bottom, #000 calc(100% - var(--screen-fade-bottom)), transparent);
+		mask-composite: intersect;
 		filter: contrast(calc((var(--screen-white) - var(--screen-black)) / (var(--screen-white) + var(--screen-black)))) brightness(calc(var(--screen-white) + var(--screen-black)));
 	}
 	video {
