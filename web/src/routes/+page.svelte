@@ -2,15 +2,17 @@
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
-	import { displayLocales, isSpoken } from '#lib/languages.ts';
+	import { displayLocales, isSpoken, LANGUAGES, SPOKEN } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
-	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { i18n, t, tAround, tSlots } from '#lib/i18n/index.svelte.ts';
 
 	// In the language being learned, if learnsubs can be in it, as the listing does.
 	const recent = useQuery(api.library.recent, () => ({ ...(isSpoken(learningLanguage.code) ? { lang: learningLanguage.code } : {}), display: nativeLanguage.code }));
 	// The year only when it isn't this one.
 	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(),
 		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
+	const counts: Record<string, number> = { audio: SPOKEN.length, subtitles: LANGUAGES.length };
+	const machine = $derived(tSlots('site.home.machine', ['audio', 'subtitles']));
 </script>
 
 <!-- The language list (SpokenLanguages.svelte) is off: it can't show every language, so it misled. -->
@@ -21,7 +23,7 @@
 
 <div class="mast row">
 	<p class="intro">{t('site.home.intro1')}</p>
-	<p class="intro">{t('site.home.machine')}</p>
+	<p class="intro">{#each machine as part, i (i)}{#if 'slot' in part}<strong>{new Intl.NumberFormat((i18n.tag, displayLocales())).format(counts[part.slot])}</strong>{:else}{part.text}{/if}{/each}</p>
 	<p class="intro">{t('site.home.intro3')}</p>
 </div>
 
