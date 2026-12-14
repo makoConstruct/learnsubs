@@ -142,3 +142,28 @@ describe('room for glosses', () => {
 		expect(planUnit(glossed, hidden)!.gloss).toBe(false);
 	});
 });
+
+describe('the translation hidden', () => {
+	const u = {
+		id: 0, start: 0, end: 9, influence: [[1, 0], [0, 1]],
+		tr_words: [{ surface: 'Black', core: 'Black' }, { surface: 'cat', core: 'cat' }],
+		src_words: [{ surface: '黒', core: '黒', start: 1, end: 1.4, gloss: 'black' }, { surface: '猫', core: '猫', start: 2, end: 2.4, gloss: 'cat' }],
+		idiom: { words: [{ surface: 'Cat', core: 'Cat' }], influence: [[0, 1]] }
+	};
+	const hidden = { ...DEFAULT_THEME, show_tr: false };
+
+	it('plans the spoken words alone, flashing as they are said, at their own height', () => {
+		const shown = planUnit(u, DEFAULT_THEME)!, b = planUnit(u, hidden)!;
+		expect(b.trLines).toEqual([]);
+		expect(b.srcLines).toEqual(shown.srcLines);
+		expect(b.height).toBeCloseTo(shown.height - shown.trLines.length * DEFAULT_THEME.tr_size * DEFAULT_THEME.line_height, 9);
+		expect([b.srcAct[0](1.2), b.srcAct[0](2.2), b.srcAct[1](2.2)].map(Math.round)).toEqual([1, 0, 1]);
+	});
+
+	it('keeps the glosses and drops the idiom line in the study look', () => {
+		const b = planUnit(u, { ...hidden, show_gloss: true, show_idiom: true })!;
+		expect(b.gloss).toBe(true);
+		expect(b.idiom).toBeUndefined();
+		expect(b.trLines).toEqual([]);
+	});
+});

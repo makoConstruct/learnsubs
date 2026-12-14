@@ -112,6 +112,41 @@ test('displays both translations with independent timing and matching, and swaps
 	await expect(page.locator('.subs-layer')).toHaveCount(1);
 	await expect(bottom).toContainText('Hello');
 });
+test('the translation can be hidden, leaving the spoken words lit as they are said, and stays hidden for the next film', async ({ page }, testInfo) => {
+	const glossed = dualTimings();
+	glossed.translations[1].units[0].glosses = ['hello'];
+	await openPlayer(page, glossed);
+	await seek(page, 3.2);
+	const top = page.locator('.subs-layer[data-position="top"]'), bottom = page.locator('.subs-layer[data-position="bottom"]');
+	const shown = page.getByRole('checkbox', { name: 'English gloss', exact: true });
+	await shown.uncheck();
+	await expect(top).toHaveCount(0);
+	await expect(bottom).not.toContainText('Good day');
+	await expect(bottom).toContainText('Bonjour');
+	// paused, the spoken word's gloss is still under it
+	await expect(bottom.locator('.gl').first()).toHaveText('hello');
+	await page.locator('.player-bar').screenshot({ path: testInfo.outputPath('translation-off.png') });
+	await page.locator('.learn-player').screenshot({ path: testInfo.outputPath('translation-off-paused.png') });
+	await page.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+	await expect(bottom.locator('.gl')).toHaveCount(0);
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(3.3);
+	await page.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
+	// With more than two translations, the box is the icon before their list.
+	const three = dualTimings();
+	three.translations.push({ ...structuredClone(three.translations[1]), language: 'de' });
+	await openPlayer(page, three);
+	await seek(page, 3.2);
+	const box = page.getByRole('checkbox', { name: 'Translation', exact: true });
+	await expect(box).not.toBeChecked();
+	await expect(page.locator('.subs-layer')).toHaveCount(1);
+	await expect(bottom).toContainText('Bonjour');
+	await expect(bottom).not.toContainText('Good day');
+	await page.locator('.player-bar').screenshot({ path: testInfo.outputPath('translation-off-list.png') });
+	await box.check();
+	await expect(bottom).toContainText('Good day');
+	await expect(top).toContainText('Hello');
+	await page.locator('.player-bar').screenshot({ path: testInfo.outputPath('translation-on-list.png') });
+});
 test('opens each film with the translations the viewer last chose, where it has them', async ({ page }) => {
 	const bottom = page.locator('.subs-layer[data-position="bottom"]'), top = page.locator('.subs-layer[data-position="top"]');
 	await openPlayer(page, dualTimings());

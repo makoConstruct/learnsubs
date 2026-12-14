@@ -67,7 +67,7 @@ function blockEvents(b: Block, th: Theme, wordGap: string, offset: number) {
 
 	const events: [number, string, number, string][] = [];
 	const margin = pyRound(b.margin);
-	if (tr.length) {
+	if (b.trLines.length) {
 		// no src words to link to: shown plainly
 		const lk = look(b.sharp ? th : { ...th, active_opacity: th.tr_only_opacity });
 		events.push([0, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.outline, trText(b))], [1, 'TR', margin, runs(tr, b.trLines, b.trAct, b.trJoiner, lk.fill, trText(b))]);

@@ -231,7 +231,9 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 	);
 
 	const joiner = trJoiner(trLang);
-	const trLines = tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
+	// show_tr false: the translation gets no lines (nor its idiom line), and only the spoken words are drawn
+	const showTr = th.show_tr !== false;
+	const trLines = showTr && tr.length ? breakTr(tr, th.max_tr_cols, joiner) : [];
 	const srcCols = (w: Word) => (ruby ? rubyCols(w, th) : cols(w.surface));
 	const srcLines = showSrc ? breakLines(src.map((w) => (gloss ? Math.max(srcCols(w), glossCols(w, th)) : srcCols(w))), th.max_src_cols) : [];
 	// the romanized line is Latin, so it breaks like a spaced translation
@@ -241,7 +243,7 @@ export function planUnit(u: Unit, th: Theme, trLang = ''): Omit<Block, 'slot' | 
 	if (ruby) height += srcLines.length * th.above_size * th.line_height;
 	if (gloss) for (const line of srcLines) height += Math.max(...line.map((k) => glossRows(src[k], th))) * th.above_size * th.line_height;
 	const shown = linked ? sharp : null, set = sets(u, shown);
-	const idiom = th.show_idiom && u.idiom ? planIdiom(u, u.idiom, set.src, th, joiner) : undefined;
+	const idiom = showTr && th.show_idiom && u.idiom ? planIdiom(u, u.idiom, set.src, th, joiner) : undefined;
 	if (idiom) height += th.src_gap + idiom.lines.length * th.above_size * th.line_height;
 	return {
 		unit: u, sharp: shown, srcAct, trAct, srcSet: set.src, trSet: set.tr, trLines, trJoiner: joiner, srcLines, ruby, inline, belowLines, gloss,

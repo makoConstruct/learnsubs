@@ -91,8 +91,9 @@ export interface Learnsub {
 
 /** `reading_inline`: the spoken language's `above` aid (show_above) replaces the word instead of riding over it
  * (languages.ts READING_AIDS). `show_gloss`: room is planned for the src words' glosses under them (plan.ts planUnit).
- * `show_idiom`: and for a gloss's idiom lines under the translation (Advanced view). */
-export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number; show_gloss?: boolean; show_idiom?: boolean };
+ * `show_idiom`: and for a gloss's idiom lines under the translation (Advanced view). `show_tr`: false to draw no translation
+ * lines (nor idiom lines), only the spoken words; shown when absent. */
+export type Theme = typeof defaultTheme & { reading_inline?: boolean; max_below_cols?: number; show_gloss?: boolean; show_idiom?: boolean; show_tr?: boolean };
 export const DEFAULT_THEME: Theme = defaultTheme;
 
 /** Normalize cached/co-watch render data before it reaches the current-only player. What is wrong with it is said as a

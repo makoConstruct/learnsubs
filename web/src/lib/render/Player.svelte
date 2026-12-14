@@ -86,6 +86,9 @@
 	const fullscreenActive = $derived(isFullscreen || expanded);
 	let fullscreenUi = $state({ visible: false, cursorHidden: false, touch: false });
 	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
+	// Whether the translations are drawn: off, only the spoken words are, with their glosses while paused. Kept in this browser.
+	let showTr = $state((() => { try { return localStorage.getItem('player-translation') !== '0'; } catch { return true; } })());
+	$effect(() => { try { localStorage.setItem('player-translation', showTr ? '1' : '0'); } catch { /* private window */ } });
 	let loop = $state<CueRange | null>(null);
 	let loopSeeking = false;
 	const plain = $derived(learnsub === null);
@@ -122,7 +125,7 @@
 	const aids = $derived(plain ? undefined : aidsOf(lang)), readingAids = $derived(!!aids);
 	const readingsOn = $derived(readingsFor(lang, nativeLanguage.code));
 	const chooseReading = (aid: 'above' | 'below', on: boolean) => { readings[aid] = on; keepReadings(); };
-	let th = $derived({ ...theme, show_src: showSrc, ...readingTheme(lang, readingAids ? readingsFor(lang, nativeLanguage.code) : null) });
+	let th = $derived({ ...theme, show_src: showSrc, show_tr: showTr, ...readingTheme(lang, readingAids ? readingsFor(lang, nativeLanguage.code) : null) });
 	const sizes = $state(loadSubtitleSizes());
 	$effect(() => saveSubtitleSizes(sizes));
 	let shownTh = $derived(sizedTheme(th, sizes));
@@ -158,6 +161,7 @@
 	// The other kind of translation, in the same language where possible, and in the viewer's region's words.
 	const topTranslation = $derived(learnsub ? upperTranslation(learnsub, selectedTranslation, region) : 0);
 	const dual = $derived(showBoth && (learnsub?.translations.length ?? 0) > 1);
+	const topShown = $derived(dual && showTr);
 	// A line stored in more than one script is read in the viewer's (learnsub.ts inScript): Latin where they read it, and
 	// Chinese in one of two scripts (2026-11-25 design, part 7): translation words and the glosses under spoken words in
 	// the one the viewer reads (native-language.svelte.ts scriptsRead), spoken words in the one the spoken line is drawn
@@ -470,7 +474,7 @@
 			buffered: Array.from({ length: Math.min(video.buffered.length, 10) }, (_, i) => [video.buffered.start(i), video.buffered.end(i)]),
 			width: video.videoWidth, height: video.videoHeight },
 		subtitle: plain ? { selected: selectedSubtitle, visible: subtitlesVisible, cues: subtitleTrack?.cues.length ?? 0 } : undefined,
-		translation: learnsub ? { selected: selectedTranslation, language: trLang, kind: learnsub.translations[selectedTranslation]?.kind, dual, showSrc,
+		translation: learnsub ? { selected: selectedTranslation, language: trLang, kind: learnsub.translations[selectedTranslation]?.kind, dual, showSrc, showTr,
 			units: selectedUnits.length } : undefined,
 		fullscreen: isFullscreen, expanded, locked, error, saveError
 	} }));
@@ -613,11 +617,11 @@
 					<div class="plain-subtitles" style:--size={sizes.plain / 100}>{#if subtitlesVisible}{#each plainCues.filter((c) => c.start <= time * 1000 && time * 1000 < c.end) as cue}<div dir="auto">{cue.text}</div>{/each}{/if}</div>
 				{:else}
 					<Subtitles blocks={heldBlocks} {time} theme={shownTh} {lang} {trLang} {srcScript} {trScript} study={view.study} stilled={view.stilled} bind:reach={bottomReach} />
-					{#if dual}<Subtitles blocks={heldTop} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" study={view.study} stilled={view.stilled} bind:reach={topReach} />{/if}
+					{#if topShown}<Subtitles blocks={heldTop} {time} theme={shownTh} {lang} trLang={topLang} {srcScript} trScript={topScript} position="top" study={view.study} stilled={view.stilled} bind:reach={topReach} />{/if}
 				{/if}
 				<canvas class="scrub-picture" class:shown={scrubbing && pictured && inPicture} bind:this={pictureCanvas} width="1" height="1" aria-hidden="true"></canvas>
 			</div>
-			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={dual ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored, storedUnits)} font={shownTh.font} />{/if}
+			{#if !plain && signs.length && signsOn.on}<Signs {signs} {time} top={topShown ? topReach : 0} bottom={bottomReach} lang={trLang} script={signsScript(signs, trLang, trStored, storedUnits)} font={shownTh.font} />{/if}
 			{@render overlay?.()}
 		</div>
 		<div class="controls" dir="ltr" bind:this={controls} bind:clientHeight={controlsHeight}>
@@ -725,9 +729,10 @@
 	{:else if learnsub}
 		<LineChip label={t('watch.player.translation')} bind:size={sizes.translation} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.translationSize')}>
 			{#if learnsub.translations.length > 2}
-				<label><LineIcon name="lower" /><select aria-label={dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')} value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as _, i (i)}<option value={i}>{translationName(i)}</option>{/each}</select><PlayerIcon name="chevron" /></label>
+				<label><input type="checkbox" bind:checked={showTr} aria-label={t('watch.player.translation')} /><LineIcon name="lower" /></label>
+				<label><select aria-label={dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')} value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as _, i (i)}<option value={i}>{translationName(i)}</option>{/each}</select><PlayerIcon name="chevron" /></label>
 			{:else if learnsub.translations.length}
-				<span><LineIcon name="lower" />{translationName(selectedTranslation)}</span>
+				<label><input type="checkbox" bind:checked={showTr} /><LineIcon name="lower" />{translationName(selectedTranslation)}</label>
 			{/if}
 			{#if learnsub.translations.length > 1}
 				<button type="button" class="swap" aria-label="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" title="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" onclick={() => chooseTranslation(topTranslation)}>⇅</button>
