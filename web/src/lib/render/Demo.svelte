@@ -3,7 +3,8 @@
 	// muted clip on a loop, a 4:1 band of each shot, low in the frame where subtitles go. The text starts at once on its
 	// own clock, over a tiny still; the video fades in when it can play, from where the text has got to, and from then on
 	// the text follows the video. The film, dimmed under the text, fills the column, framed in the header pattern's colour.
-	// The text is sized by the band's height, as the film is, and is no larger than fits its widest line in the band.
+	// The text is sized by the band's height, as the film is, and is no larger than fits its widest line in the band, but
+	// its Japanese line is never smaller than --screen-subs-min; a line that, held there, doesn't fit is shrunk to fit.
 	// It pauses and plays as the player does, by a click anywhere on it, and paused its line is drawn in the player's
 	// paused study look, with the pause sign in its corner (playing, it shows no sign). Until the viewer does so themselves it pauses on its own for a few seconds at the end of some of
 	// its lines, to show them that look.
@@ -14,7 +15,7 @@
 	import PlayerIcon from './PlayerIcon.svelte';
 	import { pausedPlan } from './study-view';
 
-	import Subtitles from './Subtitles.svelte';
+	import Subtitles, { ASS_EM } from './Subtitles.svelte';
 	import clip from './demo/tange_sazen.learnsub.json';
 	import poster from './demo/tange_sazen.poster.jpg?inline';
 
@@ -56,13 +57,39 @@
 		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><filter id="b" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feGaussianBlur stdDeviation="${fade / 2}"/></filter><rect x="${fade}" y="${fade}" width="${Math.max(0, w - 2 * fade)}" height="${Math.max(0, h - 2 * fade)}" rx="${inner}" ry="${inner}" filter="url(#b)"/></svg>`;
 		mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 	}
-	function sync() { flash(); shape(); }
+	// Held at --screen-subs-min, a line may be wider than the band: that line alone is zoomed out until it fits. Then each
+	// block is placed so its lowest line's middle stands --screen-text-centerp of the band's height above its bottom, or
+	// higher if that would take the line off the bottom. Refitted when the lines shown change (a line's or block's style
+	// is rewritten only with its contents, but is watched too, since that drops the fitting), and when the band's size,
+	// the fonts or the tweaks do.
+	let text: HTMLElement | undefined = $state();
+	let lines: MutationObserver | undefined;
+	function fit() {
+		if (!text) return;
+		const all = [...text.querySelectorAll<HTMLElement>('.ln')];
+		// measured at its own width (a line with glosses would otherwise be squeezed to the band's, its words spilling out)
+		for (const ln of all) { ln.style.removeProperty('zoom'); ln.style.width = 'max-content'; }
+		const widths = all.map((ln) => [ln.offsetWidth, (ln.parentElement as HTMLElement).clientWidth]);
+		all.forEach((ln, i) => {
+			const [w, room] = widths[i];
+			ln.style.removeProperty('width');
+			if (w > room && room) ln.style.zoom = String(room / w);
+		});
+		const blocks = [...text.querySelectorAll<HTMLElement>('.blk')];
+		const halves = blocks.map((blk) => [...blk.querySelectorAll('.ln')].at(-1)?.getBoundingClientRect().height ?? 0);
+		blocks.forEach((blk, i) => blk.style.setProperty('bottom', `max(0px, var(--screen-text-centerp) * 100cqh - ${halves[i] / 2}px)`, 'important'));
+		lines?.takeRecords(); // its own changes
+	}
+	function sync() { flash(); shape(); fit(); }
 	onMount(() => {
 		sync();
-		const watch = new MutationObserver(sync), size = new ResizeObserver(shape);
+		const watch = new MutationObserver(sync), size = new ResizeObserver(() => { shape(); fit(); });
+		lines = new MutationObserver((records) => { if (records.some((r) => r.type !== 'attributes' || ['ln', 'blk'].some((c) => (r.target as Element).classList.contains(c)))) fit(); });
 		watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
+		lines.observe(text!, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
 		size.observe(film!);
-		return () => { watch.disconnect(); size.disconnect(); };
+		document.fonts.ready.then(fit);
+		return () => { watch.disconnect(); size.disconnect(); lines?.disconnect(); };
 	});
 	const theme = $derived({ ...DEFAULT_THEME, active_color: active });
 	// One line follows another with none between (gapless).
@@ -115,8 +142,8 @@
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
 	</div>
 	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}>{#if paused}<PlayerIcon name="pause" />{/if}</button>
-	<div class="text">
-		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} {theme} unit="min(100cqh / 225, var(--demo-page) / {WIDEST})" lang="ja" trLang="en" study={paused} stilled={paused} />
+	<div class="text" bind:this={text}>
+		<Subtitles blocks={paused ? pausedBlocks : blocks} {time} {theme} unit="max(var(--screen-subs-min) / {DEFAULT_THEME.src_size * ASS_EM}, min(100cqh / 225, var(--demo-page) / {WIDEST}))" lang="ja" trLang="en" study={paused} stilled={paused} />
 	</div>
 </div>
 
@@ -139,7 +166,6 @@
 		inset: 0; /* over the film */
 		--demo-page: 100cqw;
 		container-type: size;
-		translate: 0 calc(-1 * var(--screen-subs-lift)); /* the lines stand this far above the bottom */
 		pointer-events: none; /* a click goes through to the film */
 	}
 	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the band's edges */

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
+	export const ASS_EM = 0.69;
+</script>
+
 <script lang="ts">
 	// Draws the blocks on screen at `time`, in render.py's 1280x720 script units. `unit` is the CSS length of one
 	// script pixel: by default 1/720 of the container's height, so the layer must be a size container.
@@ -39,8 +44,6 @@
 		reach?: number;
 	} = $props();
 
-	// ASS font sizes cover ascender + descender; CSS sizes cover the em box. 1/1.448 for Noto Sans CJK.
-	const ASS_EM = 0.69;
 
 	const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 	let idle = $derived(rgb(theme.idle_color)), active = $derived(rgb(theme.active_color)), oc = $derived(rgb(theme.outline_color));
