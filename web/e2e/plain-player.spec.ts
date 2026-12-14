@@ -324,6 +324,34 @@ test('Change video leaves a remembered plain video closed and allows a replaceme
 	await expect(page.getByLabel('Audio track')).toHaveValue('2');
 });
 
+test('a remembered video reloaded on a plain player is looked up quietly, and opens its learnsub where there is one', async ({ page }) => {
+	await fakeEntry(page, film, japanese);
+	await page.goto(`${base()}/watch`);
+	await page.evaluate(async (bytes) => {
+		const root = await navigator.storage.getDirectory();
+		const handle = await root.getFileHandle('dual.mkv', { create: true });
+		const out = await handle.createWritable();
+		await out.write(new Uint8Array(bytes)); await out.close();
+		Object.defineProperty(window, 'showOpenFilePicker', { configurable: true, value: async () => [handle] });
+	}, [...readFileSync(film)]);
+	await page.getByText('Choose the video', { exact: true }).click();
+	await ready(page);
+	await page.locator('.prompt .linkbtn').click(); // none matched
+	// Without a match it plays as it is, with its subtitles, saying nothing.
+	await page.reload();
+	await ready(page);
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toBeVisible();
+	await expect(page.locator('.prompt')).toHaveCount(0);
+	await expect(page).toHaveURL(/\/watch$/);
+	// With one, its entry opens in place of the plain player, and the subtitles aren't read.
+	await page.addInitScript(() => { (window as unknown as { fakeEntryMatches: boolean }).fakeEntryMatches = true; });
+	await page.reload();
+	await expect(page).toHaveURL(/\/watch\?entry=1$/);
+	await expect(page.getByLabel('Spoken words', { exact: true })).toBeVisible();
+	await expect(page.locator('.prompt')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Subtitles', exact: true })).toHaveCount(0);
+});
+
 /** Notes every node a page connects to its speakers, for `stretched`: before the page loads. */
 const watchSpeakers = (page: Page) => page.addInitScript(() => {
 	const heard: AudioNode[] = ((window as unknown as { toSpeakers: AudioNode[] }).toSpeakers = []);

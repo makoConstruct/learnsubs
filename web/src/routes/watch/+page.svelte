@@ -34,6 +34,7 @@
 	import { probeMedia } from '#lib/media/probe.ts';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import MatchCandidates from '#lib/media/MatchCandidates.svelte';
+	import { exactCopy, findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { glossLanguages, offeredTag, offeredUnasked } from '#lib/learnsub/gloss-languages.ts';
 	import { glossParam } from '#lib/library/library.ts';
@@ -126,7 +127,7 @@
 	});
 	$effect(() => {
 		const f = picked.file;
-		if (guest || !plain || !f || probed !== f) return;
+		if (guest || !plain || !f || probed !== f || looking === f) return;
 		let cancelled = false;
 		embedded = []; embeddedReading = true; progress = 0; subtitleError = '';
 		void embeddedSubtitles(f, (n) => {
@@ -494,7 +495,7 @@
 			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
 			if (picked.file || letGo) return;
-			if (f) await chooseVideo(f, h);
+			if (f) await recall(f, h);
 			else remembered = h;
 		}).catch((err) => fail((reason) => t('watch.fail.openLastVideo', { reason }), err));
 	});
@@ -517,13 +518,28 @@
 		const h = remembered!;
 		try {
 			const f = await openVideo(h, true);
-			if (f) await chooseVideo(f, h);
+			if (f) await recall(f, h);
 		} catch (err) {
 			remembered = null;
 			fail((reason) => t('watch.fail.openFile', { reason, name: h.name }), err);
 		}
 	}
 
+	// A remembered video put back on a plain player is looked up by its fingerprint alone, as one chosen there is, but
+	// quietly: with an exact copy's learnsub its entry opens in place of the plain player, and without one it plays as it
+	// is, saying nothing. `looking`: until the answer, its subtitles aren't read, which an entry's player doesn't need.
+	let looking = $state<File | null>(null);
+	async function recall(f: File, h: FileSystemFileHandle) {
+		const look = plain;
+		if (look) looking = f;
+		try {
+			await chooseVideo(f, h);
+			if (!look || picked.file !== f || !picked.fp) return;
+			const match = await findArchiveMatch(client, f, picked.fp, { signal: new AbortController().signal, onProgress: () => {} }, [exactCopy]);
+			if (match && picked.file === f && plain) await goto(`/watch?entry=${match.no}`, { replaceState: true });
+		} catch (err) { note('remembered video look-up', err); } // it plays as it is
+		finally { if (looking === f) looking = null; }
+	}
 	async function chooseVideo(f: File, handle: FileSystemFileHandle | null = null, known: string | null = null) {
 		error = '';
 		Object.assign(picked, { file: f, handle, fp: known });

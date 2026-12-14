@@ -2,7 +2,7 @@ import { HAN_SCRIPTS, type HanScript } from './learnsub/v3';
 
 /** What the visitor brought, kept while they move between pages. The video never leaves the browser, but its
  * fingerprint is looked up in the archive, per audio track (entries.byFile), as soon as it's chosen on the Get and Watch
- * pages (a watching session's controller is asked first, and a video this browser remembered isn't looked up); a job
+ * pages (a watching session's controller is asked first; a video this browser remembered is looked up again on a plain player); a job
  * sends its extracted audio, subtitle text and fingerprint. */
 export const picked: {
 	file: File | null;
