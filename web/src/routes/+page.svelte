@@ -18,7 +18,7 @@
 <!-- The language list (SpokenLanguages.svelte) is off: it can't show every language, so it misled. -->
 <div class="screen">
 	<Demo />
-	<p class="film" lang="en"><i>Tange Sazen: The Million Ryo Pot</i> · 1935</p>
+	<!-- The film credit is off: <p class="film" lang="en"><i>Tange Sazen: The Million Ryo Pot</i> · 1935</p> -->
 </div>
 
 <div class="mast row">

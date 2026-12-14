@@ -16,6 +16,8 @@
 	const save = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private window */ } };
 
 	let open = $state(load(`${STORE}.open`, false));
+	let side = $state<'left' | 'right'>(load(`${STORE}.side`, 'right'));
+	$effect(() => save(`${STORE}.side`, side));
 	let filter = $state('');
 	let search = $state<HTMLInputElement>();
 	type Change = { from: string; to: string };
@@ -251,11 +253,12 @@
 {/snippet}
 
 {#if open}
-	<aside class="tweaks" aria-label="Tweaks">
+	<aside class="tweaks" class:left={side === 'left'} aria-label="Tweaks">
 		<header>
 			<strong>Tweaks</strong>
 			<button type="button" onclick={() => (force = FORCES[(FORCES.indexOf(force) + 1) % FORCES.length])}
 				title="theme: {force} · click for {FORCES[(FORCES.indexOf(force) + 1) % FORCES.length]}">{force === 'auto' ? `auto (${scheme})` : force}</button>
+			<button type="button" onclick={() => (side = side === 'right' ? 'left' : 'right')} title="move the panel to the {side === 'right' ? 'left' : 'right'}" aria-label="move the panel to the {side === 'right' ? 'left' : 'right'}">{side === 'right' ? '←' : '→'}</button>
 			<span class="dim">{changed.length} changed{saved === 'failed' ? ' · not saved' : saved === 'saved' && changed.length ? ' · tweaks.json' : ''}</span>
 			<button type="button" onclick={() => (open = false)} title="ctrl+alt+t">×</button>
 		</header>
@@ -335,6 +338,7 @@
 	li.recent label { color: #e3b98a; }
 	label { color: #999; }
 	.ctl { display: flex; align-items: center; gap: 6px; }
+	.tweaks.left { right: auto; left: 12px; }
 	.knob { position: relative; margin-right: 10px; padding: 0; background: none; border-radius: 50%; cursor: ns-resize; touch-action: none; line-height: 0; }
 	.knob svg { display: block; }
 	.knob .laps { position: absolute; right: -12px; bottom: -2px; font-size: 9px; line-height: 1; color: #999; }

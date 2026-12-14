@@ -281,6 +281,13 @@ export function plan(units: Unit[], th: Theme, trLang = ''): Block[] {
 	return layout(units.map((u) => planUnit(u, th, trLang)).filter((b) => b !== null), th);
 }
 
+/** The blocks with no time between them where nothing is shown, on a clip `length` s long (the front page's preview,
+ * Demo.svelte, and its render): each lasts until the next starts, the last until the clip's end and the first from its
+ * start, so on a loop too one line follows another at once. */
+export function gapless(blocks: Block[], length: number): Block[] {
+	return blocks.map((b, k) => ({ ...b, t0: k ? b.t0 : 0, t1: k + 1 < blocks.length ? Math.max(b.t1, blocks[k + 1].t0) : length }));
+}
+
 /** Blocks on screen at time t, by start time. Blocks are sorted by t0 and are at most a few seconds long. */
 export function visible(blocks: Block[], t: number) {
 	let lo = 0, hi = blocks.length;
