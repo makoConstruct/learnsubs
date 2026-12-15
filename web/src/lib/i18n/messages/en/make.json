@@ -138,7 +138,7 @@
 	"make.get.offerAnon": "Free: {n, plural, one {# community generation} other {# community generations}} left.",
 	"make.get.offerAccount": "Free with your account: {n, plural, one {# generation} other {# generations}} left.",
 	"make.get.offerSignIn": "Sign in to make a learnsub.",
-	"make.get.offerPaid": "Estimated cost {low}–{high}. You have {balance}. You’re charged what it actually costs, never more than {high}.",
+	"make.get.offerPaid": "Estimated cost {low}–{high}. You have {balance}. You’re charged what it ends up costing, though never more than {high}.",
 	"make.get.offerCredit": "This could cost up to {high}, and you have {balance}.",
 	"make.get.creditLow": "Credit is too low. Top up by",
 	"make.get.make": "Make the learnsub",
