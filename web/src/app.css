@@ -183,7 +183,10 @@ select.needs,input.needs,.btn.needs{border-color:var(--caution);outline:1px soli
 
 /* subtitle screen */
 /* in the column, as far from the screen's edges as the paragraphs */
-.screen{margin-top:10px;color:#fff}
+/* As far below the header as from the screen's side (the .wrap's gutter: 16px, or more once the page is wider than its
+   1120px), but never further than another page's gap below the header plus 10px. */
+main.wrap:has(> .screen:first-child){padding-top:0}
+.screen{margin-top:min(calc(var(--below-head-pad) + 10px),max(16px,calc(50cqw - 544px)));color:#fff}
 .screen + .mast{margin-top:var(--screen-margin-bottom)} /* the first paragraph stands clear of the clip */
 
 /* spinner: a row of squares lit in turn (colour = work in progress) */
