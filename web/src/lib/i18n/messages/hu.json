@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Nem lett automatikusan kiválasztva beszélt nyelvű sáv. Ha elérhető, illeszd be a feliratfájlt, különben át kell írnunk a hangot, ami hibákat okozhat.",
 	"make.get.dubSubtitles": "Ezek a feliratok valószínűleg fordítások, nem azt tartalmazzák, ami ebben a szinkronban elhangzik. A hang átírása jobban illeszkedik majd.",
 	"make.get.gloss": "Glossza",
-	"make.get.glossExplain": "Mivel nem adtál meg {language} feliratokat, glosszát (nagyon szó szerinti fordítást) készítünk {link} nyelven.",
 	"make.get.imageSubs": "{n} képalapú feliratsáv (PGS/VobSub) nem olvasható.",
 	"make.get.processingUpdating": "A feldolgozás frissítése folyamatban van, hogy a glosszákat a te nyelveden írhassuk. Kérlek, próbáld újra hamarosan.",
 	"make.get.offerAnon": "Ingyenes: még {n, plural, one {# közösségi generálás} other {# közösségi generálás}} maradt.",

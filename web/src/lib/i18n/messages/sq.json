@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Nuk u zgjodh automatikisht asnjë pistë në gjuhën e folur. Shtoni skedarin e titrave nëse e keni; përndryshe do të na duhet ta transkriptojmë audion, gjë që mund të sjellë gabime.",
 	"make.get.dubSubtitles": "Këto titra janë ndoshta një përkthim, jo ajo që thuhet në këtë dublim. Transkriptimi i audios do të përputhet më mirë.",
 	"make.get.gloss": "Përkthim fjalë për fjalë",
-	"make.get.glossExplain": "Meqë nuk u dhanë titra në {language}, do të krijojmë një përkthim fjalë për fjalë (një përkthim shumë të drejtpërdrejtë) në {link}.",
 	"make.get.imageSubs": "{n} pistë/pista titrash në formë figure (PGS/VobSub) nuk mund të lexohen.",
 	"make.get.processingUpdating": "Përpunimi po përditësohet që të shkruajë përkthime fjalë për fjalë në gjuhën tuaj. Ju lutemi provoni përsëri pas pak.",
 	"make.get.offerAnon": "Falas: në fondin e përbashkët {n, plural, one {ka mbetur # krijim} other {kanë mbetur # krijime}}.",

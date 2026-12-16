@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Otomatik olarak konuşulan dil parçası seçilmedi. Varsa altyazı dosyasını ekleyin; yoksa sesi yazıya dökmemiz gerekecek ve bu hatalara yol açabilir.",
 	"make.get.dubSubtitles": "Bu altyazılar büyük olasılıkla bir çeviridir, bu dublajda söylenenler değildir. Sesi yazıya dökmek daha iyi eşleşir.",
 	"make.get.gloss": "Birebir çeviri",
-	"make.get.glossExplain": "{language} altyazı sağlanmadığı için {link} bir birebir çeviri (her satırın çok harfi harfine bir çevirisi) oluşturacağız.",
 	"make.get.imageSubs": "{n} görüntü tabanlı altyazı parçası (PGS/VobSub) okunamıyor.",
 	"make.get.processingUpdating": "İşleme, birebir çevirileri dilinizde yazacak şekilde güncelleniyor. Lütfen kısa süre sonra tekrar deneyin.",
 	"make.get.offerAnon": "Ücretsiz: topluluk havuzunda {n, plural, one {# oluşturma hakkı} other {# oluşturma hakkı}} kaldı.",

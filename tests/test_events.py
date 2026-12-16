@@ -1,7 +1,7 @@
 """The events the pipeline reports, as a file Convex is tested against too (web/convex/events-contract.spec.ts): a
 change on one side the other can't read fails a test, not a job after its paid work.
 
-events.json holds, for each of five fake jobs (the harness of test_pipeline.py, run as the pipeline runs a job, with a
+events.json holds, for each of six fake jobs (the harness of test_pipeline.py, run as the pipeline runs a job, with a
 real Reporter), the batches it sent, each the list of its events. EVENTS=write rewrites it.
 """
 import json
@@ -59,6 +59,9 @@ class EventsTest(unittest.TestCase):
         # The only translation of a new entry fails, after its source was reported.
         self.produce(english=False, target="de", fails={"gloss": RuntimeError("no answer")}, wire=True)
         made["failed after the source"] = self.batches
+        # A new entry without a gloss: its source alone.
+        self.produce(english=False, gloss=False, wire=True)
+        made["entry without a gloss"] = self.batches
         return made
 
     def test_the_file_is_what_the_pipeline_reports(self):
@@ -78,7 +81,8 @@ class EventsTest(unittest.TestCase):
             "entry with skipped subtitles": [["source"], ["skipped"], ["translation"], ["done"]],
             "added gloss": [["translation"], ["done"]],
             "added Taiwan gloss": [["translation"], ["done"]],
-            "failed after the source": [["source"], ["skipped"], ["failed"]]})
+            "failed after the source": [["source"], ["skipped"], ["failed"]],
+            "entry without a gloss": [["source"], ["done"]]})
 
     def test_the_file_holds_no_temporary_paths_run_ids_or_times(self):
         text = FILE.read_text(encoding="utf-8")

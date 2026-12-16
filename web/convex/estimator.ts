@@ -3,7 +3,7 @@ export type Kind = 'transcribe' | 'gloss' | 'align' | 'readings' | 'influence';
 export const KINDS: readonly Kind[] = ['transcribe', 'gloss', 'align', 'readings', 'influence'];
 // What a job is estimated on. srcChars, trChars: code points of the subtitles' dialogue (analyse.ts), or for srcChars,
 // when srcGuessed, minutes × cpm (transcription, additions whose source text wasn't counted). noGloss: subtitles added
-// from a video, with no gloss to pay for. Their influences go by their own dialogue, trChars, or the source's if that's more: a long cue merges every source
+// from a video, or a new job made without a gloss (`translations`: the subtitles it was given, if any), with no gloss to pay for. Their influences go by their own dialogue, trChars, or the source's if that's more: a long cue merges every source
 // cue it overlaps (pair.build_units), so few characters of track can still be a whole film of questions.
 export type Q = { minutes: number; transcriber?: string; srcChars: number; srcGuessed: boolean; trChars: number;
                   align: boolean; aids: boolean; translations: number; noGloss?: boolean };

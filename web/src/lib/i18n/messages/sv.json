@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Inget spår på det talade språket valdes automatiskt. Lägg till undertextfilen om den finns, annars måste vi transkribera ljudet, vilket kan ge fel.",
 	"make.get.dubSubtitles": "Dessa undertexter är troligen en översättning, inte det som sägs i den här dubbningen. Att transkribera ljudet passar bättre.",
 	"make.get.gloss": "Glossning",
-	"make.get.glossExplain": "Eftersom inga undertexter på {language} angavs skapar vi en glossning (en mycket ordagrann översättning) på {link}.",
 	"make.get.imageSubs": "{n} bildundertextspår (PGS/VobSub) kan inte läsas.",
 	"make.get.processingUpdating": "Bearbetningen uppdateras för att kunna skriva glossningar på ditt språk. Försök igen om en stund.",
 	"make.get.offerAnon": "Gratis: {n, plural, one {# learnsub} other {# learnsubs}} kvar i den gemensamma potten.",

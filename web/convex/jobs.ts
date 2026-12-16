@@ -1,7 +1,7 @@
 import { internalAction, internalMutation, internalQuery, mutation, query } from './_generated/server';
 import { internal } from './_generated/api';
 import { ConvexError, v, type Infer } from 'convex/values';
-import { lang, sourceCheck, stage, streamsValue } from './schema';
+import { jobKind, lang, sourceCheck, stage, streamsValue } from './schema';
 import { draftValue } from './metadataModel';
 import { resolveIdentity, identitySnapshot, identityTitle } from './identity';
 import { r2 } from './r2';
@@ -27,10 +27,14 @@ const STAGES: Stage[] = [
 	{ id: 'pair', name: 'Pair', where: 'archive', done: 0, total: 0, unit: 'cues', state: 'todo' },
 	{ id: 'influence', name: 'Influence', where: 'archive', done: 0, total: 0, unit: 'word pairs', state: 'todo' }
 ];
+// A new job without a gloss runs these, and pairs and scores the subtitles it was given, if any.
+const SOURCE_STAGES = STAGES.filter((s) => s.id !== 'gloss' && s.id !== 'pair' && s.id !== 'influence');
 // A gloss added to an archive entry (addTranslation) runs only these: the source is already timed.
 const ADD_STAGES = STAGES.filter((s) => s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
 // Subtitles added from the video: read out of it in the browser, then only paired and scored.
 const ADD_SUBTITLE_STAGES = STAGES.filter((s) => s.id === 'extract' || s.id === 'pair' || s.id === 'influence');
+// Subtitles and a gloss added together (addTranslation, a gloss with `trLanguage`): read in the browser, then as both.
+const ADD_BOTH_STAGES = STAGES.filter((s) => s.id === 'extract' || s.id === 'gloss' || s.id === 'pair' || s.id === 'influence');
 const ROLES = ['audio', 'src_subs', 'tr_subs', 'signs'] as const;
 const MAX_ANCHOR_OFFSET = 6;
 const UPLOAD_LIFETIME = 24 * 3600_000;
@@ -81,6 +85,8 @@ export const create = mutation({
 		// in one; none for the language's own. Kept on the job as addTranslation's: dispatch sends it, publishTranslation
 		// holds the gloss to it.
 		targetRegion: v.optional(v.string()),
+		// No gloss: the job makes its source, and the subtitles supplied if any, and has no `target` or `targetRegion`.
+		gloss: v.optional(v.literal(false)),
 		trLanguage: v.optional(v.string()),
 		audioTrack: v.optional(v.number()), // original container track, before audio extraction
 		// Code points of the raw subtitle files about to be uploaded (0 or missing: none), for the estimate. The pipeline
@@ -109,10 +115,11 @@ export const create = mutation({
 		// The use notification goes by this claim, and the pipeline refuses audio much longer than it (dispatch).
 		if (!Number.isFinite(a.minutes) || a.minutes <= 0 || a.minutes > 360)
 			throw userError('make.badLength');
-		if (!a.target || !isTranslationLanguage(a.target)) throw userError('make.reloadLanguage');
+		if (a.gloss === false ? a.target !== undefined || a.targetRegion !== undefined : !a.target || !isTranslationLanguage(a.target))
+			throw userError('make.reloadLanguage');
 		// Only one of the gloss's language's regions. The form sends no other: it tops the card up before this, and a refusal
 		// here would leave that credit unspent.
-		if (a.targetRegion !== undefined && !isRegion(a.target, a.targetRegion)) throw userError('make.reloadLanguage');
+		if (a.targetRegion !== undefined && !isRegion(a.target!, a.targetRegion)) throw userError('make.reloadLanguage');
 		// Translation subtitles in the spoken language aren't a translation (as addTranslation).
 		if (a.trLanguage !== undefined && !fitsAsTranslation(a.trLanguage, a.lang))
 			throw userError('make.badSubtitleLanguage');
@@ -144,51 +151,71 @@ export const create = mutation({
 			}
 			media = a.workId ? await identitySnapshot(ctx.db, a.workId) : undefined;
 		}
-		const jobId = await ctx.db.insert('jobs', { ...a, kind: a.entryId ? 'source' : 'entry', ...(media ? { media } : {}), ...await creditNow(ctx), formatVersion, status: 'uploading', stages: STAGES, inputs: [] });
+		const stages = a.gloss !== false ? STAGES : a.trLanguage !== undefined ? STAGES.filter((s) => s.id !== 'gloss') : SOURCE_STAGES;
+		const jobId = await ctx.db.insert('jobs', { ...a, kind: a.entryId ? 'source' : 'entry', ...(media ? { media } : {}), ...await creditNow(ctx), formatVersion, status: 'uploading', stages, inputs: [] });
 		await ctx.db.insert('jobKeys', { jobId, key });
 		await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 		return jobId;
 	}
 });
 
-/** Why a source can't have this translation now: one of the kind in the language and region, the job that made the
- * source still making its translations, or a job on the language, in any region's words. */
-async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, kind: 'gloss' | 'subtitles', target: string, region?: string) {
-	if ((await currentTranslations(db, sourceId)).some((t) => sameTranslation(t, { kind, language: target, region })))
-		throw kind === 'gloss' ? userError('make.alreadyHasGloss') : userError('make.alreadyHasSubtitles', { language: target });
+type JobKind = Infer<typeof jobKind>;
+type Wanted = { kind: 'gloss' | 'subtitles'; language: string; region?: string };
+/** What an addition job adds: its subtitles (in `trLanguage`; a job of kind subtitles from before had only `target`),
+ * and its gloss, in `target`. */
+const addedBy = (kind: JobKind, job: Pick<Doc<'jobs'>, 'target' | 'targetRegion' | 'trLanguage'>): Wanted[] => kind === 'subtitles'
+	? [{ kind: 'subtitles', language: job.trLanguage ?? job.target! }]
+	: [...(job.trLanguage !== undefined ? [{ kind: 'subtitles' as const, language: job.trLanguage }] : []),
+		{ kind: 'gloss', language: job.target!, ...(job.targetRegion !== undefined && { region: job.targetRegion }) }];
+
+/** Why a source can't have these translations now: one of a kind in its language and region, the job that made the
+ * source still making its translations, or a job on one of their languages, in any region's words. */
+async function refuseAddition(db: DatabaseReader, sourceId: Id<'sources'>, wanted: Wanted[]) {
+	const current = await currentTranslations(db, sourceId);
+	for (const w of wanted)
+		if (current.some((t) => sameTranslation(t, w)))
+			throw w.kind === 'gloss' ? userError('make.alreadyHasGloss') : userError('make.alreadyHasSubtitles', { language: w.language });
 	// A source is published before its job's translations are: the one being offered may be on its way, and paid for.
 	const source = await db.get(sourceId), maker = source?.jobId && await db.get(source.jobId);
 	if (maker && (maker.status === 'queued' || maker.status === 'running')) throw userError('make.glossInProgress');
 	// One at a time per source and language: a later gloss would only replace the earlier's paid work. A gloss in a
 	// region's words waits too, as Taiwan's for mainland's: they are made by the same steps over the same source.
+	const languages = new Set(wanted.map((w) => w.language));
 	const others = await db.query('jobs').withIndex('by_source', (q) => q.eq('sourceId', sourceId)).collect();
-	if (others.some((j) => j.target === target && (j.status === 'queued' || j.status === 'running'))) throw userError('make.glossInProgress');
+	if (others.some((j) => (j.status === 'queued' || j.status === 'running') && isAddition(j) && addedBy(kindOf(j), j).some((w) => languages.has(w.language))))
+		throw userError('make.glossInProgress');
 }
 
 /** A translation in `target` (a gloss: in `targetRegion`'s words, where given) added to a source, by someone with its
- * video (`key`, which the pipeline opens the source's layer with: a wrong one fails there, before anything is paid for).
- * It publishes as one more translation of the source.
+ * video (`key`, which the pipeline opens the source's layer with: a wrong one fails there, before anything is paid for),
+ * or a gloss with `trLanguage` added with the viewer's subtitles in that language, in one job, as a new job makes both.
+ * Each publishes as one more translation of the source.
  * `srcChars`: the source's dialogue, counted from its opened text, which a free job may not be over (the pipeline checks).
- * A gloss is admitted and queued now. Subtitles from the video (`kind`, with `trChars` of dialogue) are uploaded first
- * (uploadUrl, role tr_subs, and their signs), and start admits them. */
+ * A gloss alone is admitted and queued now. Subtitles (`kind`, or a gloss's `trLanguage`, with `trChars` of dialogue)
+ * are uploaded first (uploadUrl, role tr_subs, and their signs), and start admits them. */
 export const addTranslation = mutation({
-	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit). For a gloss: start takes it for subtitles.
+	// upTo: the high (µUSD) the user accepted, 0 when shown a free offer (economy.ts admit). With subtitles start takes it.
 	args: { sourceId: v.id('sources'), fp: v.string(), size: v.number(), key: v.string(), target: v.string(), targetRegion: v.optional(v.string()), upTo: v.optional(v.number()),
-		kind: v.optional(v.union(v.literal('gloss'), v.literal('subtitles'))), trChars: v.optional(v.number()), srcChars: v.optional(v.number()) },
-	handler: async (ctx, { sourceId, fp, size, key, target, targetRegion, upTo, kind = 'gloss', trChars, srcChars }) => {
+		kind: v.optional(v.union(v.literal('gloss'), v.literal('subtitles'))), trLanguage: v.optional(v.string()), trChars: v.optional(v.number()), srcChars: v.optional(v.number()) },
+	handler: async (ctx, { sourceId, fp, size, key, target, targetRegion, upTo, kind = 'gloss', trLanguage, trChars, srcChars }) => {
 		const source = await ctx.db.get(sourceId), entry = source && await ctx.db.get(source.entryId);
 		if (!entry) throw userError('make.gone');
 		const subtitles = kind === 'subtitles';
 		if (!isTranslationLanguage(target)) throw userError(subtitles ? 'make.badSubtitleLanguage' : 'make.glossLanguage');
 		// Only a gloss has a region, and only one of its language's.
 		if (targetRegion !== undefined && (subtitles || !isRegion(target, targetRegion))) throw userError('make.glossLanguage');
-		// A viewer's own translation in the film's language isn't a translation.
-		if (subtitles && normalizeLanguage(target) === normalizeLanguage(entry.lang)) throw userError('make.badSubtitleLanguage');
-		if (subtitles && !(Number.isSafeInteger(trChars) && trChars! > 0)) throw userError('make.reloadFile');
+		// Subtitles of a kind-subtitles job are in `target`: only a gloss's are in another.
+		if (subtitles && trLanguage !== undefined) throw new Error('bad subtitles');
+		const uploaded = subtitles ? target : trLanguage;
+		if (uploaded !== undefined) {
+			// A viewer's own translation in the film's language isn't a translation.
+			if (!isTranslationLanguage(uploaded) || normalizeLanguage(uploaded) === normalizeLanguage(entry.lang)) throw userError('make.badSubtitleLanguage');
+			if (!(Number.isSafeInteger(trChars) && trChars! > 0)) throw userError('make.reloadFile');
+		}
 		if (srcChars !== undefined && !(Number.isSafeInteger(srcChars) && srcChars >= 0)) throw userError('make.reloadFile');
 		checkSizes({ fp, size, srcChars, trChars });
 		if (!/^[0-9a-f]{64}$/.test(key)) throw new Error('bad key');
-		await refuseAddition(ctx.db, sourceId, kind, target, targetRegion);
+		await refuseAddition(ctx.db, sourceId, addedBy(kind, { target, targetRegion, trLanguage }));
 		if (await ctx.db.query('releaseLocks').first()) throw userError('make.upgrading');
 		const settings = await getSettings(ctx.db);
 		if (settings.lockAll) throw userError('make.off');
@@ -197,8 +224,8 @@ export const addTranslation = mutation({
 			workId: entry.workId, ...(entry.media ? { media: entry.media } : {}), audioTrack: entry.audioTrack,
 			formatVersion: LAYERS_VERSION, target, ...(targetRegion !== undefined && { targetRegion }), entryId: entry._id, sourceId, ...(srcChars !== undefined && { srcChars }), ...await creditNow(ctx), inputs: []
 		};
-		if (subtitles) {
-			const jobId = await ctx.db.insert('jobs', { ...job, trLanguage: target, trChars, status: 'uploading', stages: ADD_SUBTITLE_STAGES });
+		if (uploaded !== undefined) {
+			const jobId = await ctx.db.insert('jobs', { ...job, trLanguage: uploaded, trChars, status: 'uploading', stages: subtitles ? ADD_SUBTITLE_STAGES : ADD_BOTH_STAGES });
 			await ctx.db.insert('jobKeys', { jobId, key });
 			await ctx.scheduler.runAfter(UPLOAD_LIFETIME, internal.jobs.expireUpload, { jobId });
 			return jobId;
@@ -311,11 +338,11 @@ export const start = mutation({
 		const job = await ctx.db.get(jobId);
 		if (!job || job.status !== 'uploading') throw new Error('job already started');
 		await requireKey(ctx, jobId, key);
-		const addition = isAddition(job); // of subtitles: an added gloss never waits for an upload
+		const addition = isAddition(job); // with subtitles: a gloss added alone never waits for an upload
 		if (addition) {
 			if (!job.inputs.some((i) => i.role === 'tr_subs')) throw new Error('no subtitles uploaded');
 			if (!await ctx.db.get(job.sourceId!)) throw userError('make.gone');
-			await refuseAddition(ctx.db, job.sourceId!, 'subtitles', job.target!); // the upload took a while
+			await refuseAddition(ctx.db, job.sourceId!, addedBy(kindOf(job), job)); // the upload took a while
 		} else if (!job.inputs.some((i) => i.role === 'audio')) throw new Error('no audio uploaded');
 		if (job.entryId && !await ctx.db.get(job.entryId)) throw userError('make.gone');
 		// Without spoken-language subtitles the pipeline transcribes the audio, the expensive case.
@@ -334,11 +361,12 @@ export const start = mutation({
 		if (transcribe && settings.lockTranscribe)
 			throw userError('make.transcribeOff');
 		const admitted = await admit(ctx, jobQ({ lang: job.lang, minutes: job.minutes, srcChars: job.srcChars, trChars: job.trChars, hasSrcSubs,
-			hasTrSubs, addition }, economyKnobs(settings).estimator.cpm), upTo);
+			hasTrSubs, addition, gloss: addition ? kindOf(job) === 'gloss' : job.gloss !== false }, economyKnobs(settings).estimator.cpm), upTo);
 		if (settings.notifyOnUse)
-			await notify(ctx, addition ? { title: 'Someone is adding subtitles', body: `${job.title} · ${languageName(job.target!)} subtitles`, url: `/job/${jobId}`, tag: `job-${jobId}` } : {
+			await notify(ctx, addition ? { title: kindOf(job) === 'gloss' ? 'Someone is adding subtitles and a gloss' : 'Someone is adding subtitles',
+				body: `${job.title} · ${addedBy(kindOf(job), job).map((w) => `${languageName(w.language, w.region)} ${w.kind}`).join(' · ')}`, url: `/job/${jobId}`, tag: `job-${jobId}` } : {
 				title: `Someone is making a learnsub`,
-				body: `${job.title}${job.year ? ` (${job.year})` : ''} · ${job.minutes} min${transcribe ? ' · transcribing' : ''} · glossing`,
+				body: `${job.title}${job.year ? ` (${job.year})` : ''} · ${job.minutes} min${transcribe ? ' · transcribing' : ''}${job.gloss === false ? '' : ' · glossing'}`,
 				url: `/job/${jobId}`,
 				tag: `job-${jobId}`
 			});
@@ -435,7 +463,7 @@ export const _inputs = internalMutation({
 		const source = isAddition(job) ? await ctx.db.get(job.sourceId!)
 			: kind === 'source' ? await ctx.db.query('sources').withIndex('by_entry', (q) => q.eq('entryId', entryId!)).first() : null;
 		return { kind, lang: job.lang, minutes: job.minutes, inputs: job.inputs, key: k?.key, audioTrack: job.audioTrack,
-			formatVersion: job.formatVersion ?? 1, target: job.target, targetRegion: job.targetRegion, trLanguage: job.trLanguage,
+			formatVersion: job.formatVersion ?? 1, target: job.target, targetRegion: job.targetRegion, gloss: job.gloss, trLanguage: job.trLanguage,
 			sourceObject: source?.object, srcChars: job.srcChars, trChars: job.trChars, free: !!job.free };
 	}
 });
@@ -454,7 +482,7 @@ export const protectKey = internalMutation({
 export const dispatch = internalAction({
 	args: { jobId: v.id('jobs') },
 	handler: async (ctx, { jobId }) => {
-		const { kind, lang, minutes, inputs, key, audioTrack, formatVersion, target, targetRegion, trLanguage, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
+		const { kind, lang, minutes, inputs, key, audioTrack, formatVersion, target, targetRegion, gloss, trLanguage, sourceObject, srcChars, trChars, free } = await ctx.runMutation(internal.jobs._inputs, { jobId });
 		const url = process.env.PIPELINE_URL, secret = process.env.PIPELINE_SECRET;
 		const fail = (error: string) => ctx.runMutation(internal.jobs.report, { jobId, events: [{ type: 'failed', error }] });
 		if (!url || !secret) return void (await fail('PIPELINE_URL / PIPELINE_SECRET are not set on this deployment'));
@@ -483,6 +511,7 @@ export const dispatch = internalAction({
 					job_id: jobId, kind, lang, minutes, key, audioTrack, formatVersion,
 					...(target !== undefined && { target }),
 					...(targetRegion !== undefined && { targetRegion }),
+					...(gloss === false && { gloss }),
 					...(trLanguage !== undefined && { trLanguage }),
 					...(srcChars !== undefined && { srcChars }),
 					...(trChars !== undefined && { trChars }),
@@ -600,10 +629,12 @@ async function publishSource(ctx: MutationCtx, job: Doc<'jobs'>, e: SourceEvent)
 async function publishTranslation(ctx: MutationCtx, job: Doc<'jobs'>, e: TranslationEvent): Promise<string | null> {
 	const kind = kindOf(job), added = kind === 'gloss' || kind === 'subtitles';
 	if (e.key !== OUTPUT_KEYS[e.kind](job._id)) return 'The pipeline stored a layer under another name.';
-	// A new job glosses in `target`, and was given subtitles, if any, in `trLanguage`; an added translation is in `target`.
+	if (e.kind === 'gloss' && job.gloss === false) return 'The pipeline made a translation this job did not ask for.';
+	// A new job glosses in `target`, and was given subtitles, if any, in `trLanguage`; an addition makes what it adds (addedBy).
 	// A gloss is in `targetRegion`'s words where the job has one (a new job's gloss as an added one), and subtitles in no region's.
 	if (e.region !== (e.kind === 'gloss' ? job.targetRegion : undefined)
-		|| (added ? e.kind !== kind || e.language !== job.target : e.language !== (e.kind === 'subtitles' ? job.trLanguage : job.target)))
+		|| (added ? !addedBy(kind, job).some((w) => w.kind === e.kind && w.language === e.language)
+			: e.language !== (e.kind === 'subtitles' ? job.trLanguage : job.target)))
 		return added ? 'The pipeline made something other than this translation.' : 'The pipeline made a translation this job did not ask for.';
 	const { source } = await publishedBy(ctx.db, job), entry = source && await ctx.db.get(source.entryId);
 	if (!source || !entry) {
@@ -619,10 +650,11 @@ async function publishTranslation(ctx: MutationCtx, job: Doc<'jobs'>, e: Transla
 }
 
 /** What a job that says it is done hasn't published: a new entry or source needs its source and at least one
- * translation of it, of either kind, and an added translation needs itself. */
+ * translation of it, of either kind, unless it is without a gloss, when its source is enough (the subtitles it was given
+ * may be skipped, as beside a gloss); an added translation needs itself. */
 async function stillMissing(db: DatabaseReader, job: Doc<'jobs'>): Promise<string | null> {
 	const { source, translations } = await publishedBy(db, job);
-	if (translations.length) return null;
+	if (translations.length || source && job.gloss === false) return null;
 	return isAddition(job) ? 'its translation' : source ? 'a translation' : 'a source';
 }
 

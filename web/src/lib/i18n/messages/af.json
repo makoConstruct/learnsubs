@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Geen onderskrifsnit in die gesproke taal is outomaties gekies nie. Voeg die onderskriflêer by as jy dit het; anders sal ons die klank moet transkribeer, wat foute kan meebring.",
 	"make.get.dubSubtitles": "Hierdie onderskrifte is waarskynlik 'n vertaling, nie wat in hierdie oorklanking gesê word nie. Om die klank te transkribeer sal beter pas.",
 	"make.get.gloss": "Glos",
-	"make.get.glossExplain": "Aangesien geen onderskrifte in {language} verskaf is nie, sal ons 'n glos ('n baie letterlike vertaling) in {link} maak.",
 	"make.get.imageSubs": "{n} beeldonderskrifsnit(te) (PGS/VobSub) kan nie gelees word nie.",
 	"make.get.processingUpdating": "Die verwerking word opgedateer om glosse in jou taal te skryf. Probeer asseblief binnekort weer.",
 	"make.get.offerAnon": "Gratis: {n, plural, one {# learnsub} other {# learnsubs}} oor in die gemeenskapspot.",

@@ -30,31 +30,62 @@
 	const units = parseLearnsub(clip).units;
 	// The words flash in the highlight colour (--acc) blended with the dark theme's ink (#ecebea, as the toggle's: the film is dark whatever the theme) by --screen-flash-ink, rather than white. The
 	// renderer wants a hex colour, so the blend is resolved here, again when the theme or a tweak changes the variables.
-	let active = $state(DEFAULT_THEME.active_color);
-	function flash() {
+	// So is the words' colour unlit (--screen-unlit), and how long each word's pulse takes to rise before it is said and
+	// to fall after (--screen-pulse-attack, --screen-pulse-release, in seconds).
+	let active = $state(DEFAULT_THEME.active_color), idle = $state(DEFAULT_THEME.idle_color);
+	let attack = $state(DEFAULT_THEME.attack), release = $state(DEFAULT_THEME.release);
+	function hex(color: string) {
 		const probe = document.createElement('i');
-		probe.style.color = 'color-mix(in srgb, var(--acc), #ecebea var(--screen-flash-ink))';
+		probe.style.color = color;
 		document.body.append(probe);
 		const css = getComputedStyle(probe).color;
 		probe.remove();
 		const c = css.match(/[\d.]+/g)?.map(Number) ?? [];
-		if (c.length < 3) return;
+		if (c.length < 3) return undefined;
 		const srgb = css.startsWith('color(');
-		active = '#' + c.slice(0, 3).map((x) => Math.round(srgb ? x * 255 : x).toString(16).padStart(2, '0')).join('');
+		return '#' + c.slice(0, 3).map((x) => Math.round(srgb ? x * 255 : x).toString(16).padStart(2, '0')).join('');
 	}
-	// The film's edges fade out into the page: a rounded rectangle, black, drawn as an SVG image blurred inward from the
-	// film's edge so it is clear at the edge and opaque a fade inside it, and used as the film's mask. Its size is the
-	// film's, so it is redrawn when that changes. --screen-fade is the fade's depth and --screen-fade-radius the
-	// corners' radius (one, round), each in half the film's height.
-	let film: HTMLElement | undefined = $state(), mask = $state('');
+	function flash() {
+		active = hex('color-mix(in srgb, var(--acc), #ecebea var(--screen-flash-ink))') ?? active;
+		idle = hex('var(--screen-unlit)') ?? idle;
+		const css = getComputedStyle(document.documentElement), secs = (name: string, was: number) => {
+			const v = parseFloat(css.getPropertyValue(name));
+			return Number.isFinite(v) && v > 0 ? v : was;
+		};
+		attack = secs('--screen-pulse-attack', attack);
+		release = secs('--screen-pulse-release', release);
+	}
+	// The film's edges fade out into the page: a rounded rectangle, black, the stage's size, drawn as an SVG image blurred
+	// across its edge, and used as the film's mask. The fade's middle (half clear), where the film seems to end, is then
+	// the stage's edge whatever the fade's depth: the film reaches past the stage by that depth on each side, its fade
+	// running out there. --screen-fade is the fade's depth and --screen-fade-radius the radius of the rectangle's corners
+	// (one, round), each in half the stage's height. --screen-sharpen-bottom takes that much from the fade's depth on the
+	// bottom edge alone (as much as all of it, leaving that edge hard): the rectangle then runs past the bottom, and the
+	// bottom edge's fade is a second mask, a wide rectangle blurred by its own depth. At the sides the film reaches no
+	// further than the page's edge (the fade is cut there), lest the page scroll sideways. Redrawn when the stage's
+	// size, the window's or the tweaks change.
+	let stage: HTMLElement | undefined = $state(), film: HTMLElement | undefined = $state(), mask = $state(''), reach = $state('');
 	function shape() {
-		if (!film) return;
-		const w = film.clientWidth, h = film.clientHeight, half = h / 2, css = getComputedStyle(film);
+		if (!stage || !film) return;
+		const sw = stage.clientWidth, sh = stage.clientHeight, half = sh / 2, css = getComputedStyle(film);
 		const n = (name: string) => parseFloat(css.getPropertyValue(name)) || 0;
-		const fade = Math.min(n('--screen-fade') * half, half), r = Math.min(n('--screen-fade-radius') * half, half);
-		if (!w || !h) return;
-		const inner = Math.max(0, r - fade);
-		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><filter id="b" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feGaussianBlur stdDeviation="${fade / 2}"/></filter><rect x="${fade}" y="${fade}" width="${Math.max(0, w - 2 * fade)}" height="${Math.max(0, h - 2 * fade)}" rx="${inner}" ry="${inner}" filter="url(#b)"/></svg>`;
+		const fade = Math.min(Math.max(0, n('--screen-fade') * half), half), r = Math.min(Math.max(0, n('--screen-fade-radius') * half), half);
+		const bottom = Math.min(Math.max(0, fade - n('--screen-sharpen-bottom') * half), half);
+		if (!sw || !sh) return;
+		const at = stage.getBoundingClientRect();
+		const left = Math.floor(Math.min(fade, Math.max(0, at.left))), right = Math.floor(Math.min(fade, Math.max(0, document.documentElement.clientWidth - at.right)));
+		reach = `${-fade}px ${-right}px ${-bottom}px ${-left}px`;
+		const w = sw + left + right, h = sh + fade + bottom;
+		let body;
+		if (bottom === fade)
+			body = `<filter id="b" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><feGaussianBlur stdDeviation="${fade / 2}"/></filter><rect x="${left}" y="${fade}" width="${sw}" height="${sh}" rx="${r}" ry="${r}" filter="url(#b)"/>`;
+		else {
+			// far enough past the film that neither blur reaches back in from an edge drawn there
+			const pad = 2 * fade + r + 1;
+			const blur = (id: string, by: number) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="${-2 * pad}" y="${-2 * pad}" width="${w + 4 * pad}" height="${h + 4 * pad}"><feGaussianBlur stdDeviation="${by / 2}"/></filter>`;
+			body = `${blur('b', fade)}${blur('c', bottom)}<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect x="${-pad}" y="${-pad}" width="${w + 2 * pad}" height="${fade + sh + pad}" fill="#fff" filter="url(#c)"/></mask><g mask="url(#m)"><rect x="${left}" y="${fade}" width="${sw}" height="${sh + bottom + pad}" rx="${r}" ry="${r}" filter="url(#b)"/></g>`;
+		}
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`;
 		mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 	}
 	// Held at --screen-subs-min, a line may be wider than the band: that line alone is zoomed out until it fits. Then each
@@ -87,13 +118,16 @@
 		lines = new MutationObserver((records) => { if (records.some((r) => r.type !== 'attributes' || ['ln', 'blk'].some((c) => (r.target as Element).classList.contains(c)))) fit(); });
 		watch.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'data-theme'] });
 		lines.observe(text!, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style'] });
-		size.observe(film!);
+		size.observe(stage!);
+		addEventListener('resize', shape);
 		document.fonts.ready.then(fit);
-		return () => { watch.disconnect(); size.disconnect(); lines?.disconnect(); };
+		return () => { watch.disconnect(); size.disconnect(); lines?.disconnect(); removeEventListener('resize', shape); };
 	});
-	const theme = $derived({ ...DEFAULT_THEME, active_color: active });
-	// One line follows another with none between (gapless).
-	const blocks = gapless(plan(units, DEFAULT_THEME, 'en'), LENGTH), pausedBlocks = gapless(pausedPlan(units, DEFAULT_THEME, 'en', DEFAULT_LIMITS), LENGTH);
+	const theme = $derived({ ...DEFAULT_THEME, active_color: active, idle_color: idle, attack, release });
+	// One line follows another with none between (gapless). Planned again when the pulse changes, as a line's time on
+	// screen follows its words' pulses.
+	const pulse = $derived({ ...DEFAULT_THEME, attack, release });
+	const blocks = $derived(gapless(plan(units, pulse, 'en'), LENGTH)), pausedBlocks = $derived(gapless(pausedPlan(units, pulse, 'en', DEFAULT_LIMITS), LENGTH));
 	let time = $state(0), video: HTMLVideoElement | undefined = $state(), shown = $state(false), paused = $state(false);
 	let autoPausePlay = true; // until the viewer pauses or plays it themselves
 	let following = false, resumeAt: number | null = null;
@@ -137,8 +171,8 @@
 	});
 </script>
 
-<div class="stage">
-	<div class="film" bind:this={film} class:masked={mask} style:mask-image={mask} style:background-image="url({poster})">
+<div class="stage" bind:this={stage}>
+	<div class="film" bind:this={film} class:masked={mask} style:inset={reach} style:mask-image={mask} style:background-image="url({poster})">
 		<video bind:this={video} class:shown src="/demo/tange-sazen.mp4" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true"></video>
 	</div>
 	<button class="toggle" type="button" onclick={toggle} aria-pressed={paused}>{#if paused}<PlayerIcon name="pause" />{/if}</button>

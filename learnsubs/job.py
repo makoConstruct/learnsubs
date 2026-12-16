@@ -11,11 +11,13 @@ starts tell typeset dialogue from signs, their songs keep lyrics out of the tran
 because of them.
 
 Step 2 makes the translations (add_translations), each from the source layer: the one step 1 just wrote or, in a job of
-kind `gloss` or `subtitles`, the stored one at `base` (a signed URL, which `key` opens), which stays as it is. The timed
+kind `gloss` or `subtitles`, the stored one at `base` (a signed URL, which `key` opens), which stays as it is (a `gloss`
+job given subtitles in inputs.tr_subs adds them too, as a new job does). The timed
 source is rebuilt from the layer (addition.py); the subtitles in inputs.tr_subs are read and put on the source's
-timeline, and a gloss in `target` is written (gloss.py); each is paired and scored, uploaded as its own layer and
-reported in a `translation` event with what made it (serve.ENGINES). One that fails is reported as `skipped`, and the
-others go on. A job that made a translation ends with `done`.
+timeline, and a gloss in `target` is written (gloss.py), unless the job says `gloss: false` (makes_gloss); each is
+paired and scored, uploaded as its own layer and reported in a `translation` event with what made it (serve.ENGINES).
+One that fails is reported as `skipped`, and the others go on. A job that made a translation ends with `done`, as does
+a new job that asked for none and made its source.
 
 Modal reruns a preempted job from the start, so a job first asks its callback what it has published
 (Reporter.published). A rerun whose source is there skips step 1 and opens that layer (resume), and step 2 makes only
@@ -268,6 +270,20 @@ def job_languages(job: dict) -> tuple[str, str]:
     langs.translation(target)
     langs.translation(tr_language, allow_und=True)
     return target, tr_language
+
+
+def makes_gloss(job: dict) -> bool:
+    """Whether a new job glosses its source, checked: it does unless it says `gloss: false`, when it has no `target` or
+    `targetRegion` (the gloss's) and makes only its source and any subtitles it was given. Only a new job may say so."""
+    if "gloss" not in job:
+        return True
+    if job["gloss"] is not False:
+        raise ValueError(f"the job's gloss is {job['gloss']!r}, not false")
+    if job.get("kind") not in NEW:
+        raise ValueError("only a new job can be without a gloss")
+    if "target" in job or "targetRegion" in job:
+        raise ValueError("a job without a gloss has no gloss language")
+    return False
 
 
 def target_region(job: dict) -> str | None:
@@ -600,8 +616,9 @@ def make_source(job: dict, rep: Reporter, d: Path, lang, *, aligner=None) -> dic
         stage[0] = "transcribe"
         trace.note("stage", id="transcribe", state="active")
         transcribed = not src.exists()
-        # What the job generates, before the paid work: a new job always makes a gloss.
-        rep.send({"type": "generated", "sides": (["src"] if transcribed else []) + ["gloss"]}, now=True)
+        # What the job generates, before the paid work: the gloss, unless it is without one (makes_gloss).
+        rep.send({"type": "generated", "sides": (["src"] if transcribed else []) + (["gloss"] if makes_gloss(job) else [])},
+                 now=True)
         if transcribed:
             rep.stage("transcribe", total=round(minutes))
             # A transcript with no word times of its own has its words aligned as its chunks' answers are read, before
@@ -976,10 +993,11 @@ def add_translations(job: dict, rep: Reporter, d: Path, lang, source: dict, want
 def run(job: dict, rep: Reporter) -> None:
     """A job, by its `kind`. `entry` (a new entry) and `source` (one more source in an entry's family, which `base` is
     the first of) make a source (make_source) and then its translations: the subtitles in inputs.tr_subs when there are
-    any, and always a gloss; on a rerun, from the source the job published, only those it hasn't (resume). `gloss` and
-    `subtitles` add that one translation to the stored source at `base` (open_base), unless an earlier run published
-    it. It ends with `done`, alone: add_translations raises when the job, in this run or an earlier one, published no
-    translation."""
+    any, and a gloss unless the job is without one (makes_gloss); on a rerun, from the source the job published, only
+    those it hasn't (resume). `gloss` and `subtitles` add that translation to the stored source at `base` (open_base),
+    and a `gloss` job given subtitles in inputs.tr_subs adds them too, unless an earlier run published them. It ends with `done`, alone: add_translations raises when the job,
+    in this run or an earlier one, published none of the translations it was making. A new job asking for none is done
+    once its source is published."""
     check_format(job)
     from . import langs
 
@@ -987,6 +1005,7 @@ def run(job: dict, rep: Reporter) -> None:
     if kind not in NEW + ADDED:
         raise ValueError(f"the job's kind is {kind!r}, not one of {', '.join(NEW + ADDED)}")
     lang = langs.get(job["lang"])
+    gloss = makes_gloss(job)
     job_languages(job)
     target_region(job)
     if len(bytes.fromhex(job.get("key") or "")) != 32:
@@ -1005,11 +1024,12 @@ def run(job: dict, rep: Reporter) -> None:
             recorded(job, rep, Path(tmp)):
         d = Path(tmp)
         if kind not in NEW:
-            # Its one translation, unless an earlier run published it: making it again would be paid for and refused.
-            if wanted := [k for k in [kind] if k not in published["translations"]]:
+            # What it adds, unless an earlier run published it: making it again would be paid for and refused.
+            wanted = ["subtitles"] if kind == "subtitles" else (["subtitles"] if inputs.get("tr_subs") else []) + ["gloss"]
+            if wanted := [k for k in wanted if k not in published["translations"]]:
                 source = open_base(job, lang, d)
         else:
-            wanted = ["subtitles", "gloss"] if inputs.get("tr_subs") else ["gloss"]
+            wanted = (["subtitles"] if inputs.get("tr_subs") else []) + (["gloss"] if gloss else [])
             if not published["source"]:
                 source = make_source(job, rep, d, lang)
             elif wanted := [k for k in wanted if k not in published["translations"]]:
@@ -1017,7 +1037,7 @@ def run(job: dict, rep: Reporter) -> None:
         if wanted:  # none, for a rerun whose job had published them all
             # A job that published a translation, in this run or an earlier one, is done: a rerun's last one is skipped.
             add_translations(job, rep, d, lang, source, wanted,
-                             published_before=kind in NEW and bool(published["translations"]))
+                             published_before=bool(published["translations"]))
     if not rep.send({"type": "done"}, alone=True):
         raise RuntimeError("the finished job could not be reported")
 

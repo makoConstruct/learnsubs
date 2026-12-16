@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Kõneldava keele rada ei valitud automaatselt. Lisa subtiitrifail, kui see on olemas, muidu peame heli transkribeerima, mis võib tekitada vigu.",
 	"make.get.dubSubtitles": "Need subtiitrid on tõenäoliselt tõlge, mitte see, mida selles dublaažis öeldakse. Heli transkribeerimine sobib paremini.",
 	"make.get.gloss": "Gloss",
-	"make.get.glossExplain": "Kuna {language} keeles subtiitreid ei antud, teeme glossi (väga sõnasõnalise tõlke) {link} keelde.",
 	"make.get.imageSubs": "{n} pildipõhist subtiitrirada (PGS/VobSub) ei saa lugeda.",
 	"make.get.processingUpdating": "Töötlust uuendatakse, et see saaks glosse sinu keeles kirjutada. Proovi varsti uuesti.",
 	"make.get.offerAnon": "Tasuta: alles {n, plural, one {# kogukonna genereerimine} other {# kogukonna genereerimist}}.",

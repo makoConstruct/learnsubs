@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Nie wybrano automatycznie ścieżki języka mówionego. Wstaw plik napisów, jeśli jest dostępny, w przeciwnym razie będziemy musieli transkrybować audio, co może wprowadzić błędy.",
 	"make.get.dubSubtitles": "Te napisy to prawdopodobnie tłumaczenie, a nie to, co pada w tym dubbingu. Transkrypcja audio będzie lepiej pasować.",
 	"make.get.gloss": "Glosa",
-	"make.get.glossExplain": "Ponieważ nie dodano napisów w twoim języku ({language}), wygenerujemy glosę (bardzo dosłowne tłumaczenie) na {link}.",
 	"make.get.imageSubs": "Nie można odczytać {n, plural, one {# ścieżki napisów obrazkowych (PGS/VobSub)} few {# ścieżek napisów obrazkowych (PGS/VobSub)} many {# ścieżek napisów obrazkowych (PGS/VobSub)} other {# ścieżek napisów obrazkowych (PGS/VobSub)}}.",
 	"make.get.processingUpdating": "Przetwarzanie jest aktualizowane, aby pisać glosy w twoim języku. Spróbuj ponownie za chwilę.",
 	"make.get.offerAnon": "Bezpłatnie z puli społeczności możesz utworzyć jeszcze {n, plural, one {# learnsub} few {# learnsuby} many {# learnsubów} other {# learnsuba}}.",

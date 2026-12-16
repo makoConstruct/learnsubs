@@ -150,8 +150,8 @@
 		if (!unit && name.includes('weight')) return { kind: 'number', unit, full: 1000, min: 1, step: 10 };
 		const full = unit === 'px' ? Math.max(v * 2, 20) : em ? Math.max(v * 2, 0.1) : Math.max(v * 2, 1);
 		const step = unit === 'px' ? (full > 20 ? 1 : 0.5) : em ? 0.001 : 0.01;
-		// a distance that moves something (a gap, a lift) may go the other way; the rest stop at 0
-		return { kind: 'number', unit, full, min: parseFloat(m[1]) < 0 || /gap|lift|offset|shift/.test(name) ? -Infinity : 0, step };
+		// a distance that moves something (a gap, a lift, a margin) may go the other way; the rest stop at 0
+		return { kind: 'number', unit, full, min: parseFloat(m[1]) < 0 || /gap|lift|offset|shift|margin/.test(name) ? -Infinity : 0, step };
 	}
 	const num = (v: string) => parseFloat(v) || 0;
 

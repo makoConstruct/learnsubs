@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "No s'ha seleccionat automàticament cap pista de la llengua parlada. Inseriu el fitxer de subtítols si el teniu; si no, haurem de transcriure l'àudio, cosa que pot introduir errors.",
 	"make.get.dubSubtitles": "Aquests subtítols probablement són una traducció, no el que es diu en aquest doblatge. Transcriure l'àudio hi coincidirà millor.",
 	"make.get.gloss": "Glossa",
-	"make.get.glossExplain": "Com que no s'han proporcionat subtítols en {language}, generarem una glossa (una traducció molt literal) en {link}.",
 	"make.get.imageSubs": "No es poden llegir {n} pistes de subtítols d'imatge (PGS/VobSub).",
 	"make.get.processingUpdating": "S'està actualitzant el processament per escriure glosses en la vostra llengua. Torneu-ho a provar d'aquí a una estona.",
 	"make.get.offerAnon": "Gratis: {n, plural, one {queda # generació comunitària} other {queden # generacions comunitàries}}.",

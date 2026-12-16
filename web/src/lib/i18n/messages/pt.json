@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Nenhuma faixa de idioma falado foi selecionada automaticamente. Insira o arquivo de legenda, se disponível, caso contrário teremos que transcrever o áudio, o que pode introduzir erros.",
 	"make.get.dubSubtitles": "Estas legendas são provavelmente uma tradução, não o que é dito nesta dublagem. Transcrever o áudio corresponderá melhor.",
 	"make.get.gloss": "Glosa",
-	"make.get.glossExplain": "Como não foram fornecidas legendas em {language}, vamos gerar uma glosa (uma tradução bem literal) em {link}.",
 	"make.get.imageSubs": "{n} faixa(s) de legenda de imagem (PGS/VobSub) não podem ser lidas.",
 	"make.get.processingUpdating": "O processamento está sendo atualizado para escrever glosas no seu idioma. Tente novamente em breve.",
 	"make.get.offerAnon": "Grátis: {n, plural, one {resta # geração comunitária} other {restam # gerações comunitárias}}.",

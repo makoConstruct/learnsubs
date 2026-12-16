@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "음성 언어 자막 트랙이 자동으로 선택되지 않았습니다. 자막 파일이 있으면 넣어 주세요. 없으면 오디오를 받아써야 하며, 이 과정에서 오류가 생길 수 있습니다.",
 	"make.get.dubSubtitles": "이 자막은 이 더빙의 대사가 아니라 번역일 가능성이 높습니다. 오디오를 받아쓰면 더 잘 맞습니다.",
 	"make.get.gloss": "직역",
-	"make.get.glossExplain": "{language} 자막이 제공되지 않았으므로 {link} 직역(아주 글자 그대로의 번역)을 생성합니다.",
 	"make.get.imageSubs": "이미지 자막 트랙 {n}개(PGS/VobSub)는 읽을 수 없습니다.",
 	"make.get.processingUpdating": "내 언어로 직역을 작성할 수 있도록 처리 과정을 업데이트하고 있습니다. 잠시 후 다시 시도해 주세요.",
 	"make.get.offerAnon": "커뮤니티 무료 생성이 {n, plural, other {#회}} 남았습니다.",

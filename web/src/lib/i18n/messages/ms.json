@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Tiada trek bahasa pertuturan dipilih secara automatik. Masukkan fail sari kata jika ada, atau kami perlu mentranskripsi audio, yang mungkin memperkenalkan ralat.",
 	"make.get.dubSubtitles": "Sari kata ini mungkin terjemahan, bukan apa yang dituturkan dalam alih suara ini. Mentranskripsikan audio akan lebih sepadan.",
 	"make.get.gloss": "Glos",
-	"make.get.glossExplain": "Memandangkan tiada sari kata bahasa {language} disediakan, kami akan menjana glos (terjemahan yang sangat literal) dalam bahasa {link}.",
 	"make.get.imageSubs": "{n} trek sari kata imej (PGS/VobSub) tidak boleh dibaca.",
 	"make.get.processingUpdating": "Pemprosesan sedang dikemas kini untuk menulis glos dalam bahasa anda. Sila cuba sebentar lagi.",
 	"make.get.offerAnon": "Percuma: tinggal {n, plural, other {# pembuatan}} daripada kuota komuniti.",

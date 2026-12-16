@@ -425,6 +425,63 @@ describe('publishing a new job', () => {
 	});
 });
 
+describe('a new job without a gloss', () => {
+	const { target: _, ...noTarget } = createInput;
+	const create = (t: TestConvex<typeof schema>, more: { trLanguage?: string; target?: string; targetRegion?: string } = {}) =>
+		t.mutation(api.jobs.create, { ...noTarget, audioTrack: 0, gloss: false, ...more });
+	const translations = (t: TestConvex<typeof schema>) => t.run((ctx) => ctx.db.query('translations').collect());
+
+	it('has no gloss language, runs no gloss stage, and tells the pipeline so', async () => {
+		const t = convexTest(schema, modules), alone = await create(t), withSubs = await create(t, { trLanguage: 'en' });
+		const stored = (jobId: Id<'jobs'>) => t.run((ctx) => ctx.db.get(jobId));
+		expect(await stored(alone)).toMatchObject({ kind: 'entry', gloss: false });
+		expect(await stored(alone)).not.toHaveProperty('target');
+		expect((await stored(alone))!.stages.map((s) => s.id)).toEqual(['extract', 'transcribe', 'align']);
+		expect((await stored(withSubs))!.stages.map((s) => s.id)).toEqual(['extract', 'transcribe', 'align', 'pair', 'influence']);
+		vi.stubEnv('LIBRARY_KEY_SECRET', 'c'.repeat(64)); vi.stubEnv('PIPELINE_URL', 'https://pipeline.invalid'); vi.stubEnv('PIPELINE_SECRET', 'fixture');
+		const bodies: Record<string, unknown>[] = [];
+		vi.stubGlobal('fetch', vi.fn(async (_url: unknown, opts: RequestInit) => { bodies.push(JSON.parse(opts.body as string)); return new Response('{}'); }));
+		await t.run((ctx) => ctx.db.patch(alone, { status: 'queued' }));
+		await t.action(internal.jobs.dispatch, { jobId: alone });
+		expect(bodies[0]).toMatchObject({ job_id: alone, kind: 'entry', gloss: false });
+		expect(bodies[0]).not.toHaveProperty('target');
+	});
+
+	it('is refused with a gloss language, before any job is made', async () => {
+		const t = convexTest(schema, modules);
+		for (const refused of [{ target: 'en' }, { targetRegion: 'TW' }])
+			await expect(create(t, refused)).rejects.toMatchObject({ data: { code: 'make.reloadLanguage' } });
+		expect(await t.run((ctx) => ctx.db.query('jobs').collect())).toEqual([]);
+	});
+
+	it('is done with its source alone, which opens with no translation', async () => {
+		const t = convexTest(schema, modules), jobId = await create(t);
+		await asDispatched(t, jobId);
+		await deliver(t, jobId, [source(jobId), DONE]);
+		const { status, entryId } = (await t.query(api.jobs.get, { jobId }))!;
+		expect(status).toBe('done');
+		expect((await t.query(api.entries.layers, { entryId: entryId! })).sources).toMatchObject([{ translations: [] }]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+
+	it('is done with its source when the subtitles it was given fail', async () => {
+		const t = convexTest(schema, modules), jobId = await create(t, { trLanguage: 'en' });
+		await asDispatched(t, jobId);
+		await deliver(t, jobId, [source(jobId), { type: 'skipped', kind: 'subtitles', language: 'en', error: 'Refused: no dialogue' }, { type: 'failed', error: 'Refused: no dialogue' }]);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'done' });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+
+	it('fails when the pipeline makes a gloss anyway, publishing none', async () => {
+		const t = convexTest(schema, modules), jobId = await create(t);
+		await asDispatched(t, jobId);
+		await deliver(t, jobId, [source(jobId), gloss(jobId, 'en'), DONE]);
+		expect(await t.query(api.jobs.get, { jobId })).toMatchObject({ status: 'failed', error: 'The pipeline made a translation this job did not ask for.' });
+		expect(await translations(t)).toEqual([]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+});
+
 describe('adding a translation to a source', () => {
 	const key = 'b'.repeat(64);
 	/** A sealed entry with a source and a subtitles and gloss translation, both English. */

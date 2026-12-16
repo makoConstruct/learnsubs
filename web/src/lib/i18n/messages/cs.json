@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Nebyla automaticky vybrána stopa mluveného jazyka. Vložte soubor s titulky, pokud je k dispozici, jinak budeme muset přepsat zvuk, což může způsobit chyby.",
 	"make.get.dubSubtitles": "Tyto titulky jsou pravděpodobně překlad, ne to, co se říká v tomto dabingu. Přepis zvuku bude odpovídat lépe.",
 	"make.get.gloss": "Glosa",
-	"make.get.glossExplain": "Titulky v jazyce {language} nebyly dodány, proto vytvoříme glosu (velmi doslovný překlad) do jazyka {link}.",
 	"make.get.imageSubs": "Stopy obrazových titulků (PGS/VobSub) nelze přečíst: {n}.",
 	"make.get.processingUpdating": "Zpracování se aktualizuje, aby zapisovalo glosy ve vašem jazyce. Zkuste to prosím za chvíli znovu.",
 	"make.get.offerAnon": "Zdarma: v komunitním fondu {n, plural, one {zbývá # vytvoření} few {zbývají # vytvoření} many {zbývá # vytvoření} other {zbývá # vytvoření}}.",

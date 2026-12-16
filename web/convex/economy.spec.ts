@@ -211,6 +211,22 @@ describe('admission', () => {
 		await expect(started(ana)).rejects.toMatchObject({ data: { code: 'make.noCredit', params: { amount: expect.stringMatching(/^\$/) } } });
 		expect(await balance(t, id)).toBe(high(0.5));
 	});
+	it('prices a job without a gloss as offered, below one with it, and admits it at the price offered', async () => {
+		const t = convexTest(schema, modules);
+		await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });
+		const ana = as(t, await user(t, 10 * USD)), { target: _, ...noTarget } = input;
+		const ask = { lang: 'ja' as const, minutes: 90, srcChars: 0, trChars: 0, hasSrcSubs: false, hasTrSubs: false };
+		const glossed = await ana.query(api.economy.offer, ask), alone = await ana.query(api.economy.offer, { ...ask, gloss: false });
+		if (glossed.kind !== 'paid' || alone.kind !== 'paid') throw new Error('not paid');
+		expect(alone.high).toBeLessThan(glossed.high);
+		// Transcribed, and nothing to pair: no gloss and no influence.
+		const q = jobQ({ ...ask, srcChars: undefined, addition: false, gloss: false }, DEFAULT_ESTIMATOR.cpm), p = predict(q, DEFAULT_ESTIMATOR);
+		expect([p.gloss, p.influence]).toEqual([0, 0]);
+		const jobId = await ana.mutation(api.jobs.create, { ...noTarget, gloss: false });
+		await ana.mutation(api.jobs.uploadUrl, { jobId, key, role: 'audio', bytes: 1 });
+		await ana.mutation(api.jobs.start, { jobId, key, upTo: alone.high });
+		expect(await job(t, jobId)).toMatchObject({ estimate: { high: alone.high } });
+	});
 	describe('upTo, the high the user accepted', () => {
 		const paid = async (t: T) => {
 			await settings(t, { freeAnon: 0, freeAccount: 0, margin: 0.5 });

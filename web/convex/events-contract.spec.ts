@@ -21,7 +21,7 @@ const modules = {
 	'./push.ts': () => import('./push'), './console.ts': () => import('./console'), './http.ts': () => import('./http')
 };
 type Batch = FunctionArgs<typeof internal.jobs.report>['events'];
-const EVENTS: Record<'entry with subtitles' | 'entry with skipped subtitles' | 'added gloss' | 'added Taiwan gloss' | 'failed after the source', Batch[]> =
+const EVENTS: Record<'entry with subtitles' | 'entry with skipped subtitles' | 'added gloss' | 'added Taiwan gloss' | 'failed after the source' | 'entry without a gloss', Batch[]> =
 	JSON.parse(readFileSync('../tests/events.json', 'utf8'));
 // The fake jobs' languages (test_events.py): a new entry's subtitles in English and its gloss in German, and a gloss in
 // Spanish added to its source, and one in Chinese in Taiwan's words.
@@ -102,6 +102,14 @@ describe('the events the pipeline reports (tests/events.json)', () => {
 		expect(await job(t, jobId)).toMatchObject({ status: 'done', generated: ['gloss'] });
 		const rows = await t.run(async (ctx) => (await ctx.db.query('translations').collect()).filter((x) => x.jobId === jobId));
 		expect(rows.map((x) => [x.kind, x.language, x.region, x.current])).toEqual([['gloss', TAIWAN.target, TAIWAN.targetRegion, true]]);
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('end a new entry without a gloss done, with its source alone', async () => {
+		const t = convexTest(schema, modules), jobId = await t.mutation(api.jobs.create, { ...input, gloss: false });
+		await asDispatched(t, jobId);
+		await report(t, jobId, EVENTS['entry without a gloss']);
+		expect(await job(t, jobId)).toMatchObject({ status: 'done', generated: [] });
+		expect(await layers(t, jobId)).toEqual({ sources: ['subtitles'], translations: [] });
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
 	});
 	it('fail a new entry whose only translation failed, keeping its source', async () => {

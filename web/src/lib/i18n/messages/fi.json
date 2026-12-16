@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Puhutun kielen raitaa ei valittu automaattisesti. Lisää tekstitystiedosto, jos se on saatavilla, tai muuten meidän on litteroitava ääni, mikä voi aiheuttaa virheitä.",
 	"make.get.dubSubtitles": "Nämä tekstitykset ovat todennäköisesti käännös, eivät sitä, mitä tässä jälkiäänityksessä sanotaan. Äänen litterointi vastaa paremmin.",
 	"make.get.gloss": "Glossi",
-	"make.get.glossExplain": "Koska tekstitystä kielellä {language} ei annettu, luomme glossin (hyvin kirjaimellisen käännöksen) kielelle {link}.",
 	"make.get.imageSubs": "{n} kuvatekstitysraitaa (PGS/VobSub) ei voida lukea.",
 	"make.get.processingUpdating": "Käsittelyä päivitetään glossien kirjoittamiseksi kielelläsi. Yritä uudelleen pian.",
 	"make.get.offerAnon": "Ilmaiseksi: jäljellä {n, plural, one {# yhteisögenerointi} other {# yhteisögenerointia}}.",

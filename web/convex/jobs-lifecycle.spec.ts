@@ -4,6 +4,7 @@ import { api, internal } from './_generated/api';
 import type { Doc, Id, TableNames } from './_generated/dataModel';
 import schema from './schema';
 import { DEFAULT_SPEND_CAP_USD } from './settings';
+import { jobQ } from './economy';
 import { deliver, DONE, entryEvents, gloss, layered, objectOf, skipped, source, subtitles } from './jobs.fixture';
 
 // Pipeline reports, job endings and the spend cap, against real validators, transactions and indexes.
@@ -154,6 +155,43 @@ describe('report batches', () => {
 		await deliver(t, asked, [source(asked), subtitles(asked, 'es'), gloss(asked, 'en'), DONE]);
 		expect((await job(t, asked))?.status).toBe('done');
 		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('publishes subtitles and a gloss added to a source in one job, and nothing else of it', async () => {
+		const t = convexTest(schema, modules), made = await running(t);
+		await deliver(t, made, entryEvents(made));
+		const sourceId = (await rows(t, 'sources'))[0]._id, add = { sourceId, fp: input.fp, size: input.size, key };
+		// Subtitles in the film's language, or none counted, aren't added.
+		await expect(t.mutation(api.jobs.addTranslation, { ...add, target: 'de', trLanguage: 'ja', trChars: 10 })).rejects.toMatchObject({ data: { code: 'make.badSubtitleLanguage' } });
+		await expect(t.mutation(api.jobs.addTranslation, { ...add, target: 'de', trLanguage: 'es' })).rejects.toMatchObject({ data: { code: 'make.reloadFile' } });
+		// Nor subtitles in a language the source has them in, nor a gloss in one it has.
+		await expect(t.mutation(api.jobs.addTranslation, { ...add, target: 'en', trLanguage: 'es', trChars: 10 })).rejects.toMatchObject({ data: { code: 'make.alreadyHasGloss' } });
+		const both = await t.mutation(api.jobs.addTranslation, { ...add, target: 'de', trLanguage: 'es', trChars: 10 });
+		expect(await job(t, both)).toMatchObject({ kind: 'gloss', target: 'de', trLanguage: 'es', status: 'uploading' });
+		expect((await job(t, both))!.stages.map((s) => s.id)).toEqual(['extract', 'gloss', 'pair', 'influence']);
+		await t.mutation(api.jobs.uploadUrl, { jobId: both, key, role: 'tr_subs', bytes: 1 });
+		await t.mutation(api.jobs.start, { jobId: both, key });
+		expect(await job(t, both)).toMatchObject({ status: 'queued', q: { translations: 2, trChars: 10 } });
+		expect((await job(t, both))!.q).not.toHaveProperty('noGloss');
+		// One at a time per language: either of its two.
+		for (const target of ['es', 'de'])
+			await expect(t.mutation(api.jobs.addTranslation, { ...add, target })).rejects.toMatchObject({ data: { code: 'make.glossInProgress' } });
+		await t.run((ctx) => ctx.db.patch(both, { status: 'running' }));
+		await deliver(t, both, [subtitles(both, 'es'), gloss(both, 'de'), DONE]);
+		expect(await job(t, both)).toMatchObject({ status: 'done' });
+		expect((await rows(t, 'translations')).filter((x) => x.jobId === both).map((x) => [x.kind, x.language, x.sourceId])).toEqual([['subtitles', 'es', sourceId], ['gloss', 'de', sourceId]]);
+		// Its translations, in their own languages only.
+		const again = await t.mutation(api.jobs.addTranslation, { ...add, target: 'fr', trLanguage: 'it', trChars: 10 });
+		await t.run((ctx) => ctx.db.patch(again, { status: 'running', startedAt: Date.now() }));
+		await deliver(t, again, [subtitles(again, 'fr'), DONE]);
+		expect(await job(t, again)).toMatchObject({ status: 'failed', error: 'The pipeline made something other than this translation.' });
+		await t.finishAllScheduledFunctions(vi.runAllTimers);
+	});
+	it('prices a source\'s subtitles alone, a gloss alone, and both', () => {
+		const add = { lang: 'ja', minutes: 90, srcChars: 1000, trChars: 500, hasSrcSubs: false, addition: true };
+		expect(jobQ({ ...add, hasTrSubs: true }, 300)).toMatchObject({ translations: 1, noGloss: true });
+		expect(jobQ({ ...add, hasTrSubs: false }, 300)).toMatchObject({ translations: 1 });
+		expect(jobQ({ ...add, hasTrSubs: true, gloss: true }, 300)).toMatchObject({ translations: 2, trChars: 500 });
+		expect(jobQ({ ...add, hasTrSubs: true, gloss: true }, 300)).not.toHaveProperty('noGloss');
 	});
 	it('refuses a translation that comes before its source', async () => {
 		const t = convexTest(schema, modules), jobId = await running(t);

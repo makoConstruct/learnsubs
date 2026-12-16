@@ -15,7 +15,7 @@ test.beforeAll(async () => {
 	const client = fixture('client.js', `import {response} from '${responses}'; import {getFunctionName} from '/node_modules/convex/dist/esm/server/index.js';
 export function useQuery(reference,args) { const name=getFunctionName(reference); const a=typeof args==='function'?args():args;window.queries??=[];window.queries.push({name,args:a}); return {get isLoading(){return name==='library:work'&&a!=='skip'&&response.loading;},get data(){return name==='library:work'?(a==='skip'?null:response.series??null):name==='identity:suggest'?[]:name==='metadata:results'?(args()==='skip'?null:window.lookupResult??null):name==='entries:byFile'?(args()==='skip'?null:response.fileRows??window.fileRows??[]):name==='entries:layers'?(args()==='skip'?null:window.layers??{sources:[]}):name==='compatibility:candidates'?(a==='skip'?null:window.matchCandidates??null):name==='identity:playable'?(args()==='skip'?null:window.playable??null):name==='settings:open'?window.openSettings??{jobs:true,transcribe:true,pipelineFormatVersion:window.pipelineVersion??5}:name==='compatibility:status'?window.compatStatus??{retention:true,automaticReuse:false}:name==='economy:offer'?window.offer??{kind:'anon',left:100}:name==='economy:me'?window.me??null:null;}}; }
 export const useConvexClient=()=>({ mutation:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args});
- if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
+ if(name==='identity:confirm')return {workId:'confirmed-work',title:args.kind==='series'?'Tenmaku no Jaadugar · S03E02':args.title}; if(name==='jobs:create') return 'fixture-job'; if(name==='jobs:addTranslation') return 'added-job'; if(name==='jobs:uploadUrl'){if(window.refuseUpload===args.role)throw new Error('refused');return {url:new URL('/fixture-upload',location.href).href};} if(name==='jobs:start'&&window.startRefuses) throw Object.assign(new Error('refused'),{data:{code:window.startRefuses}}); return true;
 }, query:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); if(name==='economy:offer')await window.offerGate; return name==='economy:offer'?window.counted??window.offer??{kind:'anon',left:100}:name==='compatibility:fileAccess'?window.fileAccess??null:null; },
  action:async(reference,args)=>{ const name=getFunctionName(reference); window.calls.push({name,args}); if(name==='stripe:charge')return null; const verdict=window.verdicts?.[args.entryId]; if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action'); if(verdict.throws)throw new Error(verdict.throws); if(verdict.rows)response.fileRows=verdict.rows; return verdict; } });`);
 	const audio = fixture('audio.js', `export const audioTracks=async()=>window.audioTracks??[{number:2,language:'jpn',channels:2,seconds:600}]; export const extractAudio=async()=>new Blob(['fixture']);`);
@@ -26,6 +26,9 @@ if(windows){const check={track:profile.audio.track,entry:windows[0].start,aborte
 window.referenceStarted=true; if(window.failReference) return Promise.reject(new Error('Unsupported codec'));
 return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));}`);
 	const mkv = fixture('mkv.js', `export const mkvSubtitleTracks=async()=>{if(window.unreadableTracks)throw new Error('unreadable');return window.subtitleTracks??[];};export const mkvSubtitles=async(file,numbers)=>{await window.subsGate;return new Map(numbers.map(n=>[n,{file:window.subtitleTexts?.[n]??'1\\n00:00:01,000 --> 00:00:02,000\\nHallo 👋\\n'}]));};`);
+	// Opening a family's version, as /watch does: faked, with the real familyAccess beside it.
+	const openEntry = fixture('open-entry.js', `export {familyAccess} from '/src/lib/learnsub/open-entry.ts';
+export const openEntry=async(client,entry,file,fp,sourceId)=>{(window.opened??=[]).push(sourceId);if(window.openFails)throw new Error(window.openFails);return {key:'b'.repeat(64),sourceId,fileMatch:'exact',timings:{source:{cues:[[1000,2000],[3000,4000]],texts:['こんにちは','さようなら']}}};};`);
 	const state = fixture('state.js', `export const page={url:new URL(location.href)};`);
 	const navigation = fixture('navigation.js', `export const goto=async url=>{window.destination=url;};export const replaceState=url=>{window.replaced=String(url);history.replaceState(history.state,'',url);};`);
 	fixture('mount.js', `import {mount,unmount} from 'svelte'; import Get from '/src/routes/get/+page.svelte'; import {picked} from '/src/lib/picked.svelte.ts';
@@ -33,7 +36,7 @@ window.calls=[];window.picked=picked;picked.file=new File(['fixture movie'],wind
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig, cacheDir: join(directory, 'vite'),
 		plugins: [svelte({ configFile: false })], resolve: { dedupe: ['svelte'], conditions: ['browser'], alias: {
 			'convex-svelte': client, '$app/state': state, '$app/navigation': navigation, '#lib/extract/audio.ts': audio,
-			'#lib/subs/mkv.ts': mkv, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint,
+			'#lib/subs/mkv.ts': mkv, '#lib/learnsub/open-entry.ts': openEntry, '#lib/media/probe.ts': probe, '#lib/media/fingerprint-audio.ts': fingerprint,
 			'./probe': probe, './fingerprint-audio': fingerprint // as MatchCandidates and archive-match.ts ask for them
 		} }, server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
@@ -259,21 +262,34 @@ test('failed optional reference extraction still creates the exact-file learnsub
 });
 
 
-test('mandatory gloss keeps supplied translation subtitles and cannot be disabled', async ({ page }) => {
+test('glosses in the viewer\'s language by default, beside translation subtitles supplied in it too', async ({ page }) => {
  await expect(page.getByRole('radio', { name: 'Film', exact: true })).toBeChecked();
  await page.evaluate(()=>{(window as any).failReference=true;});
- await expect(page.getByText("Since no English subtitles were provided, we'll generate a gloss (a very literal translation) in English.")).toBeVisible();
- await expect(page.getByRole('link',{name:'English',exact:true})).toHaveAttribute('href','/you');
+ const gloss=page.getByLabel('Gloss',{exact:true});
+ await expect(gloss).toHaveValue('en');
  const inputs=page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]');
  await inputs.nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
- await expect(page.getByRole('checkbox',{name:/gloss/i})).toHaveCount(0);
- await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
+ await expect(gloss).toHaveValue('en');
  await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
  await page.getByRole('button',{name:'Make the learnsub'}).click();
  await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
  const calls=await page.evaluate(()=>(window as any).calls);
  expect(calls.find((c:any)=>c.name==='jobs:create').args).toMatchObject({formatVersion:5,target:'en',trLanguage:'en'});
  expect(calls.some((c:any)=>c.name==='jobs:uploadUrl' && c.args.role==='tr_subs')).toBe(true);
+});
+
+test('makes no gloss when None is chosen: offered, priced and created without one, beside the subtitles supplied', async ({ page }) => {
+ await page.evaluate(()=>{(window as any).failReference=true;});
+ await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({name:'english.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\nHello\n')});
+ await page.getByLabel('Gloss',{exact:true}).selectOption('');
+ await page.getByRole('button',{name:'Continue without a match',exact:true}).click();
+ await page.getByRole('button',{name:'Make the learnsub'}).click();
+ await expect.poll(()=>page.evaluate(()=>(window as any).destination)).toBe('/job/fixture-job');
+ expect(await page.evaluate(()=>(window as any).calls.find((c:any)=>c.name==='economy:offer').args)).toMatchObject({gloss:false}); // the price Make checks
+ const args=await page.evaluate(()=>(window as any).calls.find((c:any)=>c.name==='jobs:create').args);
+ expect(args).toMatchObject({gloss:false,trLanguage:'en'});
+ expect(args).not.toHaveProperty('target');
+ expect(args).not.toHaveProperty('targetRegion');
 });
 
 /** An ASS track of eight lines of `words`, and with `sign` two placed signs between them. */
@@ -623,6 +639,7 @@ test.describe('a dual-audio file known for one track', () => {
   await dual(known(1))({ page });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await makeAnother(page).click();
+  await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
   await expect(form(page)).toBeEnabled();
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible(); // not "Not in the archive yet"
   await expect(page.getByRole('link', { name: /Film/ })).toHaveAttribute('href', '/entry/7');
@@ -649,8 +666,10 @@ test.describe('a dual-audio file known for one track', () => {
    await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
    await dual(known(1))({ page });
    await makeAnother(page).click();
+   await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
    const { gloss } = await glossNames(page, 'zh', 'TW');
-   await expect(page.getByRole('link', { name: gloss, exact: true })).toHaveAttribute('href', '/you');
+   await expect(page.getByLabel('Gloss', { exact: true })).toHaveValue('zh-TW');
+   await expect(page.getByLabel('Gloss', { exact: true }).locator('option:checked')).toHaveText(gloss);
    await form(page).click();
    await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
    expect((await creates(page))[0]).toMatchObject({ entryId: 'entry-7', target: 'zh', targetRegion: 'TW' });
@@ -661,10 +680,82 @@ test.describe('a dual-audio file known for one track', () => {
   await page.addInitScript(() => { Object.assign(window, { fileAccess: { status: 'exact', audioTrack: 1, subtitleOffsetSeconds: 0 } }); });
   await dual(known(1))({ page });
   await makeAnother(page).click();
+  await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
   await form(page).click();
   await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/fixture-job');
   expect((await creates(page))[0].anchorOffsetSeconds).toBe(0);
   expect(await page.evaluate(() => (window as any).referenceStarted)).toBeUndefined();
+ });
+
+ const additions = (page: Page) => page.evaluate(() => (window as any).calls.filter((c: any) => c.name === 'jobs:addTranslation').map((c: any) => c.args));
+ // Two versions: the newer, better one already has an English gloss.
+ const versions = { sources: [
+  { _id: 'source-new', kind: 'subtitles', level: 2, createdAt: 2, mine: false, making: false, translations: [{ _id: 'g', kind: 'gloss', language: 'en' }] },
+  { _id: 'source-old', kind: 'transcript', level: 1, createdAt: 1, mine: false, making: false, translations: [] }] };
+
+ test('making another adds to a version without timing the speech again, unless asked: a gloss alone is admitted at once', async ({ page }) => {
+  await page.addInitScript((layers) => { Object.assign(window, { layers }); }, versions);
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  const redo = page.getByRole('checkbox', { name: 'Redo speech timing' });
+  await expect(redo).not.toBeChecked();
+  await expect(page.getByLabel('Japanese subtitles', { exact: true })).toHaveCount(0); // the version's spoken text is used
+  // The first in the order that lacks the gloss chosen, which can be changed.
+  const version = page.getByRole('combobox', { name: 'Matched entry' });
+  await expect(version).toHaveValue('source-old');
+  // Asked, the form is a new version's again.
+  await redo.check();
+  await expect(page.getByLabel('Japanese subtitles', { exact: true })).toBeVisible();
+  await expect(version).toHaveCount(0);
+  await redo.uncheck();
+  await version.selectOption('source-new');
+  await expect(page.getByText('This learnsub already has a gloss in that language.')).toBeVisible();
+  await refusesMake(page);
+  await version.selectOption('source-old');
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/added-job');
+  expect(await additions(page)).toEqual([{ sourceId: 'source-old', fp: expect.any(String), size: expect.any(Number), key: 'b'.repeat(64), srcChars: 10, target: 'en', upTo: 0 }]);
+  expect(await page.evaluate(() => (window as any).opened)).toEqual(['source-old', 'source-new', 'source-old']);
+  expect(await creates(page)).toEqual([]);
+  expect(await page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'economy:offer').args))
+   .toMatchObject({ addition: true, hasSrcSubs: false, hasTrSubs: false, srcChars: 10, gloss: true });
+  expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:start' || c.name === 'jobs:uploadUrl'))).toBe(false);
+ });
+
+ test('subtitles from the file are added with the gloss in one job, uploaded and started', async ({ page }) => {
+  await page.addInitScript((layers) => { Object.assign(window, { layers, filename: 'Film.2001.mkv', subtitleTracks: [
+   { number: 4, codec: 'S_TEXT/ASS', language: 'jpn', name: 'Japanese', isDefault: true, isForced: false },
+   { number: 5, codec: 'S_TEXT/ASS', language: 'deu', name: 'Deutsch', isDefault: false, isForced: false }] }); }, versions);
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await page.getByLabel('Translation subtitles', { exact: true }).selectOption('t5');
+  await expect(page.getByRole('combobox', { name: 'Matched entry' })).toHaveValue('source-old');
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/added-job');
+  expect(await additions(page)).toEqual([expect.objectContaining({ sourceId: 'source-old', target: 'en', trLanguage: 'de', trChars: expect.any(Number), srcChars: 10 })]);
+  expect((await additions(page))[0]).not.toHaveProperty('kind');
+  const calls = await page.evaluate(() => (window as any).calls);
+  expect(calls.filter((c: any) => c.name === 'jobs:uploadUrl').map((c: any) => c.args.role)).toEqual(['tr_subs']);
+  expect(calls.find((c: any) => c.name === 'jobs:start').args).toEqual({ jobId: 'added-job', key: 'b'.repeat(64), upTo: 0 });
+  // Without a gloss, the subtitles alone.
+  await page.evaluate(() => { (window as any).calls = []; (window as any).destination = undefined; });
+  await page.reload();
+  await makeAnother(page).click();
+  await page.getByLabel('Translation subtitles', { exact: true }).selectOption('t5');
+  await page.getByLabel('Gloss', { exact: true }).selectOption('');
+  await form(page).click();
+  await expect.poll(() => page.evaluate(() => (window as any).destination)).toBe('/job/added-job');
+  expect(await additions(page)).toEqual([expect.objectContaining({ target: 'de', kind: 'subtitles' })]);
+  expect((await additions(page))[0]).not.toHaveProperty('trLanguage');
+ });
+
+ test('a version the file doesn\'t open is said, and nothing is made', async ({ page }) => {
+  await page.addInitScript((layers) => { Object.assign(window, { layers, openFails: 'This copy of the film isn’t the one this learnsub was made from.' }); }, versions);
+  await dual(known(1))({ page });
+  await makeAnother(page).click();
+  await expect(page.getByText('This copy of the film isn’t the one this learnsub was made from.')).toBeVisible();
+  await refusesMake(page);
+  expect(await additions(page)).toEqual([]);
  });
 
  test('making another can be left for Found, and a track with no row offers the ordinary form', async ({ page }) => {
@@ -1021,6 +1112,8 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
   await makeAnother(page).click();
   await expect(form(page)).toBeVisible();
+  await expect(spokenSubtitles(page)).toHaveCount(0); // adding to a version, unless asked to time it again
+  await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
   await expect(spokenSubtitles(page)).toHaveValue('none'); // not the file dropped on the row before
   await expect(page.locator('form')).not.toContainText('Film.ja.srt');
  });
@@ -1071,6 +1164,7 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await page.addInitScript(() => { (window as any).makingIntent = (file: File) => ({ no: 7, file }); });
   await arrive(page, { tracks: [] });
   await expect(form(page)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
   await expect(spokenSubtitles(page)).toHaveValue('none');
  });
  test('a choice carried for another video than the one held opens nothing', async ({ page }) => {
@@ -1111,6 +1205,7 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await expect(page.locator('.version-rows')).toHaveCount(0);
   await makeAnother(page).click();
   await expect(form(page)).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Redo speech timing' }).check();
   await expect(page.getByRole('combobox', { name: 'English subtitles', exact: true })).toHaveValue('none');
  });
 
@@ -1201,7 +1296,7 @@ test.describe('a German-speaking viewer', () => {
   ] }); });
   await page.reload();
   await expect(page.getByLabel('Translation subtitles', { exact: true })).toHaveValue('t5');
-  await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
+  await expect(page.getByLabel('Gloss', { exact: true })).toHaveValue('de');
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -1215,7 +1310,7 @@ test.describe('a German-speaking viewer', () => {
   await page.reload();
   await page.getByLabel('Translation subtitles', { exact: true }).selectOption('t4');
   await expect(page.getByLabel('Translated into', { exact: true })).toHaveValue('en');
-  await expect(page.getByText("Since no German subtitles were provided, we'll generate a gloss (a very literal translation) in German.")).toBeVisible();
+  await expect(page.getByLabel('Gloss', { exact: true })).toHaveValue('de');
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -1301,8 +1396,9 @@ for (const reader of [
   await page.reload();
   const { language, gloss } = await glossNames(page, reader.native, reader.region);
   if (reader.region) expect(gloss).not.toBe(language);
-  await expect(page.getByText(`Since no ${language} subtitles were provided, we'll generate a gloss (a very literal translation) in ${gloss}.`)).toBeVisible();
-  await expect(page.getByRole('link', { name: gloss, exact: true })).toHaveAttribute('href', '/you');
+  const list = page.getByLabel('Gloss', { exact: true });
+  await expect(list).toHaveValue(reader.region ? `${reader.native}-${reader.region}` : reader.native);
+  await expect(list.locator('option:checked')).toHaveText(gloss);
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -1313,17 +1409,18 @@ for (const reader of [
  });
 });
 
-// Every new job makes a gloss in the viewer's language, also beside subtitles supplied in it, and then the form shows no
-// gloss row: the one paid path where the gloss's wording is named nowhere on the form. It is the reader's, as elsewhere.
+// A new job glosses in the viewer's language by default, also beside subtitles supplied in it: in the reader's wording,
+// as elsewhere.
 test.describe('a zh-TW browser that chose nothing and supplies subtitles in Chinese as the translation', () => {
  test.use({ locale: 'zh-TW' });
- test('shows no gloss row, and the gloss is still made in Taiwan\'s words', async ({ page }) => {
+ test('keeps the gloss in Taiwan\'s words beside them', async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, { failReference: true }));
   await page.reload();
-  await expect(page.getByText(/we'll generate a gloss/)).toBeVisible();
+  const gloss = page.getByLabel('Gloss', { exact: true });
+  await expect(gloss).toHaveValue('zh-TW');
   await page.locator('input[type=file][accept=".srt,.ass,.ssa,.vtt"]').nth(1).setInputFiles({ name: 'chinese.srt', mimeType: 'text/plain', buffer: Buffer.from('1\n00:00:01,000 --> 00:00:02,000\n我們走吧，計程車在外面等。\n') }); // "Let's go, the taxi is waiting outside."
   await expect(page.locator('#tr-language')).toHaveValue('zh');
-  await expect(page.getByText(/we'll generate a gloss/)).toHaveCount(0);
+  await expect(gloss).toHaveValue('zh-TW');
   await page.getByRole('radio', { name: 'Film', exact: true }).check();
   await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
   await page.getByRole('button', { name: 'Make the learnsub' }).click();
@@ -1333,17 +1430,38 @@ test.describe('a zh-TW browser that chose nothing and supplies subtitles in Chin
  });
 });
 
-test('asks, with a smile, before glossing a film into its own language', async ({ page }) => {
- await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja');
-  Object.assign(window, { failReference: true, filename: 'Film.2001.mkv' }); });
- await page.reload();
- await page.getByRole('radio', { name: 'Film', exact: true }).check();
- await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
- await page.getByRole('button', { name: 'Make the learnsub' }).click();
- await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toBeVisible();
- expect(await page.evaluate(() => (window as any).calls.some((c: any) => c.name === 'jobs:create'))).toBe(false);
- await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
- await expect.poll(() => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args)).toMatchObject({ lang: 'ja', target: 'ja' });
+// A film in the viewer's own language: no gloss unless chosen, and a gloss into itself asked about as it is chosen.
+test.describe('a film in the viewer\'s own language', () => {
+ test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('native-language', 'ja'); localStorage.setItem('learning-language', 'ja');
+   Object.assign(window, { failReference: true, filename: 'Film.2001.mkv' }); });
+  await page.reload();
+  await page.getByRole('radio', { name: 'Film', exact: true }).check();
+  await page.getByRole('button', { name: 'Continue without a match', exact: true }).click();
+ });
+ const created = (page: Page) => page.evaluate(() => (window as any).calls.find((c: any) => c.name === 'jobs:create')?.args);
+ test('is made without a gloss by default, and not asked about', async ({ page }) => {
+  await expect(page.getByLabel('Gloss', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await expect.poll(() => created(page)).toMatchObject({ lang: 'ja', gloss: false });
+  expect(await created(page)).not.toHaveProperty('target');
+  await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toHaveCount(0);
+ });
+ test('asks, with a smile, as soon as its own language is chosen for the gloss, and Make waits for the answer', async ({ page }) => {
+  const gloss = page.getByLabel('Gloss', { exact: true });
+  await gloss.selectOption('ja');
+  await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toBeVisible();
+  // No gloss sets the list to none, and the question goes.
+  await page.getByRole('button', { name: 'No gloss' }).click();
+  await expect(gloss).toHaveValue('');
+  await expect(page.getByRole('heading', { name: 'Gloss Japanese into Japanese?' })).toHaveCount(0);
+  await gloss.selectOption('ja');
+  await page.getByRole('button', { name: 'Make the learnsub' }).click();
+  await page.waitForTimeout(150);
+  expect(await created(page)).toBeUndefined();
+  await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click(); // Make was pressed: it goes on
+  await expect.poll(() => created(page)).toMatchObject({ lang: 'ja', target: 'ja' });
+ });
 });
 
 test.describe('a copy of a film the archive has', () => {

@@ -24,7 +24,8 @@
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { guessTitle, guessTitleText } from '#lib/guess.ts';
 	import { audioFits, audioIn, audioName, audioTitle, chooseSubtitles, chooseTracks, hasScriptPair, isPartialSubtitle, isSecondaryTrack, repeatsLanguage, saysOnlyChinese, spokenScript, trackForChosen, trackLanguage, type TrackChoice } from '#lib/render/track-choice.ts';
-	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isRegion, isSpoken, isTranslationLanguage, languageName, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { SPOKEN, displayLocales, fitsAsTranslation, isChinese, isSpoken, isTranslationLanguage, languageName, parseTranslationTag, sameTranslation, spokenList, spokenName, type SpokenLanguage, LANGUAGES } from '#lib/languages.ts';
+	import { glossLanguages, offeredTag } from '#lib/learnsub/gloss-languages.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages, readerRegion } from '#lib/native-language.svelte.ts';
 	import { ownFirst, ownFirstInOrder } from '#lib/language-order.ts';
 	import { clock, entryNo, fmtN } from '#lib/format.ts';
@@ -32,15 +33,17 @@
 	import { mkvSubtitles, mkvSubtitleTracks, type MkvSubTrack } from '#lib/subs/mkv.ts';
 	import { isSubtitleFile, madeFromTrack, readsTextTracks } from '#lib/subs/text-tracks.ts';
 	import { analyseSubtitles, type SubAnalysis } from '#lib/subs/analyse.ts';
-	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom } from '#lib/subs/signs.ts';
+	import { chooseSigns, signsOf, SIGNS_BYTES, type SignsFrom, type SignsInput } from '#lib/subs/signs.ts';
 	import { dialogueTexts, subtitleLanguage, withTextTraits } from '#lib/subs/text-language.ts';
 	import { LAYERS_VERSION } from '#lib/learnsub/versions.ts';
-	import { familyAccess } from '#lib/learnsub/open-entry.ts';
+	import { familyAccess, openEntry } from '#lib/learnsub/open-entry.ts';
+	import { ranked } from '#lib/learnsub/source-choice.ts';
+	import { textChars } from '#lib/learnsub/versions.ts';
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import BetterVersionNotice from '#lib/learnsub/BetterVersionNotice.svelte';
 	import { betterVersionTrack, markNoticeSeen, versionRows } from '#lib/learnsub/better-version.ts';
-	import { i18n, t, tAround } from '#lib/i18n/index.svelte.ts';
+	import { i18n, t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { usd } from '#lib/money.ts';
 	import ShortCredit from '#lib/ShortCredit.svelte';
@@ -90,7 +93,8 @@
 	let audio: AudioTrack[] = $state([]);
 	let subTracks: MkvSubTrack[] = $state([]);
 	let lang: SpokenLanguage | null = $state(null);
-	// The spoken language whose gloss into itself the viewer said yes to (SameLanguage.svelte).
+	// The spoken language whose gloss into itself the viewer said yes to (SameLanguage.svelte), and whether Make was
+	// pressed while it was still asked.
 	let sameConfirmed = $state<string | null>(null), sameAsked = $state(false);
 	let audioTrack = $state(0);
 	let srcSubs: SubSource = $state({ kind: 'none' });
@@ -116,6 +120,10 @@
 	let trackStartedFor = $state<File | null>(null); // the file a known track has been started on, once it could be
 	// The family a new source is being made in, by this file: it opens the form from Found, for the track and language it's for.
 	let makingFor = $state.raw<NonNullable<typeof found>['entry'] | null>(null);
+	// Whether the family's new version is timed again from this file (jobs.create), or, unasked, the subtitles and gloss
+	// chosen are added to one of its versions, whose speech is already timed (`addingTo`, jobs.addTranslation).
+	let redoTiming = $state(false);
+	const addingTo = $derived(!!makingFor && !redoTiming);
 	// The rule that took `lang` with the file's defaults (track-choice.ts chooseTracks), or 'track' or 'family' once a track
 	// chosen or a found family's form set it, and whether the viewer has chosen from the spoken-language list since:
 	// together they say whether the audio left the language a guess (cautioned).
@@ -157,8 +165,8 @@
 	$effect(() => { if (formShown && !makingFor) formKeptFor = picked.file; });
 	const formMounted = $derived(formShown || view === 'found' && formKeptFor === picked.file);
 	/** A new source in the family this track is found in: one recording, so its track and language are the family's. */
-	function makeInFamily(row: NonNullable<typeof found>) {
-		makingFor = row.entry;
+	function makeInFamily(row: NonNullable<typeof found>, redo = false) {
+		makingFor = row.entry; redoTiming = redo; versionPick = null;
 		audioTrack = row.audioTrack ?? audioTrack;
 		if (lang !== row.entry.lang) { lang = row.entry.lang as SpokenLanguage; langRule = 'family'; pickSubtitles(); }
 		error = ''; declined = false;
@@ -182,7 +190,7 @@
 	$effect(() => {
 		if (makeAsked === null || view !== 'found' || !found || String(found.entry.no) !== makeAsked || foundLayers.isLoading || !foundLayers.data) return;
 		makeAsked = null;
-		if (betterTrack !== null) untrack(() => makeInFamily(found));
+		if (betterTrack !== null) untrack(() => makeInFamily(found, true));
 	});
 	// The carried choice opens the form for its recording when the file's Found is that recording's, on what was chosen
 	// (a row's track or file, or the form's defaults for the plain button). It is for the file it came with: one that
@@ -218,7 +226,9 @@
 		const r = tracksRead?.file === picked.file ? tracksRead : null;
 		return !r ? undefined : 'failed' in r ? null : r.texts.get(s.number) ?? null;
 	};
-	const subsPending = $derived(readText(srcSubs) === undefined || readText(trSubs) === undefined);
+	// Adding to a version, the spoken text is the version's: the file's spoken subtitles aren't read for it.
+	const spokenSubs = $derived<SubSource>(addingTo ? { kind: 'none' } : srcSubs);
+	const subsPending = $derived(readText(spokenSubs) === undefined || readText(trSubs) === undefined);
 	// The file's text tracks' texts, once read: what each one's dialogue was read as (text-language.ts withTextTraits: its
 	// language and Chinese script) decides between Chinese and Cantonese (track-choice.ts trackLanguage, scriptOf).
 	const textsRead = $derived(tracksRead?.file === picked.file && tracksRead && 'texts' in tracksRead ? tracksRead.texts : null);
@@ -236,22 +246,72 @@
 	};
 	const tracksAnalysed = (other: SubSource) =>
 		new Map<number, SubAnalysis | undefined>(textTracks.map((t) => [t.number, analyse({ kind: 'track', number: t.number }, other)]));
-	const trackAnalyses = $derived({ src: tracksAnalysed(trSubs), tr: tracksAnalysed(srcSubs) });
-	const chosen = $derived({ src: analyse(srcSubs, trSubs), tr: analyse(trSubs, srcSubs) });
+	const trackAnalyses = $derived({ src: tracksAnalysed(trSubs), tr: tracksAnalysed(spokenSubs) });
+	const chosen = $derived({ src: analyse(spokenSubs, trSubs), tr: analyse(trSubs, spokenSubs) });
 	const noDialogue = $derived(chosen.src?.dialogue === 0 || chosen.tr?.dialogue === 0);
 	const unusable = (side: 'src' | 'tr', track: MkvSubTrack) =>
 		(side === 'src' && isPartialSubtitle(track)) || trackAnalyses[side].get(track.number)?.dialogue === 0;
+	// The gloss the job makes, as a translationTag ('zh-TW'), or '' for none (jobs.create `gloss: false`: the source, and the
+	// subtitles given, if any). Until the viewer chooses, the language they read, in the words of their region where it has
+	// one (offeredTag), unless the film is in it: then none, since a gloss of a language into itself is rarely meant.
+	// The list: every language and region a gloss can be in (glossLanguages), the viewer's own first, as on /watch.
+	const glossOptions = $derived((i18n.tag, glossLanguages([])));
+	const glossList = $derived(ownFirst(glossOptions, ownLanguages(), (tag) => parseTranslationTag(tag)!.language));
+	let glossPick = $state<string | null>(null);
+	const glossTag = $derived(glossPick ?? (lang === nativeLanguage.code ? '' : offeredTag(glossOptions, nativeLanguage.code, readerRegion())));
+	const gloss = $derived(glossTag ? parseTranslationTag(glossTag) : null);
+	// A gloss into the film's own language, chosen, and not yet said yes to: asked about under the list, and Make waits.
+	const glossSame = $derived(!!lang && gloss?.language === lang && sameConfirmed !== lang);
 	// What making it would cost, as start would decide it, on the code points of the dialogue the pipeline will keep
 	// (analyse.ts; 0 when not read).
 	const counted = $derived({ srcChars: chosen.src?.chars ?? 0, trChars: chosen.tr?.chars ?? 0 });
-	const offer = useQuery(api.economy.offer, () => (lang && !subsPending ? { lang, minutes, ...counted,
-		hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none' } : 'skip'));
+
+	// Adding to a version: the family's versions, not those still being made, which take no addition yet (jobs.ts
+	// refuseAddition). The one chosen, else the first in the viewer's order of preference (source-choice.ts ranked) that
+	// has neither translation chosen, else the first.
+	const familyLayers = useQuery(api.entries.layers, () => (makingFor ? { entryId: makingFor._id } : 'skip'));
+	const addableVersions = $derived(ranked((familyLayers.data?.sources ?? []).filter((v) => !v.making), nativeLanguage.code));
+	let versionPick = $state<string | null>(null);
+	/** What a version already has of the translations chosen: the gloss, the subtitles, both or neither. */
+	const has = (v: { translations: { kind: 'gloss' | 'subtitles'; language: string; region?: string }[] } | undefined) => ({
+		gloss: !!gloss && !!v?.translations.some((x) => sameTranslation(x, { kind: 'gloss', language: gloss.language, region: gloss.region })),
+		subtitles: trSubs.kind !== 'none' && !!v?.translations.some((x) => sameTranslation(x, { kind: 'subtitles', language: trLanguage }))
+	});
+	const addTo = $derived(addableVersions.find((v) => v._id === versionPick)
+		?? addableVersions.find((v) => { const h = has(v); return !h.gloss && !h.subtitles; }) ?? addableVersions[0]);
+	const already = $derived(addingTo ? has(addTo) : { gloss: false, subtitles: false });
+	// The version opened with this file, as /watch opens it: the key the additions are sealed with (a file that doesn't
+	// open it is said before anything is paid), its dialogue, which prices them, and its lines' times, which the
+	// subtitles' signs are placed by.
+	type Opened = { file: File; sourceId: string } & ({ key: string; srcChars: number; cues: { start: number; end: number }[] } | { error: string });
+	let opened = $state.raw<Opened | null>(null);
+	const openedNow = $derived(addingTo && opened && opened.file === picked.file && opened.sourceId === addTo?._id ? opened : null);
+	$effect(() => {
+		const file = picked.file, fp = picked.fp, entry = makingFor, version = addTo?._id;
+		if (!addingTo || !file || !fp || !entry || !version || untrack(() => opened?.file === file && opened.sourceId === version)) return;
+		let cancelled = false;
+		openEntry(client, entry, file, fp, version as Id<'sources'>).then(
+			(o) => { if (!cancelled) opened = { file, sourceId: version, key: o.key, srcChars: textChars(o.timings.source), cues: o.timings.source.cues.map(([start, end]) => ({ start, end })) }; },
+			(err: unknown) => { if (!cancelled) opened = { file, sourceId: version, error: errorText(err) }; });
+		return () => { cancelled = true; };
+	});
+	const addSrcChars = $derived(openedNow && 'srcChars' in openedNow ? openedNow.srcChars : null);
+
+	const offer = useQuery(api.economy.offer, () => (!lang || subsPending ? 'skip'
+		: addingTo ? (addSrcChars === null || !makingFor ? 'skip' : { lang, minutes: makingFor.minutes, srcChars: addSrcChars, trChars: counted.trChars,
+			hasSrcSubs: false, hasTrSubs: trSubs.kind !== 'none', addition: true, gloss: !!gloss })
+		: { lang, minutes, ...counted, hasSrcSubs: srcSubs.kind !== 'none', hasTrSubs: trSubs.kind !== 'none', ...(!gloss && { gloss: false }) }));
 	// Short of credit, Make tops up first, by what's chosen beside it (ShortCredit.svelte), if there's a way to.
 	let topUpChoice = $state<TopUpChoice | null>(null);
 	const refused = $derived(offer.data?.kind === 'signIn' || offer.data?.kind === 'credit' && !topUpChoice);
 	const needsIdentity = $derived(!selectedWork && !makingFor);
 	// Make stays pressable while any of these hold; each shows on its own field, orange where the visitor has to act.
-	const blocked = $derived(!audio.length || tooShort || open.data?.jobs === false || needsIdentity || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data);
+	// Adding to a version: nothing chosen to add, or one it has, or a version this file doesn't open.
+	const nothingToAdd = $derived(addingTo && !gloss && trSubs.kind === 'none');
+	const blocked = $derived(addingTo
+		? open.data?.jobs === false || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data
+			|| nothingToAdd || already.gloss || already.subtitles || addSrcChars === null
+		: !audio.length || tooShort || open.data?.jobs === false || needsIdentity || !seriesClear || !lang || pipelineFormatVersion < LAYERS_VERSION || refused || subsPending || noDialogue || !offer.data);
 
 	// Apply the context once both asynchronous reads are ready, then preserve user choices.
 	let defaultsFor: { file: File; seriesId: string } | undefined;
@@ -283,7 +343,7 @@
 	});
 
 	async function choose(f: File, handle: FileSystemFileHandle | null = null) {
-		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; beforeRow = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
+		operation?.abort(); tried = false; defaultsFor = undefined; trackStartedFor = null; makingFor = null; redoTiming = false; beforeRow = null; selectedWork = null; seriesReviewed = false; referenceWarning = ''; measuredDuration = undefined;
 		Object.assign(picked, { file: f, handle, fp: null });
 		rememberVideo(handle);
 		error = ''; declined = false;
@@ -361,7 +421,7 @@
 	 * would be read whole as text) is left where it fell. */
 	function makeFrom(row: NonNullable<typeof found>, spoken: { track: number } | { file: File }) {
 		if ('file' in spoken && !isSubtitleFile(spoken.file)) return;
-		makeInFamily(row);
+		makeInFamily(row, true);
 		beforeRow ??= { src: srcSubs, chosen: spokenChosen };
 		chooseSpoken('file' in spoken ? { kind: 'file', file: spoken.file } : { kind: 'track', number: spoken.track });
 	}
@@ -373,7 +433,7 @@
 			if (!spokenChosen) pickSpokenSubtitles();
 			if (!trChosen) pickTranslation();
 		}
-		beforeRow = null; makingFor = null; separateFor = null;
+		beforeRow = null; makingFor = null; redoTiming = false; separateFor = null;
 	}
 	/** The file's defaults, as on arrival: what the audio tracks say is spoken (a series' languages first, then the language
 	 * the viewer is learning, then the tracks' own order, their own language last; a track that says only Chinese is the
@@ -499,7 +559,7 @@
 	provide('get', () => picked.file ? {
 		jobId: madeJob,
 		files: error ? held : undefined, // the subtitles go along when making failed
-		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, makingFor: makingFor?.no, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
+		data: { file: picked.file, fp: picked.fp, view, probing, lang, audioTrack, trLanguage, seriesId, makingFor: makingFor?.no, addingTo: addingTo ? addTo?._id ?? null : undefined, streams: streams(picked.file, { src: srcSubs, tr: trSubs }),
 			work: selectedWork && { chosen: selectedWork.title, workId: selectedWork.workId, ...selectedWork.draft },
 			offer: offer.data?.kind, open: open.data, extract: making ? { step: extract.step, done: extract.done, total: extract.total } : undefined,
 			separate: separateFor === picked.file, match: match.data?.map((m) => ({ no: m.entry.no, audioTrack: m.audioTrack, compatible: m.compatible })), error, referenceWarning }
@@ -545,6 +605,92 @@
 		}
 	}
 
+	/** Adds the subtitles and gloss chosen to the version chosen (addTo), as /watch adds one: a gloss alone is admitted at
+	 * once; subtitles, with a gloss or not, are uploaded and then started. Each at the high shown, as make's job is. */
+	async function add() {
+		const version = addTo, opening = openedNow, file = picked.file!, fp = picked.fp!, handle = picked.handle;
+		if (!version || !opening || 'error' in opening || !makingFor) return;
+		const shown = offer.data, choice = shown?.kind === 'credit' ? topUpChoice : null, topUpKey = crypto.randomUUID();
+		const made = gloss, tr = trSubs, translationLanguage = trLanguage, { key, srcChars, cues } = opening;
+		const family = { lang: makingFor.lang, minutes: makingFor.minutes };
+		operation?.abort(); const active = operation = new AbortController();
+		error = ''; declined = false;
+		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
+		if (tr.kind !== 'none' && !fitsAsTranslation(translationLanguage, family.lang)) return void (error = t('error.make.badSubtitleLanguage'));
+		const tab = checkoutTab(choice);
+		making = true; held = []; madeJob = undefined;
+		extract = extractStart();
+		let jobId: Id<'jobs'> | undefined, started = false;
+		const cancel = async () => {
+			if (jobId && !started) await client.mutation(api.jobs.cancelUpload, { jobId, key }).catch(() => {});
+		};
+		const abort = () => { void cancel(); };
+		active.signal.addEventListener('abort', abort, { once: true });
+		const step = (name: string, done: number, total: number, unitKey: string) => { if (!active.signal.aborted) Object.assign(extract, { step: name, done, total, unitKey }); };
+		try {
+			let text: string | undefined;
+			if (tr.kind !== 'none') {
+				const read = readText(tr);
+				text = typeof read === 'string' ? read : tr.kind === 'file' ? await tr.file.text()
+					: (await mkvSubtitles(file, [tr.number], (f) => step('readingSubs', Math.round(f * 100), 100, 'percent'), undefined, active.signal)).get(tr.number)!.file;
+				held = [{ name: `tr-${tr.kind === 'file' ? tr.file.name : `track-${tr.number}.txt`}`, text }];
+			}
+			if (active.signal.aborted) return;
+			// As make: never above the high Start was pressed on.
+			const trChars = text === undefined ? 0 : analyseSubtitles(text).chars;
+			const now = await client.query(api.economy.offer, { ...family, srcChars, trChars, hasSrcSubs: false, hasTrSubs: text !== undefined, addition: true, gloss: !!made });
+			if (active.signal.aborted) return;
+			if (now.kind === 'signIn' || now.kind === 'paid' && (shown?.kind !== 'paid' && shown?.kind !== 'credit' || now.high > shown.high)
+				|| now.kind === 'credit' && (!choice || shown?.kind !== 'credit' || now.high > shown.high || now.balance + choice.amount < now.high))
+				return void (making = false);
+			if (now.kind === 'credit') await topUp(client, choice!, { key: topUpKey, tab, covers: now.high, signal: active.signal });
+			const upTo = shown?.kind === 'paid' || shown?.kind === 'credit' ? shown.high : 0;
+			const glossed = made ? { target: made.language, ...(made.region && { targetRegion: made.region }) } : null;
+			const to = { sourceId: version._id as Id<'sources'>, fp, size: file.size, key, srcChars };
+			if (text === undefined) {
+				jobId = await client.mutation(api.jobs.addTranslation, { ...to, ...glossed!, upTo });
+				started = true; // admitted
+			} else jobId = await client.mutation(api.jobs.addTranslation, { ...to, trChars,
+				...(glossed ? { ...glossed, trLanguage: translationLanguage } : { target: translationLanguage, kind: 'subtitles' as const }) });
+			madeJob = jobId;
+			rememberKey(`job:${jobId}`, key); // the job page opens the result without asking for the video
+			await rememberJobVideo(jobId, handle);
+			if (active.signal.aborted) return;
+			if (text !== undefined) {
+				// The subtitles' signs go with them, on their timeline (signs.ts), as /watch sends them; none, or any failure
+				// reading or uploading them, is none, and never stops the addition.
+				let signs: Blob | undefined;
+				try {
+					const found = signsOf(text, cues), input: SignsInput = { [translationLanguage]: { from: 'tr_subs', signs: found } };
+					const json = JSON.stringify(input);
+					if (found.length && new TextEncoder().encode(json).length <= SIGNS_BYTES) signs = new Blob([json], { type: 'application/json' });
+				} catch { /* none */ }
+				const body = new Blob([text], { type: 'text/plain' }), total = (body.size + (signs?.size ?? 0)) / 1e6;
+				let sent = 0;
+				const upload = async (role: 'tr_subs' | 'signs', blob: Blob) => {
+					const { url } = await client.mutation(api.jobs.uploadUrl, { jobId: jobId!, key, role, bytes: blob.size });
+					await put(url, blob, (f) => step('uploading', +(sent + (f * blob.size) / 1e6).toFixed(1), +total.toFixed(1), 'mb'), active.signal);
+					sent += blob.size / 1e6;
+				};
+				await upload('tr_subs', body);
+				if (signs) try { await upload('signs', signs); } catch (err) { if (active.signal.aborted) throw err; }
+				await client.mutation(api.jobs.start, { jobId, key, upTo });
+				started = true;
+			}
+			if (!active.signal.aborted) goto(`/job/${jobId}`);
+		} catch (err) {
+			if (!active.signal.aborted) {
+				making = false;
+				error = err instanceof TopUpCancelled ? '' : errorText(err);
+				declined = (err as { data?: { code?: unknown } }).data?.code === 'make.cardDeclined';
+			}
+		} finally {
+			tab?.close();
+			active.signal.removeEventListener('abort', abort);
+			await cancel();
+		}
+	}
+
 	async function make() {
 		if (blocked || !lang) {
 			tried = true;
@@ -553,8 +699,14 @@
 			return;
 		}
 		const family = makingFor;
-		if (nativeLanguage.code === lang && sameConfirmed !== lang) return void (sameAsked = true);
+		if (glossSame) {
+			sameAsked = true;
+			await tick();
+			document.querySelector('.same-language')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+			return;
+		}
 		sameAsked = false;
+		if (addingTo) return add();
 		const file = picked.file!, fp = picked.fp!, handle = picked.handle;
 		const selectedAudioTrack = audioTrack;
 		const selectedLang = lang;
@@ -563,10 +715,10 @@
 		const sources = { src: srcSubs, tr: trSubs };
 		const shown = offer.data; // what Start was pressed on
 		const topUpKey = crypto.randomUUID(), choice = shown?.kind === 'credit' ? topUpChoice : null; // one top-up for this press of Start
-		// The gloss's language and the region in whose words it is made, read once as Make is pressed, as the gloss row names
-		// them then: everything below sends these, so what is made is what was said. Only a region of the language, since
-		// jobs.create refuses any other, and would after the top-up.
-		const target = nativeLanguage.code, region = readerRegion(), targetRegion = region && isRegion(target, region) ? region : undefined, translationLanguage = trLanguage;
+		// The gloss's language and the region in whose words it is made, or none, read once as Make is pressed, as the gloss
+		// row shows them then: everything below sends these, so what is made, and priced, is what was said. Its tags are
+		// only of a language's own regions (glossLanguages), as jobs.create requires, and would refuse after the top-up.
+		const made = gloss, translationLanguage = trLanguage;
 		operation?.abort(); const active = operation = new AbortController();
 		error = ''; declined = false;
 		if (open.data && !open.data.jobs) return void (error = t(open.data.upgrading ? 'error.make.upgrading' : 'error.make.off'));
@@ -621,7 +773,7 @@
 			const counts = { srcChars: subs.src ? analyseSubtitles(subs.src.text, subs.tr?.text).chars : 0,
 				trChars: subs.tr ? analyseSubtitles(subs.tr.text, subs.src?.text).chars : 0 };
 			const now = await client.query(api.economy.offer, { lang: selectedLang, minutes: durationMinutes, ...counts,
-				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none' });
+				hasSrcSubs: sources.src.kind !== 'none', hasTrSubs: sources.tr.kind !== 'none', ...(!made && { gloss: false }) });
 			if (active.signal.aborted) return;
 			if (now.kind === 'signIn' || now.kind === 'paid' && (shown?.kind !== 'paid' && shown?.kind !== 'credit' || now.high > shown.high)
 				|| now.kind === 'credit' && (!choice || shown?.kind !== 'credit' || now.high > shown.high || now.balance + choice.amount < now.high))
@@ -633,7 +785,8 @@
 				fp, size: file.size, lang: selectedLang, title: selectedTitle,
 				minutes: durationMinutes, key, audioTrack: selectedAudioTrack, formatVersion: LAYERS_VERSION,
 				...(identity && { identity }), ...(family && access && { entryId: family._id, anchorOffsetSeconds: access.offset }),
-				target, ...(targetRegion && { targetRegion }), ...(sources.tr.kind !== 'none' && { trLanguage: translationLanguage }),
+				...(made ? { target: made.language, ...(made.region && { targetRegion: made.region }) } : { gloss: false as const }),
+				...(sources.tr.kind !== 'none' && { trLanguage: translationLanguage }),
 				...(subs.src && { srcChars: counts.srcChars }), ...(subs.tr && { trChars: counts.trChars }), ...summary
 			});
 			madeJob = jobId;
@@ -790,7 +943,14 @@
 	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={separateFor !== picked.file && !isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
-		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a>{#if makingFor.media}<OtherTitles metadata={makingFor.media} shown={makingFor.title} />{/if}</span>{/if}
+		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a>{#if makingFor.media}<OtherTitles metadata={makingFor.media} shown={makingFor.title} />{/if}
+			<!-- Adding to a version: which, where there's a choice (the first in the viewer's order unless they choose). -->
+			{#if addingTo && addableVersions.length > 1 && addTo}<span class="version-pick"><select aria-label={t('make.get.matchedEntry')} value={addTo._id} onchange={(e) => { versionPick = e.currentTarget.value; }}>
+				{#each addableVersions as version (version._id)}<option value={version._id}>{versionLabel(version)}</option>{/each}</select></span>
+			{:else if addingTo && addTo}<span class="version"><LevelMark level={addTo.level} />{versionLabel(addTo)}</span>{/if}
+			{#if addingTo && familyLayers.data && !addTo}<span class="error small needs" style="display:block">{t('error.make.glossInProgress')}</span>{/if}
+			{#if openedNow && 'error' in openedNow}<span class="error small needs" style="display:block">{openedNow.error}</span>{/if}</span>
+			<span class="dt"></span><span class="dd"><label class="small"><input type="checkbox" bind:checked={redoTiming} /> {t('make.get.redoTiming')}</label></span>{/if}
 		<label class="dt" for="lang">{t('make.get.spokenLanguage')}</label>
 		<span class="dd">
 			{@render languageSelect('lang')}
@@ -804,6 +964,7 @@
 			{:else}<span class="error needs">{t('make.get.noAudio')}</span>{/if}
 		</span>
 		{#each [['src', lang ? t('make.get.subsIn', { language: spokenName(lang, 'short') }) : t('make.get.subsSpoken')], ['tr', t('make.get.subsTranslation')]] as const as [side, label] (side)}
+			{#if side === 'tr' || !addingTo}
 			{@const cur = side === 'src' ? srcSubs : trSubs}
 			<label class="dt" for="subs-{side}">{label}</label>
 			<span class="dd">
@@ -838,13 +999,20 @@
 						{#each translationLanguages.first as code (code)}<option value={code}>{languageName(code)}</option>{/each}{#if translationLanguages.first.length}<hr />{/if}
 						{#each translationLanguages.rest as code (code)}<option value={code}>{languageName(code)}</option>{/each}</select></span>
 				{/if}
+				{#if side === 'tr' && already.subtitles}<span class="error small needs" style="display:block">{t('error.make.alreadyHasSubtitles', { language: languageName(trLanguage) })}</span>{/if}
 			</span>
+			{/if}
 		{/each}
-		{#if trSubs.kind === 'none' || trLanguage !== nativeLanguage.code}
-			<span class="dt">{t('make.get.gloss')}</span>
-			{@const [glossBefore, glossAfter] = tAround('make.get.glossExplain', 'link', { language: languageName(nativeLanguage.code) })}
-			<span class="dd">{glossBefore}<a href="/you">{languageName(nativeLanguage.code, readerRegion())}</a>{glossAfter}</span>
-		{/if}
+		<label class="dt" for="gloss">{t('make.get.gloss')}</label>
+		<span class="dd">
+			<select id="gloss" value={glossTag} class:needs={tried && nothingToAdd} onchange={(e) => { glossPick = e.currentTarget.value; sameAsked = false; }}>
+				<option value="">{t('make.get.none')}</option><hr />
+				{#each glossList.first as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}{#if glossList.first.length}<hr />{/if}
+				{#each glossList.rest as tag (tag)}{@const option = parseTranslationTag(tag)!}<option value={tag}>{(i18n.tag, languageName(option.language, option.region))}</option>{/each}
+			</select>
+			{#if already.gloss}<span class="error small needs" style="display:block">{t('error.make.alreadyHasGloss')}</span>{/if}
+			{#if glossSame && lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; if (sameAsked) void make(); }} onnone={() => { glossPick = ''; sameAsked = false; }} />{/if}
+		</span>
 		{#if subTracks.length > textTracks.length}
 			<span class="dt"></span><span class="dd dim small">{t('make.get.imageSubs', { n: subTracks.length - textTracks.length })}</span>
 		{/if}
@@ -868,7 +1036,6 @@
 				{#if o.kind === 'signIn'}<SignIn />{/if}
 			{/if}
 			{#if tried && needsIdentity && identityMissing}<p class="caution" role="alert" style="margin-top:12px"><i aria-hidden="true">!</i> {identityMissing === 'details' ? t('site.picker.missing') : t('make.get.needMatch')}</p>{/if}
-			{#if sameAsked && lang && nativeLanguage.code === lang}<SameLanguage language={lang} onconfirm={() => { sameConfirmed = lang; void make(); }} />{/if}
 			<!-- Short of credit: the top-up Make makes first, just above it (Checkout, without a saved card, opens beside this
 			     page, so the choices above stay). -->
 			{#if offer.data?.kind === 'credit' && !subsPending && lang}<div style="margin-top:20px"><ShortCredit need={offer.data.need} bind:choice={topUpChoice} /></div>{/if}
@@ -911,8 +1078,11 @@
 		gap: 8px;
 		align-items: center;
 	}
-	.facts .version {
+	.facts .version, .version-pick {
 		margin-top: 6px; /* clear of the entry link's underline */
+	}
+	.form .version, .version-pick {
+		display: block;
 	}
 	.facts select {
 		font: inherit;

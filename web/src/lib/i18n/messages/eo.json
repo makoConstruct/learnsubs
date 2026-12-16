@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Neniu trako en la parolata lingvo estis aŭtomate elektita. Enmetu la subtekstan dosieron, se vi havas ĝin; alie ni devos transskribi la aŭdion, kio povas enkonduki erarojn.",
 	"make.get.dubSubtitles": "Ĉi tiuj subtekstoj verŝajne estas traduko, ne tio, kion oni diras en ĉi tiu dublado. Transskribi la aŭdion kongruos pli bone.",
 	"make.get.gloss": "Gloso",
-	"make.get.glossExplain": "Ĉar neniuj subtekstoj en la {language} estis provizitaj, ni generos gloson (tre laŭvortan tradukon) en la {link}.",
 	"make.get.imageSubs": "Bildaj subtekstaj trakoj (PGS/VobSub) ne legeblas: {n}.",
 	"make.get.processingUpdating": "La prilaborado estas ĝisdatigata por skribi glosojn en via lingvo. Bonvolu reprovi baldaŭ.",
 	"make.get.offerAnon": "Senpage: el la komuna kaso oni ankoraŭ povas fari {n, plural, one {# lernsubon} other {# lernsubojn}}.",

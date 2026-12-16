@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Non se seleccionou automaticamente ningunha pista de idioma falado. Insire o ficheiro de subtítulos se está dispoñible; se non, teremos que transcribir o audio, o que pode introducir erros.",
 	"make.get.dubSubtitles": "Estes subtítulos probablemente sexan unha tradución, non o que se di nesta dobraxe. Transcribir o audio coincidirá mellor.",
 	"make.get.gloss": "Glosa",
-	"make.get.glossExplain": "Xa que non se forneceron subtítulos en {language}, xeraremos unha glosa (unha tradución moi literal) en {link}.",
 	"make.get.imageSubs": "{n} pista(s) de subtítulos de imaxe (PGS/VobSub) non se poden ler.",
 	"make.get.processingUpdating": "O procesamento está a actualizarse para escribir glosas no teu idioma. Inténtao de novo nun momento.",
 	"make.get.offerAnon": "Gratis: {n, plural, one {queda # xeración comunitaria} other {quedan # xeracións comunitarias}}.",

@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Avtomatik ravishda hech qanday soʻzlashuv tili treki tanlanmadi. Agar mavjud boʻlsa, subtitr faylini qoʻshing, aks holda audioni transkripsiya qilishga toʻgʻri keladi, bu xatolarga olib kelishi mumkin.",
 	"make.get.dubSubtitles": "Bu subtitrlar, ehtimol, tarjima, bu dublyajda aytilgan gaplar emas. Audioni transkripsiya qilish yaxshiroq mos keladi.",
 	"make.get.gloss": "Gloss",
-	"make.get.glossExplain": "{language} subtitrlar berilmagani uchun {link} gloss (juda soʻzma-soʻz tarjima) yaratamiz.",
 	"make.get.imageSubs": "{n} ta rasmli subtitr treki (PGS/VobSub) oʻqib boʻlmaydi.",
 	"make.get.processingUpdating": "Sizning tilingizda gloss yozish uchun qayta ishlash yangilanmoqda. Iltimos, birozdan soʻng qayta urinib koʻring.",
 	"make.get.offerAnon": "Bepul: umumiy fonddan yana {n, plural, one {# ta learnsub} other {# ta learnsub}} yaratish mumkin.",

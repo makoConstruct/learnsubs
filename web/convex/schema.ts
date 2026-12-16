@@ -206,6 +206,8 @@ export default defineSchema({
 		audioTrack: v.optional(v.number()), // selected track number in the original video
 		lang,
 		target: v.optional(v.string()), // the viewer's native language, which the gloss is written in (v3; before, English)
+		// A new job that makes no gloss (jobs.create): its source, and the subtitles supplied, if any. It has no `target`.
+		gloss: v.optional(v.literal(false)),
 		// The region whose words the job's gloss is in (jobs.create, jobs.addTranslation; zh's TW), beside `target`. None
 		// on a job adding subtitles, or one glossing in the language's own words.
 		targetRegion: v.optional(v.string()),

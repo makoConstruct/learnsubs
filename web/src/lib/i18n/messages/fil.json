@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Walang awtomatikong napiling track ng wikang sinasalita. Ilagay ang subtitle file kung mayroon, o kung hindi, kailangan naming i-transcribe ang audio, na maaaring magdulot ng mga pagkakamali.",
 	"make.get.dubSubtitles": "Malamang na salin ang mga subtitle na ito, hindi ang sinasabi sa dub na ito. Mas tutugma kung i-transcribe ang audio.",
 	"make.get.gloss": "Gloss",
-	"make.get.glossExplain": "Dahil walang ibinigay na subtitle sa {language}, gagawa kami ng gloss (isang napaka-literal na salin) sa {link}.",
 	"make.get.imageSubs": "Hindi mabasa ang {n} image subtitle track (PGS/VobSub).",
 	"make.get.processingUpdating": "Ina-update ang processing upang isulat ang mga gloss sa iyong wika. Pakisubukan muli sa ilang saglit.",
 	"make.get.offerAnon": "Libre: {n, plural, one {# pangkomunidad na paggawa} other {# pangkomunidad na paggawa}} pa ang natitira.",

@@ -34,19 +34,21 @@ export async function post(ctx: MutationCtx, line: Line, opts: { allowNegative?:
 }
 
 /** What a job is estimated on. Without counted source text (transcribing, or adding to an entry without the source's text
- * counted) its characters are guessed from its minutes, at `cpm`. An addition is only a translation of the entry's source,
- * which is already timed: a gloss, or with subtitles supplied (hasTrSubs) only their pairing and influences. A transcript
- * timed by the aligner (timedByAligner: Cantonese) is aligned as supplied subtitles are. */
-export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean },
-	cpm: number): Q {
+ * counted) its characters are guessed from its minutes, at `cpm`. An addition only translates the entry's source, which
+ * is already timed: subtitles supplied (hasTrSubs), only paired and scored, and a gloss, unless it adds subtitles and
+ * doesn't say `gloss: true`. A new job glosses unless it says `gloss: false`. A transcript timed by the aligner
+ * (timedByAligner: Cantonese) is aligned as supplied subtitles are. */
+export function jobQ(a: { lang: string; minutes: number; srcChars?: number; trChars?: number; hasSrcSubs: boolean; hasTrSubs: boolean; addition: boolean;
+	gloss?: boolean }, cpm: number): Q {
+	const gloss = a.gloss ?? !(a.addition && a.hasTrSubs); // false: none (jobs.create), paying for the source and subtitles alone
 	const counted = a.srcChars !== undefined && (a.addition ? a.srcChars > 0 : a.hasSrcSubs);
 	return {
 		minutes: a.minutes, ...(!a.hasSrcSubs && !a.addition && { transcriber: transcriberOf(a.lang) }),
 		srcChars: counted ? a.srcChars! : Math.round(a.minutes * cpm), srcGuessed: !counted,
 		trChars: a.hasTrSubs ? a.trChars ?? 0 : 0,
 		align: (a.hasSrcSubs || timedByAligner(a.lang)) && !a.addition, aids: hasLlmAids(a.lang) && !a.addition,
-		translations: a.addition ? 1 : (a.hasTrSubs ? 1 : 0) + 1, // + the gloss
-		...(a.addition && a.hasTrSubs && { noGloss: true })
+		translations: (a.hasTrSubs ? 1 : 0) + (gloss ? 1 : 0),
+		...(!gloss && { noGloss: true })
 	};
 }
 
@@ -182,13 +184,14 @@ export const setSpendFree = mutation({
 });
 
 /** What /get says making a learnsub with these selections would cost, decided as start would decide it, or with
- * `addition` what /watch says adding a translation to a source would, decided as addTranslation or, for subtitles, start
- * would. Before the subtitles
- * are read their characters are 0, and guessed from minutes; an addition's source characters are counted from its opened
- * text. A signed-out visitor refused for signing in is told how many generations an account would make free (`account`,
- * 0 when none). */
+ * `addition` what /watch or /get says adding translations to a source would, decided as addTranslation or, for
+ * subtitles, start would. Before the subtitles are read their characters are 0, and guessed from minutes; an addition's
+ * source characters are counted from its opened text. `gloss`: whether it glosses, as jobQ reads it (false: a new job
+ * making none; true: an addition of subtitles that glosses too). A signed-out visitor refused for signing in is told how
+ * many generations an account would make free (`account`, 0 when none). */
 export const offer = query({
-	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean(), addition: v.optional(v.boolean()) },
+	args: { lang, minutes: v.number(), srcChars: v.number(), trChars: v.number(), hasSrcSubs: v.boolean(), hasTrSubs: v.boolean(), addition: v.optional(v.boolean()),
+		gloss: v.optional(v.boolean()) },
 	handler: async (ctx, a) => {
 		const k = economyKnobs(await getSettings(ctx.db)), pools = await freePools(ctx.db);
 		const counted = (a.hasSrcSubs || !!a.addition) && a.srcChars > 0;

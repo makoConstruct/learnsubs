@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Kāore i kōwhiria aunoatia he ara i te reo e kōrerotia ana. Whakaurua te kōnae kupu hauraro mēnā kei a koe; ki te kore, me tuhi mātou i ngā kōrero o te oro, ā, tērā pea ka puta ētahi hapa.",
 	"make.get.dubSubtitles": "Tērā pea he whakawhitinga reo ēnei kupu hauraro, ehara i ngā kōrero o tēnei reo whakakapi. Ka pai ake te ōrite mēnā ka tuhia ngā kōrero o te oro.",
 	"make.get.gloss": "Whakawhitinga ā-kupu",
-	"make.get.glossExplain": "I te mea kāore i tukuna he kupu hauraro reo {language}, ka waihanga mātou i tētahi whakawhitinga ā-kupu (he whakawhitinga tino ā-kupu tonu) ki te reo {link}.",
 	"make.get.imageSubs": "{n} ara kupu hauraro ā-whakaahua (PGS/VobSub): kāore e taea te pānui.",
 	"make.get.processingUpdating": "Kei te whakahoutia te tukatuka kia tuhia ai ngā whakawhitinga ā-kupu ki tō reo. Tēnā koa, ngana anō ā tōna wā.",
 	"make.get.offerAnon": "Kore utu: {n, plural, one {# hanga ā-hapori} other {# hanga ā-hapori}} e toe ana.",

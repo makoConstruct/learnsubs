@@ -4,7 +4,8 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { languageName } from '#lib/languages.ts';
 
-	let { language, onconfirm }: { language: string; onconfirm: () => void } = $props();
+	// onnone: the other answer, no gloss (on /get the list is set to none; on /watch nothing is added).
+	let { language, onconfirm, onnone }: { language: string; onconfirm: () => void; onnone: () => void } = $props();
 </script>
 
 <div class="notice same-language" role="alertdialog" aria-labelledby="same-language-title">
@@ -12,7 +13,7 @@
 	<p>{t('sameLanguage.body', { language: languageName(language) })}</p>
 	<div class="actions">
 		<button type="button" class="btn small" onclick={onconfirm}>{t('sameLanguage.yes')}</button>
-		<a class="btn alt small" href="/you">{t('sameLanguage.other')}</a>
+		<button type="button" class="btn alt small" onclick={onnone}>{t('sameLanguage.other')}</button>
 	</div>
 </div>
 

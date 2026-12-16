@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "冇自動揀到對白語言嘅字幕軌。如果有字幕檔案請加入，唔係嘅話我哋只可以轉錄音訊，噉可能會有錯。",
 	"make.get.dubSubtitles": "呢啲字幕好可能係譯文，唔係呢個配音講嘅內容。轉錄音訊會更加吻合。",
 	"make.get.gloss": "直譯",
-	"make.get.glossExplain": "因為冇提供{language}字幕，我哋會整一份{link}直譯（一種好逐字嘅翻譯）。",
 	"make.get.imageSubs": "有 {n} 條圖像字幕軌（PGS/VobSub）讀唔到。",
 	"make.get.processingUpdating": "處理流程更新緊，等佢可以用你嘅語言寫直譯。請遲啲再試。",
 	"make.get.offerAnon": "社區免費生成仲剩 {n, plural, other {# 次}}。",

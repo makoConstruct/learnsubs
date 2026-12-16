@@ -733,7 +733,7 @@
 			{#if offer.data}{@render offerLine(offer.data, t('watch.gloss.signIn', { language: missingName }), true)}{/if}
 		{/if}
 		<p class="small dim">{t('watch.gloss.explain')}</p>
-		{#if sameAsked && missing}<SameLanguage language={missing.language} onconfirm={addGloss} />{/if}
+		{#if sameAsked && missing}<SameLanguage language={missing.language} onconfirm={addGloss} onnone={() => { sameAsked = false; }} />{/if}
 		{#if addError}<p class="error small" role="alert">{addError}</p>{/if}
 	</section>
 {/if}

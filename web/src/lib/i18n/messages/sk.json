@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Automaticky sa nevybrala žiadna stopa v hovorenom jazyku. Ak máte súbor titulkov, vložte ho; inak budeme musieť zvuk prepísať, čo môže priniesť chyby.",
 	"make.get.dubSubtitles": "Tieto titulky sú pravdepodobne preklad, nie to, čo sa hovorí v tomto dabingu. Prepis zvuku bude zodpovedať lepšie.",
 	"make.get.gloss": "Glosa",
-	"make.get.glossExplain": "Keďže titulky pre tento jazyk ({language}) neboli dodané, vytvoríme glosu (veľmi doslovný preklad) vo vašom jazyku: {link}.",
 	"make.get.imageSubs": "Stopy obrázkových titulkov (PGS/VobSub), ktoré sa nedajú prečítať: {n}.",
 	"make.get.processingUpdating": "Spracovanie sa aktualizuje, aby mohlo písať glosy vo vašom jazyku. Skúste to znova o chvíľu.",
 	"make.get.offerAnon": "Zadarmo: v komunitnom fonde {n, plural, one {zostáva # vytvorenie} few {zostávajú # vytvorenia} many {zostáva # vytvorenia} other {zostáva # vytvorení}}.",

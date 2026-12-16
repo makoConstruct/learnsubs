@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Engin rás á talaða tungumálinu var valin sjálfkrafa. Settu inn textaskrána ef hún er til, annars þurfum við að skrifa upp hljóðið, sem getur valdið villum.",
 	"make.get.dubSubtitles": "Þessir textar eru líklega þýðing, ekki það sem sagt er í þessari talsetningu. Betra samræmi fæst með því að skrifa upp hljóðið.",
 	"make.get.gloss": "Glósur",
-	"make.get.glossExplain": "Þar sem engir textar fylgdu á þínu tungumáli ({language}) búum við til glósur (mjög bókstaflega þýðingu). Tungumál: {link}.",
 	"make.get.imageSubs": "Ekki er hægt að lesa {n} myndtextarás(ir) (PGS/VobSub).",
 	"make.get.processingUpdating": "Verið er að uppfæra vinnsluna svo hún geti skrifað glósur á þínu tungumáli. Reyndu aftur innan skamms.",
 	"make.get.offerAnon": "Ókeypis: {n, plural, one {# learnsub} other {# learnsubs}} eftir í sameiginlega pottinum.",

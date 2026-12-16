@@ -528,6 +528,11 @@ test('asks before adding a gloss in the film\'s own language', async ({ page }) 
 	await page.getByRole('button', { name: 'Add a gloss in French' }).click();
 	await expect(page.getByRole('heading', { name: 'Gloss French into French?' })).toBeVisible();
 	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
+	// No gloss: the question goes, and nothing is added.
+	await page.getByRole('button', { name: 'No gloss' }).click();
+	await expect(page.getByRole('heading', { name: 'Gloss French into French?' })).toHaveCount(0);
+	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
+	await page.getByRole('button', { name: 'Add a gloss in French' }).click();
 	await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
 	await expect.poll(() => page.evaluate(() => (window as unknown as { destination?: string }).destination)).toBe('/job/job-9');
 });

@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Aucune piste de langue parlée n’a été sélectionnée automatiquement. Insérez le fichier de sous-titres s’il est disponible, sinon nous devrons transcrire l’audio, ce qui peut introduire des erreurs.",
 	"make.get.dubSubtitles": "Ces sous-titres sont probablement une traduction, et non ce qui est dit dans ce doublage. Transcrire l’audio correspondra mieux.",
 	"make.get.gloss": "Glose",
-	"make.get.glossExplain": "Aucun sous-titre en {language} n’ayant été fourni, nous générerons une glose (une traduction très littérale) en {link}.",
 	"make.get.imageSubs": "{n} piste(s) de sous-titres image (PGS/VobSub) ne peuvent pas être lues.",
 	"make.get.processingUpdating": "Le traitement est mis à jour pour écrire les gloses dans votre langue. Veuillez réessayer sous peu.",
 	"make.get.offerAnon": "Gratuit : {n, plural, one {# génération communautaire restante} other {# générations communautaires restantes}}.",

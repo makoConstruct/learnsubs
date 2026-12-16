@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Der blev ikke automatisk valgt et undertekstspor på talesproget. Tilføj undertekstfilen, hvis du har den; ellers må vi transskribere lyden, hvilket kan give fejl.",
 	"make.get.dubSubtitles": "Disse undertekster er sandsynligvis en oversættelse, ikke det, der siges i denne eftersynkronisering. Det vil passe bedre at transskribere lyden.",
 	"make.get.gloss": "Gloss",
-	"make.get.glossExplain": "Da der ikke fulgte undertekster på {language} med, laver vi en gloss (en meget bogstavelig oversættelse) på {link}.",
 	"make.get.imageSubs": "{n} billedundertekstspor (PGS/VobSub) kan ikke læses.",
 	"make.get.processingUpdating": "Behandlingen bliver opdateret, så den kan skrive glosser på dit sprog. Prøv igen om lidt.",
 	"make.get.offerAnon": "Gratis: {n, plural, one {# learnsub} other {# learnsubs}} tilbage i fællespuljen.",

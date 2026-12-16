@@ -262,7 +262,6 @@
 	"make.get.noSpokenTrack": "Er is niet automatisch een ondertitelspoor in de gesproken taal geselecteerd. Voeg het ondertitelbestand toe als je het hebt; anders moeten we de audio transcriberen, wat fouten kan opleveren.",
 	"make.get.dubSubtitles": "Deze ondertitels zijn waarschijnlijk een vertaling, niet wat er in deze nasynchronisatie wordt gezegd. De audio transcriberen sluit beter aan.",
 	"make.get.gloss": "Glosse",
-	"make.get.glossExplain": "Omdat er geen ondertitels in het {language} zijn meegeleverd, maken we een glosse (een zeer letterlijke vertaling) in het {link}.",
 	"make.get.imageSubs": "{n} ondertitelspoor/-sporen met afbeeldingen (PGS/VobSub) kunnen niet worden gelezen.",
 	"make.get.processingUpdating": "De verwerking wordt bijgewerkt om glossen in jouw taal te kunnen schrijven. Probeer het straks opnieuw.",
 	"make.get.offerAnon": "Gratis uit de gemeenschapspot: nog {n, plural, one {# learnsub} other {# learnsubs}} te maken.",

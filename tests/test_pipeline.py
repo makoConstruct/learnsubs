@@ -776,6 +776,33 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual((set(uploaded), self.scored), ({"source", "gloss"}, [("gloss-en", "en", "English")]))
         self.assertTrue(any(kind == ["warn"] and text.startswith("subtitles (en) skipped: ") for _, text, *kind in self.logs))
 
+    def test_a_job_without_a_gloss_makes_its_source_and_is_done(self):
+        uploaded, events = self.produce(english=False, gloss=False)
+        self.assertEqual((set(uploaded), self.glossed, self.scored), ({"source"}, [], []))
+        self.assertEqual([e["type"] for e in self.reported("source", "skipped", "translation", "done")], ["source", "done"])
+        self.assertIn({"type": "generated", "sides": []}, events)
+        self.assertFalse(any(kind == "gloss" for kind, *_ in self.spent))
+
+    def test_a_job_without_a_gloss_pairs_the_subtitles_it_was_given(self):
+        uploaded, events = self.produce(english=True, gloss=False)
+        self.assertEqual((set(uploaded), self.glossed), ({"source", "subtitles"}, []))
+        self.assertEqual([e["kind"] for e in self.reported("translation")], ["subtitles"])
+        self.assertEqual(self.reported("done"), [{"type": "done"}])
+        self.assertIn({"type": "generated", "sides": []}, events)
+
+    def test_a_job_without_a_gloss_whose_subtitles_fail_fails(self):
+        """Convex holds it done all the same, its source published (jobs.ts stillMissing): the pipeline says why."""
+        with self.assertRaisesRegex(Exception, "no dialogue"):
+            self.produce(english=True, gloss=False, translation=SIGNS)
+        self.assertEqual(set(self.uploaded), {"source"})
+
+    def test_only_a_new_job_without_a_gloss_language_can_be_without_a_gloss(self):
+        for fields, error in (({"gloss": True}, "not false"), ({"gloss": False, "target": "de"}, "no gloss language"),
+                              ({"gloss": False, "targetRegion": "TW"}, "no gloss language")):
+            with self.subTest(fields=fields), self.assertRaisesRegex(ValueError, error):
+                self.produce(english=True, **fields)
+            self.assertEqual((self.aligned, self.spent), (0, []))
+
     def test_a_new_jobs_subtitles_covering_under_half_of_the_source_are_skipped(self):
         # Five source lines from 0:01 to 0:06, and subtitles for the first two of them: 40% of the dialogue.
         source = lines("Bonjour", "Merci", "Au revoir", "Oui", "Non")
@@ -890,6 +917,18 @@ class PipelineTranslationsTest(unittest.TestCase):
         self.assertEqual(added["gloss"], new["gloss"])
         self.assertEqual(len(added["gloss"]["units"]), 2)
         self.assertEqual([e["type"] for e in self.reported("source", "translation", "done")], ["translation", "done"])
+
+    def test_an_added_gloss_given_subtitles_adds_both_as_a_new_job_does(self):
+        new, _ = self.produce(english=True, target="de", trLanguage="es")
+        stored = seal(json.loads(json.dumps(new["source"])), "12" * 32)
+        added, _ = self.produce(english=True, kind="gloss", base="family-source", family=stored, target="de", trLanguage="es")
+        self.assertEqual(set(added), {"subtitles", "gloss"})  # the stored source isn't uploaded again
+        self.assertEqual([(e["kind"], e["language"]) for e in self.reported("translation")], [("subtitles", "es"), ("gloss", "de")])
+        self.assertEqual((added["subtitles"]["texts"], added["gloss"]["texts"]), (["Hello there"], ["Good day"]))
+        # A rerun whose subtitles were published makes only the gloss, and is done if that fails.
+        rerun, events = self.produce(english=True, kind="gloss", base="family-source", family=stored, target="de",
+                                     trLanguage="es", published=(stored, ["subtitles"]), fails={"write": RuntimeError("no answer")})
+        self.assertEqual(([e["type"] for e in events], self.input_fetches), (["generated", "skipped", "done"], []))
 
     def test_a_rerun_makes_no_second_source(self):
         """Modal reruns a preempted job from the start: one whose source was published opens it, transcribes and aligns

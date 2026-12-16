@@ -294,5 +294,33 @@
   [
    {"type": "failed", "error": "RuntimeError: no answer"}
   ]
+ ],
+ "entry without a gloss": [
+  [
+   {"type": "log", "stage": "fetch", "text": "src: 1 lines in, 1 dialogue lines out", "kind": ""}
+  ],
+  [
+   {"type": "log", "stage": "fetch", "text": "2.0 min of audio, French", "kind": ""},
+   {"type": "generated", "sides": []}
+  ],
+  [
+   {"type": "stage", "id": "transcribe", "state": "done", "done": 0, "total": 0}
+  ],
+  [
+   {"type": "stage", "id": "align", "state": "active"}
+  ],
+  [
+   {"type": "spend", "kind": "readings", "usd": 0.004, "generated": false},
+   {"type": "stage", "id": "align", "state": "done", "done": 1, "total": 1}
+  ],
+  [
+   {"type": "log", "stage": "align", "text": "1 words timed in 1 lines", "kind": "ok"}
+  ],
+  [
+   {"type": "source", "formatVersion": 5, "key": "stored/source", "kind": "subtitles", "engine": {"align": "omniasr-300m-v2 shown-7 songs-1 frames-7 words-9 han-1 letters-1 any-1"}, "commit": "0123456789abcdef0123456789abcdef01234567", "cues": 1, "words": 1, "check": {"fit": 0.9, "confidence": 0.6}}
+  ],
+  [
+   {"type": "done"}
+  ]
  ]
 }
