@@ -45,6 +45,7 @@
 	import { offerableLanguage, translationTrackOptions } from '#lib/subs/own-subtitles.ts';
 	import { signsOf, type SignsInput } from '#lib/subs/signs.ts';
 	import { entryNo, fmtN } from '#lib/format.ts';
+	import { startTime } from '#lib/start-time.ts';
 	import { usd } from '#lib/money.ts';
 	import ShortCredit from '#lib/ShortCredit.svelte';
 	import Price from '#lib/Price.svelte';
@@ -64,6 +65,8 @@
 	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
 	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
 	const guest = $derived(page.url.searchParams.get('cowatch'));
+	// ?t=1m30s (start-time.ts) starts the film there; a cowatch link's session says where it is.
+	const start = $derived(guest ? null : startTime(page.url.searchParams.get('t')));
 	const entry = useQuery(api.entries.byNo, () => (no === null ? 'skip' : { no }));
 	const client = useConvexClient();
 	onMount(() => { if (!guest) void loadIdentity(client); }); // for "Watch together": whether to ask how they look
@@ -645,7 +648,7 @@
 	<VideoDrop bind:this={drop} auto enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={async (p, _signal, missed) => { if (p.file !== picked.file) { if (missed) { offerFor = p.file; offerMissed = true; } await dropped(p, plain ? null : '/watch'); } }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
 		{#snippet children(prompt)}
 			<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
-				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} onready={() => { playerReadyFor = picked.file; }}>
+				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} {start} onready={() => { playerReadyFor = picked.file; }}>
 				{#snippet overlay()}{@render prompt()}{/snippet}
 				{#snippet actions()}
 					<button class="btn alt" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>

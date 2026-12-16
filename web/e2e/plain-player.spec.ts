@@ -652,3 +652,12 @@ test('Subtitle hold draws plain subtitles into empty time around them', async ({
 	await seek(page, 6.5);
 	await expect(subtitles).toHaveText('Next sentence');
 });
+
+test('a link\'s ?t= starts the film there, with a chosen audio track or none', async ({ page }) => {
+	for (const [path, t, at] of [[film, '0:15', 15], [silent, '4s', 4]] as const) {
+		await page.goto(`${base()}/watch?t=${t}`);
+		await page.locator('input[type=file][accept^="video/"]').setInputFiles(path);
+		await ready(page);
+		await expect.poll(() => current(page)).toBeCloseTo(at, 1);
+	}
+});

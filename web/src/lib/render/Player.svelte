@@ -63,7 +63,7 @@
 	// makes the video follow a cowatching session (src/lib/cowatch/), whose chat is `side`, drawn beside the picture or, in
 	// fullscreen, over it; told whether it is over the picture and whether the player fills the screen. `held`: what is here of a film played from `src`, for
 	// pictures of it on the timeline (scrub-preview.ts).
-	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, held = null, onready }: {
+	let { file, src, name: given, learnsub, lang = '', handle = null, theme = DEFAULT_THEME, sync = null, side, overlay, actions, source, foot, subtitles = [], subtitleKey = '', audioTrack, held = null, start, onready }: {
 		file: File | null; src?: string; name?: string; learnsub: Learnsub | null; lang?: string; handle?: FileSystemFileHandle | null; theme?: Theme;
 		held?: HeldFilm | null;
 		subtitles?: readonly EmbeddedSubtitle[]; subtitleKey?: string; audioTrack?: number;
@@ -73,6 +73,8 @@
 		source?: Snippet;
 		/** the lesser links about the film (reporting a problem, adding to it), in a row under the actions */
 		foot?: Snippet; onready?: () => void;
+		/** where the film starts, in seconds (a /watch link's ?t=); not while watching together */
+		start?: number | null;
 	} = $props();
 	const name = $derived(file?.name ?? given ?? 'video');
 
@@ -253,6 +255,16 @@
 	let url = $derived(src ?? (file ? URL.createObjectURL(file) : ''));
 	$effect(() => { const u = url; if (!src) return () => URL.revokeObjectURL(u); });
 	let resumeAudio: { source: Blob | string; time: number; paused: boolean } | undefined;
+	// `start` is gone to once for each film, when it has loaded: an audio track chosen after resumes where it was.
+	let startedFor: Blob | string | undefined;
+	function goToStart(source: Blob | string) {
+		if (!start || sync || startedFor === source) return;
+		startedFor = source;
+		const at = start;
+		// Before metadata, setting currentTime only records a deferred seek (as selected-media.ts waits for it).
+		if (video.readyState >= 1) video.currentTime = at;
+		else video.addEventListener('loadedmetadata', () => { if ((src ?? file) === source) video.currentTime = at; }, { once: true });
+	}
 	let mediaInfo = $state.raw<MediaInfo | null>(null); // how selected audio is played (selected-media.ts)
 	let media: typeof import('./selected-media') | undefined; // once it has loaded
 	function setSpeed(speed: number) {
@@ -277,7 +289,7 @@
 			if (resume && !sync) {
 				video.currentTime = resume.time;
 				if (!resume.paused) void video.play().catch((e: unknown) => { if (!abort.signal.aborted) error = t('watch.player.cantResume', { reason: errorText(e) }); });
-			}
+			} else goToStart(source);
 		})
 			.catch((e: unknown) => {
 				// selected-media's UnsupportedVideo: the video is what can't play, not the audio.
@@ -531,6 +543,8 @@
 		if (video.videoWidth) ar = video.videoWidth / video.videoHeight;
 		duration = Number.isFinite(video.duration) ? video.duration : 0;
 		error = '';
+		const source = src ?? file;
+		if (selectedAudio == null && source) goToStart(source); // played as it is: with a track, once it's attached
 		updateTime();
 	}
 	async function fullscreen() {
