@@ -90,8 +90,14 @@ label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--
 .section{margin-top:64px}
 
 /* header: at the top of the page, scrolling away with it (no page is long enough to need it kept in view). The home
-   page's is tall, its two-line logotype large; every other page's is slim. */
+   page's is tall, its two-line logotype large; every other page's is slim. On a phone the bar reaches down to near the
+   bottom of the screen, its contents at its foot, and a page opens scrolled past the empty part (+layout.svelte):
+   pulling down at the top brings the header within a thumb's reach. */
 .site-head .bar{position:relative;background:var(--head-bg);padding-top:env(safe-area-inset-top,0px)}
+@media (max-width:700px) and (pointer:coarse){
+  body{min-height:calc(100dvh + 100svh)} /* a short page still scrolls past it */
+  .site-head .bar{display:flex;flex-direction:column;justify-content:flex-end;min-height:calc(100svh - 60px)}
+}
 .site-head .bar .wrap{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px;padding-block:10px}
 .site-head.full .bar .wrap{padding-block:var(--head-pad-top) var(--head-pad-bottom)}
 .brand{display:flex;flex-direction:column;text-decoration:none;font-size:17px;line-height:.92;letter-spacing:-.01em;font-weight:var(--brand-weight)}

@@ -41,6 +41,14 @@
 	$effect(() => reloadOnStaleBuild(() => { const to = navigating.to?.url; if (to) location.assign(to.href); else location.reload(); }));
 	beforeNavigate(({ willUnload, to }) => { if (updated.current && !willUnload && to?.url) location.assign(to.url.href); });
 	afterNavigate(({ to }) => { if (to) record('nav', safePage(to.url)); });
+	// On a phone the header's bar reaches down the screen (app.css): a new page (not back/forward, nor to an anchor)
+	// starts scrolled past its empty part, which is only there to pull down into.
+	let bar: HTMLElement, wrap: HTMLElement;
+	afterNavigate(({ type, to }) => {
+		if (type === 'popstate' || to?.url.hash) return;
+		const past = wrap.offsetTop - parseFloat(getComputedStyle(bar).paddingTop);
+		if (scrollY < past) scrollTo(0, past);
+	});
 	// The tweak panel (ctrl+alt+t), on the dev server only: a production build leaves it out.
 	let Tweaks: Component | undefined = $state();
 	$effect(() => { if (dev) void import('#lib/Tweaks.svelte').then((m) => (Tweaks = m.default)); });
@@ -49,9 +57,9 @@
 </script>
 
 <header class="site-head" class:full={page.url.pathname === '/'}>
-	<div class="bar">
+	<div class="bar" bind:this={bar}>
 		<HeadPattern />
-		<div class="wrap">
+		<div class="wrap" bind:this={wrap}>
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
 			{#if headTitle.shown}{@const { text, media } = headTitle.shown}<span class="head-title"><bdi>{text}</bdi>{#if media}<OtherTitles metadata={media} shown={text} />{/if}</span>{/if}
 			<nav class="site-nav" aria-label={t('nav.site')}>
