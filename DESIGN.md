@@ -5,10 +5,15 @@ README.md.
 
 ## Stack
 
-- **Site**: SvelteKit single-page app (`web/`), built to static files, served by an assets-only Cloudflare Worker.
+- **Site**: SvelteKit single-page app (`web/`), built to static files, served by a Cloudflare Worker: static assets,
+  and the few paths `web/src/worker.ts` answers.
 - **Backend**: Convex for the database, live queries, server functions and (later) accounts. Production deployment
   `usable-guineapig-437`.
 - **Files**: Cloudflare R2, through the Convex R2 component (signed upload and download URLs).
+- **Sample films** (`/samples`, `web/src/lib/samples.ts`): a few public-domain films we host, so a visitor can watch one
+  at once. Each is an ordinary entry, opened with its key, which `samples.ts` publishes, and played from our copy in R2's
+  `samples/`, which the site's Worker serves (`web/src/worker.ts`, with Range). The copy is the entry's file remuxed
+  or re-encoded to H.264/AAC MP4 on the same timeline, its audio at the entry's track number.
 - **Compute**: the Python pipeline on Modal (GPU for alignment). Convex hands a job to it, and it reports progress to
   Convex's `/pipeline` endpoint, so job pages update live.
 - **State** is Convex queries and transactional mutations, ordered by the server. Optimistic updates where a viewer's

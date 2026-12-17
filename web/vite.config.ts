@@ -78,6 +78,32 @@ function tweaksFile(): Plugin {
 	};
 }
 
+// Dev server only: the sample films (src/lib/samples.ts), which the site's Worker serves from R2, from ../work/samples here.
+function sampleMedia(): Plugin {
+	return {
+		name: 'sample-media',
+		apply: 'serve',
+		configureServer(server) {
+			server.middlewares.use('/media/samples/', async (req, res, next) => {
+				const name = (req.url ?? '').slice(1).split('?')[0];
+				if (!/^[a-z0-9-]+\.mp4$/.test(name) || (req.method !== 'GET' && req.method !== 'HEAD')) return next();
+				const { stat } = await import('node:fs/promises'), { createReadStream } = await import('node:fs');
+				const path = new URL(`../work/samples/${name}`, import.meta.url);
+				const size = await stat(path).then((s) => s.size, () => null);
+				if (size === null) { res.statusCode = 404; return res.end(); }
+				const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+				const start = m ? (m[1] ? Number(m[1]) : size - Number(m[2])) : 0, end = m && m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+				res.setHeader('content-type', 'video/mp4');
+				res.setHeader('accept-ranges', 'bytes');
+				res.setHeader('content-length', String(end - start + 1));
+				if (m) { res.statusCode = 206; res.setHeader('content-range', `bytes ${start}-${end}/${size}`); }
+				if (req.method === 'HEAD') return res.end();
+				createReadStream(path, { start, end }).pipe(res);
+			});
+		}
+	};
+}
+
 export default defineConfig(({ mode }) => ({
 	plugins: [
 		sveltekit({
@@ -90,6 +116,7 @@ export default defineConfig(({ mode }) => ({
 			adapter: adapter({ pages: process.env.LEARNSUBS_BUILD_DIR || 'build', assets: process.env.LEARNSUBS_BUILD_DIR || 'build', fallback: 'index.html' })
 		}),
 		tweaksFile(),
+		sampleMedia(),
 		...(mode === 'admin' ? [adminConsole()] : [])
 	],
 	// the theme defaults live in ../themes/default.json, shared with the Python renderer

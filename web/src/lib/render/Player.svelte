@@ -606,9 +606,9 @@
 		return !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
 			&& !e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable));
 	}
-	// Alt+K and Alt+Q, unlike K and Q, also work while typing (in the chat, say). On a Mac, Option+K types a character, so
-	// e.key isn't "k" there and the key's position stands in; AltGr (Ctrl+Alt on Windows) keeps its characters.
-	function altKey(e: KeyboardEvent, letter: 'k' | 'q') {
+	// Alt+K, Alt+Q, Alt+A and Alt+D, unlike K, Q, A and D, also work while typing (in the chat, say). On a Mac, Option+K
+	// types a character, so e.key isn't "k" there and the key's position stands in; AltGr (Ctrl+Alt on Windows) keeps its characters.
+	function altKey(e: KeyboardEvent, letter: 'k' | 'q' | 'a' | 'd') {
 		return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing && e.keyCode !== 229
 			&& (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`);
 	}
@@ -641,6 +641,11 @@
 		if (altKey(e, 'k') || playKey(e)) { e.preventDefault(); if (!locked && !e.repeat) playButton.click(); return; }
 		if (altKey(e, 'q') || (plainKey(e) && e.key.toLowerCase() === 'q')) {
 			if (learnsub) { e.preventDefault(); if (!e.repeat) pausedGloss.on = !pausedGloss.on; }
+			return;
+		}
+		if (altKey(e, 'a') || altKey(e, 'd')) {
+			e.preventDefault(); // Alt+D would otherwise take the address bar
+			if (!locked) (altKey(e, 'a') ? back : next)();
 			return;
 		}
 		if (!plainKey(e)) return;
@@ -709,7 +714,7 @@
 				<button class="icon-button fullscreen" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
-				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft a">
+				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft a Alt+a">
 					<PlayerIcon name="back" />
 				</button>
 				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label={t('watch.player.repeat')} aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? t('watch.player.stopRepeatTitle', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) }) : t('watch.player.repeatTitle')}>

@@ -329,6 +329,13 @@ test('navigates frame starts in both directions, with the two-second restart rul
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
 	await page.keyboard.press('d');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+	await page.evaluate(() => document.body.append(Object.assign(document.createElement('input'), { id: 'typing' })));
+	await page.locator('#typing').focus(); // Alt+A and Alt+D, while typing too
+	await page.keyboard.press('Alt+a');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
+	await page.keyboard.press('Alt+d');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+	await expect(page.locator('#typing')).toHaveValue('');
 	await seek(page, 6.5); // between frames: navigate the surrounding starts
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);

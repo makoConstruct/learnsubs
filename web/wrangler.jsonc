@@ -1,10 +1,12 @@
-// The site: static files (the backend is Convex), and src/worker.ts for the one request that needs the caller's IP.
+// The site: static files (the backend is Convex), and src/worker.ts for the one request that needs the caller's IP and
+// for the sample films, which it serves from the bucket the archive keeps its files in (only its samples/).
 // EMAIL_LINK_SECRET is a Worker secret (`npx wrangler secret put EMAIL_LINK_SECRET`), the same as Convex's.
 {
 	"name": "learnsubs",
 	"compatibility_date": "2026-10-01",
 	"main": "src/worker.ts",
-	"assets": { "directory": "./build", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+	"assets": { "directory": "./build", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/media/*"] },
+	"r2_buckets": [{ "binding": "MEDIA", "bucket_name": "learnsubs" }],
 	"vars": { "CONVEX_SITE_URL": "https://usable-guineapig-437.convex.site" },
 	"routes": [{ "pattern": "learnsubs.dreamshrine.org", "custom_domain": true }]
 }

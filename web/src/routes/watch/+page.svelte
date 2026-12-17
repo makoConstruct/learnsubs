@@ -23,8 +23,9 @@
 	import { errorText } from '#lib/errors.ts';
 	import { learningLanguage, nativeLanguage, ownLanguages, readerRegion } from '#lib/native-language.svelte.ts';
 	import { ownFirst } from '#lib/language-order.ts';
-	import { AnotherCopyError, openEntry, openForViewer } from '#lib/learnsub/open-entry.ts';
-	import { chosenAt, opening, rememberedSource, rememberSource } from '#lib/learnsub/source-choice.ts';
+	import { AnotherCopyError, openEntry, openForViewer, openSample } from '#lib/learnsub/open-entry.ts';
+	import { sampleBySlug } from '#lib/samples.ts';
+	import { chosenAt, opening, ranked, rememberedSource, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { levelGlyphs } from '#lib/learnsub/level.ts';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
 	import VersionPanel from '#lib/learnsub/VersionPanel.svelte';
@@ -61,8 +62,10 @@
 	import { showHeadTitle } from '#lib/head-title.svelte.ts';
 
 	// ?entry=N plays an archive entry, sealed with the key of the video it was made from: it opens with the viewer's
-	// copy and carries its own text. Without it, a plain video.
-	let no = $derived(page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
+	// copy and carries its own text. Without it, a plain video. ?sample=SLUG plays one of the films we host
+	// (samples.ts): its entry, opened with the key it's published with, from our copy, so no file of the viewer's is read.
+	const sample = $derived(sampleBySlug(page.url.searchParams.get('sample')));
+	let no = $derived(sample ? sample.entry : page.url.searchParams.has('entry') ? Number(page.url.searchParams.get('entry')) : null);
 	// ?cowatch=TOKEN is a watching-together session's page (src/lib/cowatch/).
 	const guest = $derived(page.url.searchParams.get('cowatch'));
 	// ?t=1m30s (start-time.ts) starts the film there; a cowatch link's session says where it is.
@@ -113,6 +116,7 @@
 	const copyChecks = $derived(anotherCopy && reopenedFor !== copyKey && copyTrack !== null && !isSecondaryTrack(audio.find((a) => a.number === copyTrack) ?? {}));
 	$effect(() => {
 		const f = picked.file;
+		if (sample) { probed = null; audio = []; audioTrack = null; return; } // our copy: its audio is the entry's track
 		if (guest || !f) return;
 		let cancelled = false;
 		probed = null; probing = true; audio = []; audioTrack = null;
@@ -161,7 +165,7 @@
 		if (!timingsSource || guest) return;
 		const e = untrack(() => entry.data)!;
 		closeEntry();
-		if (!f || !fp) return;
+		if (!sample && (!f || !fp)) return;
 		error = '';
 		let cancelled = false;
 		const viewer = untrack(() => nativeLanguage.code);
@@ -177,17 +181,19 @@
 			sources = family;
 			// A family with several versions and none known to open asks which, in the panel, and opens nothing yet. One with
 			// none has nothing to ask of: it opens as it always did, which says the learnsub isn't available.
+			// A sample, there to be watched at once, opens on the best and asks nothing (the versions are under the player).
 			const chosen = opening(family, viewer, rememberedSource(e._id), bestVersion.on);
-			if ('ask' in chosen && chosen.ask.length) asking = chosen.ask;
+			if ('ask' in chosen && chosen.ask.length && !sample) asking = chosen.ask;
 			else await openVersion(e, f, fp, viewer, family, 'open' in chosen ? chosen.open as Id<'sources'> : undefined, () => !cancelled);
 		})();
 		return () => { cancelled = true; };
 	});
 	/** Opens the family's film on `first` (or the best, should it not open), unless `current` says it was left meanwhile. */
-	async function openVersion(e: NonNullable<typeof entry.data>, f: File, fp: string, viewer: string, family: typeof sources,
+	async function openVersion(e: NonNullable<typeof entry.data>, f: File | null, fp: string | null, viewer: string, family: typeof sources,
 		first: Id<'sources'> | undefined, current: () => boolean) {
 		try {
-			const opened = await openForViewer(client, e, f, fp, viewer, family, first);
+			const opened = sample ? await openSample(client, e, sample.key, first ?? ranked(family, viewer)[0]?._id as Id<'sources'> | undefined)
+				: await openForViewer(client, e, f!, fp!, viewer, family, first);
 			if (current()) ({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 		} catch (err) {
 			if (!current()) return;
@@ -195,16 +201,20 @@
 			fail((reason) => t('watch.fail.openLearnsub', { reason }), err);
 		}
 	}
+	/** A version of the entry, with the viewer's file, or a sample's with its key. */
+	const openWith = (e: NonNullable<typeof entry.data>, f: File | null, fp: string | null, id: Id<'sources'>) =>
+		sample ? openSample(client, e, sample.key, id) : openEntry(client, e, f!, fp!, id);
+	const canOpen = (f: File | null, fp: string | null) => !!sample || (!!f && !!fp);
 	// A version chosen on the panel opens as one chosen from the dropdown does: that version and no other, remembered for
 	// the family once it has opened (dated no earlier than the versions it was chosen over, whatever this browser's clock
 	// says: chosenAt). One that won't open brings the panel back, saying why, to pick another.
 	async function chooseVersion(id: Id<'sources'>) {
 		const e = entry.data, f = picked.file, fp = picked.fp, offered = asking;
-		if (!e || !f || !fp) return;
+		if (!e || !canOpen(f, fp)) return;
 		const turn = ++choice;
 		asking = []; sourceError = '';
 		try {
-			const opened = await openEntry(client, e, f, fp, id);
+			const opened = await openWith(e, f, fp, id);
 			if (turn !== choice) return;
 			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			rememberSource(e._id, id, chosenAt(sources));
@@ -219,11 +229,11 @@
 	// don't, the current one stays on (`error` is for a film that won't open at all, and offers other copies).
 	async function chooseSource(id: Id<'sources'>) {
 		const e = entry.data, f = picked.file, fp = picked.fp;
-		if (!e || !f || !fp) return;
+		if (!e || !canOpen(f, fp)) return;
 		const turn = ++choice;
 		choosing = id; sourceError = ''; addError = ''; subsError = ''; sameAsked = false; glossChoice = ''; glossPicked = false; glossOther = false; stopReadingSubs();
 		try {
-			const opened = await openEntry(client, e, f, fp, id);
+			const opened = await openWith(e, f, fp, id);
 			if (turn !== choice) return;
 			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			error = ''; // what stopped the first source opening
@@ -239,7 +249,7 @@
 	// translationTags: 'zh-TW'): offered in the viewer's own language, in the words of the region they read it in where
 	// there is one (readerRegion), when it has no translation in that language at all (a Taiwan gloss is one in Chinese),
 	// and in another, or another region, on request.
-	const glossOptions = $derived(entryKey && timings ? (i18n.tag, glossLanguages(timings.translations)) : []);
+	const glossOptions = $derived(entryKey && timings && !sample ? (i18n.tag, glossLanguages(timings.translations)) : []); // a job needs the viewer's file
 	// The list of them: the viewer's own language, then the browser's others in its order (native-language.svelte.ts
 	// ownLanguages), each with its regions, by name within the language, then the rest by name in the site's language as
 	// glossLanguages gives them (language-order.ts ownFirst by the tag's language).
@@ -288,11 +298,11 @@
 	});
 	async function reopenSource(now: string) {
 		const e = entry.data, f = picked.file, fp = picked.fp, id = entrySource;
-		if (!e || !f || !fp || !id) return;
+		if (!e || !canOpen(f, fp) || !id) return;
 		const turn = ++choice;
 		reopening = now;
 		try {
-			const opened = await openEntry(client, e, f, fp, id);
+			const opened = await openWith(e, f, fp, id);
 			if (turn !== choice) return;
 			({ timings, matchedAudioTrack, fileMatch, key: entryKey, sourceId: entrySource } = opened);
 			sameAsked = false; // asked of a language the source may now have
@@ -358,7 +368,7 @@
 	const entryOpened = $derived(!!entryKey && !!timings);
 	$effect(() => {
 		const f = picked.file;
-		if (guest || plain || !f || !entryOpened || probed !== f || untrack(() => ownHeads?.file === f)) return;
+		if (guest || plain || sample || !f || !entryOpened || probed !== f || untrack(() => ownHeads?.file === f)) return;
 		let cancelled = false;
 		void embeddedSubtitleTracks(f)
 			.then((tracks) => { if (!cancelled) ownHeads = { file: f, tracks }; })
@@ -494,7 +504,7 @@
 	let remembered: FileSystemFileHandle | null = $state(null);
 	let letGo = false; // after "change", the viewer is choosing: don't bring the last video back
 	$effect(() => {
-		if (guest || picked.file || letGo) return;
+		if (guest || sample || picked.file || letGo) return;
 		recallVideo().then(async (h) => {
 			if (!h || picked.file || letGo) return;
 			const f = await openVideo(h).catch(() => null);
@@ -573,7 +583,7 @@
 	provide('watch', () => guest ? undefined : {
 		entryNo: entry.data?.no,
 		data: {
-			mode: plain ? 'plain' : 'entry', file: picked.file, fp: picked.fp, probing,
+			mode: sample ? `sample:${sample.slug}` : plain ? 'plain' : 'entry', file: sample ? null : picked.file, fp: picked.fp, probing,
 			audio: audio.map(({ number, codec, channels, supported, language }) => ({ number, codec, channels, supported, language })),
 			selectedAudio, matchedAudioTrack, fileMatch,
 			timings: timings && { version: timings.version, lang: timings.lang, audioTrack: timings.audioTrack, subtitleOffsetSeconds: timings.subtitleOffsetSeconds,
@@ -637,7 +647,7 @@
 	{#if entry.data}<div class="kicker"><a href="/entry/{entry.data.no}">{t('watch.entry', { no: entryNo(entry.data.no) })}</a></div>{/if}
 	<h1 id="watch-heading">{entry.data?.title ?? t('watch.watchAVideo')}</h1>
 	{#if entry.data?.media}<OtherTitles block metadata={entry.data.media} shown={entry.data.title} />{/if}
-	<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>
+	{#if !sample}<p class="intro">{no !== null ? t('watch.intro.opening') : t('watch.intro.plain')}</p>{/if}
 </div>
 
 {#if error}<p class="error">{error} <ReportButton category="playback" detail={error} /></p>{/if}
@@ -645,15 +655,16 @@
 	<MatchCandidates file={picked.file} fp={picked.fp} lang={entry.data.lang} track={copyTrack ?? 0} entryId={entry.data._id} check={copyChecks} getLink onmatch={() => { reopenedFor = copyKey; accessRevision++; }} />
 {/if}
 
-{#if picked.file && probed === picked.file && (ready || plain)}
-	<VideoDrop bind:this={drop} auto enabled={!shareBusy} same={(fp) => fp === picked.fp} onplay={async (p, _signal, missed) => { if (p.file !== picked.file) { if (missed) { offerFor = p.file; offerMissed = true; } await dropped(p, plain ? null : '/watch'); } }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
+{#if sample ? ready : picked.file && probed === picked.file && (ready || plain)}
+	<VideoDrop bind:this={drop} auto enabled={!shareBusy && !sample} same={(fp) => fp === picked.fp} onplay={async (p, _signal, missed) => { if (p.file !== picked.file) { if (missed) { offerFor = p.file; offerMissed = true; } await dropped(p, plain ? null : '/watch'); } }} onmatch={(p, match) => dropped(p, `/watch?entry=${match.no}`)}>
 		{#snippet children(prompt)}
-			<Player bind:this={player} file={picked.file} {learnsub} lang={timings?.lang ?? ''} handle={picked.handle}
+			<Player bind:this={player} file={sample ? null : picked.file} src={sample?.video} name={title} {learnsub} lang={timings?.lang ?? ''} handle={sample ? null : picked.handle}
 				subtitles={plain ? embedded : []} subtitleKey={picked.fp ?? undefined} audioTrack={selectedAudio ?? undefined} {start} onready={() => { playerReadyFor = picked.file; }}>
 				{#snippet overlay()}{@render prompt()}{/snippet}
 				{#snippet actions()}
-					<button class="btn alt" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>
-					{#if !sharing}
+					<!-- A sample is played from our copy: there's no file of the viewer's to change, or to share. -->
+					{#if !sample}<button class="btn alt" disabled={shareBusy} onclick={changeVideo}>{t('watch.changeVideo')}</button>{/if}
+					{#if !sharing && !sample}
 						<button class="btn alt" disabled={shareBusy || (plain && embeddedReading)} onclick={() => (identity.chosen ? share() : (sharing = true))}>{t('watch.watchTogether')}</button>
 					{/if}
 				{/snippet}
@@ -666,7 +677,7 @@
 					{#if fileMatch === 'compatible'}<ReportButton label="wrongMatch" category="match" />{/if}
 					<!-- The standing way to /get's Found view for this family, which says what this file can add a version from: the
 					     file goes along (picked). Not while hosting a room, which leaving this page would leave. -->
-					{#if ready && entry.data && !cowatch.session}<a class="small" href="/get?entry={entry.data.no}">{t('make.get.makeAnother')}</a>{/if}
+					{#if ready && entry.data && !cowatch.session && !sample}<a class="small" href="/get?entry={entry.data.no}">{t('make.get.makeAnother')}</a>{/if}
 					{#if glossLink}<button type="button" class="linkbtn small" onclick={() => (glossOther = true)}>{t('watch.gloss.other')}</button>{/if}
 				{/snippet}
 			</Player>
@@ -686,7 +697,9 @@
 	{/if}
 {:else}
 	<section class="measure" style="display:grid;gap:20px">
-		{#if !picked.file && remembered}
+		{#if sample}
+			<!-- a sample has no file of the viewer's to ask for -->
+		{:else if !picked.file && remembered}
 			<div class="actions">
 				<button class="btn" type="button" onclick={reopen}>{t('watch.openRemembered', { name: remembered.name })}</button>
 				<button class="btn alt" type="button" onclick={changeVideo}>{t('watch.chooseAnotherVideo')}</button>
@@ -707,7 +720,7 @@
 		{#if asking.length}
 			<VersionPanel labelledby="watch-heading" versions={asking} onchoose={chooseVersion} />
 			{#if sourceError}<p class="error small" role="alert">{sourceError} <ReportButton category="playback" detail={sourceError} /></p>{/if}
-		{:else if !plain && !timings && !error && picked.file}
+		{:else if !plain && !timings && !error && (picked.file || sample)}
 			<p class="status"><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> {t('watch.loadingTimings')}</p>
 		{/if}
 

@@ -6,6 +6,7 @@
 	"site.home.machine": "We've built a machine that can automatically produce a learnsub for any video file, with support for {audio} spoken languages, into {subtitles} subtitle languages. It helps if the video comes with existing subtitles, but if needed, the machine can produce its own subtitles, just from the audio. You may use this machine, and share in its fruits, which are gathered here.",
 	"site.home.intro3": "We provide a special video player. It automatically imports a video's learnsub. It makes it easy to replay a line of dialog that you're stuck on until you fully understand it. When you pause, it shows a literal translation of every word in the current foreign language line. It also allows you to cowatch any video with your friends (which has nothing to do with language learning, we just thought it would be nice).",
 	"site.home.browse": "Browse the archive",
+	"site.home.example": "Watch an example",
 	"site.home.recent": "Recent additions",
 	"site.home.parentsTitle": "For parents/educators",
 	"site.home.parents1": "If your child watches foreign language media, and is open to learning a language, but doesn’t want to spend money of their own, you may want to support their participation.",
@@ -305,5 +306,9 @@
 	"error.site.libraryChanged": "The archive changed. Reload the first page.",
 	"error.relay.invalid": "Use 1 to 4 turn: or turns: URLs with a host and port, and a username and password.",
 	"error.relay.signedOut": "Sign in to use a saved relay.",
-	"error.relay.none": "Save a relay on your account first."
+	"error.relay.none": "Save a relay on your account first.",
+	"site.samples.title": "Examples",
+	"site.samples.charade.synopsis": "Back in Paris from a ski holiday, Regina Lampert finds her apartment stripped bare and her husband dead. Three of his old wartime partners want the quarter of a million dollars he stole from them, and the charming stranger who keeps turning up won't say whose side he's on.",
+	"site.samples.spring.synopsis": "In a town left in ruins by the war, a woman lives quietly beside her ailing husband. Then his old school friend comes to stay: the man she loved ten years before.",
+	"site.samples.tange.synopsis": "Nobody knew the shabby old pot held the map to a million ryo until it had been sold to the junk men. The man sent to find it takes his time, glad of an excuse to be out of the house, while the pot ends up with an orphan boy in the care of the one-eyed swordsman Tange Sazen."
 }

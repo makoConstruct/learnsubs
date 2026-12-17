@@ -76,6 +76,14 @@ export async function openEntry(client: ConvexClient, entry: Pick<Doc<'entries'>
 	};
 }
 
+/** Opens a sample's learnsub (samples.ts) with the family key it is published with: its film is ours, the file the
+ * entry was made from, so on that file's timeline. No file is needed. */
+export async function openSample(client: ConvexClient, entry: Pick<Doc<'entries'>, '_id' | 'audioTrack'>, key: string,
+	sourceId?: Id<'sources'>): Promise<OpenedEntry> {
+	const opened = await openLayers(client, entry, key, sourceId, 0);
+	return { timings: opened.timings, fileMatch: null, key, sourceId: opened.sourceId };
+}
+
 /** Opens a version of the family for this viewer: `first`, or the first in the order of preference. A `first` that won't
  * open gives way, once, to the first in the order, and is forgotten if that opens. A key that fits nothing is said at
  * once: no source would open. */

@@ -29,7 +29,8 @@
 
 <div class="mast row">
 	<div class="actions" style="margin-block:24px var(--home-actions-after)">
-		<a class="btn" href="/get">{t('nav.get')}</a>
+		<a class="btn" href="/samples">{t('site.home.example')}</a>
+		<a class="btn alt" href="/get">{t('nav.get')}</a>
 		<a class="btn alt" href="/listings">{t('site.home.browse')}</a>
 	</div>
 	<!-- <dl class="facts section">
