@@ -2,6 +2,8 @@
 	import { useQuery } from 'convex-svelte';
 	import { api } from '../../convex/_generated/api';
 	import Demo from '#lib/render/Demo.svelte';
+	import { demoClip, CHARADE } from '#lib/render/demo/clips.ts';
+	import { devFlags } from '#lib/dev-flags.svelte.ts';
 	import { displayLocales, isSpoken, LANGUAGES, SPOKEN } from '#lib/languages.ts';
 	import { learningLanguage, nativeLanguage } from '#lib/native-language.svelte.ts';
 	import { i18n, t, tAround, tSlots } from '#lib/i18n/index.svelte.ts';
@@ -11,13 +13,15 @@
 	// The year only when it isn't this one.
 	const day = (ms: number) => (i18n.tag, new Date(ms).toLocaleDateString(displayLocales(),
 		{ day: 'numeric', month: 'short', ...(new Date(ms).getFullYear() !== new Date().getFullYear() ? { year: '2-digit' } : {}) }));
+	// The preview for the viewer (or, from the dev tweak panel, the English one).
+	const clip = $derived(devFlags.englishDemo ? CHARADE : demoClip(nativeLanguage.code, learningLanguage.code));
 	const counts: Record<string, number> = { audio: SPOKEN.length, subtitles: LANGUAGES.length };
 	const machine = $derived(tSlots('site.home.machine', ['audio', 'subtitles']));
 </script>
 
 <!-- The language list (SpokenLanguages.svelte) is off: it can't show every language, so it misled. -->
 <div class="screen">
-	<Demo />
+	{#key clip}<Demo {clip} />{/key}
 	<!-- The film credit is off: <p class="film" lang="en"><i>Tange Sazen: The Million Ryo Pot</i> · 1935</p> -->
 </div>
 

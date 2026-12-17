@@ -5,6 +5,7 @@
 	// A variable the dark theme sets is tweaked per theme (only the showing theme's changes are applied); any other is
 	// shared by both. A change that app.css has caught up with is dropped. A variable first seen within the past hour (by
 	// this browser: on the panel's first run every variable counts as old) is highlighted and listed first, newest on top.
+	import { devFlags } from './dev-flags.svelte';
 	type Knob =
 		| { kind: 'color' }
 		| { kind: 'number'; unit: string; full: number; min: number; step: number }
@@ -266,6 +267,7 @@
 			<input type="search" placeholder="filter" bind:value={filter} bind:this={search} />
 			<button type="button" disabled={!changed.length} onclick={() => navigator.clipboard.writeText(css())}>copy css</button>
 			<button type="button" disabled={!changed.length} onclick={resetAll}>reset all</button>
+			<label title="the home page's English clip, whoever is looking (not kept)"><input type="checkbox" bind:checked={devFlags.englishDemo} /> english demo</label>
 		</div>
 		<ul>
 			{#each shown as name (name)}
