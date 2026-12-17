@@ -118,7 +118,9 @@ test('the translation can be hidden, leaving the spoken words lit as they are sa
 	await openPlayer(page, glossed);
 	await seek(page, 3.2);
 	const top = page.locator('.subs-layer[data-position="top"]'), bottom = page.locator('.subs-layer[data-position="bottom"]');
-	const shown = page.getByRole('checkbox', { name: 'English gloss', exact: true });
+	// With more than one translation, the box is the icon before their list.
+	const shown = page.getByRole('checkbox', { name: 'Translation', exact: true });
+	await expect(page.getByRole('combobox', { name: /^(Lower translation|Translation)$/ }).locator('option:checked')).toHaveText('English gloss');
 	await shown.uncheck();
 	await expect(top).toHaveCount(0);
 	await expect(bottom).not.toContainText('Good day');
@@ -131,7 +133,7 @@ test('the translation can be hidden, leaving the spoken words lit as they are sa
 	await expect(bottom.locator('.gl')).toHaveCount(0);
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(3.3);
 	await page.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
-	// With more than two translations, the box is the icon before their list.
+	// With three, the same.
 	const three = dualTimings();
 	three.translations.push({ ...structuredClone(three.translations[1]), language: 'de' });
 	await openPlayer(page, three);

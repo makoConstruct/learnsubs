@@ -785,7 +785,7 @@
 		{#if subtitles.length}<LineChip bind:size={sizes.plain} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.subtitleSize')}><span><LineIcon name="lower" />{t('watch.subtitles')}</span></LineChip>{/if}
 	{:else if learnsub}
 		<LineChip label={t('watch.player.translation')} bind:size={sizes.translation} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.translationSize')}>
-			{#if learnsub.translations.length > 2}
+			{#if learnsub.translations.length > 1}
 				<label><input type="checkbox" bind:checked={translations.on} aria-label={t('watch.player.translation')} /><LineIcon name="lower" /></label>
 				<label><select aria-label={dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')} value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as _, i (i)}<option value={i}>{translationName(i)}</option>{/each}</select><PlayerIcon name="chevron" /></label>
 			{:else if learnsub.translations.length}
