@@ -31,9 +31,10 @@
 	// The words flash in the highlight colour (--acc) blended with the dark theme's ink (#ecebea, as the toggle's: the film is dark whatever the theme) by --screen-flash-ink, rather than white. The
 	// renderer wants a hex colour, so the blend is resolved here, again when the theme or a tweak changes the variables.
 	// So is the words' colour unlit (--screen-unlit), and how long each word's pulse takes to rise before it is said and
-	// to fall after (--screen-pulse-attack, --screen-pulse-release, in seconds).
+	// to fall after (--screen-pulse-attack, --screen-pulse-release, in seconds), and how thick the words' black outline is
+	// (--screen-outline, in the theme's units, which scale with the text).
 	let active = $state(DEFAULT_THEME.active_color), idle = $state(DEFAULT_THEME.idle_color);
-	let attack = $state(DEFAULT_THEME.attack), release = $state(DEFAULT_THEME.release);
+	let attack = $state(DEFAULT_THEME.attack), release = $state(DEFAULT_THEME.release), outline = $state(DEFAULT_THEME.outline);
 	function hex(color: string) {
 		const probe = document.createElement('i');
 		probe.style.color = color;
@@ -54,6 +55,8 @@
 		};
 		attack = secs('--screen-pulse-attack', attack);
 		release = secs('--screen-pulse-release', release);
+		const o = parseFloat(css.getPropertyValue('--screen-outline'));
+		if (Number.isFinite(o) && o >= 0) outline = o;
 	}
 	// The film's edges fade out into the page: a rounded rectangle, black, the stage's size, drawn as an SVG image blurred
 	// across its edge, and used as the film's mask. The fade's middle (half clear), where the film seems to end, is then
@@ -123,7 +126,7 @@
 		document.fonts.ready.then(fit);
 		return () => { watch.disconnect(); size.disconnect(); lines?.disconnect(); removeEventListener('resize', shape); };
 	});
-	const theme = $derived({ ...DEFAULT_THEME, active_color: active, idle_color: idle, attack, release });
+	const theme = $derived({ ...DEFAULT_THEME, active_color: active, idle_color: idle, attack, release, outline });
 	// One line follows another with none between (gapless). Planned again when the pulse changes, as a line's time on
 	// screen follows its words' pulses.
 	const pulse = $derived({ ...DEFAULT_THEME, attack, release });

@@ -1025,19 +1025,20 @@ def run(job: dict, rep: Reporter) -> None:
         d = Path(tmp)
         if kind not in NEW:
             # What it adds, unless an earlier run published it: making it again would be paid for and refused.
-            wanted = ["subtitles"] if kind == "subtitles" else (["subtitles"] if inputs.get("tr_subs") else []) + ["gloss"]
-            if wanted := [k for k in wanted if k not in published["translations"]]:
+            making = ["subtitles"] if kind == "subtitles" else (["subtitles"] if inputs.get("tr_subs") else []) + ["gloss"]
+            if wanted := [k for k in making if k not in published["translations"]]:
                 source = open_base(job, lang, d)
         else:
-            wanted = (["subtitles"] if inputs.get("tr_subs") else []) + (["gloss"] if gloss else [])
+            wanted = making = (["subtitles"] if inputs.get("tr_subs") else []) + (["gloss"] if gloss else [])
             if not published["source"]:
                 source = make_source(job, rep, d, lang)
             elif wanted := [k for k in wanted if k not in published["translations"]]:
                 source = resume(job, lang, d, published["source"])
         if wanted:  # none, for a rerun whose job had published them all
             # A job that published a translation, in this run or an earlier one, is done: a rerun's last one is skipped.
+            # Only its own count: an addition's base may have others, published by other jobs.
             add_translations(job, rep, d, lang, source, wanted,
-                             published_before=bool(published["translations"]))
+                             published_before=any(k in published["translations"] for k in making))
     if not rep.send({"type": "done"}, alone=True):
         raise RuntimeError("the finished job could not be reported")
 
