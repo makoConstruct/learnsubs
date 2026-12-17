@@ -48,7 +48,7 @@ colour meanings
 .mark-coloured{clip-path:inset(0 0 0 calc((1 - var(--mark-coloured)) * 100%))}
 
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent} /* mobile browsers paint a tapped clickable thing in their own colour (Chrome on Android: translucent blue), the whole film when it's the player */
 body{margin:0;container-type:inline-size;background:var(--bg);color:var(--ink);font:var(--text-size)/1.55 var(--sans);display:flex;flex-direction:column;min-height:100dvh} /* main grows, so a short page's footer sits at the bottom of the screen */
 main.wrap{flex:1 0 auto;width:100%;padding-top:var(--below-head-pad)} /* the gap between the header and the page, its own to set (it began as the gap below the logotype, mirrored) */
 main.wrap:has(> .langs:first-child){padding-top:0} /* the home page's language list keeps its own space above it */
@@ -66,6 +66,10 @@ input[type=checkbox]:focus-visible{outline:none}
 label:has(> input[type=checkbox]:focus-visible){outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
 [hidden]{display:none!important}
 :focus-visible{outline:var(--line) solid var(--dim);outline-offset:3px;border-radius:6px}
+/* After a click or tap, no rings until a key is pressed (+layout.svelte): the browser's guess would ring whatever was
+   clicked once Alt+Tab or a shortcut had reached the page. A text field keeps its own, as it shows where typing goes. */
+html[data-pointer] :focus-visible:not(textarea,select,[contenteditable],input:not([type=button],[type=checkbox],[type=radio],[type=submit],[type=reset],[type=range],[type=color],[type=file])),
+html[data-pointer] label:has(> input[type=checkbox]:focus-visible){outline:none!important}
 /* The highlight (--acc): selected text, and the option a select's list is on. The list is the system's, in its colours,
    except where the browser lets the page draw it (Chromium's base-select). :where() keeps this under any select's own
    look: one with appearance:none (the player's, which open a dark list of their own) keeps the system's list. */

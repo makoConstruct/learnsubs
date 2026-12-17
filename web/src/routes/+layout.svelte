@@ -49,6 +49,21 @@
 		const past = wrap.offsetTop - parseFloat(getComputedStyle(bar).paddingTop);
 		if (scrollY < past) scrollTo(0, past);
 	});
+	// Focus rings follow the hand last used (app.css, html[data-pointer]). Browsers count any key pressed with something
+	// focused as keyboard use, and the Alt or Super that switches windows reaches the page first, so a button only
+	// clicked came back ringed. A click or tap puts the rings away until a key that moves or presses things: a lone
+	// modifier or a shortcut chord doesn't count, Shift+Tab does.
+	$effect(() => {
+		const root = document.documentElement;
+		const pointer = () => root.setAttribute('data-pointer', '');
+		const key = (e: KeyboardEvent) => {
+			if (e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'Super', 'Hyper', 'CapsLock', 'Fn'].includes(e.key)) return;
+			root.removeAttribute('data-pointer');
+		};
+		addEventListener('pointerdown', pointer, true);
+		addEventListener('keydown', key, true);
+		return () => { removeEventListener('pointerdown', pointer, true); removeEventListener('keydown', key, true); root.removeAttribute('data-pointer'); };
+	});
 	// The tweak panel (ctrl+alt+t), on the dev server only: a production build leaves it out.
 	let Tweaks: Component | undefined = $state();
 	$effect(() => { if (dev) void import('#lib/Tweaks.svelte').then((m) => (Tweaks = m.default)); });
