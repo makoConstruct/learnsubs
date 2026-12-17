@@ -204,7 +204,7 @@
 		inset: 0; /* over the film */
 		--demo-page: 100cqw;
 		container-type: size;
-		pointer-events: none; /* a click goes through to the film */
+		pointer-events: none; /* a click goes through to the toggle */
 	}
 	.text :global(.blk) { inset-inline: 0; } /* no side margins: a line may reach the band's edges */
 	.film {
@@ -212,6 +212,8 @@
 		inset: 0;
 		overflow: hidden;
 		background: center bottom / cover no-repeat;
+		/* its fade reaches past the stage, over the header above: a click there is the header's (the toggle takes the stage's) */
+		pointer-events: none;
 		/* black drawn at --screen-black, white at --screen-white, linearly between: contrast takes 0–1 to an even span
 		   around the middle, brightness scales it into place */
 		/* the edges fade out into the page (shape() draws the mask); until it is drawn the film is hidden */
