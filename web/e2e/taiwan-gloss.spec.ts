@@ -114,11 +114,15 @@ for (const reader of taiwanReaders) {
 	test.describe(`as ${reader.name}`, () => {
 		test.use({ locale: reader.locale });
 
-		test('a film with nothing in Chinese is offered the Taiwan gloss unasked, and asks for it with its region', async ({ page }) => {
+		// A film spoken in Chinese is offered no gloss in Chinese unasked, though it has none: only from the list.
+		test('a Chinese film with nothing in Chinese is offered no gloss unasked, and the Taiwan one first in the list', async ({ page }) => {
 			await keep(page, reader.kept);
 			const errors = await open(page, noChinese());
+			await expect(page.getByText('translation yet')).toHaveCount(0);
+			await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
 			const name = await intlName(page, 'zh-TW');
-			await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh-TW');
+			await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('');
+			await page.getByRole('combobox', { name: 'Translated into' }).selectOption('zh-TW');
 			await page.getByRole('button', { name: `Add a gloss in ${name}`, exact: true }).click();
 			await page.getByRole('button', { name: 'Yes, gloss it anyway' }).click(); // Chinese into Chinese is asked about
 			await expect.poll(() => added(page).then((a) => a.length)).toBe(1);
@@ -207,10 +211,10 @@ for (const reader of taiwanReaders) {
 
 test.describe('a zh-CN browser on a film with nothing in Chinese', () => {
 	test.use({ locale: 'zh-CN' });
-	test('is offered the mainland gloss unasked', async ({ page }) => {
+	test('is offered no gloss unasked in the film\'s own language', async ({ page }) => {
 		const errors = await open(page, noChinese());
-		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveValue('zh');
-		await expect(page.getByRole('button', { name: `Add a gloss in ${await intlName(page, 'zh')}`, exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Add a gloss in another language' })).toBeVisible();
+		await expect(page.getByRole('combobox', { name: 'Translated into' })).toHaveCount(0);
 		expect(errors).toEqual([]);
 	});
 	test('reached with gloss=zh, asks for the mainland gloss without a region', async ({ page }) => {
@@ -264,6 +268,42 @@ test.describe('an English browser', () => {
 		const [call] = await added(page);
 		expect(call).toMatchObject({ target: 'zh' });
 		expect(call).not.toHaveProperty('targetRegion');
+	});
+
+	// As entry 58 (an English film whose one translation is a Chinese gloss): the fixture's lines, said to be English.
+	test('an English film with only a Chinese gloss opens on its spoken line, and offers no English gloss unasked', async ({ page }) => {
+		const english = assembleTimings({ lang: 'en', source: structuredClone(fixture.layers.source),
+			translations: structuredClone(fixture.layers.translations).filter((x: { language: string; region?: string }) => x.language === 'zh' && !x.region) } as Layers);
+		await fakeEntry(page, film, english, { lang: 'en', minutes: 1, offer: { kind: 'anon', left: 3 } });
+		await page.goto(`${base()}/watch?entry=1`);
+		await page.locator('input[type=file][accept^="video/"]').setInputFiles(film);
+		await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+		await page.locator('video').evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 1.5; });
+		const gloss = page.getByRole('checkbox', { name: 'Chinese gloss' });
+		await expect(gloss).not.toBeChecked();
+		await expect(page.getByRole('button', { name: 'Add a gloss in another language' })).toBeVisible();
+		await expect(page.getByText('translation yet')).toHaveCount(0);
+		// Paused, its words have no glosses under them either: the word-by-word gloss is off for this film.
+		const pausedGloss = page.getByRole('checkbox', { name: 'Word-by-word gloss when paused' });
+		await expect(pausedGloss).not.toBeChecked();
+		await expect(page.locator('.subs-layer .gl')).toHaveCount(0);
+		if (shots) await page.locator('.learn-player').screenshot({ path: join(shots, 'english-film.png') });
+		if (shots) await page.locator('.player-bar').screenshot({ path: join(shots, 'english-film-chips.png') });
+		await gloss.click(); // shown for this film, and the kept preferences stay as they were
+		await expect(gloss).toBeChecked();
+		await pausedGloss.click();
+		await expect(page.locator('.subs-layer .gl').first()).toBeVisible();
+		if (shots) await page.locator('.learn-player').screenshot({ path: join(shots, 'english-film-on.png') });
+		expect(await page.evaluate(() => [localStorage.getItem('player-translation'), localStorage.getItem('player-paused-gloss')])).toEqual([null, null]);
+	});
+
+	test('the word-by-word gloss when paused can be turned off, and stays off', async ({ page }) => {
+		await open(page, mainlandOnly());
+		await expect(page.locator('.subs-layer .gl').first()).toBeVisible();
+		await page.getByRole('checkbox', { name: 'Word-by-word gloss when paused' }).click();
+		await expect(page.locator('.subs-layer .gl')).toHaveCount(0);
+		await expect(page.locator('.subs-layer').first()).toContainText(/\S/); // the lines stay, as they were playing
+		expect(await page.evaluate(() => localStorage.getItem('player-paused-gloss'))).toBe('0');
 	});
 
 	test('a Taiwan gloss carried in the link starts chosen, from the entry page too', async ({ page }) => {

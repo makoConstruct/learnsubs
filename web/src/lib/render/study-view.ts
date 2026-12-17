@@ -5,10 +5,14 @@ import type { Block } from './plan';
 import { displayPlan, type PageLimits } from './pagination';
 
 /** Subtitles' `study` and `stilled`, and whether the blocks are drawn from the paused plan (`pausedPlan`) rather than
- * the playing one: the study look while paused or with Advanced view, at rest while paused. With Advanced view the
- * playing plan already has room for the glosses, so it is drawn paused too and nothing moves. */
-export const studyView = (paused: boolean, advanced: boolean) =>
-	({ study: paused || advanced, stilled: paused, pausedPlan: paused && !advanced });
+ * the playing one: the study look while paused (unless `whenPaused` is off: the player's "Word-by-word gloss when
+ * paused") or with Advanced view, at rest while paused. With Advanced view the playing plan already has room for the
+ * glosses, so it is drawn paused too and nothing moves. Without the study look, a paused film's lines stay as they
+ * were playing. */
+export const studyView = (paused: boolean, advanced: boolean, whenPaused = true) => {
+	const study = advanced || paused && whenPaused;
+	return { study, stilled: paused && study, pausedPlan: paused && !advanced && whenPaused };
+};
 
 /** `th` with room planned for the src words' glosses under them (plan.ts planUnit). Only for the overlay: the `.ass`
  * download is made from the theme without it. */

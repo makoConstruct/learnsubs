@@ -36,6 +36,13 @@ describe('the study look in the player', () => {
 		expect(studyView(true, true)).toEqual({ study: true, stilled: true, pausedPlan: false });
 	});
 
+	it('is not asked for while paused with the word-by-word gloss off, but Advanced view still asks for it', () => {
+		expect(studyView(true, false, false)).toEqual({ study: false, stilled: false, pausedPlan: false });
+		expect(studyView(false, false, false)).toEqual({ study: false, stilled: false, pausedPlan: false });
+		expect(studyView(true, true, false)).toEqual({ study: true, stilled: true, pausedPlan: false });
+		expect(studyView(false, true, false)).toEqual({ study: true, stilled: false, pausedPlan: false });
+	});
+
 	it('plays without Advanced view from exactly today’s plan, with no room for glosses', () => {
 		const units = [dialogue(), dialogue(43, 9)];
 		const playing = playingPlan(units, th, 'en', limits, false);

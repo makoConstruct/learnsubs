@@ -244,7 +244,8 @@
 	// ownLanguages), each with its regions, by name within the language, then the rest by name in the site's language as
 	// glossLanguages gives them (language-order.ts ownFirst by the tag's language).
 	const glossList = $derived(ownFirst(glossOptions, ownLanguages(), (tag) => parseTranslationTag(tag)!.language));
-	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && offeredUnasked(timings!.translations, nativeLanguage.code));
+	// Never in the film's own spoken language: a viewer of a film in their language is offered one only from the list.
+	const nativeMissing = $derived(glossOptions.includes(nativeLanguage.code) && nativeLanguage.code !== timings!.lang && offeredUnasked(timings!.translations, nativeLanguage.code));
 	// A tag carried from the listing (`gloss`) starts chosen. `glossPicked`: the viewer has chosen from the list here.
 	const carried = glossParam(page.url.searchParams);
 	let glossOther = $state(!!carried), glossChoice = $state(carried ?? ''), glossPicked = $state(false);
@@ -761,5 +762,7 @@
 	.source-options { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 16px; }
 	.source-choice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 	select { max-width: min(600px, calc(100vw - 48px)); }
+	/* as /get's (.facts select): a frame of --soft, not the browser's thin outline */
+	.source-choice select, .add-gloss select, .add-subs select { font: inherit; padding: 6px 8px; border: var(--line) solid var(--soft); background: var(--bg); color: var(--ink); }
 	.add-gloss, .add-subs, .better { margin-top: 24px; }
 </style>

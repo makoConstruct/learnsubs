@@ -32,7 +32,7 @@
 	import { loadTranslationPreference, saveTranslationPreference } from './translation-preference';
 	import { ABOVE_SIZES, loadSubtitleSizes, saveSubtitleSizes, sizedLimits, sizedTheme, SUBTITLE_SIZES } from './subtitle-size';
 	import { isChinese, languageName, readingAids as aidsOf, readingTheme } from '../languages';
-	import { nativeLanguage, readerRegion, scriptsRead, spokenScriptsRead } from '../native-language.svelte.ts';
+	import { learningLanguage, nativeLanguage, ownLanguages, readerRegion, scriptsRead, spokenScriptsRead } from '../native-language.svelte.ts';
 	import { t } from '../i18n/index.svelte';
 	import { errorText } from '../errors';
 
@@ -88,9 +88,35 @@
 	const fullscreenActive = $derived(isFullscreen || expanded);
 	let fullscreenUi = $state({ visible: false, cursorHidden: false, touch: false });
 	let showSrc = $state(DEFAULT_THEME.show_src), ar = $state(16 / 9), error = $state('');
-	// Whether the translations are drawn: off, only the spoken words are, with their glosses while paused. Kept in this browser.
-	let showTr = $state((() => { try { return localStorage.getItem('player-translation') !== '0'; } catch { return true; } })());
-	$effect(() => { try { localStorage.setItem('player-translation', showTr ? '1' : '0'); } catch { /* private window */ } });
+	// A film spoken in a language the viewer reads (ownLanguages) whose translations are all in ones they neither read nor
+	// learn (an English viewer of an English film with only a Chinese gloss) opens with its translations, and the glosses
+	// while paused, off: the switches below, kept in this browser, are on such a film its own, and what the viewer chooses
+	// there is for that film alone.
+	const unread = $derived.by(() => {
+		if (!learnsub || !ownLanguages().includes(lang)) return false;
+		const read = [...ownLanguages(), learningLanguage.code];
+		return !learnsub.translations.some((x) => read.includes(x.language));
+	});
+	/** A switch kept in this browser under `key` (on unless kept off), off on a film whose translations are `unread`. */
+	function filmSwitch(key: string) {
+		let kept = $state((() => { try { return localStorage.getItem(key) !== '0'; } catch { return true; } })());
+		let film = $state<boolean | null>(null);
+		return {
+			get on() { return film ?? (kept && !unread); },
+			set on(on: boolean) {
+				if (unread) { film = on; return; }
+				kept = on;
+				try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* private window */ }
+			},
+			reset() { film = null; }
+		};
+	}
+	// Whether the translations are drawn: off, only the spoken words are.
+	const translations = filmSwitch('player-translation');
+	// Whether pausing shows the study look (study-view.ts): each line's sets in their colours, its spoken words' glosses.
+	const pausedGloss = filmSwitch('player-paused-gloss');
+	$effect(() => { void learnsub?.translations.map((x) => x.language).join(); void lang; translations.reset(); pausedGloss.reset(); }); // another film's own choice
+	const showTr = $derived(translations.on);
 	let loop = $state<CueRange | null>(null);
 	let loopSeeking = false;
 	const plain = $derived(learnsub === null);
@@ -218,7 +244,7 @@
 	// The study look (study-view.ts) while paused or with Advanced view. `blocks` are what the film is played, navigated and
 	// repeated by; paused without Advanced view, the same pages are drawn with room for their glosses (`pausedBlocks`,
 	// planned only when drawn). The `.ass` download is made from `th`, without them.
-	const view = $derived(studyView(paused, advanced));
+	const view = $derived(studyView(paused, advanced, pausedGloss.on));
 	let blocks = $derived(playingPlan(selectedUnits, shownTh, trLang, sizedLimits(sizes), advanced));
 	const pausedBlocks = $derived(pausedPlan(selectedUnits, shownTh, trLang, sizedLimits(sizes)));
 	const shownBlocks = $derived(view.pausedPlan ? pausedBlocks : blocks);
@@ -743,10 +769,10 @@
 	{:else if learnsub}
 		<LineChip label={t('watch.player.translation')} bind:size={sizes.translation} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.translationSize')}>
 			{#if learnsub.translations.length > 2}
-				<label><input type="checkbox" bind:checked={showTr} aria-label={t('watch.player.translation')} /><LineIcon name="lower" /></label>
+				<label><input type="checkbox" bind:checked={translations.on} aria-label={t('watch.player.translation')} /><LineIcon name="lower" /></label>
 				<label><select aria-label={dual ? t('watch.player.lowerTranslation') : t('watch.player.translation')} value={selectedTranslation} onchange={(e) => chooseTranslation(Number(e.currentTarget.value))}>{#each learnsub.translations as _, i (i)}<option value={i}>{translationName(i)}</option>{/each}</select><PlayerIcon name="chevron" /></label>
 			{:else if learnsub.translations.length}
-				<label><input type="checkbox" bind:checked={showTr} /><LineIcon name="lower" />{translationName(selectedTranslation)}</label>
+				<label><input type="checkbox" bind:checked={translations.on} /><LineIcon name="lower" />{translationName(selectedTranslation)}</label>
 			{/if}
 			{#if learnsub.translations.length > 1}
 				<button type="button" class="swap" aria-label="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" title="{t('watch.player.lowerTranslation')}: {translationName(topTranslation)}" onclick={() => chooseTranslation(topTranslation)}>⇅</button>
@@ -756,6 +782,7 @@
 		<LineChip bind:size={sizes.spoken} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.spokenSize')}>
 			<label><input type="checkbox" bind:checked={showSrc} /><LineIcon name="spoken" />{t('watch.player.spokenWords')}</label>
 		</LineChip>
+		<LineChip><label><input type="checkbox" bind:checked={pausedGloss.on} /><LineIcon name="below" />{t('watch.player.pausedGloss')}</label></LineChip>
 		{#if aids?.above}
 			{@const name = t(`site.reading.${aids.above.id}`)}
 			{#snippet above()}<label title={hasReadings.above ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.above && hasReadings.above} disabled={!hasReadings.above} onchange={(e) => chooseReading('above', e.currentTarget.checked)} /><LineIcon name={aids.above!.draw === 'ruby' ? 'above' : 'spoken'} />{name}</label>{/snippet}

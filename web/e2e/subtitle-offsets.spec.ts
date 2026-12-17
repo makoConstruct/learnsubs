@@ -525,6 +525,10 @@ test('the viewer\'s own missing language starts chosen, and can be changed', asy
 test('asks before adding a gloss in the film\'s own language', async ({ page }) => {
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
 	await open(page);
+	// Not offered unasked in the language the film is spoken in: only from the list.
+	await expect(page.getByText('translation yet')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
+	await page.getByRole('combobox', { name: 'Translated into' }).selectOption('fr');
 	await page.getByRole('button', { name: 'Add a gloss in French' }).click();
 	await expect(page.getByRole('heading', { name: 'Gloss French into French?' })).toBeVisible();
 	expect(await page.evaluate(() => (window as unknown as { archiveCalls?: { name: string }[] }).archiveCalls?.some((c) => c.name === 'jobs:addTranslation') ?? false)).toBe(false);
@@ -1398,10 +1402,16 @@ test('the gloss button waits for a source on its way, and a switch clears what t
 	await page.addInitScript(() => { localStorage.setItem('native-language', 'fr'); });
 	await openFamily(page, family(worded(['subtitles', 'en', 'Hello']), worded(['subtitles', 'en', 'Howdy'])));
 	const add = page.getByRole('button', { name: 'Add a gloss in French' });
-	await add.click(); // the film's own language: asks first
+	// The film's own language, chosen from the list (it isn't offered unasked), asks first; a switch of source clears the choice.
+	const chooseFrench = async () => {
+		await page.getByRole('button', { name: 'Add a gloss in another language' }).click();
+		await page.getByRole('combobox', { name: 'Translated into' }).selectOption('fr');
+	};
+	await chooseFrench();
+	await add.click();
 	const asks = page.getByRole('alertdialog'), refused = page.locator('.add-gloss [role=alert]');
 	await page.evaluate(() => { (window as unknown as { addRefused: string }).addRefused = 'x'; });
-	await asks.getByRole('button').click();
+	await asks.getByRole('button', { name: 'Yes, gloss it anyway' }).click();
 	await expect(refused).toBeVisible();
 	let pass = () => {};
 	const held = new Promise<void>((resolve) => { pass = resolve; });
@@ -1410,6 +1420,7 @@ test('the gloss button waits for a source on its way, and a switch clears what t
 	await expect(asks).toHaveCount(0);
 	await expect(refused).toHaveCount(0);
 	// A press while the source is on its way waits for it, then goes on as any press would.
+	await chooseFrench();
 	await add.click();
 	await expect(add).toHaveAttribute('aria-busy', 'true');
 	await expect(asks).toHaveCount(0);
