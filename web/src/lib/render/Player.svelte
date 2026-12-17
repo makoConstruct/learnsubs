@@ -489,10 +489,11 @@
 		const unsubscribe = player.store.subscribe(sync);
 		box.addEventListener('keydown', keydown);
 		document.addEventListener('keydown', pageKeydown);
+		document.addEventListener('focusin', focusin);
 		let raf = 0;
 		const tick = () => { updateTime(); raf = requestAnimationFrame(tick); };
 		raf = requestAnimationFrame(tick);
-		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); document.removeEventListener('keydown', pageKeydown); };
+		return () => { unsubscribe(); cancelAnimationFrame(raf); box.removeEventListener('keydown', keydown); document.removeEventListener('keydown', pageKeydown); document.removeEventListener('focusin', focusin); };
 	});
 
 	/** Where playback is, for starting a cowatching session from it. */
@@ -605,11 +606,24 @@
 		return !(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
 			&& !e.composedPath().some((el) => el instanceof HTMLElement && (el.matches('input,select,textarea,[role="slider"],[role="combobox"]') || el.isContentEditable));
 	}
-	// Alt+K, unlike K, also works while typing (in the chat, say). On a Mac, Option+K types a character, so e.key isn't
-	// "k" there and the key's position stands in; AltGr (Ctrl+Alt on Windows) keeps its characters.
-	function altK(e: KeyboardEvent) {
+	// Alt+K and Alt+Q, unlike K and Q, also work while typing (in the chat, say). On a Mac, Option+K types a character, so
+	// e.key isn't "k" there and the key's position stands in; AltGr (Ctrl+Alt on Windows) keeps its characters.
+	function altKey(e: KeyboardEvent, letter: 'k' | 'q') {
 		return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing && e.keyCode !== 229
-			&& (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'k' : e.code === 'KeyK');
+			&& (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === letter : e.code === `Key${letter.toUpperCase()}`);
+	}
+	// Space and K play and pause from anywhere on the page but a text field or list. Space still presses a button, link or
+	// checkbox the keyboard went to; one a click focused (Safari doesn't focus it at all) gives Space to the film. How focus
+	// came is asked as it arrives (:focus-visible), since any key pressed on an element makes it match from then on.
+	// Alt+Space isn't offered: Windows and GNOME open the window menu on it, KDE its launcher.
+	const TYPED = 'textarea,select,[role="combobox"],input:not([type="checkbox"],[type="radio"],[type="button"],[type="submit"],[type="reset"],[type="range"],[type="color"],[type="file"])';
+	const PRESSED = 'button,a[href],summary,[role="button"],input[type="checkbox"],input[type="radio"],input[type="button"],input[type="submit"]';
+	let clickFocused: EventTarget | null = null;
+	function focusin(e: FocusEvent) { clickFocused = e.target instanceof Element && !e.target.matches(':focus-visible') ? e.target : null; }
+	function playKey(e: KeyboardEvent) {
+		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== ' ' && e.key.toLowerCase() !== 'k')) return false;
+		return !e.composedPath().some((el) => el instanceof HTMLElement
+			&& (el.matches(TYPED) || el.isContentEditable || (e.key === ' ' && el.matches(PRESSED) && el !== clickFocused)));
 	}
 	// In fullscreen, Escape first leaves the chat (Chat.svelte takes the key) and only a second one ends fullscreen.
 	// Browsers end it themselves on Escape unless the key is locked (Chromium); elsewhere one Escape still does both.
@@ -619,14 +633,21 @@
 		keyboard?.lock(['Escape']).catch(() => {});
 		return () => keyboard?.unlock();
 	});
-	// Like the Space/K hotkeys, F and C work anywhere on the page, not only while the player has focus.
+	// Like Space and K, F, C, Q (the word-by-word gloss) and A and D (back and on, as ← and → do with the player focused)
+	// work anywhere on the page, not only while the player has focus.
 	function pageKeydown(e: KeyboardEvent) {
 		if (e.defaultPrevented || subtitleMenuOpen) return;
 		if (e.key === 'Escape' && isFullscreen) { e.preventDefault(); void player.store.exitFullscreen().catch(() => {}); return; }
-		if (altK(e)) { e.preventDefault(); if (!locked && !e.repeat) playButton.click(); return; }
+		if (altKey(e, 'k') || playKey(e)) { e.preventDefault(); if (!locked && !e.repeat) playButton.click(); return; }
+		if (altKey(e, 'q') || (plainKey(e) && e.key.toLowerCase() === 'q')) {
+			if (learnsub) { e.preventDefault(); if (!e.repeat) pausedGloss.on = !pausedGloss.on; }
+			return;
+		}
 		if (!plainKey(e)) return;
 		if (e.key.toLowerCase() === 'f' && !e.repeat) { e.preventDefault(); void fullscreen(); }
 		if (e.key.toLowerCase() === 'c' && !e.repeat && side) { e.preventDefault(); void openChat(); }
+		if (e.key.toLowerCase() === 'a' && !locked) { e.preventDefault(); back(); }
+		if (e.key.toLowerCase() === 'd' && !locked) { e.preventDefault(); next(); }
 	}
 	async function openChat() {
 		chatOn = true;
@@ -688,7 +709,7 @@
 				<button class="icon-button fullscreen" type="button" onclick={fullscreen} aria-label={expanded || isFullscreen ? t('watch.player.fullscreenExit') : t('watch.player.fullscreen')} title={expanded || isFullscreen ? t('watch.player.fullscreenExitTitle') : t('watch.player.fullscreenTitle')} aria-keyshortcuts="f">
 					<PlayerIcon name={expanded || isFullscreen ? 'collapse' : 'expand'} />
 				</button>
-				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft">
+				<button class="icon-button" type="button" inert={locked} onclick={back} disabled={!duration || !frames.length} aria-label={t('watch.player.back')} title={t('watch.player.backTitle')} aria-keyshortcuts="ArrowLeft a">
 					<PlayerIcon name="back" />
 				</button>
 				<button class="icon-button repeat" type="button" inert={locked} onclick={toggleLoop} aria-label={t('watch.player.repeat')} aria-pressed={!!loop} disabled={!loop && !repeatRange} aria-keyshortcuts="r" title={loopRange ? t('watch.player.stopRepeatTitle', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) }) : t('watch.player.repeatTitle')}>
@@ -752,10 +773,6 @@
 		</div>
 		{#if plain}<SubtitleDialog bind:this={subtitleDialog} tracks={subtitles} selected={selectedSubtitle} visible={subtitlesVisible} bind:offset onopen={(open) => subtitleMenuOpen = open} onreport={() => report({ category: 'tracks', about: 'tracks' })} onselect={(track) => { if (track === null) subtitlesVisible = false; else { selectedSubtitle = track; subtitlesVisible = true; } }} />{/if}
 		<span class="sr-only" role="status">{#if loopRange}{t('watch.player.repeating', { start: loopRange.start.toFixed(2), end: loopRange.end.toFixed(2) })}{/if}</span>
-		{#if !locked}
-			<media-hotkey keys="Space" action="togglePaused" target="document"></media-hotkey>
-			<media-hotkey keys="k" action="togglePaused" target="document"></media-hotkey>
-		{/if}
 		<media-hotkey keys="m" action="toggleMuted"></media-hotkey>
 	</media-container>
 </video-player>
@@ -782,7 +799,7 @@
 		<LineChip bind:size={sizes.spoken} sizes={SUBTITLE_SIZES} sizeLabel={t('watch.player.spokenSize')}>
 			<label><input type="checkbox" bind:checked={showSrc} /><LineIcon name="spoken" />{t('watch.player.spokenWords')}</label>
 		</LineChip>
-		<LineChip><label><input type="checkbox" bind:checked={pausedGloss.on} /><LineIcon name="below" />{t('watch.player.pausedGloss')}</label></LineChip>
+		<LineChip><label><input type="checkbox" bind:checked={pausedGloss.on} /><LineIcon name="below" />{t('watch.player.pausedGloss')}<kbd>Q</kbd></label></LineChip>
 		{#if aids?.above}
 			{@const name = t(`site.reading.${aids.above.id}`)}
 			{#snippet above()}<label title={hasReadings.above ? undefined : t('site.readings.missing', { aids: name })}><input type="checkbox" checked={readingsOn.above && hasReadings.above} disabled={!hasReadings.above} onchange={(e) => chooseReading('above', e.currentTarget.checked)} /><LineIcon name={aids.above!.draw === 'ruby' ? 'above' : 'spoken'} />{name}</label>{/snippet}
@@ -820,6 +837,8 @@
 	.lines, .source { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-width: 0; }
 	.lines:empty { display: none; }
 	.player-bar .swap { padding: 0 8px; font-size: 15px; }
+	/* The chip's key, dim after its name. */
+	.lines kbd { margin-inline-start: -2px; font: inherit; font-size: 12px; color: var(--dim); }
 	.player-actions { margin-top: 12px; }
 	/* The actions' borders are as quiet as the chips': the film is what the page is for. */
 	.player-actions :global(.btn:not(:disabled)) { border-color: color-mix(in srgb, var(--ink) 28%, var(--bg)); }

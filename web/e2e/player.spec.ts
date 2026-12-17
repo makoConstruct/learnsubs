@@ -322,6 +322,11 @@ test('navigates frame starts in both directions, with the two-second restart rul
 	await seek(page, 9.2); // more than two seconds into that frame: restart it
 	await page.keyboard.press('ArrowLeft');
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } }); // A and D, like ← and →, from anywhere
+	await page.keyboard.press('a');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
+	await page.keyboard.press('d');
+	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(7, 1);
 	await seek(page, 6.5); // between frames: navigate the surrounding starts
 	await page.getByRole('button', { name: 'Back to subtitle' }).click();
 	await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1);
@@ -469,7 +474,7 @@ test('shows keyboard focus on the timeline and keeps phone controls inside the p
 	expect(clipped).toEqual([]);
 });
 
-test('Space, K and F work from anywhere on the page except text fields, and Alt+K in them too', async ({ page }) => {
+test('Space, K, F and Q work from anywhere on the page except text fields, and Alt+K and Alt+Q in them too', async ({ page }) => {
 	await openPlayer(page);
 	await page.evaluate(() => Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: false }));
 	const expanded = page.locator('media-container.expanded');
@@ -497,6 +502,32 @@ test('Space, K and F work from anywhere on the page except text fields, and Alt+
 	await page.keyboard.press('Alt+k');
 	await expect.poll(paused).toBe(true);
 	await expect(page.locator('#typing')).toHaveValue(' kf');
+	// Q and Alt+Q turn the word-by-word gloss on and off, Alt+Q while typing too.
+	const gloss = page.getByRole('checkbox', { name: /^Word-by-word gloss/ });
+	const glossOn = await gloss.isChecked();
+	await page.keyboard.press('q');
+	await expect(page.locator('#typing')).toHaveValue(' kfq');
+	await expect(gloss).toBeChecked({ checked: glossOn });
+	await page.keyboard.press('Alt+q');
+	await expect(gloss).toBeChecked({ checked: !glossOn });
+	await page.locator('.site-foot').click({ position: { x: 1, y: 1 } });
+	await page.keyboard.press('q');
+	await expect(gloss).toBeChecked({ checked: glossOn });
+	// Space plays from a button just clicked, but presses one the keyboard went to.
+	await page.getByRole('button', { name: 'Advanced view' }).click();
+	const advanced = page.getByRole('button', { name: 'Advanced view' });
+	await expect(advanced).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Space');
+	await expect.poll(paused).toBe(false);
+	await expect(advanced).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Space');
+	await expect.poll(paused).toBe(true);
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('Tab');
+	await expect(advanced).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(advanced).toHaveAttribute('aria-pressed', 'false');
+	expect(await paused()).toBe(true);
 });
 
 test('subtitle sizes scale each kind of line, keep it on screen, and are kept for the next film', async ({ page }, testInfo) => {
