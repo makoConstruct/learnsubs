@@ -49,8 +49,9 @@
 	function flash() {
 		active = hex('color-mix(in srgb, var(--acc), #ecebea var(--screen-flash-ink))') ?? active;
 		idle = hex('var(--screen-unlit)') ?? idle;
+		// in s or ms: the production build's minifier rewrites 0.08s as 80ms
 		const css = getComputedStyle(document.documentElement), secs = (name: string, was: number) => {
-			const v = parseFloat(css.getPropertyValue(name));
+			const s = css.getPropertyValue(name).trim(), v = parseFloat(s) / (s.endsWith('ms') ? 1000 : 1);
 			return Number.isFinite(v) && v > 0 ? v : was;
 		};
 		attack = secs('--screen-pulse-attack', attack);
