@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Ennek a fájlnak van learnsubja egy másik hangsávjához. Most készíthetünk egyet ehhez is, és megőrizzük mindenki számára utánad.",
 	"make.get.intro.separate": "Most készíthetünk külön learnsubot a másolatodhoz, és megőrizzük mindenki számára utánad.",
 	"make.get.intro.making": "A hangot és a feliratokat itt olvassuk ki a fájlodból, majd kinyerjük őket feldolgozásra. Tartsd nyitva ezt az oldalt, amíg ez be nem fejeződik.",
-	"make.get.intro.choose": "Itt nem tárolunk filmeket vagy feliratokat: a learnsub feloldásához a film saját példányára van szükséged. Ha még nincs meg az archívumban, a videóból elkészítheted.",
 	"make.get.insert": "Illeszd be a videót",
 	"make.get.why.summary": "Miért kell az eredeti film a felirat feloldásához?",
 	"make.get.why.body": "Feliratok közzétételére nincs jogunk, de a feliratok időzítését és elemzését jogunk van tárolni, amíg magukat a feliratokat nem terjesztjük. Ezért követeljük meg, hogy a learnsub fájl feloldásához a felhasználónak meglegyen az eredeti film. Korábban a felhasználók a film vagy a feliratok saját példányából állították elő újra a learnsubot, de az lassabb volt, ezért a feliratok titkosított másolatát tároljuk, amelyet csak az tud feloldani, akinek már megvan a feliratok egy példánya. (Ha a forgalmazók emiatt valaha zaklatni kezdenek minket, egyszerűen visszatérünk a körülményes módszerhez.)",

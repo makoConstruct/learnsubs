@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Ten plik ma learnsub dla innej ze swoich ścieżek audio. Możemy teraz utworzyć learnsub dla tej i zostanie zachowany dla wszystkich po tobie.",
 	"make.get.intro.separate": "Możemy teraz utworzyć osobny learnsub dla twojej kopii i zostanie zachowany dla wszystkich po tobie.",
 	"make.get.intro.making": "Audio i napisy są odczytywane z twojego pliku tutaj, a następnie wyodrębniane do przetworzenia. Pozostaw tę stronę otwartą, aż to się zakończy.",
-	"make.get.intro.choose": "Nie hostujemy tu filmów ani napisów: aby odblokować learnsub, potrzebujesz własnej kopii filmu. Jeśli nie ma go jeszcze w archiwum, będziesz móc wygenerować go z wideo.",
 	"make.get.insert": "Wstaw wideo",
 	"make.get.why.summary": "Dlaczego do odblokowania napisów potrzebny jest oryginalny film?",
 	"make.get.why.body": "Nie mamy prawa hostować napisów, ale mamy prawo przechowywać czasowanie i analizę tych napisów, o ile nie rozpowszechniamy samych napisów. Dlatego wymagamy, by użytkownicy mieli oryginalny film, aby odblokować plik learnsub. Kiedyś użytkownicy odtwarzali learnsub z własnej kopii filmu lub napisów, ale było to wolniejsze, więc przechowujemy zaszyfrowaną kopię napisów, którą może odblokować tylko ktoś, kto sam ma już kopię tych napisów. (Jeśli dystrybutorzy zaczną nam kiedyś robić z tego powodu problemy, po prostu wrócimy do tego uciążliwego sposobu.)",

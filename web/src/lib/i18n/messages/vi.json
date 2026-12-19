@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Tệp này đã có learnsub cho một rãnh âm thanh khác của nó. Chúng tôi có thể tạo một learnsub cho rãnh này ngay bây giờ và nó sẽ được giữ lại cho mọi người sau bạn.",
 	"make.get.intro.separate": "Chúng tôi có thể tạo ngay bây giờ một learnsub riêng cho bản sao của bạn và nó sẽ được giữ lại cho mọi người sau bạn.",
 	"make.get.intro.making": "Âm thanh và phụ đề đang được đọc từ tệp của bạn ở đây, sau đó được trích xuất để xử lý. Giữ trang này mở cho đến khi hoàn tất.",
-	"make.get.intro.choose": "Chúng tôi không lưu trữ phim hay phụ đề ở đây; bạn cần tự mang theo bản sao bộ phim của mình để mở khóa learnsub. Nếu learnsub chưa có trong kho lưu trữ, bạn sẽ có thể tạo nó từ video.",
 	"make.get.insert": "Đưa video vào",
 	"make.get.why.summary": "Vì sao cần có phim gốc để mở khóa phụ đề?",
 	"make.get.why.body": "Chúng tôi không có quyền lưu trữ và cung cấp phụ đề, nhưng có quyền lưu mốc thời gian và phần phân tích về các phụ đề đó, miễn là không phát tán chính phụ đề. Vì vậy, chúng tôi yêu cầu người dùng phải có phim gốc để mở khóa tệp learnsub. Trước đây, chúng tôi để người dùng dựng lại learnsub từ bản sao phim hoặc phụ đề của chính họ, nhưng cách đó chậm hơn, nên chúng tôi lưu một bản sao phụ đề đã mã hóa mà chỉ những ai đã có sẵn bản sao của phụ đề đó mới mở khóa được. (Nếu có nhà phát hành nào gây khó dễ cho chúng tôi về chuyện này, chúng tôi chỉ việc quay lại cách làm phiền phức kia.)",

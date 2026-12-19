@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Tento soubor má learnsub pro jinou ze svých zvukových stop. Pro tuto ho můžeme vytvořit nyní a bude uchován pro všechny po vás.",
 	"make.get.intro.separate": "Pro vaši kopii můžeme nyní vytvořit samostatný learnsub a bude uchován pro všechny po vás.",
 	"make.get.intro.making": "Z vašeho souboru se zde čte zvuk a titulky, poté se extrahují ke zpracování. Nechte tuto stránku otevřenou, dokud to nebude hotové.",
-	"make.get.intro.choose": "Filmy ani titulky tu nehostujeme: abyste learnsub odemkli, potřebujete vlastní kopii filmu. Pokud v archivu ještě není, budete ho moci vygenerovat z videa.",
 	"make.get.insert": "Vložte video",
 	"make.get.why.summary": "Proč je k odemčení titulků potřeba původní film?",
 	"make.get.why.body": "Nemáme právo hostovat titulky, ale máme právo uchovávat načasování a analýzu těchto titulků, pokud nešíříme titulky samotné. Proto vyžadujeme, aby uživatelé měli původní film, kterým soubor learnsubu odemknou. Dříve si uživatelé learnsub rekonstruovali z vlastní kopie filmu nebo titulků, ale bylo to pomalejší, a tak uchováváme zašifrovanou kopii titulků, kterou odemkne jen ten, kdo už kopii těch titulků sám má. (Kdyby nám kvůli tomu distributoři někdy začali dělat potíže, prostě se vrátíme k tomu otravnému způsobu.)",

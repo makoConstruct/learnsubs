@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Aquest fitxer té un learnsub per a una altra de les seves pistes d'àudio. Ara en podem crear un per a aquesta, i es conservarà per a tothom després de vós.",
 	"make.get.intro.separate": "Ara podem crear un learnsub a part per a la vostra còpia, i es conservarà per a tothom després de vós.",
 	"make.get.intro.making": "L'àudio i els subtítols s'estan llegint del vostre fitxer aquí, i després s'extreuen per al processament. Mantingueu aquesta pàgina oberta fins que s'hagi acabat.",
-	"make.get.intro.choose": "Aquí no allotgem pel·lícules ni subtítols: cal que porteu la vostra pròpia còpia de la pel·lícula per desbloquejar el learnsub. Si encara no és a l'arxiu, el podreu generar a partir del vídeo.",
 	"make.get.insert": "Inseriu el vídeo",
 	"make.get.why.summary": "Per què cal la pel·lícula original per desbloquejar els subtítols?",
 	"make.get.why.body": "No tenim dret a allotjar subtítols, però sí que tenim dret a guardar-ne les temporitzacions i l'anàlisi, sempre que no distribuïm els subtítols mateixos. Per això exigim que els usuaris tinguin la pel·lícula original per desbloquejar el fitxer del learnsub. Abans fèiem que els usuaris reconstruïssin el learnsub a partir de la seva pròpia còpia de la pel·lícula o dels subtítols, però era més lent, de manera que guardem una còpia xifrada dels subtítols que només pot desbloquejar qui ja en té una còpia. (Si mai algun distribuïdor ens assetja per això, sempre podem tornar a fer-ho de la manera feixuga.)",

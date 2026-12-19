@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Dit bestand heeft een learnsub voor een van zijn andere audiosporen. We kunnen er nu een voor dit spoor maken, en die blijft bewaard voor iedereen na jou.",
 	"make.get.intro.separate": "We kunnen nu een aparte learnsub voor jouw kopie maken, en die blijft bewaard voor iedereen na jou.",
 	"make.get.intro.making": "De audio en ondertitels worden hier uit je bestand gelezen en daarna voor verwerking geëxtraheerd. Houd deze pagina open tot dat klaar is.",
-	"make.get.intro.choose": "Wij hosten hier geen films of ondertiteling: om de learnsub te ontgrendelen heb je je eigen kopie van de film nodig. Staat hij nog niet in het archief, dan kun je hem uit de video genereren.",
 	"make.get.insert": "Video invoegen",
 	"make.get.why.summary": "Waarom heb je de originele film nodig om de ondertiteling te ontgrendelen?",
 	"make.get.why.body": "We hebben niet het recht om ondertiteling te hosten, maar we mogen wel timing en analyse van die ondertiteling opslaan, zolang we de ondertiteling zelf niet verspreiden. Daarom eisen we dat gebruikers de originele film hebben om het learnsub-bestand te ontgrendelen. Vroeger lieten we gebruikers de learnsub reconstrueren uit hun eigen kopie van de film of de ondertiteling, maar dat was trager. Daarom bewaren we een versleutelde kopie van de ondertiteling, die mensen alleen kunnen ontgrendelen als ze zelf al een kopie van die ondertiteling hebben. (Mochten distributeurs daar ooit moeilijk over gaan doen, dan gaan we gewoon terug naar de omslachtige manier.)",

@@ -96,7 +96,7 @@
 		const px = (x: number) => `calc(${x.toFixed(3)} * var(--u))`;
 		return {
 			outline: `-webkit-text-stroke:${px(2 * (th.outline + th.thicken * a))} rgb(${oc.join(' ')} / ${op});` +
-				`text-shadow:${px(th.shadow)} ${px(th.shadow)} 0 rgb(0 0 0 / ${0.5 * op})`,
+				`text-shadow:${px(th.shadow)} ${px(th.shadow)} 0 rgb(${oc.join(' ')} / ${0.5 * op})`,
 			fill: `color:${col};-webkit-text-stroke:${px(2 * th.thicken * a)} ${col}`,
 			rubyOutline: `-webkit-text-stroke-width:${px(2 * rs * (th.outline + th.thicken * a))}`,
 			rubyFill: `-webkit-text-stroke-width:${px(2 * rs * th.thicken * a)}`

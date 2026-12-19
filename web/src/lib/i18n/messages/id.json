@@ -224,7 +224,6 @@
 	"make.get.intro.track": "File ini memiliki learnsub untuk salah satu trek audionya yang lain. Kami dapat membuatnya untuk trek ini sekarang, dan akan disimpan untuk semua orang setelah Anda.",
 	"make.get.intro.separate": "Kami dapat membuat learnsub terpisah untuk salinan Anda sekarang, dan akan disimpan untuk semua orang setelah Anda.",
 	"make.get.intro.making": "Audio dan subtitle sedang dibaca dari file Anda di sini, lalu diekstrak untuk diproses. Biarkan halaman ini terbuka hingga selesai.",
-	"make.get.intro.choose": "Kami tidak menghosting film atau subtitle di sini; Anda perlu membawa salinan film Anda sendiri untuk membuka learnsub. Jika belum ada di arsip, Anda dapat membuatnya dari video tersebut.",
 	"make.get.insert": "Masukkan video",
 	"make.get.why.summary": "Mengapa film asli diperlukan untuk membuka subtitle?",
 	"make.get.why.body": "Kami tidak berhak menghosting subtitle, tetapi kami berhak menyimpan waktu dan analisis subtitle tersebut, selama kami tidak mendistribusikan subtitle itu sendiri. Itulah sebabnya kami mengharuskan pengguna memiliki film asli untuk membuka file learnsub. Dulu kami meminta pengguna menyusun ulang learnsub dari salinan film atau subtitle milik mereka sendiri, tetapi cara itu lebih lambat, jadi kami menyimpan salinan subtitle terenkripsi yang hanya bisa dibuka oleh orang yang sudah memiliki salinan subtitle tersebut. (Jika suatu saat ada distributor yang mempersulit kami soal itu, kami tinggal kembali ke cara yang merepotkan.)",

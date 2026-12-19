@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Ova datoteka ima learnsub za jedan od svojih drugih zvučnih zapisa. Sada možemo napraviti learnsub za ovaj i bit će sačuvan za sve poslije vas.",
 	"make.get.intro.separate": "Sada možemo napraviti zaseban learnsub za vašu kopiju i bit će sačuvan za sve poslije vas.",
 	"make.get.intro.making": "Zvuk i titlovi se ovdje čitaju iz vaše datoteke, a zatim izdvajaju za obradu. Držite ovu stranicu otvorenom dok se to ne završi.",
-	"make.get.intro.choose": "Ovdje ne hostujemo filmove ni titlove: da biste otključali learnsub, potrebna vam je vlastita kopija filma. Ako ga još nema u arhivi, moći ćete ga napraviti iz videa.",
 	"make.get.insert": "Ubacite video",
 	"make.get.why.summary": "Zašto je za otključavanje titlova potreban originalni film?",
 	"make.get.why.body": "Nemamo pravo hostovati titlove, ali imamo pravo čuvati vremenske oznake i analizu tih titlova, sve dok ne distribuiramo same titlove. Zato tražimo da korisnici imaju originalni film kako bi otključali learnsub datoteku. Ranije su korisnici rekonstruisali learnsub iz vlastite kopije filma ili titlova, ali je to bilo sporije, pa sada čuvamo šifrovanu kopiju titlova koju mogu otključati samo oni koji već imaju kopiju tih titlova. (Ako nas distributeri ikada počnu maltretirati zbog toga, jednostavno ćemo se vratiti na onaj naporni način.)",

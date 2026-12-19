@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Tällä tiedostolla on learnsub toiselle sen ääniraidoista. Voimme tehdä nyt learnsubin tälle raidalle, ja se säilytetään kaikille, jotka tulevat jälkeesi.",
 	"make.get.intro.separate": "Voimme tehdä nyt erillisen learnsubin kopiollesi, ja se säilytetään kaikille, jotka tulevat jälkeesi.",
 	"make.get.intro.making": "Ääntä ja tekstityksiä luetaan tiedostostasi täällä, minkä jälkeen ne puretaan käsittelyä varten. Pidä tämä sivu auki, kunnes se on valmis.",
-	"make.get.intro.choose": "Emme säilytä täällä elokuvia emmekä tekstityksiä: learnsubin avaamiseen tarvitset oman kopion elokuvasta. Jos sitä ei vielä ole arkistossa, voit luoda sen videosta.",
 	"make.get.insert": "Lisää video",
 	"make.get.why.summary": "Miksi tekstityksen avaamiseen tarvitaan alkuperäinen elokuva?",
 	"make.get.why.body": "Meillä ei ole oikeutta pitää tekstityksiä tarjolla, mutta meillä on oikeus tallentaa tekstitysten ajoitukset ja analyysi, kunhan emme levitä itse tekstityksiä. Siksi vaadimme, että käyttäjällä on alkuperäinen elokuva learnsub-tiedoston avaamiseen. Aiemmin käyttäjät rakensivat learnsubin uudelleen omasta elokuva- tai tekstityskopiostaan, mutta se oli hitaampaa, joten tallennamme tekstityksistä salatun kopion, jonka voi avata vain, jos itsellä on jo kopio samoista tekstityksistä. (Jos levittäjät joskus alkavat ahdistella meitä tästä, voimme vain palata siihen hankalaan tapaan.)",

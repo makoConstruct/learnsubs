@@ -867,7 +867,7 @@
 		{#if view === 'found'}{t('make.get.intro.found')}
 		{:else if view === 'new'}{t(`make.get.intro.${unknownAs}`)}
 		{:else if view === 'making'}{t('make.get.intro.making')}
-		{:else}{t('make.get.intro.choose')}{/if}
+		{:else}{#each t('make.get.intro.choose', { examples_link: '\u0001' }).split('\u0001') as part, i}{#if i}<a href="/samples">{t('make.get.examplesLink')}</a>{/if}{part}{/each}{/if}
 	</p>
 	{/if}
 	{#if view === 'choose'}

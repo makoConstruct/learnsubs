@@ -224,7 +224,6 @@
 	"make.get.intro.track": "This file has a learnsub for another of its audio tracks. We can make one for this one now, and it will be kept for everyone after you.",
 	"make.get.intro.separate": "We can make a separate learnsub for your copy now, and it will be kept for everyone after you.",
 	"make.get.intro.making": "The audio and subtitles are being read from your file here, then extracted for processing. Keep this page open until that's done.",
-	"make.get.intro.choose": "We don’t host movies or subtitles here, you need to bring your own copy of your movie to unlock the learnsub. If it’s not already present in the archive, you’ll be able to generate it from the video.",
 	"make.get.insert": "Insert video",
 	"make.get.why.summary": "Why do you need original movie to unlock the subtitle?",
 	"make.get.why.body": "We don’t have the right to host subtitles, but we do have the right to store timings and analysis about those subtitles, as long as we don’t distribute the subtitles themselves. This is why we require users to have the original movie in order to unlock the learnsub file. We used to have users reconstruct the learnsub from their own copy of the movie/subtitles, but it was slower that way, so we store an encrypted copy of the subtitles that people can only unlock if they already have a copy of the subtitles themselves. (If any distributors ever get abusive with us about that, we can just go back to doing it the annoying way.)",

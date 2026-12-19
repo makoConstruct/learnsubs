@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Fail ini mempunyai learnsub untuk salah satu trek audionya yang lain. Kami boleh buat satu untuk trek ini sekarang, dan ia akan disimpan untuk semua orang selepas anda.",
 	"make.get.intro.separate": "Kami boleh buat learnsub berasingan untuk salinan anda sekarang, dan ia akan disimpan untuk semua orang selepas anda.",
 	"make.get.intro.making": "Audio dan sari kata sedang dibaca daripada fail anda di sini, kemudian diekstrak untuk diproses. Biarkan halaman ini terbuka sehingga selesai.",
-	"make.get.intro.choose": "Kami tidak mengehos filem atau sari kata di sini; anda perlu membawa salinan filem anda sendiri untuk membuka kunci learnsub. Jika belum ada dalam arkib, anda boleh menjananya daripada video itu.",
 	"make.get.insert": "Masukkan video",
 	"make.get.why.summary": "Mengapa filem asal diperlukan untuk membuka kunci sari kata?",
 	"make.get.why.body": "Kami tidak berhak mengehos sari kata, tetapi kami berhak menyimpan pemasaan dan analisis sari kata tersebut, selagi kami tidak mengedarkan sari kata itu sendiri. Itulah sebabnya kami mewajibkan pengguna memiliki filem asal untuk membuka kunci fail learnsub. Dahulu kami meminta pengguna membina semula learnsub daripada salinan filem atau sari kata mereka sendiri, tetapi cara itu lebih perlahan, jadi kami menyimpan salinan sari kata yang disulitkan yang hanya boleh dibuka oleh orang yang sudah memiliki salinan sari kata tersebut. (Jika mana-mana pengedar mula menyusahkan kami tentang hal itu, kami boleh kembali kepada cara yang leceh itu sahaja.)",

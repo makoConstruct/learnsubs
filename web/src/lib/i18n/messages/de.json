@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Diese Datei hat einen Learnsub für eine andere ihrer Audiospuren. Wir können jetzt einen für diese erstellen, und er bleibt für alle nach dir erhalten.",
 	"make.get.intro.separate": "Wir können jetzt einen eigenen Learnsub für deine Kopie erstellen, und er bleibt für alle nach dir erhalten.",
 	"make.get.intro.making": "Audio und Untertitel werden hier aus deiner Datei gelesen und dann zur Verarbeitung extrahiert. Lass diese Seite geöffnet, bis das erledigt ist.",
-	"make.get.intro.choose": "Wir hosten hier keine Filme oder Untertitel: Um den Learnsub zu entsperren, brauchst du deine eigene Kopie des Films. Wenn er noch nicht im Archiv ist, kannst du ihn aus dem Video erzeugen.",
 	"make.get.insert": "Video einfügen",
 	"make.get.why.summary": "Warum braucht man den Originalfilm, um die Untertitel zu entsperren?",
 	"make.get.why.body": "Wir haben nicht das Recht, Untertitel zu hosten, aber wir dürfen Zeitangaben und Analysen zu diesen Untertiteln speichern, solange wir die Untertitel selbst nicht verbreiten. Deshalb verlangen wir, dass man den Originalfilm besitzt, um die Learnsub-Datei zu entsperren. Früher ließen wir die Nutzer den Learnsub aus ihrer eigenen Kopie des Films oder der Untertitel rekonstruieren, aber das war langsamer. Deshalb speichern wir eine verschlüsselte Kopie der Untertitel, die nur entsperren kann, wer selbst schon eine Kopie dieser Untertitel hat. (Sollten uns Verleiher deswegen jemals Ärger machen, kehren wir einfach zum umständlichen Verfahren zurück.)",

@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Ta datoteka ima learnsub za eno od svojih drugih zvočnih sledi. Zdaj lahko ustvarimo learnsub za to sled in ohranjen bo za vse, ki pridejo za vami.",
 	"make.get.intro.separate": "Zdaj lahko ustvarimo ločen learnsub za vašo kopijo in ohranjen bo za vse, ki pridejo za vami.",
 	"make.get.intro.making": "Zvok in podnapisi se tukaj berejo iz vaše datoteke in nato izluščijo za obdelavo. Pustite to stran odprto, dokler to ni končano.",
-	"make.get.intro.choose": "Tukaj ne gostimo filmov ali podnapisov: da odklenete learnsub, potrebujete lastno kopijo filma. Če ga v arhivu še ni, ga boste lahko ustvarili iz videa.",
 	"make.get.insert": "Vstavite video",
 	"make.get.why.summary": "Zakaj je za odklepanje podnapisov potreben izvirni film?",
 	"make.get.why.body": "Nimamo pravice gostiti podnapisov, imamo pa pravico hraniti časovne oznake in analizo teh podnapisov, dokler ne razširjamo samih podnapisov. Zato zahtevamo, da imajo uporabniki izvirni film, s katerim odklenejo datoteko learnsub. Včasih so uporabniki learnsub rekonstruirali iz lastne kopije filma ali podnapisov, vendar je bilo to počasneje, zato hranimo šifrirano kopijo podnapisov, ki jo lahko odklene le tisti, ki kopijo teh podnapisov že ima. (Če nam bodo distributerji zaradi tega kdaj začeli povzročati težave, se bomo preprosto vrnili k tistemu zamudnemu načinu.)",

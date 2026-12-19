@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Acest fișier are un learnsub pentru o altă pistă audio a sa. Putem crea acum unul pentru aceasta și va fi păstrat pentru toți cei care vin după tine.",
 	"make.get.intro.separate": "Putem crea acum un learnsub separat pentru copia ta și va fi păstrat pentru toți cei care vin după tine.",
 	"make.get.intro.making": "Sunetul și subtitrările sunt citite aici din fișierul tău, apoi extrase pentru procesare. Ține pagina deschisă până se termină.",
-	"make.get.intro.choose": "Nu găzduim aici filme sau subtitrări: ca să deblochezi learnsubul, trebuie să aduci propria ta copie a filmului. Dacă nu e deja în arhivă, îl vei putea genera din videoclip.",
 	"make.get.insert": "Inserează videoclipul",
 	"make.get.why.summary": "De ce e nevoie de filmul original pentru a debloca subtitrările?",
 	"make.get.why.body": "Nu avem dreptul să găzduim subtitrări, dar avem dreptul să păstrăm temporizările și analiza acelor subtitrări, atât timp cât nu distribuim subtitrările propriu-zise. De aceea cerem ca utilizatorii să aibă filmul original pentru a debloca fișierul learnsub. Înainte, utilizatorii reconstruiau learnsubul din propria copie a filmului sau a subtitrărilor, dar era mai lent, așa că păstrăm o copie criptată a subtitrărilor, pe care o poate debloca doar cine are deja o copie a acelor subtitrări. (Dacă vreun distribuitor ne va face vreodată probleme din cauza asta, ne întoarcem pur și simplu la metoda incomodă.)",

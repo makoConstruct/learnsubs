@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Este archivo tiene un learnsub para otra de sus pistas de audio. Podemos crear uno para esta ahora, y se conservará para todos después de ti.",
 	"make.get.intro.separate": "Podemos crear ahora un learnsub aparte para tu copia, y se conservará para todos después de ti.",
 	"make.get.intro.making": "El audio y los subtítulos se están leyendo desde tu archivo aquí, y luego se extraen para procesar. Mantén esta página abierta hasta que termine.",
-	"make.get.intro.choose": "Aquí no alojamos películas ni subtítulos: necesitas traer tu propia copia de la película para desbloquear el learnsub. Si todavía no está en el Archivo, podrás generarlo a partir del video.",
 	"make.get.insert": "Inserta el video",
 	"make.get.why.summary": "¿Por qué hace falta la película original para desbloquear los subtítulos?",
 	"make.get.why.body": "No tenemos derecho a alojar subtítulos, pero sí a guardar los tiempos y el análisis de esos subtítulos, siempre que no distribuyamos los subtítulos en sí. Por eso exigimos que los usuarios tengan la película original para desbloquear el archivo del learnsub. Antes hacíamos que los usuarios reconstruyeran el learnsub a partir de su propia copia de la película o de los subtítulos, pero así era más lento, de modo que guardamos una copia cifrada de los subtítulos que solo puede desbloquear quien ya tiene una copia de esos subtítulos. (Si algún distribuidor llega a ponerse agresivo con nosotros por eso, simplemente volveremos a hacerlo de la manera engorrosa.)",

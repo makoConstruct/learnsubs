@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Este arquivo tem um learnsub para outra de suas faixas de áudio. Podemos criar um para esta agora, e ele será mantido para todos depois de você.",
 	"make.get.intro.separate": "Podemos criar agora um learnsub separado para sua cópia, e ele será mantido para todos depois de você.",
 	"make.get.intro.making": "O áudio e as legendas estão sendo lidos do seu arquivo aqui e depois extraídos para processamento. Mantenha esta página aberta até que isso termine.",
-	"make.get.intro.choose": "Não hospedamos filmes nem legendas aqui: você precisa trazer sua própria cópia do filme para desbloquear o learnsub. Se ele ainda não estiver no acervo, você poderá gerá-lo a partir do vídeo.",
 	"make.get.insert": "Insira o vídeo",
 	"make.get.why.summary": "Por que é preciso ter o filme original para desbloquear as legendas?",
 	"make.get.why.body": "Não temos o direito de hospedar legendas, mas temos o direito de guardar os tempos e a análise dessas legendas, desde que não distribuamos as legendas em si. Por isso exigimos que os usuários tenham o filme original para desbloquear o arquivo do learnsub. Antes, fazíamos os usuários reconstruírem o learnsub a partir da própria cópia do filme ou das legendas, mas assim era mais lento; por isso guardamos uma cópia criptografada das legendas, que só pode ser desbloqueada por quem já tem uma cópia dessas legendas. (Se algum distribuidor vier a nos pressionar por causa disso, é só voltarmos a fazer do jeito trabalhoso.)",

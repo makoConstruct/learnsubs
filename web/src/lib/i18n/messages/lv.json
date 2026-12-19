@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Šim failam ir learnsubs citam tā audio celiņam. Mēs varam tagad izveidot learnsubu šim celiņam, un tas tiks saglabāts visiem pēc jums.",
 	"make.get.intro.separate": "Mēs varam tagad izveidot atsevišķu learnsubu jūsu kopijai, un tas tiks saglabāts visiem pēc jums.",
 	"make.get.intro.making": "Audio un subtitri tiek nolasīti no jūsu faila šeit, pēc tam izvilkti apstrādei. Turiet šo lapu atvērtu, līdz tas ir pabeigts.",
-	"make.get.intro.choose": "Šeit mēs nemitinām ne filmas, ne subtitrus: lai atbloķētu learnsubu, jums jāatnes sava filmas kopija. Ja tā arhīvā vēl nav, varēsiet to ģenerēt no video.",
 	"make.get.insert": "Ievietojiet video",
 	"make.get.why.summary": "Kāpēc subtitru atbloķēšanai vajadzīga oriģinālā filma?",
 	"make.get.why.body": "Mums nav tiesību mitināt subtitrus, taču mums ir tiesības glabāt šo subtitru laika kodus un analīzi, kamēr neizplatām pašus subtitrus. Tāpēc pieprasām, lai lietotājiem būtu oriģinālā filma, ar ko atbloķēt learnsuba failu. Agrāk lietotāji learnsubu atjaunoja no savas filmas vai subtitru kopijas, taču tas bija lēnāk, tāpēc glabājam šifrētu subtitru kopiju, ko var atbloķēt tikai tie, kam pašiem jau ir šo subtitru kopija. (Ja izplatītāji kādreiz sāks mūs par to tirdīt, vienkārši atgriezīsimies pie neērtā paņēmiena.)",

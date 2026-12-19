@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Denne filen har en learnsub for et av sine andre lydspor. Vi kan lage en for dette nå, og den blir bevart for alle etter deg.",
 	"make.get.intro.separate": "Vi kan lage en egen learnsub for kopien din nå, og den blir bevart for alle etter deg.",
 	"make.get.intro.making": "Lyden og undertekstene leses fra filen din her, og trekkes deretter ut for behandling. Hold denne siden åpen til det er ferdig.",
-	"make.get.intro.choose": "Vi hoster ikke filmer eller undertekster her; du må ha din egen kopi av filmen for å låse opp learnsuben. Hvis den ikke allerede finnes i arkivet, kan du generere den fra videoen.",
 	"make.get.insert": "Sett inn video",
 	"make.get.why.summary": "Hvorfor trenger man originalfilmen for å låse opp undertekstene?",
 	"make.get.why.body": "Vi har ikke rett til å hoste undertekster, men vi har rett til å oppbevare tidsangivelser og analyse av undertekstene, så lenge vi ikke distribuerer selve undertekstene. Derfor krever vi at brukerne har originalfilmen for å låse opp learnsub-filen. Tidligere lot vi brukerne gjenskape learnsuben fra sin egen kopi av filmen eller undertekstene, men det gikk tregere, så nå oppbevarer vi en kryptert kopi av undertekstene som man bare kan låse opp hvis man allerede har en kopi av dem selv. (Hvis distributørene noen gang begynner å trakassere oss for det, kan vi bare gå tilbake til den tungvinte måten.)",

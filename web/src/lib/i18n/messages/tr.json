@@ -224,7 +224,6 @@
 	"make.get.intro.track": "Bu dosyanın diğer ses parçalarından biri için bir learnsub var. Şimdi bu parça için de bir tane oluşturabiliriz ve sizden sonra herkes için saklanacak.",
 	"make.get.intro.separate": "Şimdi kopyanız için ayrı bir learnsub oluşturabiliriz ve sizden sonra herkes için saklanacak.",
 	"make.get.intro.making": "Ses ve altyazılar dosyanızdan burada okunuyor, ardından işleme için çıkarılıyor. Bu işlem bitene kadar sayfayı açık tutun.",
-	"make.get.intro.choose": "Burada film veya altyazı barındırmıyoruz; learnsub'ın kilidini açmak için filmin kendi kopyanızı getirmeniz gerekir. Arşivde henüz yoksa, onu videodan oluşturabileceksiniz.",
 	"make.get.insert": "Videoyu ekleyin",
 	"make.get.why.summary": "Altyazının kilidini açmak için neden orijinal film gerekiyor?",
 	"make.get.why.body": "Altyazıları barındırma hakkımız yok, ancak altyazıların kendisini dağıtmadığımız sürece bu altyazıların zamanlamalarını ve analizini saklama hakkımız var. Bu yüzden learnsub dosyasının kilidini açmak için kullanıcıların orijinal filme sahip olmasını şart koşuyoruz. Eskiden kullanıcılar learnsub'ı kendi film veya altyazı kopyalarından yeniden oluşturuyordu, ama bu daha yavaştı; bu nedenle altyazıların şifrelenmiş bir kopyasını saklıyoruz ve bunun kilidini yalnızca o altyazıların bir kopyasına zaten sahip olanlar açabiliyor. (Dağıtımcılar bir gün bu konuda bize sorun çıkarırsa, o zahmetli yönteme geri dönebiliriz.)",

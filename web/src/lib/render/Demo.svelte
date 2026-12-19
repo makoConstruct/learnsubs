@@ -33,13 +33,16 @@
 	const units = $derived(inScript(translation.units, read));
 	const trLang = $derived(translation.language);
 	const trScript = $derived(sideScript(units, 'tr_words', trLang, translation.script, read));
-	// The words flash in the highlight colour (--acc) blended with the dark theme's ink (#ecebea, as the toggle's: the film is dark whatever the theme) by --screen-flash-ink, rather than white. The
-	// renderer wants a hex colour, so the blend is resolved here, again when the theme or a tweak changes the variables.
-	// So is the words' colour unlit (--screen-unlit), and how long each word's pulse takes to rise before it is said and
-	// to fall after (--screen-pulse-attack, --screen-pulse-release, in seconds), and how thick the words' black outline is
-	// (--screen-outline, in the theme's units, which scale with the text).
+	// The words flash in the highlight colour (--acc) blended with the theme's ink by --screen-flash-ink: light on the dark
+	// theme's dark film, dark on the light theme's light one. At the height of their flash they go only
+	// --screen-flash-intensity (0–1) of the way there from their colour unlit (--screen-unlit). The renderer wants hex
+	// colours, so both are resolved here, again when the theme or a tweak changes the variables. So is how long each
+	// word's pulse takes to rise before it is said and to fall after (--screen-pulse-attack, --screen-pulse-release, in
+	// seconds), how thick the words' outline is (--screen-outline, in the theme's units, which scale with the text), and
+	// its colour (--screen-outline-color: dark around the dark theme's light words, light around the light theme's dark
+	// ones; the words' shadow takes it too).
 	let active = $state(DEFAULT_THEME.active_color), idle = $state(DEFAULT_THEME.idle_color);
-	let attack = $state(DEFAULT_THEME.attack), release = $state(DEFAULT_THEME.release), outline = $state(DEFAULT_THEME.outline);
+	let attack = $state(DEFAULT_THEME.attack), release = $state(DEFAULT_THEME.release), outline = $state(DEFAULT_THEME.outline), outlineColor = $state(DEFAULT_THEME.outline_color);
 	function hex(color: string) {
 		const probe = document.createElement('i');
 		probe.style.color = color;
@@ -52,10 +55,17 @@
 		return '#' + c.slice(0, 3).map((x) => Math.round(srgb ? x * 255 : x).toString(16).padStart(2, '0')).join('');
 	}
 	function flash() {
-		active = hex('color-mix(in srgb, var(--acc), #ecebea var(--screen-flash-ink))') ?? active;
-		idle = hex('var(--screen-unlit)') ?? idle;
+		const css = getComputedStyle(document.documentElement);
+		const unlit = hex('var(--screen-unlit)'), lit = hex('color-mix(in srgb, var(--acc), var(--ink) var(--screen-flash-ink))');
+		const given = parseFloat(css.getPropertyValue('--screen-flash-intensity')), k = Number.isFinite(given) ? Math.min(1, Math.max(0, given)) : 1;
+		if (unlit) idle = unlit;
+		// the lerp the renderer does from idle to active by a word's activation, stopped short at k
+		if (unlit && lit) {
+			const ch = (c: string, i: number) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+			active = '#' + [0, 1, 2].map((i) => Math.round(ch(unlit, i) + (ch(lit, i) - ch(unlit, i)) * k).toString(16).padStart(2, '0')).join('');
+		}
 		// in s or ms: the production build's minifier rewrites 0.08s as 80ms
-		const css = getComputedStyle(document.documentElement), secs = (name: string, was: number) => {
+		const secs = (name: string, was: number) => {
 			const s = css.getPropertyValue(name).trim(), v = parseFloat(s) / (s.endsWith('ms') ? 1000 : 1);
 			return Number.isFinite(v) && v > 0 ? v : was;
 		};
@@ -63,6 +73,7 @@
 		release = secs('--screen-pulse-release', release);
 		const o = parseFloat(css.getPropertyValue('--screen-outline'));
 		if (Number.isFinite(o) && o >= 0) outline = o;
+		outlineColor = hex('var(--screen-outline-color)') ?? outlineColor;
 	}
 	// The film's edges fade out into the page: a rounded rectangle, black, the stage's size, drawn as an SVG image blurred
 	// across its edge, and used as the film's mask. The fade's middle (half clear), where the film seems to end, is then
@@ -132,7 +143,7 @@
 		document.fonts.ready.then(fit);
 		return () => { watch.disconnect(); size.disconnect(); lines?.disconnect(); removeEventListener('resize', shape); };
 	});
-	const theme = $derived({ ...DEFAULT_THEME, active_color: active, idle_color: idle, attack, release, outline });
+	const theme = $derived({ ...DEFAULT_THEME, active_color: active, idle_color: idle, attack, release, outline, outline_color: outlineColor });
 	// One line follows another with none between (gapless). Planned again when the pulse changes, as a line's time on
 	// screen follows its words' pulses.
 	const pulse = $derived({ ...DEFAULT_THEME, attack, release });
@@ -258,7 +269,7 @@
 		padding-bottom: max(7px, calc(-1 * var(--screen-film-gap) - 17.5px)); /* level with the film's title when that is raised into the clip (its line is 17.5px) */
 		border: 0;
 		background: none;
-		color: #ecebea; /* over the film, which is dark whatever the theme: the dark theme's ink */
+		color: var(--ink); /* over the film, dark in the dark theme and light in the light one */
 		cursor: pointer;
 		direction: ltr;
 	}
