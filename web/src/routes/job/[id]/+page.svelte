@@ -21,8 +21,8 @@
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
 	import { picked, readingsFor } from '#lib/picked.svelte.ts';
-	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
-	import { downloadName, failure, jobKickerTail, skippedReason } from '#lib/job-labels.ts';
+	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAll, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { downloadName, failure, jobKickerTail, skippedReason, translationTags } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { titleHref } from '#lib/library/library.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
@@ -100,9 +100,9 @@
 	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code, undefined, region) : selection);
 	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
 	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
-	const built = $derived(
-		timings && hasTranslation(timings) ? learnsubAss(timings, { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) }, exportSelection, scriptsRead(), spokenScriptsRead()) : null
-	);
+	const exportTheme = $derived(timings && { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) });
+	const built = $derived(timings && exportTheme && hasTranslation(timings) ? learnsubAss(timings, exportTheme, exportSelection, scriptsRead(), spokenScriptsRead()) : null);
+	const tags = $derived(timings ? translationTags(timings.translations) : []);
 	const hasReadings = $derived.by(() => {
 		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
 		return { above: read.some((r) => r?.[0]), below: read.some((r) => r?.[1]) };
@@ -149,7 +149,12 @@
 
 	function saveLearnsub() {
 		const url = URL.createObjectURL(new Blob([built!.ass], { type: 'text/x-ssa' }));
-		save(url, downloadName(video?.name ?? null, j!.title)).finally(() => URL.revokeObjectURL(url));
+		save(url, downloadName(video?.name ?? null, j!.title, tags[exportSelection])).finally(() => URL.revokeObjectURL(url));
+	}
+	function saveAllLearnsubs() {
+		const tm = timings!, th = exportTheme!;
+		saveAll(() => tm.translations.map((_, i) => ({ name: downloadName(video?.name ?? null, j!.title, tags[i]), text: learnsubAss(tm, th, i, scriptsRead(), spokenScriptsRead()).ass })), video)
+			.then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name: downloadName(video?.name ?? null, j!.title), reason: (e as Error).message })));
 	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
 	$effect(() => { if (j) record('note', `job: ${j.status}`); });
@@ -204,7 +209,7 @@
 	{#if j.status === 'done'}
 		<div class="actions">
 			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && layers.data && layers.data.sources.length > 1) rememberSource(j.entryId!, j.sourceId, chosenAt(layers.data.sources)); }}>{t('make.job.watch')}</a>{/if}
-			<DownloadMenu subtitles={built ? saveLearnsub : undefined}
+			<DownloadMenu subtitles={built ? saveLearnsub : undefined} all={built && timings!.translations.length > 1 ? saveAllLearnsubs : undefined}
 				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
 				{#snippet exportOptions()}
 					{#if timings && timings.translations.length > 1}

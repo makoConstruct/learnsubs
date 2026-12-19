@@ -10,6 +10,7 @@ declare global {
 	interface Window {
 		showOpenFilePicker?: (o?: { types?: PickerType[]; multiple?: boolean; id?: string }) => Promise<FileSystemFileHandle[]>;
 		showSaveFilePicker?: (o?: { suggestedName?: string; startIn?: FileSystemHandle; id?: string }) => Promise<FileSystemFileHandle>;
+		showDirectoryPicker?: (o?: { mode?: 'read' | 'readwrite'; startIn?: FileSystemHandle; id?: string }) => Promise<FileSystemDirectoryHandle>;
 	}
 	interface DataTransferItem {
 		getAsFileSystemHandle?: () => Promise<FileSystemHandle | null>;
@@ -142,6 +143,36 @@ export async function saveAs(url: string, name: string, video: FileSystemFileHan
 	a.click();
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Save several subtitle files at once: in Chromium into a folder chosen once (opened at the video's, when there's a handle
+ * for it), elsewhere as one download each. `files` is made once the folder is chosen.
+ * Must be called from a click, like saveAs. */
+export async function saveAll(files: () => { name: string; text: string }[], video: FileSystemFileHandle | null) {
+	const blob = (text: string) => new Blob([text], { type: 'text/x-ssa' });
+	if (window.showDirectoryPicker) {
+		let dir: FileSystemDirectoryHandle;
+		try {
+			dir = await window.showDirectoryPicker({ mode: 'readwrite', ...(video && { startIn: video }) });
+		} catch (e) {
+			if ((e as Error).name === 'AbortError') return; // cancelled
+			throw e;
+		}
+		for (const f of files()) {
+			const w = await (await dir.getFileHandle(f.name, { create: true })).createWritable();
+			await w.write(blob(f.text));
+			await w.close();
+		}
+		return;
+	}
+	for (const f of files()) {
+		const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob(f.text)), download: f.name });
+		document.body.append(a);
+		a.click();
+		a.remove();
+		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+		await new Promise((r) => setTimeout(r, 250)); // some browsers drop downloads started together
+	}
 }
 
 /** Picker types for the video drop zones. */

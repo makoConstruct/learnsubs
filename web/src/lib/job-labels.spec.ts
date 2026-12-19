@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { downloadName, failure, jobKickerTail, skippedReason } from './job-labels';
+import { downloadName, failure, jobKickerTail, skippedReason, translationTags } from './job-labels';
 
 it('names the download after the video when there is one', () => expect(downloadName('Film (2001).mkv', 'Film')).toBe('Film (2001).ass'));
 it('falls back to the title, made safe for a file system', () => {
@@ -7,6 +7,11 @@ it('falls back to the title, made safe for a file system', () => {
 	expect(downloadName(null, '  ')).toBe('learnsub.ass');
 	expect(downloadName(null, 'Film.2001.MKV')).toBe('Film.2001.ass'); // a plain cowatch film's title is its file's name
 	expect(downloadName(null, 'Re:Zero 2.5')).toBe('Re_Zero 2.5.ass');
+});
+it('tags each translation with its kind and language, the language last', () => {
+	expect(downloadName('Film.mkv', 'Film', 'learnsub.en')).toBe('Film.learnsub.en.ass');
+	expect(translationTags([{ kind: 'subtitles', language: 'en' }, { kind: 'gloss', language: 'en' }, { kind: 'gloss', language: 'zh', region: 'TW' },
+		{ kind: 'subtitles', language: 'en' }])).toEqual(['learnsub.en', 'gloss.en', 'gloss.zh-TW', 'learnsub2.en']);
 });
 const se = (s: number, e: number) => `S${s}E${e}`;
 it('follows the title with year and episode', () => {

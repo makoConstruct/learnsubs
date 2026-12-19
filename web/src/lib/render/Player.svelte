@@ -42,8 +42,8 @@
 	import { sideScript, signsScript } from './han-script';
 	import LatinScript from '../LatinScript.svelte';
 	import HanScript from '../HanScript.svelte';
-	import { downloadName } from '../job-labels';
-	import { saveAs } from '../saveas';
+	import { downloadName, translationTags } from '../job-labels';
+	import { saveAll, saveAs } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
 	import Signs from './Signs.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
@@ -661,11 +661,21 @@
 	}
 
 	let saveError = $state('');
+	const tags = $derived(learnsub ? translationTags(learnsub.translations) : []);
 	function saveSubs() {
 		const u = URL.createObjectURL(new Blob([toAss(plan(selectedUnits, th, trLang), th, lang, safeOffset, trLang, { src: srcScript, tr: trScript })], { type: 'text/x-ssa' }));
-		saveAs(u, downloadName(file?.name ?? null, name), handle)
+		saveAs(u, downloadName(file?.name ?? null, name, tags[selectedTranslation]), handle)
 			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
+	}
+	/** Each translation as saveSubs makes the selected one. */
+	function saveAllSubs() {
+		const l = learnsub!;
+		saveAll(() => l.translations.map((x, i) => {
+			const units = inScript(x.units, read, readSpoken);
+			const scripts = { src: sideScript(units, 'src_words', lang, l.sourceScript, readSpoken), tr: sideScript(units, 'tr_words', x.language, x.script, read) };
+			return { name: downloadName(file?.name ?? null, name, tags[i]), text: toAss(plan(units, th, x.language), th, lang, safeOffset, x.language, scripts) };
+		}), handle).then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })));
 	}
 </script>
 
@@ -829,7 +839,7 @@
 {#if !plain || actions}
 	<div class="actions player-actions">
 		{@render actions?.()}
-		{#if !plain}<DownloadMenu subtitles={saveSubs} />{/if}
+		{#if !plain}<DownloadMenu subtitles={saveSubs} all={(learnsub?.translations.length ?? 0) > 1 ? saveAllSubs : undefined} />{/if}
 	</div>
 {/if}
 {#if foot}<div class="player-foot">{@render foot()}</div>{/if}

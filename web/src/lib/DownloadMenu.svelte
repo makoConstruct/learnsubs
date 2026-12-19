@@ -3,8 +3,10 @@
 	import Readings from './Readings.svelte';
 	import { t } from './i18n/index.svelte.ts';
 
-	let { subtitles, readingsLang = '', hasReadings, exportOptions }: {
+	let { subtitles, all, readingsLang = '', hasReadings, exportOptions }: {
 		subtitles?: () => void;
+		/** every translation, one file each, where there's more than one */
+		all?: () => void;
 		/** the spoken language, when its reading aids are offered */
 		readingsLang?: string; hasReadings?: { above: boolean; below: boolean };
 		exportOptions?: Snippet;
@@ -32,6 +34,7 @@
 				<div class="readings"><span class="dim small">{t('site.downloadAss')}</span> <Readings lang={readingsLang} has={hasReadings} /></div>
 			{/if}
 			<button type="button" class="linkbtn" disabled={!subtitles} onclick={() => { subtitles?.(); open = false; }}>{t('site.downloadSubs')}</button>
+			{#if all}<button type="button" class="linkbtn" onclick={() => { all(); open = false; }}>{t('site.downloadAll')}</button>{/if}
 		</div>
 	</div>
 </details>
