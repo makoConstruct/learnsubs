@@ -85,6 +85,9 @@ export function withGloss(href: string, tag: string | null | undefined): string 
 	url.searchParams.set('gloss', tag);
 	return url.pathname + url.search;
 }
+/** A recording's place in the archive: its title's page, at the recording when it's known, as /entry/N leads there. */
+export const titleHref = (workId: string, no: number | undefined, gloss?: string | null) =>
+	withGloss(`/library/${workId}`, gloss) + (no === undefined ? '' : `#entry-${no}`);
 /** The translationTag a page was asked to carry towards a gloss, if it's one a gloss can be made in (parseTranslationTag:
  * 'ko' or 'zh-TW', not 'zh-HK' or 'zh-tw'). */
 export const glossParam = (params: Pick<URLSearchParams, 'get'>) => { const tag = params.get('gloss'); return tag && parseTranslationTag(tag) ? tag : null; };

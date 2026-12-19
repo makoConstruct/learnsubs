@@ -421,8 +421,8 @@ export const get = query({
 	handler: async (ctx, { jobId }) => {
 		const job = await ctx.db.get(jobId);
 		if (!job) return null;
-		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target, targetRegion, skipped } = job;
-		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, error, errorCode, startedAt, finishedAt, target,
+		const { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, workId, error, errorCode, startedAt, finishedAt, target, targetRegion, skipped } = job;
+		return { _id, _creationTime, status, stages, title, year, lang, audioTrack, media, generated, entryId, workId, error, errorCode, startedAt, finishedAt, target,
 			...(targetRegion !== undefined && { targetRegion }),
 			sourceId: job.sourceId ?? (status === 'done' ? (await madeSource(ctx.db, job))?._id : undefined), memberOffsetSeconds: status === 'done' ? await memberOffset(ctx.db, job) : undefined,
 			kind: kindOf(job),

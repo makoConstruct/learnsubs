@@ -17,6 +17,7 @@
 	import { cowatch, Session } from './session.svelte';
 	import SwarmMap from './SwarmMap.svelte';
 	import OtherTitles from '../library/OtherTitles.svelte';
+	import { titleHref } from '../library/library';
 	import ReportButton from '../report/ReportButton.svelte';
 	import { provide, watchErrors } from '../report/context.svelte';
 	import { record } from '../report/log';
@@ -33,8 +34,9 @@
 	// By the string: the room's film is a new object at each change of the room (every status), and new args subscribe again.
 	const filmFp = $derived(session?.film?.fp);
 	const filmFiles = useQuery(api.entries.byFile, () => (filmFp ? { fp: filmFp } : 'skip'));
-	const filmMedia = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry.media);
-	showHeadTitle(() => shownFilm && { text: shownFilm.title, media: filmMedia });
+	const filmEntry = $derived(filmFiles.data?.find((row) => row.entry.title === shownFilm?.title)?.entry);
+	const filmMedia = $derived(filmEntry?.media);
+	showHeadTitle(() => shownFilm && { text: shownFilm.title, media: filmMedia, href: filmEntry?.workId && titleHref(filmEntry.workId, filmEntry.no) });
 	let asking = $state(false), busy = $state(false), error = $state('');
 	const fail = (e: unknown) => (error = errorText(e));
 

@@ -1,6 +1,7 @@
 import type { WorkMetadata } from './library/metadata';
 
-type Shown = { text: string; media?: Pick<WorkMetadata, 'titles'> };
+/** `href`: the title's page in the archive, which the title links to. */
+type Shown = { text: string; media?: Pick<WorkMetadata, 'titles'>; href?: string };
 
 /** The film's title for the header strip, with its media's other titles beside it (OtherTitles), which shows while a
  * player has taken the masthead's place (app.css). A page sets it while it shows a film and clears it when it goes. */

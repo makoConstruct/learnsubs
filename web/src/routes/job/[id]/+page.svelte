@@ -24,6 +24,7 @@
 	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { downloadName, failure, jobKickerTail, skippedReason } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
+	import { titleHref } from '#lib/library/library.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
 	import { provide, watchErrors } from '#lib/report/context.svelte.ts';
 	import { record } from '#lib/report/log.ts';
@@ -41,6 +42,8 @@
 		});
 	});
 	const entry = useQuery(api.entries.byId, () => (job.data?.entryId ? { id: job.data.entryId } : 'skip'));
+	// The title's page: the entry's title once there is one (the archive may re-identify it), else the one it was made for.
+	const workId = $derived(entry.data?.workId ?? job.data?.workId);
 	let j = $derived(job.data);
 	const layers = useQuery(api.entries.layers, () => (job.data?.status === 'done' && job.data.entryId ? { entryId: job.data.entryId } : 'skip'));
 	let now = $state(Date.now());
@@ -172,7 +175,7 @@
 	<div class="mast measure"><h1>{t('make.job.removed')}</h1></div>
 {:else}
 	<div class="mast measure">
-		<div class="kicker"><bdi>{j.title}</bdi>{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
+		<div class="kicker">{#if workId}<a href={titleHref(workId, entry.data?.no)}><bdi>{j.title}</bdi></a>{:else}<bdi>{j.title}</bdi>{/if}{#if j.media}<OtherTitles metadata={j.media} shown={j.title} />{/if}{jobKickerTail(j, (season, episode) => t('site.work.seasonEpisode', { season, episode }))}</div>
 		<h1>
 			{#if j.kind === 'gloss' && j.target}{#if j.status === 'done'}{t('make.job.glossReady', { language: languageName(j.target, j.targetRegion) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingGloss', { language: languageName(j.target, j.targetRegion) })}{/if}
 			{:else if j.kind === 'subtitles' && j.target}{#if j.status === 'done'}{t('make.job.subtitlesReady', { language: languageName(j.target) })}{:else if j.status === 'failed'}{t('make.job.failed')}{:else}{t('make.job.addingSubtitles', { language: languageName(j.target) })}{/if}

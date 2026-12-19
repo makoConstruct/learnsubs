@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { useQuery } from 'convex-svelte';
 	import { page } from '$app/state';
-	import { glossParam, originalLanguagesOf, withGloss } from '#lib/library/library.ts';
+	import { glossParam, originalLanguagesOf, titleHref, withGloss } from '#lib/library/library.ts';
 	import LanguageName from '#lib/library/LanguageName.svelte';
 	import LevelMark from '#lib/learnsub/LevelMark.svelte';
 	import { versionLabel } from '#lib/learnsub/version-label.ts';
@@ -22,7 +22,7 @@
 	let e = $derived(entry.data);
 	// A recording with a title has no page of its own: its title's page lists it with its versions and takes the video.
 	// This page stands in its place only for one with no title yet.
-	const titled = $derived(e?.workId ? withGloss(`/library/${e.workId}`, glossParam(page.url.searchParams)) + `#entry-${e.no}` : null);
+	const titled = $derived(e?.workId ? titleHref(e.workId, e.no, glossParam(page.url.searchParams)) : null);
 	$effect(() => { if (titled) void goto(titled, { replaceState: true }); });
 	const layers = useQuery(api.entries.layers, () => (entry.data ? { entryId: entry.data._id } : 'skip'));
 	let sources = $derived(layers.data?.sources ?? []);

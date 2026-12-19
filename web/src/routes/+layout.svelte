@@ -76,7 +76,7 @@
 		<HeadPattern />
 		<div class="wrap" bind:this={wrap}>
 			<a class="brand" href="/"><span>{t('nav.brand.1')}</span> <span>{t('nav.brand.2')}</span></a>
-			{#if headTitle.shown}{@const { text, media } = headTitle.shown}<span class="head-title"><bdi>{text}</bdi>{#if media}<OtherTitles metadata={media} shown={text} />{/if}</span>{/if}
+			{#if headTitle.shown}{@const { text, media, href } = headTitle.shown}<span class="head-title">{#if href}<a {href}><bdi>{text}</bdi></a>{:else}<bdi>{text}</bdi>{/if}{#if media}<OtherTitles metadata={media} shown={text} />{/if}</span>{/if}
 			<nav class="site-nav" aria-label={t('nav.site')}>
 				<a href="/listings" aria-current={here('/listings')}>{t('nav.listings')}</a>
 				<a href="/watch" aria-current={here('/watch')}>{t('nav.player')}</a>

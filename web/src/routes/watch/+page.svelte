@@ -38,7 +38,7 @@
 	import { exactCopy, findArchiveMatch } from '#lib/media/archive-match.ts';
 	import SameLanguage from '#lib/SameLanguage.svelte';
 	import { glossLanguages, offeredTag, offeredUnasked } from '#lib/learnsub/gloss-languages.ts';
-	import { glossParam } from '#lib/library/library.ts';
+	import { glossParam, titleHref } from '#lib/library/library.ts';
 	import { embeddedAudio, type AudioChoice } from '#lib/render/embedded-audio.ts';
 	import { defaultAudio, isSecondaryTrack } from '#lib/render/track-choice.ts';
 	import { trackLabel } from '#lib/render/track-label.ts';
@@ -576,7 +576,8 @@
 	let player: Player | undefined = $state();
 	let sharing = $state(false), shareBusy = $state(false), shareError = $state('');
 	const title = $derived(entry.data?.title ?? picked.file?.name ?? t('watch.defaultTitle'));
-	showHeadTitle(() => entry.data && { text: entry.data.title, media: entry.data.media });
+	showHeadTitle(() => entry.data && { text: entry.data.title, media: entry.data.media,
+		href: entry.data.workId && titleHref(entry.data.workId, entry.data.no, glossParam(page.url.searchParams)) });
 
 	// Problem reports (the player adds its own, and a cowatch session its own).
 	watchErrors('watch', () => [error, sourceError, subtitleError, addError, subsError, shareError]);

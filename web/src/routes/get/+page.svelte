@@ -13,6 +13,7 @@
 	import { mediaTitles, probeMedia, videoDuration } from '#lib/media/probe.ts';
 	import type { IdentityDraft, WorkMetadata } from '#lib/library/metadata.ts';
 	import { prepareSeriesFile } from '#lib/library/series-creation.ts';
+	import { titleHref } from '#lib/library/library.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { fingerprintAudio } from '#lib/media/fingerprint-audio.ts';
 	import DropZone from '#lib/DropZone.svelte';
@@ -901,7 +902,7 @@
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
 		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
-		<dt>{t('make.get.matchedEntry')}</dt><dd><a href="/entry/{found.entry.no}">{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
+		<dt>{t('make.get.matchedEntry')}</dt><dd><a href={found.entry.workId ? titleHref(found.entry.workId, found.entry.no) : `/entry/${found.entry.no}`}>{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
 			{#each foundVersions as version (version._id)}<div class="version"><LevelMark level={version.level} />{versionLabel(version)}</div>{/each}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 		{#if betterTrack === null && addable.length}<dt>{t('make.get.subsIn', { language: spokenName(found.entry.lang, 'short') })}</dt><dd>{@render versionRowList(found)}</dd>{/if}
@@ -943,7 +944,7 @@
 	{#if (view === 'new' || view === 'found' && matchAssessing) && !makingFor && selectedWork?.workId && picked.file && picked.fp && lang}<MatchCandidates file={picked.file} fp={picked.fp} lang={lang} track={audioTrack} workId={selectedWork.workId} check={separateFor !== picked.file && !isSecondaryTrack(audio.find((a) => a.number === audioTrack) ?? {})} bind:assessing={matchAssessing} onmatch={(no) => goto(`/watch?entry=${no}`)} />{/if}
 	<form class="facts form" onsubmit={(e) => { e.preventDefault(); make(); }}>
 		<span class="dt">{t('make.get.yourFile')}</span><span class="dd">{t('make.get.fileMinutes', { name: picked.file?.name ?? '', minutes })}</span>
-		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href="/entry/{makingFor.no}">{entryNo(makingFor.no)} · {makingFor.title}</a>{#if makingFor.media}<OtherTitles metadata={makingFor.media} shown={makingFor.title} />{/if}
+		{#if makingFor}<span class="dt">{t('make.get.matchedEntry')}</span><span class="dd"><a href={makingFor.workId ? titleHref(makingFor.workId, makingFor.no) : `/entry/${makingFor.no}`}>{entryNo(makingFor.no)} · {makingFor.title}</a>{#if makingFor.media}<OtherTitles metadata={makingFor.media} shown={makingFor.title} />{/if}
 			<!-- Adding to a version: which, where there's a choice (the first in the viewer's order unless they choose). -->
 			{#if addingTo && addableVersions.length > 1 && addTo}<span class="version-pick"><select aria-label={t('make.get.matchedEntry')} value={addTo._id} onchange={(e) => { versionPick = e.currentTarget.value; }}>
 				{#each addableVersions as version (version._id)}<option value={version._id}>{versionLabel(version)}</option>{/each}</select></span>
