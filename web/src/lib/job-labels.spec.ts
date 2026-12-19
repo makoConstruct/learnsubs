@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { downloadName, failure, jobKickerTail, skippedReason, translationTags } from './job-labels';
+import { downloadName, failure, jobKickerTail, newestTranslations, skippedReason, translationTags, zipName } from './job-labels';
 
 it('names the download after the video when there is one', () => expect(downloadName('Film (2001).mkv', 'Film')).toBe('Film (2001).ass'));
 it('falls back to the title, made safe for a file system', () => {
@@ -7,6 +7,16 @@ it('falls back to the title, made safe for a file system', () => {
 	expect(downloadName(null, '  ')).toBe('learnsub.ass');
 	expect(downloadName(null, 'Film.2001.MKV')).toBe('Film.2001.ass'); // a plain cowatch film's title is its file's name
 	expect(downloadName(null, 'Re:Zero 2.5')).toBe('Re_Zero 2.5.ass');
+});
+it('zips a video’s learnsubs under its name', () => {
+	expect(zipName('Film (2001).mkv', 'Film')).toBe('Film (2001).learnsubs.zip');
+	expect(zipName(null, 'Film.2001.mkv')).toBe('Film.2001.learnsubs.zip');
+});
+it('takes each translation from the newest version that has it', () => {
+	const en = { kind: 'subtitles', language: 'en' }, gloss = { kind: 'gloss', language: 'en' }, tw = { kind: 'gloss', language: 'zh', region: 'TW' };
+	const old = { _id: 'old', createdAt: 1, translations: [en, gloss, tw] }, mid = { _id: 'mid', createdAt: 2, translations: [gloss] }, last = { _id: 'last', createdAt: 3, translations: [en] };
+	expect(newestTranslations([old, last, mid]).map(({ version, tag }) => [version._id, tag])).toEqual([['last', 'learnsub.en'], ['mid', 'gloss.en'], ['old', 'gloss.zh-TW']]);
+	expect(newestTranslations([])).toEqual([]);
 });
 it('tags each translation with its kind and language, the language last', () => {
 	expect(downloadName('Film.mkv', 'Film', 'learnsub.en')).toBe('Film.learnsub.en.ass');

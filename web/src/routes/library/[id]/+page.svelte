@@ -22,7 +22,7 @@
 	import { picked } from '#lib/picked.svelte.ts';
 	import { goto } from '$app/navigation';
 	import DropZone from '#lib/DropZone.svelte';
-	import { rememberVideo, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { rememberVideo, saveZip, VIDEO_TYPES } from '#lib/saveas.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { keyId } from '#lib/media/key-envelope.ts';
 	import { audioTracks, type AudioTrack } from '#lib/extract/audio.ts';
@@ -35,6 +35,13 @@
 	import { SPOKEN, type SpokenLanguage } from '#lib/languages.ts';
 	import { learningLanguage } from '#lib/native-language.svelte.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
+	import LearnsubExport from '#lib/LearnsubExport.svelte';
+	import DownloadIcon from '#lib/DownloadIcon.svelte';
+	import { openEntry } from '#lib/learnsub/open-entry.ts';
+	import { downloadName, newestTranslations, translationTag, zipName } from '#lib/job-labels.ts';
+	import { exportedAss } from '#lib/learnsub-export.ts';
+	import type { Timings } from '#lib/render/timings.ts';
+	import { errorText } from '#lib/errors.ts';
 	import { untrack } from 'svelte';
 	import PersonCard from '#lib/PersonCard.svelte';
 	import Disc from '#lib/cowatch/Disc.svelte';
@@ -135,6 +142,39 @@
 		const file = { audio: copy.audio, text: copy.text.filter((x) => madeFromTrack(copy!.file, x)).map((x) => ({ ...x, supported: true })) };
 		return { rows: versionRows(family, file, viewer, SPOKEN), better: betterVersionTrack(family, file, viewer, SPOKEN), readable, compatible: row.compatible };
 	}
+	// The learnsubs of a matched recording's versions, opened with the viewer's copy only once they're wanted (a version's
+	// export menu, or the recording's whole set), and each once.
+	type Recording = NonNullable<typeof work>['entries'][number];
+	let exports = $state.raw<Record<string, Timings>>({}), exportError = $state(''), saveError = $state('');
+	const opened = new Map<string, Promise<Timings>>();
+	$effect(() => { void copy; exports = {}; opened.clear(); exportError = ''; saveError = ''; });
+	function timingsOf(entry: Recording, sourceId: string) {
+		let p = opened.get(sourceId);
+		if (!p) {
+			const c = copy!;
+			p = openEntry(client, entry, c.file, c.fp, sourceId as Id<'sources'>).then((o) => o.timings);
+			opened.set(sourceId, p);
+			p.then((tm) => { if (copy === c) exports = { ...exports, [sourceId]: tm }; }, () => { if (opened.get(sourceId) === p) opened.delete(sourceId); });
+		}
+		return p;
+	}
+	function openExport(entry: Recording, sourceId: string) {
+		const c = copy;
+		exportError = '';
+		timingsOf(entry, sourceId).catch((err) => { if (copy === c) exportError = t('make.job.loadError', { reason: errorText(err) }); });
+	}
+	/** All of a recording's translations, zipped: each language in its newest version (newestTranslations). */
+	function saveRecording(entry: Recording) {
+		const c = copy!, video = picked.handle, n = zipName(video?.name ?? null, c.file.name);
+		saveZip(async () => {
+			const files = [];
+			for (const { version, tag } of newestTranslations(entry.sources)) {
+				const tm = await timingsOf(entry, version._id), i = tm.translations.findIndex((x) => translationTag(x) === tag);
+				if (i >= 0) files.push({ name: downloadName(video?.name ?? null, c.file.name, tag), text: exportedAss(tm, i) });
+			}
+			return files;
+		}, n, video).then(() => (saveError = ''), (e) => { if (copy === c) saveError = t('make.job.saveError', { name: n, reason: errorText(e) }); });
+	}
 	// Showing the notice here counts as /watch having shown it, as on /get.
 	$effect(() => { for (const entry of work?.entries ?? []) if (yours(entry)?.better != null) markNoticeSeen(entry._id); });
 	const trackLabel = (track: MkvSubTrack) => t('make.get.track', { number: track.number, language: track.language, name: track.name ?? '', named: track.name ? 'yes' : 'no', forced: track.isForced ? 'yes' : 'no' });
@@ -226,7 +266,7 @@
 				<tbody>{#each recordings as entry (entry._id)}{@const mine = yours(entry)}{@const rows = entry.sources.length || 1}{#each entry.sources.length ? entry.sources : [null] as source, i (source?._id ?? entry._id)}<tr id={i === 0 ? `entry-${entry.no}` : undefined} data-entry={entry.no} class:more={i > 0} class:inner={i < rows - 1} class:held={!!mine}>
 					{#if i === 0}<td class="n" rowspan={rows}>{entryNo(entry.no)}</td><td rowspan={rows}><LanguageName code={entry.lang} {originals} /></td>{/if}
 					<td class="version">{#if source}<LevelMark level={source.level} />{versionLabel(source)}{#if source.by}{@render credit(source.by, [source._id])}{/if}{/if}</td>
-					<td class="translations">{#if source}{#each source.translations as x, j (x._id)}{j ? ', ' : ''}{t('translation.label', { kind: x.kind, language: languageName(x.language, x.region) })}{#if x.by}{@render credit(x.by, [x._id])}{/if}{/each}{/if}</td>
+					<td class="translations">{#if source}{#each source.translations as x, j (x._id)}{j ? ', ' : ''}{t('translation.label', { kind: x.kind, language: languageName(x.language, x.region) })}{#if x.by}{@render credit(x.by, [x._id])}{/if}{/each}{#if mine && source.translations.length}<span class="export"><LearnsubExport timings={exports[source._id] ?? null} video={picked.handle} title={copy?.file.name ?? work.title} bind:saveError listed={source.translations} onopen={() => openExport(entry, source._id)} /></span>{/if}{/if}</td>
 					{#if i === 0}<td class="num" rowspan={rows}>{entry.minutes}</td><td class="num" rowspan={rows}>{fmtN(entry.words)}</td>{/if}
 				</tr>{/each}
 				<!-- The viewer's copy fits this recording: Watch, and what the file can add a version from, as /get's Found
@@ -234,8 +274,10 @@
 				{#if mine}<tr class="yours more" data-entry={entry.no}><td colspan="6"><div class="in">
 					<div class="actions">
 						<a class="btn small" class:alt={mine.better !== null} href={withGloss(`/watch?entry=${entry.no}`, gloss)}>{t('make.get.watch')}</a>
+						{#if newestTranslations(entry.sources).length > 1}<button class="btn alt small" type="button" onclick={() => saveRecording(entry)}><DownloadIcon />{t('site.downloadAll')}</button>{/if}
 						{#if mine.readable && !mine.rows.some((r) => r.kind === 'track')}<button class="btn alt small" type="button" onclick={() => make(entry.no)}>{t('make.get.makeAnother')}</button>{/if}
 					</div>
+					{#if exportError || saveError}<p class="small dim">{exportError || saveError} <ReportButton detail={exportError || saveError} /></p>{/if}
 					{#if mine.better !== null}<div class="can-add"><BetterVersionNotice language={entry.lang}>{@render rowList(entry.no, mine.rows)}</BetterVersionNotice></div>
 					{:else if mine.rows.length}<div class="can-add labelled"><span class="dt">{t('make.get.subsIn', { language: spokenName(entry.lang, 'short') })}</span>{@render rowList(entry.no, mine.rows)}</div>{/if}
 					<!-- A match made by comparing audio, not the exact file, can be wrong: reported from here as from under the player. -->
@@ -262,6 +304,7 @@
 	.can-add .dt { font: 500 12px/1.9 var(--sans); color: var(--dim); }
 	.version-rows { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 	.copy { margin-bottom: 0; }
+	.translations .export { display: inline-block; margin-inline-start: 10px; vertical-align: middle; }
 	/* A credit: their mark, and in the thanks their name too. One only its maker sees, hidden from everyone else, is faded. */
 	.credit { display: inline-flex; align-items: center; gap: 6px; padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; vertical-align: baseline; }
 	.credit.named { display: inline; padding: 0; text-align: start; }

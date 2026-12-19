@@ -902,8 +902,6 @@
 		<dt>{t('make.get.yourFile')}</dt><dd>{picked.file?.name}</dd>
 		<dt><label for="found-lang">{t('make.get.spokenLanguage')}</label></dt><dd>{@render languageSelect('found-lang')}</dd>
 		{#if audio.length}<dt><label for="found-audio">{t('make.get.audio')}</label></dt><dd>{@render audioSelect('found-audio')}</dd>{/if}
-		<dt>{t('make.get.matchedEntry')}</dt><dd><a href={found.entry.workId ? titleHref(found.entry.workId, found.entry.no) : `/entry/${found.entry.no}`}>{entryNo(found.entry.no)} · {found.entry.title}</a>{#if found.entry.media}<OtherTitles metadata={found.entry.media} shown={found.entry.title} />{/if}
-			{#each foundVersions as version (version._id)}<div class="version"><LevelMark level={version.level} />{versionLabel(version)}</div>{/each}</dd>
 		<dt>{t('make.get.wordsTimed')}</dt><dd>{fmtN(found.entry.words)}</dd>
 		{#if betterTrack === null && addable.length}<dt>{t('make.get.subsIn', { language: spokenName(found.entry.lang, 'short') })}</dt><dd>{@render versionRowList(found)}</dd>{/if}
 	</dl>
@@ -921,8 +919,8 @@
 	{/if}
 	<div class="actions" class:section={betterTrack === null} class:after-notice={betterTrack !== null}>
 		<a class="btn" class:alt={betterTrack !== null} href="/watch?entry={found.entry.no}">{t('make.get.watch')}</a>
+		<a class="btn alt" href={found.entry.workId ? titleHref(found.entry.workId, found.entry.no) : `/entry/${found.entry.no}`}>{t('make.get.goToEntry')}</a>
 		{#if audio.some((a) => a.number === audioTrack) && !addable.some((r) => r.kind === 'track')}<button class="btn alt" type="button" onclick={() => makeInFamily(found)}>{t('make.get.makeAnother')}</button>{/if}
-		<button class="btn alt" type="button" onclick={() => Object.assign(picked, { file: null, handle: null, fp: null })}>{t('make.get.chooseAnother')}</button>
 	</div>
 	{#if found.compatible && audio.some((a) => a.number === audioTrack)}<p class="small"><button class="linkbtn" type="button" onclick={() => { separateFor = picked.file; }}>{t('make.get.notMyVideo')}</button></p>{/if}
 {/if}

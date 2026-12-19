@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import type { Timings } from '../src/lib/learnsub/versions';
 import { fakeEntry } from './fake-entry';
 import defaultTheme from '../../themes/default.json' with { type: 'json' };
@@ -182,6 +183,7 @@ test('opens each film with the translations the viewer last chose, where it has 
 });
 
 test('keeps the lines\' chips steady, and places equally tall watch-together and export buttons side by side', async ({ page }, testInfo) => {
+	await page.route('**/__tweaks', (r) => r.fulfill({ status: 204 })); // the tweak panel's file is the developer's
 	await openPlayer(page, dualTimings());
 	await page.evaluate(() => document.fonts.ready);
 	for (const width of [1440, 390]) {
@@ -826,7 +828,31 @@ test('a gloss’s idiom line is drawn under its translation in Advanced view onl
 	await advancedButton(page).click();
 });
 
+test('All translations saves each translation zipped, named for it, the shown one as its own download is', async ({ page }) => {
+	await page.route('**/__tweaks', (r) => r.fulfill({ status: 204 })); // the tweak panel's file is the developer's
+	const two = glossedTimings();
+	two.translations.push({ ...structuredClone(two.translations[0]), kind: 'gloss', language: 'de', texts: ['Hallo', 'Danke!'] }); // as long as the English: the units' spans are its
+	await openPlayer(page, two);
+	// Saved as downloads, where there's no save dialog to give it.
+	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+	const saved: { name: string; bytes: Buffer }[] = [];
+	page.on('download', async (d) => { saved.push({ name: d.suggestedFilename(), bytes: readFileSync((await d.path())!) }); });
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'All translations (.ass)', exact: true }).click();
+	await expect.poll(() => saved.length).toBe(1);
+	expect(saved[0].name).toMatch(/\.learnsubs\.zip$/);
+	const stem = saved[0].name.replace(/\.learnsubs\.zip$/, '');
+	const zip = unzipSync(new Uint8Array(saved[0].bytes));
+	expect(Object.keys(zip)).toEqual([`${stem}.learnsub.en.ass`, `${stem}.gloss.de.ass`]);
+	expect(strFromU8(zip[`${stem}.gloss.de.ass`])).toContain('Hallo');
+	await page.locator('.downloads > summary').click();
+	await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
+	await expect.poll(() => saved.length).toBe(2);
+	expect(saved[1].name).toBe(`${stem}.learnsub.en.ass`); // the shown translation, English, as it was zipped
+	expect(saved[1].bytes.toString('utf8')).toBe(strFromU8(zip[`${stem}.learnsub.en.ass`]));
+});
 test('the .ass download is the same with Advanced view off and on, playing and paused', async ({ page }) => {
+	await page.route('**/__tweaks', (r) => r.fulfill({ status: 204 })); // the tweak panel's file is the developer's
 	await openPlayer(page, glossedTimings());
 	await page.evaluate(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
 	const download = async () => {

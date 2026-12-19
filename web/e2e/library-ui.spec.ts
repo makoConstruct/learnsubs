@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type ViteDevServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { strFromU8, unzipSync } from 'fflate';
 
 let directory: string, base: string, server: ViteDevServer;
 let pageErrors: string[];
@@ -45,6 +46,10 @@ addEventListener('popstate',sync); export async function goto(href,o){history[o?
 	const live = join(directory, 'live.svelte.js'), probe = join(directory, 'probe.js'), reference = join(directory, 'fingerprint-audio.js');
 	writeFileSync(live, `export const live=$state({fileRows:null});`);
 	writeFileSync(probe, `export const videoDuration=async()=>600; export const mediaTitles=async()=>[]; export const probeMedia=async(file,track)=>({version:1,video:{start:0,end:600},audio:{start:0,end:600,track,language:{jpn:'ja',fra:'fr'}[(window.audioTracks??[]).find(a=>a.number===track)?.language]??'ja'}});`);
+	// A learnsub opened for export is the test's (window.exportTimings); what was asked to open is kept (window.exportOpens).
+	const openEntry = join(directory, 'open-entry.js');
+	writeFileSync(openEntry, `export class AnotherCopyError extends Error {} const none=async()=>{throw new Error('Not in this harness');}; export const openForViewer=none, openSample=none;
+export const openEntry=async(client,entry,file,fp,sourceId)=>{(window.exportOpens??=[]).push({entry:entry._id,file:file.name,sourceId});return {timings:window.exportTimings,key:'key',sourceId,fileMatch:'exact'};};`);
 	writeFileSync(reference, `export const fingerprintAudio=async(file,profile,windows)=>{(window.checks??=[]).push({track:profile.audio.track,entry:windows?.[0]?.start});return {version:1,windows:[]};};`);
 	writeFileSync(mkv, `export const mkvSubtitleTracks=async()=>window.subtitleTracks??[]; export const mkvSubtitles=async()=>new Map();`);
 	writeFileSync(join(directory, 'routes.js'), `import {mount} from 'svelte'; import '/src/app.css'; import {picked} from '/src/lib/picked.svelte.ts'; window.picked=picked; if(window.heldFile){picked.file=new File(['held film'],window.heldFile.name);picked.fp=window.heldFile.fp;} import Browse from '/src/routes/listings/+page.svelte'; import Work from '/src/routes/library/[id]/+page.svelte'; import Admin from '/src/lib/library/LibraryAdmin.svelte'; import Entry from '/src/routes/entry/[no]/+page.svelte'; import Watch from '/src/routes/watch/+page.svelte'; import Home from '/src/routes/+page.svelte'; window.queries=[];mount(location.pathname==='/home-test'?Home:location.pathname.startsWith('/listings')?Browse:location.pathname==='/admin-test'?Admin:location.pathname.startsWith('/entry/')?Entry:location.pathname==='/watch'?Watch:Work,{target:document.querySelector('#app')});`);
@@ -65,8 +70,10 @@ export const useConvexClient=()=>({mutation:async(reference,args)=>{const name=g
  action:async(reference,args)=>{const name=getFunctionName(reference);(window.actions??=[]).push({name,args});const verdict=window.verdicts?.[args.entryId];if(name!=='compatibility:assess'||!verdict)throw new Error('Unexpected action '+name);if(verdict.rows)live.fileRows=verdict.rows;return verdict;}});
 `);
 	server = await createServer({ configFile: false, root: resolve('.'), tsconfig: join(directory, 'tsconfig.json'),
-		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })],
-		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router, '$app/env/public': env, '#lib/extract/audio.ts': audio, '#lib/subs/mkv.ts': mkv, './probe': probe, './fingerprint-audio': reference }, conditions: ['browser'] },
+		// Its libraries are found from the pages it mounts before any is served: one found later reoptimizes the rest, and a
+		// module a page then loads (the zip library, imported on a click) is refused as outdated.
+		cacheDir: join(directory, 'vite'), plugins: [svelte({ configFile: false })], optimizeDeps: { entries: [join(directory, 'routes.js')] },
+		resolve: { dedupe: ['svelte', 'convex'], alias: { 'convex-svelte': fake, '$app/state': router, '$app/navigation': router, '$app/env/public': env, '#lib/extract/audio.ts': audio, '#lib/subs/mkv.ts': mkv, './probe': probe, './fingerprint-audio': reference, '#lib/learnsub/open-entry.ts': openEntry }, conditions: ['browser'] },
 		server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, fs: { allow: [resolve('..'), directory] } } });
 	await server.listen(); base = server.resolvedUrls!.local[0];
 });
@@ -296,6 +303,52 @@ test('a file known for a recording shows Watch and what it can add, under that r
 	await mine.locator('[data-row="t3"]').click();
 	expect(await page.evaluate(() => { const m = (window as any).picked.making; return [m.no, m.spoken, m.file === (window as any).picked.file]; })).toEqual([42, { track: 3 }, true]);
 	expect(await page.evaluate(() => location.pathname)).toBe('/get');
+});
+test('a matched recording exports each translation from its version’s row, and all of them zipped, each from its newest version', async ({ page }) => {
+	await withCopy(page, { rows: [known(43, 2)], audio: [FRA] });
+	// Every version opens as this learnsub, its translations those listed for recording 43: German subtitles, an English gloss.
+	const timings = JSON.parse(readFileSync('../tests/fixtures/learnsub-v3.json', 'utf8'));
+	timings.translations[0].language = 'de';
+	// The save dialog is the browser's: this keeps what would have been written, by name.
+	await page.addInitScript((timings) => {
+		const w = window as any;
+		w.exportTimings = timings;
+		w.saved = [];
+		w.showSaveFilePicker = async (o: { suggestedName: string }) => ({ createWritable: async () => {
+			const chunks: number[] = [], done = () => w.saved.push({ name: o.suggestedName, bytes: chunks });
+			const stream = new WritableStream({ write: (c: Uint8Array) => { chunks.push(...c); }, close: done });
+			return Object.assign(stream, { write: async (b: Blob) => { chunks.push(...new Uint8Array(await b.arrayBuffer())); }, close: async () => done() });
+		} });
+	}, timings);
+	const saved = () => page.evaluate(() => (window as any).saved as { name: string; bytes: number[] }[]);
+	const opens = () => page.evaluate(() => (window as any).exportOpens?.map((o: { entry: string; file: string; sourceId: string }) => [o.entry, o.file, o.sourceId]));
+	await page.goto(`${base}library/episode-1`);
+	const menus = page.locator('tr[data-entry="43"] .downloads > summary'), menu = page.locator('tr[data-entry="43"] .downloads[open]');
+	await expect(page.locator('table.recordings .downloads')).toHaveCount(0); // nothing to open them with yet
+	await dropCopy(page, 'Moon (2009).mkv');
+	await expect(menus).toHaveCount(2); // a version each, only on the recording the file fits
+	await expect(page.locator('tr[data-entry="42"] .downloads')).toHaveCount(0);
+	expect(await opens()).toBeUndefined(); // nothing opened till it's wanted
+	// All of them: both languages are in both versions, so the newer has them all, and only it is opened.
+	await yours(page, 43).getByRole('button', { name: 'All translations (.ass)' }).click();
+	await expect.poll(async () => (await saved()).map((f) => f.name)).toEqual(['Moon (2009).learnsubs.zip']);
+	expect(await opens()).toEqual([['entry-2', 'Moon (2009).mkv', 'source-3']]);
+	const zip = unzipSync(new Uint8Array((await saved())[0].bytes)), texts = Object.fromEntries(Object.entries(zip).map(([name, b]) => [name, strFromU8(b)]));
+	expect(Object.keys(texts)).toEqual(['Moon (2009).gloss.en.ass', 'Moon (2009).learnsub.de.ass']);
+	expect(Object.values(texts).every((text) => text.startsWith('[Script Info]'))).toBe(true);
+	expect((await saved())[0].bytes.length).toBeLessThan(Object.values(texts).join('').length / 2); // compressed
+	// One from a version's menu: its translations, and nothing for all of them.
+	await menus.nth(1).click();
+	await shots(page, 'title-export');
+	await expect(menu.getByRole('button')).toHaveText(['German', 'English gloss']);
+	await menu.getByRole('button', { name: 'English gloss', exact: true }).click();
+	await expect.poll(async () => (await saved()).length).toBe(2);
+	expect((await saved())[1].name).toBe('Moon (2009).gloss.en.ass');
+	expect(Buffer.from((await saved())[1].bytes).toString('utf8')).toBe(texts['Moon (2009).gloss.en.ass']); // as it was zipped
+	expect((await opens()).length).toBe(1); // that version opened once
+	await menus.nth(0).click(); // the older version opens on its own
+	await expect.poll(async () => (await opens()).map((o: string[]) => o[2])).toEqual(['source-3', 'source-2']);
+	expect(pageErrors).toEqual([]);
 });
 test('a recording the file can add nothing to offers Watch and the plain button, which carries only the recording', async ({ page }) => {
 	await withCopy(page, { rows: [known(43, 2)], audio: [FRA] });

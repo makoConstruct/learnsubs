@@ -111,6 +111,7 @@
 	"make.get.matchedEntry": "Matched entry",
 	"make.get.wordsTimed": "Words timed",
 	"make.get.watch": "Watch it",
+	"make.get.goToEntry": "Go to entry",
 	"make.get.checkFile": "Check this file before using the series",
 	"make.get.useSeriesAnyway": "Use this series anyway",
 	"make.get.seriesRead": "Video and audio read. The series is the one you chose in the archive; the filename supplies episode numbering. Check the details before creating.",

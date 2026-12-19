@@ -7,22 +7,18 @@
 	import type { Id } from '../../../../convex/_generated/dataModel';
 	import DropZone from '#lib/DropZone.svelte';
 	import Stages from '#lib/Stages.svelte';
-	import { learnsubAss } from '#lib/render/build.ts';
-	import { DEFAULT_THEME } from '#lib/render/learnsub.ts';
-	import DownloadMenu from '#lib/DownloadMenu.svelte';
+	import LearnsubExport from '#lib/LearnsubExport.svelte';
 	import type { Timings } from '#lib/render/timings.ts';
-	import { defaultTranslation, hasTranslation } from '#lib/learnsub/versions.ts';
-	import { languageName, readingAids as aidsOf, readingTheme } from '#lib/languages.ts';
-	import { nativeLanguage, readerRegion, scriptsRead, spokenScriptsRead } from '#lib/native-language.svelte.ts';
+	import { languageName } from '#lib/languages.ts';
 	import { familyAccess, openLayers } from '#lib/learnsub/open-entry.ts';
 	import { chosenAt, rememberSource } from '#lib/learnsub/source-choice.ts';
 	import { fileKey, fingerprint } from '#lib/fingerprint.ts';
 	import { entryNo } from '#lib/format.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import { errorText } from '#lib/errors.ts';
-	import { picked, readingsFor } from '#lib/picked.svelte.ts';
-	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, saveAll, saveAs, VIDEO_TYPES } from '#lib/saveas.ts';
-	import { downloadName, failure, jobKickerTail, skippedReason, translationTags } from '#lib/job-labels.ts';
+	import { picked } from '#lib/picked.svelte.ts';
+	import { openVideo, recallJobVideo, recallKey, rememberJobVideo, rememberKey, VIDEO_TYPES } from '#lib/saveas.ts';
+	import { failure, jobKickerTail, skippedReason } from '#lib/job-labels.ts';
 	import OtherTitles from '#lib/library/OtherTitles.svelte';
 	import { titleHref } from '#lib/library/library.ts';
 	import ReportButton from '#lib/report/ReportButton.svelte';
@@ -64,8 +60,6 @@
 		recallJobVideo(id).then((h) => { if (id === jobId) video = h; });
 	});
 	let saveError = $state('');
-	const save = (url: string, name: string) =>
-		saveAs(url, name, video).then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name, reason: (e as Error).message })));
 
 	// The learnsub itself, made here as soon as the job is done. Its entry is sealed with the family key, which this
 	// browser kept when the job started, or which comes again from the video.
@@ -93,19 +87,6 @@
 				loadError = t('make.job.loadError', { reason: errorText(err) });
 			}
 		})();
-	});
-	let selection = $state(0);
-	const region = $derived(readerRegion());
-	$effect(() => { if (timings) selection = defaultTranslation(timings, nativeLanguage.code, undefined, region); });
-	const exportSelection = $derived(timings && !timings.translations[selection] ? defaultTranslation(timings, nativeLanguage.code, undefined, region) : selection);
-	// Reading aids are offered for any spoken language that has them; they start off for the viewer's own (readingsFor).
-	const readingAids = $derived(!!timings && !!aidsOf(timings.lang));
-	const exportTheme = $derived(timings && { ...DEFAULT_THEME, ...readingTheme(timings.lang, readingAids ? readingsFor(timings.lang, nativeLanguage.code) : null) });
-	const built = $derived(timings && exportTheme && hasTranslation(timings) ? learnsubAss(timings, exportTheme, exportSelection, scriptsRead(), spokenScriptsRead()) : null);
-	const tags = $derived(timings ? translationTags(timings.translations) : []);
-	const hasReadings = $derived.by(() => {
-		const read = timings?.translations[exportSelection]?.units.flatMap((u) => u.read ?? []) ?? [];
-		return { above: read.some((r) => r?.[0]), below: read.some((r) => r?.[1]) };
 	});
 
 	// A key missing from this browser is read from the video when it's still open to us: the one kept for this job, else
@@ -147,15 +128,6 @@
 		}
 	}
 
-	function saveLearnsub() {
-		const url = URL.createObjectURL(new Blob([built!.ass], { type: 'text/x-ssa' }));
-		save(url, downloadName(video?.name ?? null, j!.title, tags[exportSelection])).finally(() => URL.revokeObjectURL(url));
-	}
-	function saveAllLearnsubs() {
-		const tm = timings!, th = exportTheme!;
-		saveAll(() => tm.translations.map((_, i) => ({ name: downloadName(video?.name ?? null, j!.title, tags[i]), text: learnsubAss(tm, th, i, scriptsRead(), spokenScriptsRead()).ass })), video)
-			.then(() => (saveError = ''), (e) => (saveError = t('make.job.saveError', { name: downloadName(video?.name ?? null, j!.title), reason: (e as Error).message })));
-	}
 	// Problem reports: the server adds the job's log and its kept subtitles (convex/reports.ts).
 	$effect(() => { if (j) record('note', `job: ${j.status}`); });
 	watchErrors('job', () => [j?.error, loadError, saveError]);
@@ -164,7 +136,7 @@
 		entryNo: entry.data?.no,
 		data: { status: j.status, error: j.error, errorCode: j.errorCode, stages: j.stages.map(({ id, state, done, total }) => ({ id, state, done, total })),
 			lang: j.lang, target: j.target, audioTrack: j.audioTrack, hasKey: !!key, fileShown: !!fp,
-			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!built, loadError, saveError }
+			timings: timings ? { version: timings.version, translations: timings.translations.length } : null, ready: !!timings, loadError, saveError }
 	} : undefined);
 	const skipped = $derived(skippedReason(j?.skippedCode));
 	const stamp = (t: number) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -209,14 +181,7 @@
 	{#if j.status === 'done'}
 		<div class="actions">
 			{#if entry.data}<a class="btn" href={`/watch?entry=${entry.data.no}`} onclick={() => { if (j.sourceId && layers.data && layers.data.sources.length > 1) rememberSource(j.entryId!, j.sourceId, chosenAt(layers.data.sources)); }}>{t('make.job.watch')}</a>{/if}
-			<DownloadMenu subtitles={built ? saveLearnsub : undefined} all={built && timings!.translations.length > 1 ? saveAllLearnsubs : undefined}
-				readingsLang={readingAids ? timings!.lang : ''} {hasReadings}>
-				{#snippet exportOptions()}
-					{#if timings && timings.translations.length > 1}
-						<label>{t('make.job.translation')} <select bind:value={selection}>{#each timings.translations as x, i (i)}<option value={i}>{t('translation.label', { language: languageName(x.language, x.region), kind: x.kind })}</option>{/each}</select></label>
-					{/if}
-				{/snippet}
-			</DownloadMenu>
+			<LearnsubExport {timings} {video} title={j.title} bind:saveError />
 		</div>
 		{#if reading}
 			<p class="status measure" role="status" aria-label={t('make.job.loading')}><span class="seg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></p>

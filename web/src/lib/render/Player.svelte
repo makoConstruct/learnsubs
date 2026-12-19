@@ -42,8 +42,8 @@
 	import { sideScript, signsScript } from './han-script';
 	import LatinScript from '../LatinScript.svelte';
 	import HanScript from '../HanScript.svelte';
-	import { downloadName, translationTags } from '../job-labels';
-	import { saveAll, saveAs } from '../saveas';
+	import { downloadName, translationTags, zipName } from '../job-labels';
+	import { saveAs, saveZip } from '../saveas';
 	import Subtitles from './Subtitles.svelte';
 	import Signs from './Signs.svelte';
 	import PlayerIcon from './PlayerIcon.svelte';
@@ -668,14 +668,14 @@
 			.then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })))
 			.finally(() => URL.revokeObjectURL(u));
 	}
-	/** Each translation as saveSubs makes the selected one. */
+	/** Each translation as saveSubs makes the selected one, zipped. */
 	function saveAllSubs() {
 		const l = learnsub!;
-		saveAll(() => l.translations.map((x, i) => {
+		saveZip(async () => l.translations.map((x, i) => {
 			const units = inScript(x.units, read, readSpoken);
 			const scripts = { src: sideScript(units, 'src_words', lang, l.sourceScript, readSpoken), tr: sideScript(units, 'tr_words', x.language, x.script, read) };
 			return { name: downloadName(file?.name ?? null, name, tags[i]), text: toAss(plan(units, th, x.language), th, lang, safeOffset, x.language, scripts) };
-		}), handle).then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })));
+		}), zipName(file?.name ?? null, name), handle).then(() => (saveError = ''), (e) => (saveError = t('watch.player.cantSaveSubs', { reason: errorText(e) })));
 	}
 </script>
 

@@ -1015,7 +1015,6 @@ test.describe('a found file whose subtitles would make a better version', () => 
  };
  const notice = (page: Page) => page.getByText('This learnsub was produced from audio transcription, which can be inaccurate. There are Japanese subtitles present, which we could use to make a better learnsub.');
  const makeFromSubtitles = (page: Page) => page.getByRole('button', { name: 'Make a version from the subtitles' });
- const matched = (page: Page) => page.locator('dt:has-text("Matched entry") + dd');
  const spokenSubtitles = (page: Page) => page.getByRole('combobox', { name: 'Japanese subtitles', exact: true });
  const form = (page: Page) => page.locator('form').getByRole('button', { name: 'Make the learnsub' });
  const makeAnother = (page: Page) => page.getByRole('button', { name: 'Make another version' });
@@ -1029,14 +1028,14 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await arrive(page);
   await expect(notice(page)).toBeVisible();
   await expect(page.locator('.better-version [data-level]')).toHaveAttribute('data-level', '3');
-  await expect(matched(page).locator('.version')).toHaveText(['Transcribed Oct 2, 2026']);
-  await expect(matched(page).locator('.version [data-level]')).toHaveAttribute('data-level', '2');
   // Above the buttons that were there, all still there.
   const above = await page.evaluate(() => { const box = document.querySelector('.better-version')!, watch = [...document.querySelectorAll('a')].find((a) => a.textContent?.includes('Watch it'))!;
    return !!(box.compareDocumentPosition(watch) & Node.DOCUMENT_POSITION_FOLLOWING); });
   expect(above).toBe(true);
   await expect(page.getByRole('link', { name: 'Watch it' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Choose another file' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to entry' })).toHaveAttribute('href', '/entry/7'); // a recording with no title yet has only its entry's page
+  await expect(page.getByRole('button', { name: 'Choose another file' })).toHaveCount(0);
+  await expect(page.locator('dt', { hasText: 'Matched entry' })).toHaveCount(0);
   // The notice's sentence heads the rows, and the track's row is its button, the one filled: Watch it is drawn as the
   // others are, and Make another version, which opens the same form, is left out.
   await expect(makeFromSubtitles(page)).toHaveCount(0);
@@ -1183,12 +1182,17 @@ test.describe('a found file whose subtitles would make a better version', () => 
   await expect(form(page)).toHaveCount(0);
   expect(await carried(page)).toBeNull();
   await page.evaluate(() => { (window as any).fileRows = [{ entry: { _id: 'entry-8', no: 8, title: 'Film', words: 1000, lang: 'ja' }, audioTrack: 1 }]; });
-  await page.getByRole('button', { name: 'Choose another file' }).click();
+  await page.evaluate(() => Object.assign((window as any).picked, { file: null, handle: null, fp: null })); // the file put down, for another to be chosen
   await page.locator('input[type=file]').first().setInputFiles({ name: 'Other.2002.mkv', mimeType: 'video/x-matroska', buffer: Buffer.from('another film') });
   await expect(page.getByRole('heading', { name: 'Found in the archive' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Watch it' })).toHaveAttribute('href', '/watch?entry=8');
   await page.waitForTimeout(150);
   await expect(form(page)).toHaveCount(0); // the earlier choice was for a file that never reached that recording
+ });
+
+ test('Go to entry leads to the recording on its title\'s page', async ({ page }) => {
+  await arrive(page, { entry: { workId: 'film-1' } });
+  await expect(page.getByRole('link', { name: 'Go to entry' })).toHaveAttribute('href', '/library/film-1#entry-7');
  });
 
  test('supplied subtitles that don\'t fit leave a file to be offered, and no track', async ({ page }) => {
@@ -1219,7 +1223,6 @@ test.describe('a found file whose subtitles would make a better version', () => 
 
  test('a family that already has a version from supplied subtitles shows no notice', async ({ page }) => {
   await arrive(page, { sources: [TRANSCRIPT, SUPPLIED] });
-  await expect(matched(page).locator('.version')).toHaveText(['Transcribed Oct 2, 2026', 'Supplied subtitles Oct 20, 2026']);
   await expect(notice(page)).toHaveCount(0);
   await expect(makeFromSubtitles(page)).toHaveCount(0);
   await expect(page.locator('.version-rows')).toHaveCount(0); // nothing this file could add would be better
@@ -1229,11 +1232,9 @@ test.describe('a found file whose subtitles would make a better version', () => 
 
  test('a file with no track a new version would be made from, or whose tracks can\'t be read, shows none, and no error', async ({ page }) => {
   await arrive(page, { tracks: [{ ...JAPANESE, name: 'Signs', isForced: true }] });
-  await expect(matched(page).locator('.version')).toHaveCount(1);
   await expect(notice(page)).toHaveCount(0);
   await expect(makeAnother(page)).toBeVisible();
   await arrive(page, { unreadable: true });
-  await expect(matched(page).locator('.version')).toHaveCount(1);
   await expect(notice(page)).toHaveCount(0);
   await expect(makeAnother(page)).toBeVisible();
   await expect(page.locator('.error, [role=alert]')).toHaveCount(0);

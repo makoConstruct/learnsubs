@@ -206,7 +206,7 @@ test('exports ASS with the active file correction', async ({ page }) => {
 	await page.locator('.downloads > summary').click();
 	await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)', exact: true }).click();
 	const download = await pending;
-	expect(download.suggestedFilename()).toBe('copy.ass');
+	expect(download.suggestedFilename()).toBe('copy.learnsub.en.ass');
 	const ass = readFileSync((await download.path())!, 'utf8');
 	expect(ass).toContain('Dialogue: 0,0:00:01.00,0:00:04.00,');
 	expect(ass).toContain('\\t(920,1000,');
@@ -239,7 +239,7 @@ test('completed jobs offer watch first and export readings only through the down
 	const assPending = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Subtitles for VLC/mpv (.ass)' }).click();
 	const assDownload = await assPending;
-	expect(assDownload.suggestedFilename()).toBe('episode.ass');
+	expect(assDownload.suggestedFilename()).toBe('episode.learnsub.en.ass');
 	expect(readFileSync((await assDownload.path())!, 'utf8')).toContain('kana');
 });
 
