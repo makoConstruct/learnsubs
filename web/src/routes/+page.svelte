@@ -49,7 +49,7 @@
 	<section class="recent">
 		<h3><a href="/recent">{t('site.home.recent')}</a></h3>
 		<div class="band"><ul>{#each recent.data as entry (entry._id)}
-			<li><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span><a href="/entry/{entry.no}" dir="auto">{#if entry.localized}<bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span>{/if}{entry.title}</a></li>
+			<li><span class="when"><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span></span><a href="/entry/{entry.no}" dir="auto">{#if entry.localized}<span class="when"><bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span></span>{/if}{entry.title}</a></li>{' '}
 		{/each}</ul></div>
 	</section>
 {/if}
@@ -79,17 +79,21 @@
 	h2.later{margin-top:40px}
 	/* The same distance above the footer's line, which brings 10px of its own; padding, since the page's last margin is zeroed. */
 	p.last{padding-bottom:44px}
-	/* Three lines at most: an entry that would start a fourth is hidden whole. */
+	/* Three lines at most, justified: an entry may break across lines, and what runs past the third is cut off. */
 	.recent{margin-bottom:40px;font-size:13px;line-height:20px}
 	/* The list edge to edge in the header's colour: out of the column by half of what the page (body, a container) has beyond it. */
 	.recent .band{margin-inline:calc(50% - 50cqw);padding:14px 16px;background:var(--head-bg)}
 	.recent h3{justify-content:flex-end;color:var(--dim);font:500 13px/20px var(--sans);letter-spacing:normal;margin-bottom:4px}
 	.recent h3 a{color:inherit}
-	.recent ul{display:flex;flex-wrap:wrap;gap:0 18px;max-height:60px;overflow:hidden;margin:0;padding:0;list-style:none}
-	.recent li{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+	.recent ul{text-align:justify;text-justify:inter-word;max-height:60px;overflow:hidden;margin:0;padding:0;list-style:none}
+	/* Too narrow for justifying, where a line holds one entry and its spaces would gape: flush with the heading instead. */
+	@media (max-width:640px){.recent ul{text-align:end}}
+	.recent li{display:inline;margin-inline-end:18px}
+	/* The date and the translated title each stay with their disc, so no line starts with one. */
+	.recent .when{white-space:nowrap}
 	.recent a{color:var(--ink);text-decoration:none}
 	.recent a:hover{text-decoration:underline}
-	.recent li > .dim{font-size:12px}
+	.recent li > .when > .dim{font-size:12px}
 	/* A disc as wide as the site's lines; its text is for copying and screen readers. */
 	.recent .sep{display:inline-block;width:var(--line);height:var(--line);border-radius:50%;vertical-align:middle;background:var(--sep);margin-inline:6px;font-size:0;overflow:hidden}
 </style>
