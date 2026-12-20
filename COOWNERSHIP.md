@@ -19,7 +19,7 @@ The Work is owned by the following Shareholders, identifiable in association wit
 | mako yass | 120 | 50% |
 | jmz | 120 | 50% |
 
-Signatures: { mako }
+Signatures: { mako, jmz }
 
 ### Proposals and voting
 
