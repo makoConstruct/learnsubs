@@ -1,6 +1,6 @@
 ## Summary (non-binding)
 
-Learnsubs is co-owned. Ownership is measured in shares that are supposed to be roughly proportional to the importance of the shareholder's contribution to the project. Anyone may use it under the PolyForm Noncommercial License 1.0.0 (see [LICENSE.txt](LICENSE.txt)). Any other license, including a commercial one, or any change to the public license, needs approval from at least 75% of non-abstaining votes.
+Learnsubs is co-owned. Ownership is measured in shares that are supposed to be roughly proportional to the importance of the shareholder's contribution to the project. Anyone may use it under the PolyForm Noncommercial License 1.0.0 (see [LICENSE.txt](LICENSE.txt)). The co-owners can issue new licenses for, eg, commercial projects who they like. This requires approval from at least 75% of non-abstaining co-ownership shares. Decisions take no longer than one week to be made.
 
 ---
 
