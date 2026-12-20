@@ -91,6 +91,6 @@
 	{@render children()}
 </main>
 
-{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap"><span>{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}{' · '}<a href="https://github.com/makoConstruct/learnsubs">{t('footer.code')}</a></span>{#if page.url.pathname === '/'}<span><a href="/ai">{t('footer.ai')}</a>{' · '}<a href="/terms">{t('footer.terms')}</a></span>{/if}</div></footer>{/if}
+{#if page.url.pathname !== '/listings'}<footer class="site-foot"><div class="wrap"><span>{tAround('footer.from', 'link')[0]}<a href="https://dreamshrine.org">dreamshrine</a>{tAround('footer.from', 'link')[1]}{#if reporting}{' · '}<button class="linkbtn" type="button" onclick={() => openReport()}>{t('report.link')}</button>{/if}{' · '}<a href="https://github.com/makoConstruct/learnsubs">{t('footer.code')}</a></span>{#if page.url.pathname === '/'}<span><a href="/ai">{t('footer.ai')}</a>{' · '}<a href="/terms">{t('footer.terms')}</a>{' · '}<a href="/credits">{t('footer.credits')}</a></span>{/if}</div></footer>{/if}
 {#if reporting}<ReportDialog />{/if}
 {#if Tweaks}<Tweaks />{/if}

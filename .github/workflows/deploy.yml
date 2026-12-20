@@ -51,6 +51,7 @@ jobs:
             changed:
               - '.github/workflows/deploy.yml'
               - 'deploy'
+              - 'ATTRIBUTIONS.md'  # drawn by the site's /credits page
               - 'web/src/**'
               - 'web/convex/**'
               - 'web/scripts/**'
