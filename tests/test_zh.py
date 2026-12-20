@@ -181,6 +181,128 @@ class PolyphonesTest(unittest.TestCase):
                 self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
 
 
+class WrittenPolyphonesTest(unittest.TestCase):
+    """More polyphones read from their neighbours, from sentences written to try the rules (not lines of a film),
+    after the rules of hanzi-tools' pinyinify: 得 at a line's start and after a time or a noun, 地 after a verb, 还 a
+    person, 长 a length, and 行 只 重 弹 系 觉. Each with the sentences that must stay as they were."""
+
+    def check(self, cases):
+        for text, core, above in cases:
+            with self.subTest(text=text, core=core):
+                self.assertIn(above, read(text)[core])
+
+    def test_dei_at_the_start_and_after_a_time_or_a_noun(self):
+        self.check([
+            ("得走了", "得", "děi"),  # Have to go.
+            ("嗯，得快点", "得", "děi"),  # Mm, have to hurry.
+            ("你现在得把门打开", "得", "děi"),  # You have to open the door now.
+            ("明天得早起", "得", "děi"),  # Have to get up early tomorrow.
+            ("以后得小心点", "得", "děi"),  # Have to be more careful from now on.
+            ("老师得去开会", "得", "děi"),  # The teacher has to go to a meeting.
+            ("钱得省着花", "得", "děi"),  # Money has to be spent sparingly.
+            ("真的得走了", "得", "děi"),  # I really have to go.
+        ])
+
+    def test_de_got_a_name_and_the_complement_mark_stay(self):
+        self.check([
+            ("他得奖了", "得奖", "déjiǎng"),  # He won a prize.
+            ("我得分了", "得分", "défēn"),  # I scored.
+            ("得冠军了", "得", "dé"),  # Won the title.
+            ("彼得来了", "彼得", "bǐdé"),  # Peter's here.
+            ("你得 去", "得", "dé"),  # a space may end a sentence: nothing after it tells
+            ("安静得可怕", "得", "de"),  # frighteningly quiet (jieba calls 安静 a name)
+            ("高兴得跳起来", "得", "de"),  # so happy he jumped
+            ("慢慢得走", "得", "de"),  # walk slowly, 得 written for 地
+        ])
+
+    def test_de_the_adverb_mark_after_a_verb_or_a_mistagged_adjective(self):
+        self.check([
+            ("拼命地跑", "地", "de"),  # run for your life
+            ("小心地走", "地", "de"),  # walk carefully
+            ("安静地坐着", "地", "de"),  # sitting quietly
+            ("高兴地说", "地说", "deshuō"),  # said happily
+            ("这块地是我的", "地", "dì"),  # This land is mine.
+            ("我不会卖那块地的", "地", "dì"),  # I won't sell that land.
+        ])
+
+    def test_huan_back_to_a_person(self):
+        self.check([
+            ("我明天还你钱", "还", "huán"),  # I'll pay you back tomorrow.
+            ("你得还我的东西", "还", "huán"),  # You have to give my things back.
+            ("把我小孩还来", "还来", "huánlái"),  # Give me back my child.
+            ("把钱还了", "还", "huán"),  # Pay the money back.
+            ("他还他妈的不信", "还", "hái"),  # He still doesn't damn well believe it.
+            ("把门关上还不行吗", "还", "hái"),  # Isn't closing the door enough?
+            ("把他叫来还来得及", "还", "hái"),  # There's still time to call him over.
+            ("你怎么还这么说", "还", "hái"),  # How can you still say that?
+        ])
+        # Will he still give the money back to the lawyer?
+        self.assertEqual(read("他还会把钱还律师吗")["还"], ["hái", "huán"])
+
+    def test_chang_lasting_and_measured(self):
+        self.check([
+            ("时间长了就好了", "长", "cháng"),  # It'll be fine after a while.
+            ("这根绳子有三米长", "三米长", "sānmǐcháng"),  # This rope is three metres long.
+            ("这条河有两公里长", "长", "cháng"),  # This river is two kilometres long.
+            ("玉米长得很好", "长得", "zhǎngde"),  # The corn is growing well.
+            ("她长着一张圆脸", "长", "zhǎng"),  # She has a round face.
+        ])
+
+    def test_hang_counted_lines(self):
+        self.check([
+            ("几行代码？两行代码。", "几行", "jǐháng"),  # How many lines of code? Two lines of code.
+            ("几行代码？两行代码。", "两行", "liǎngháng"),
+            ("他写了三行字", "三行", "sānháng"),  # He wrote three lines.
+            ("第三行写错了", "第三行", "dìsānháng"),  # The third line is wrong.
+            ("星期三行吗", "行", "xíng"),  # Is Wednesday all right?
+            ("五十行不行", "行不行", "xíngbùxíng"),  # Will fifty do?
+            ("五行缺水", "五行", "wǔxíng"),  # lacking water among the five elements
+            ("一行人", "一行", "yīxíng"),  # the party of them
+        ])
+
+    def test_zhi_the_measure_word(self):
+        self.check([
+            ("两只老虎", "两只", "liǎngzhī"),  # two tigers
+            ("这只猫是我的", "只", "zhī"),  # This cat is mine.
+            ("3只猫", "只", "zhī"),  # 3 cats
+            ("那只手", "只手", "zhīshǒu"),  # that hand
+            ("这只是开始", "只是", "zhǐshì"),  # This is only the beginning.
+            ("这只会让他更生气", "只会", "zhǐhuì"),  # This will only make him angrier.
+            ("星期三只上半天", "只", "zhǐ"),  # Only a half day on Wednesday.
+        ])
+
+    def test_chong_again_tan_played_ji_tied_jiao_slept(self):
+        self.check([
+            ("重做一次", "重做", "chóngzuò"),  # Do it again.
+            ("你再重说一遍", "重说", "chóngshuō"),  # Say it again.
+            ("这个太重了", "太重", "tàizhòng"),  # This is too heavy.
+            ("这个箱子很重", "重", "zhòng"),  # This case is heavy.
+            ("重打五十大板", "重打", "zhòngdǎ"),  # fifty heavy strokes
+            ("弹着吉他的男人", "弹着", "tánzhe"),  # the man playing the guitar
+            ("弹得真好", "弹得", "tánde"),  # played really well
+            ("我不会弹", "弹", "tán"),  # I can't play.
+            ("子弹打中了他", "子弹", "zǐdàn"),  # The bullet hit him.
+            ("弹药用完了", "弹药", "dànyào"),  # Out of ammunition.
+            ("系着领带的男人", "系着", "jìzhe"),  # the man wearing a tie
+            ("系上安全带", "系", "jì"),  # Fasten your seat belt.
+            ("把衣服从后面系上", "系", "jì"),  # Tie it at the back.
+            ("他是中文系的", "中文系", "zhōngwénxì"),  # He's in the Chinese department.
+            ("我们系好多人", "系", "xì"),  # lots of people in our department
+            ("系主任带我们去", "系主任", "xìzhǔrèn"),  # The head of department is taking us.
+            ("我睡了一个好觉", "好觉", "hǎojiào"),  # I slept well.
+            ("补个觉", "觉", "jiào"),  # catch up on sleep
+            ("有很好的感觉", "感觉", "gǎnjué"),  # have a good feeling
+            ("睡醒了才发觉", "发觉", "fājué"),  # only noticed after waking
+        ])
+
+    def test_the_aligner_keeps_its_letters(self):
+        for text, roman in (("你现在得把门打开", "nixianzaidebamendakai"), ("我明天还你钱", "womingtianhainiqian"),
+                            ("几行代码", "jixingdaima"), ("两只老虎", "liangzhilaohu"), ("重做一次", "zhongzuoyici"),
+                            ("弹着吉他的男人", "danzhejitadenanren"), ("补个觉", "bugejue")):
+            with self.subTest(text):
+                self.assertEqual("".join(w.roman for w in ZH.tokenize(text)), roman)
+
+
 class NeutralToneTest(unittest.TestCase):
     """A syllable the dictionary says is neutral is shown without a tone (CC-CEDICT, learnsubs/langs/zh_neutral.json),
     as are 东西 "thing" and 个 after a number; its letters (Word.roman) stay as they were."""

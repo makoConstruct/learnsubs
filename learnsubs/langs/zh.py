@@ -99,22 +99,55 @@ def _pinyin(text: str, style, after: str = "", errors="ignore") -> list[str]:
 _HAN = re.compile(r"[㐀-鿿]+")
 # Words pypinyin reads wrong, for the learner only (the aligner keeps pypinyin's letters): 冲着 aimed at (他们都是冲着你来的
 # "It's because of you!"), 自见 shows itself (书读百遍 其义自见 "a book read a hundred times reveals its meaning").
-_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"], "倒楣": ["dǎo", "méi"], "还款": ["huán", "kuǎn"]}
+_SAID_AS = {"冲着": ["chòng", "zhe"], "自见": ["zì", "xiàn"], "倒楣": ["dǎo", "méi"], "还款": ["huán", "kuǎn"],
+            "三行": ["sān", "háng"], "第三行": ["dì", "sān", "háng"]}
 # What comes before 得 "must" (děi): an adverb (就得等一等 "you must wait", 一定得问 "must ask") or who must (这得看情况
-# "that depends")
-_MODAL = set("就 还 也 都 总 非 可 又 先 一定 必须 肯定 还是 总是 迟早 早晚 务必".split())
-_SUBJECT = set("我 你 他 她 它 您 咱 俺 我们 你们 他们 她们 它们 咱们 大家 人家 自己 这 那".split())
+# "that depends", 钱得省着花 "money must be spent sparingly")
+_MODAL = set("就 还 也 都 总 非 可 又 先 才 更 全 一定 必须 肯定 还是 总是 迟早 早晚 务必 真的 可能 应该 看来 估计 恐怕 大概 "
+             "也许 当然 马上 至少 起码 现在 今天 明天 今晚 以后 今后 之后 下次 这次 到时候".split())
+_SUBJECT = set("我 你 他 她 它 您 咱 俺 谁 人 钱 事 话 我们 你们 他们 她们 它们 咱们 大家 人家 自己 这 那".split())
+# jieba's tags of a longer word that must, when a verb, an adverb or a preposition follows 得: a time, a noun, a
+# pronoun, a place (现在得走 "must go now", 老师得去开会 "the teacher has to go to a meeting"). Not an adverb's:
+# subtitles write 得 for 地 after one (慢慢得走), and not a name's (nr), which jieba also gives adjectives (安静得可怕
+# "frighteningly quiet")
+_MUST = ("t", "n", "r", "f", "s")
 # What 还 gives back (huán): 还书 return a book, 还钱 pay the money back; and adverbs 还 "still" (hái) doesn't follow:
 # 赶紧还回去 give it back quickly
 _GIVEN_BACK = set("书 钱 账 贷 贷款 债务 人情".split())
 _PROMPTLY = set("赶紧 赶快 尽快 按时 准时 及时 立刻 立即 快点".split())
+# Whom it is given back to (还你钱 pay you back; not 还他妈的 "still, damn it" or 还他一个人 "and him alone"), and what
+# follows 还 once 把 has named the thing (把钱还了, 把我小孩还来 "give my child back")
+_PEOPLE = set("我 你 他 她 它 您 我们 你们 他们 她们 咱们 人家 大家".split())
+_NOT_GIVEN = ("妈", "娘", "一个人", "是")
+_BACK = set("给 了 回 来 上 清 掉 完 回来 回去".split())
 # How long: 长 cháng after a degree word (很长 very long, 多长 how long), not zhǎng grow
 _DEGREE = set("很 太 真 好 挺 更 最 多 老 蛮 够 这么 那么 非常 特别 比较 有点 有点儿 越来越".split())
+# What is long: 时间长了 "after a while", 一样长 "as long"; and a measured length before it (三米长 "three metres long";
+# not 玉米长得很好 "the corn is growing well")
+_LASTING = {"时间", "日子", "一样"}
+_LENGTH = re.compile(r"[\d一二两三四五六七八九十百千万几半多]+(?:厘米|毫米|公里|英里|英尺|英寸|米|尺|寸|丈)$")
+_GROWN = set("着得出成大")
+# A count before 行 háng "line, row" (两行代码 "two lines of code", 第二行): not 一行 yīxíng "a party of", nor 五行 the
+# five elements; and what follows 行 xíng "all right" when it is a word of its own (星期三行吗 "is Wednesday all right?")
+_LINES = set("二两三四五六七八九十百千万几半每数0123456789")
+_ALL_RIGHT = set("吗吧不了啊呢嘛呀的")
+_WHICH = set("这那哪")  # before 只 zhī, the measure word of an animal or one of a pair: 这只猫, 那只手
+# Verbs done again after 重 chóng (重做 redo, 重说 say again), and what 重 zhòng "heavy" follows (太重, 这么重)
+_AGAIN = set("做来写拍考画发开入看说讲算排录走试测签练念唱跳填印洗换播数抽选")
+_HEAVY = set("很太好更最真挺么点常较别多")
+# 弹 tán play, flick, bounce: what follows it (弹着吉他 playing the guitar, 弹得真好, 弹奏, 弹跳) and what it follows
+# (不会弹 can't play); the bullet or bomb (dàn) ends a word or starts another (子弹, 弹道 trajectory, 弹着点 point of impact)
+_PLAYED = ("着", "了", "过", "得", "起", "出", "开", "回", "奏", "唱", "跳", "拨", "压", "指", "一", "个", "首", "曲", "吉他", "钢琴",
+           "琴")
+_PLAYS = set("会别能想爱学再乱")
+# 系 jì tie, fasten: what is tied, somewhere in its clause (系上安全带 "fasten your seat belt")
+_TIED = re.compile("鞋带|领带|腰带|皮带|安全带|丝带|带子|扣|绳|鞋|围裙|围巾|蝴蝶结")
 # Verbs 干 gān dry follows: 晒干 dry in the sun, 擦干 wipe dry (干 'do' is gàn)
 _DRY = set("晒擦吹拧吸烤榨喝抽弄晾烘")
 # jieba's tags of a word 地 makes an adverb of (偷偷地 secretly, 慌地, 黑灯瞎火地 in the dark): adjective, adverb, state
 # word, idiom
 _ADVERBIAL = ("a", "ad", "d", "z", "i")
+_READ = set("得地着为挨缝喽还长干行只重弹系觉")  # the polyphones _in_context has a rule for
 _AS = set("列立视称选评定改分誉封奉拜引化变转沦认结推尊传合划任命占")  # verbs 为 wéi "as" follows: 列为, 占为己有
 # Words after 还 that make it still (hái), not pay back (huán): 还清楚 still clear, 还完全 still completely
 _STILL = set("清楚 清醒 清白 清净 清晰 清新 清淡 清闲 清静 清凉 清爽 清早 清晨 完全 完美 完整 完成 完善 完蛋 完毕".split())
@@ -125,8 +158,18 @@ _ER = ("女儿", "婴儿", "孤儿", "幼儿", "胎儿", "健儿", "宠儿", "�
 
 @functools.cache
 def _tags() -> dict:
-    import jieba.posseg  # its dictionary's tags: loaded the first time a lone 地 is read
+    import jieba.posseg  # its dictionary's tags: loaded the first time a rule asks for one
     return jieba.posseg.dt.word_tag_tab
+
+
+def _tag(word: str) -> str:
+    """jieba's tag of `word`, "x" for a word it doesn't have."""
+    return _tags().get(word) or "x"
+
+
+def _listed(word: str) -> bool:
+    """Whether `word` is a word of jieba's dictionary, not a character alone or a word its HMM guessed."""
+    return len(word) > 1 and bool(_dictionary().get(word))
 
 
 def _alone(word: str) -> list[bool]:
@@ -135,18 +178,39 @@ def _alone(word: str) -> list[bool]:
     return [len(piece) == 1 for piece in _seg.cut(word) for _ in piece]
 
 
-def _in_context(c: str, before: str, after: str, line_before: str) -> str | None:
-    """The reading of a polyphone `c` that pypinyin read alone, from its neighbours: `before` and `after`, the word
-    (or the part of its own word) just before and after it, "" across a mark or a space; `line_before`, all of the
-    line before it. None where the neighbours don't tell: pypinyin's commonest reading stays. Each from lines of
-    Link Click S01E01 and S01E02 (tests/test_zh.py)."""
+def _in_context(word: str, i: int, before: str, after: str, line_before: str, line_after: str) -> str | None:
+    """The reading of the polyphone at `i` of `word`, which pypinyin read alone, from its neighbours: the part of its
+    own word before and after it or, at the word's edge, the word `before` and `after` the word ("" across a mark or a
+    space); `line_before` and `line_after`, all of the line before and after the character. None where the
+    neighbours don't tell: pypinyin's commonest reading stays. The first rules are from lines of Link Click S01E01
+    and S01E02; those marked "written" from sentences written to try them, after the rules of hanzi-tools' pinyinify
+    (tests/test_zh.py)."""
+    c, first, last = word[i], not i, i == len(word) - 1
+    if c not in _READ:
+        return None
+    before, after = word[:i] or before, word[i + 1:] or after
+    clause_before = re.search(r"\w*$", line_before)[0]
     if c == "得":  # 做得可好了 de; 就得等一等 děi; 嫁了得了 and 得到 dé
-        if not before or not after or after[0] in "了到":
+        # written: a word of the dictionary's that starts with it (得奖 win a prize, 得分 score) or is a name (彼得)
+        if not after or after[0] in "了到" or _listed(word) and (first or _tag(word)[0] == "n"):
             return None
-        return "děi" if before in _MODAL or before in _SUBJECT else "de"
-    if c == "地":  # 偷偷地给你送过来 de; 地儿 dìr, 原地 (a phrase)
-        if before and after and after[0] != "儿" and (
-                _tags().get(before) in _ADVERBIAL or (len(before) > 1 and before[-1] == before[-2])):
+        if not before:  # written: 得走了 "have to go", 得快点 "must hurry"; 得冠军 "win the title" stays
+            return "děi" if len(word) == 1 and (_tag(after)[0] in "vdp" or after[0] == "等") else None
+        if before in _MODAL or before in _SUBJECT:
+            return "děi"
+        # written: 你现在得把门打开 "you have to open the door now", 老师得去开会; 会见得着 "will get to see" stays
+        if len(word) == 1 and len(before) > 1 and _tag(before) in _MUST and (
+                _tag(after)[0] in "vdp" or after[0] in "把等"):
+            return "děi"
+        return "de"
+    if c == "地" and before and after and after[0] != "儿":  # 偷偷地给你送过来 de; 地儿 dìr, 原地 (a phrase)
+        if _tags().get(before) in _ADVERBIAL or (len(before) > 1 and before[-1] == before[-2]):
+            return "de"
+        # written: before a verb, after a verb or one of the adjectives jieba calls a noun or a name (拼命地跑 "run for
+        # your life", 小心地走 "walk carefully", 安静地坐着 "sitting quietly"), and as jieba's guess glues it to the verb
+        # (高兴 地说 "said happily"); 这块地是我的 "this land is mine" stays
+        if first and not _listed(word) and len(before) > 1 and _tag(after)[0] in "vpd" and (
+                _tag(before)[0] in "avbl" or _tag(before) == "nr" or before[-1] == "心" or before == "一样"):
             return "de"
     if c == "着" and (after.startswith("急") or line_before.endswith("个正")):  # 着急 anxious, 抓个正着 red-handed
         return "zháo"
@@ -159,15 +223,47 @@ def _in_context(c: str, before: str, after: str, line_before: str) -> str | None
         return "féng"
     if c == "喽":  # 又来吸血喽 lou, the particle (喽啰 lóu is a phrase)
         return "lou"
-    if c == "还" and (after[:1] in ("清", "完") and after not in _STILL  # 还清欠的债, 没还完 pay off
-                      or after in _GIVEN_BACK or before in _PROMPTLY):
-        return "huán"
-    if c == "长" and before in _DEGREE:
+    if c == "还":
+        if (after[:1] in ("清", "完") and after not in _STILL  # 还清欠的债, 没还完 pay off
+                or after in _GIVEN_BACK or before in _PROMPTLY):
+            return "huán"
+        # written: 我明天还你钱 "I'll pay you back tomorrow", 把钱还律师 "give the money back to the lawyer"
+        if after in _PEOPLE and not line_after[len(after):].startswith(_NOT_GIVEN):
+            return "huán"
+        if "把" in clause_before and (after in _BACK or last and _tag(after)[0] == "n"):
+            return "huán"
+    # written, but for the degree words: 时间长了, 有三米长
+    if c == "长" and (before in _DEGREE or before in _LASTING
+                      or _LENGTH.search(line_before) and after[:1] not in _GROWN):
         return "cháng"
     if c == "干" and before[-1:] in _DRY and after[:1] not in ("什", "嘛", "吗", "啥"):  # not 喝 干什么 drink, why
         return "gān"
-    if c == "行" and re.search(r"[干做入进转][这那哪]$", line_before):  # 干这行 do this line of work; 这行 alone is "this works"
-        return "háng"
+    if c == "行":
+        if re.search(r"[干做入进转][这那哪]$", line_before):  # 干这行 do this line of work; 这行 alone is "this works"
+            return "háng"
+        # written: 几行代码 "how many lines of code", 第二行; 星期三行吗 and 五十行不行 "will fifty do" stay
+        if before[-1:] in _LINES and word != "五行" and (
+                not first or len(word) == 1 and after and after[0] not in _ALL_RIGHT):
+            return "háng"
+    # written: 两只老虎 "two tigers", 这只猫, 3只猫, and 那 只手 "that hand" as jieba cuts it; 这只是开始 "this is only the
+    # beginning" is a phrase
+    if c == "只" and (before[-1:] in _COUNT and not first
+                      or (before[-1:] in _COUNT or before[-1:] in _WHICH) and (
+                          last and _tag(after)[0] in "na" or first and len(word) == 2 and _tag(after) == "n")):
+        return "zhī"
+    if c == "重" and first and after[:1] in _AGAIN and before[-1:] not in _HEAVY:  # written: 重做一次 "do it again"
+        return "chóng"
+    # written: 弹着吉他, 不会弹
+    if c == "弹" and word != "弹着点" and (first and after.startswith(_PLAYED) or last and before[-1:] in _PLAYS):
+        return "tán"
+    # written: 系着领带 "wearing a tie", 把衣服从后面系上 "tie it at the back"; 中文系 the Chinese department stays
+    if c == "系" and first and not _listed(word) and (
+            after in ("着", "紧", "住", "牢") or _TIED.search(clause_before + re.match(r"\w*", line_after)[0])
+            or "把" in clause_before and after in ("上", "好", "了")):
+        return "jì"
+    # written: 睡了一个好觉 "slept well", 补个觉 "catch up on sleep"
+    if c == "觉" and last and not _listed(word) and re.search("[睡补]", clause_before):
+        return "jiào"
     return None
 
 
@@ -225,8 +321,7 @@ def _above(word: str, after: str, before: str, next_word: str, line_before: str,
     syllables = said or _pinyin(word, Style.TONE, after)
     if not said and _HAN.fullmatch(word) and len(syllables) == len(word):
         for i, alone in enumerate(_alone(word)):
-            if alone and (r := _in_context(word[i], word[:i] or before, word[i + 1:] or next_word,
-                                           line_before + word[:i])):
+            if alone and (r := _in_context(word, i, before, next_word, line_before + word[:i], word[i + 1:] + after)):
                 syllables[i] = r
         syllables = _neutral(word, syllables, before, after)
     if (len(syllables) > 1 and word.endswith("儿") and syllables[-1] in ("ér", "er")
