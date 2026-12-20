@@ -16,15 +16,11 @@ credited in [ATTRIBUTIONS.md](ATTRIBUTIONS.md), which the site shows at
 
 ## Contributing
 
-[CONTRIBUTOR AGREEMENT: have a lawyer check this section, or replace it with a link to a contributor license agreement
-that contributors sign.]
-
 By submitting a contribution to this repository (a pull request, a patch, or other code, data or text), you agree that:
 
 - you wrote it, or otherwise have the right to submit it under these terms;
-- [LICENSOR NAME] may use, copy, change and distribute it, and license it to others under any terms, including
-  commercial ones, as well as under the PolyForm Noncommercial License that the rest of the project is under;
-- you keep the copyright in it, and this grant can't be withdrawn.
+- [the co-owners](COOWNERSHIP.md) may use, copy, change and distribute it, and license it to others under any terms, including
+  commercial ones, as well as under the [LICENSE.txt](LICENSE.txt) that the rest of the project is under;
 
 ## navigating
 
