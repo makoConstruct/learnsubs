@@ -339,8 +339,6 @@
 	"site.home.producers": "Ni volas subteni vin, por ke viaj produktaĵoj havu la plej bonajn eblajn subtekstojn. Bonvolu {contact} por ekscii, kiel ni povas helpi enigi lernsubojn en vian laborfluon.",
 	"site.home.producersContact": "kontakti nin",
 	"site.home.hostingTitle": "Ni ne gastigas videojn nek subtekstojn",
-	"site.home.hosting": "La arkivo konservas {what} ĉifritajn por la filmo, el kiu ili estis faritaj. Por malfermi lernsubon, vi devas alporti vian propran kopion de la originala videodosiero.",
-	"site.home.hostingWhat": "tempigojn, pezojn kaj subtekstan tekston",
 	"site.ai.progress": "AI daŭre progresos kun la tempo. Merkatoj eble kraŝos, sed la teknologio restos kaj daŭre kreskos{note}. Estas pli malfacile malfari ĝin ol ŝanĝi ĝian direkton. Por ŝanĝi ĝian direkton, ni devas okupiĝi pri ĝi.",
 	"site.ai.progressNote": "Produktantoj de malfermaj modeloj daŭre montras, ke rezultoj proksimaj al la plej avancaj povas esti atingitaj sen rekta profitcelo.",
 	"site.ai.boycott": "Ni simpatias kun alvokoj al moratorio kontraŭ AI-sistemoj, kiuj anstataŭigas homojn anstataŭ helpi ilin ({examples}), kaj ni mem faris kelkajn tiajn alvokojn en la pasinteco, sed sen internacia moratorio ni ne kredas, ke komerca bojkoto proksimiĝus al ĝi: evidentiĝis, ke la nukleaj potencoj identigis AI kiel armee gravan teknologion, el kio sekvas, ke se komercaj esplorprojektoj pri AGI ĉesus, signifaj armeaj esplorprojektoj pri AGI aperus anstataŭ ili, kio farus la situacion multe pli danĝera ol ĝi nun estas{note}. Do Dream Shrine bojkotas {selectively}. Ni favoras tiun, kiu estas la plej respondeca aganto en ĉiu momento (nuntempe Anthropic). {index} ĝenerale proksime kongruas kun nia propra rangigo.",

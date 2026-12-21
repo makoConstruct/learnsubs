@@ -339,8 +339,6 @@
 	"site.home.producers": "Želimo vas podržati kako bi vaše produkcije imale najbolje moguće titlove. {contact} da saznate kako možemo pomoći pri integraciji learnsubova u vaš proizvodni proces.",
 	"site.home.producersContact": "Kontaktirajte nas",
 	"site.home.hostingTitle": "Ne hostamo videe ni titlove",
-	"site.home.hosting": "Arhiv čuva {what} u šifriranom obliku, za film iz kojeg potječu. Da biste otvorili learnsub, potrebna vam je vlastita kopija izvorne video datoteke.",
-	"site.home.hostingWhat": "vremenske oznake, težine i tekst titlova",
 	"site.ai.progress": "Umjetna inteligencija s vremenom će i dalje napredovati. Tržišta se mogu urušiti, ali tehnologija će ostati i nastaviti rasti{note}. Teže ju je ukinuti nego preusmjeriti. Da bismo je preusmjerili, moramo se njome baviti.",
 	"site.ai.progressNote": "Proizvođači otvorenih modela i dalje pokazuju da se rezultati bliski samom vrhu mogu postići i bez izravnog motiva zarade.",
 	"site.ai.boycott": "Naklonjeni smo pozivima na moratorij na sustave umjetne inteligencije koji zamjenjuju ljude umjesto da im pomažu ({examples}), a neke smo takve pozive u prošlosti i sami upućivali. Ipak, bez međunarodnog moratorija ne vjerujemo da bi mu se komercijalni bojkot ni približio: postalo je jasno da su nuklearne sile prepoznale umjetnu inteligenciju kao vojno važnu tehnologiju, što znači da bi, kad bi komercijalni istraživački projekti AGI-ja prestali, na njihovo mjesto došli značajni vojni istraživački projekti AGI-ja, zbog čega bi situacija bila daleko opasnija nego što je sada{note}. Zato Dream Shrine bojkotira {selectively}. Dajemo prednost onome tko je u danom trenutku najodgovorniji igrač (trenutačno Anthropic). {index} općenito se blisko podudara s našim vlastitim poretkom.",

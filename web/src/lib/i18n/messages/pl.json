@@ -339,8 +339,6 @@
 	"site.home.producers": "Chcemy was wspierać, aby wasze produkcje miały najlepsze możliwe napisy. {contact}, aby dowiedzieć się, jak możemy pomóc we włączeniu learnsubów do waszego procesu produkcji.",
 	"site.home.producersContact": "Skontaktujcie się z nami",
 	"site.home.hostingTitle": "Nie hostujemy filmów ani napisów",
-	"site.home.hosting": "Archiwum przechowuje {what} w formie zaszyfrowanej dla filmu, z którego zostały utworzone. Aby otworzyć learnsub, potrzebujesz własnej kopii oryginalnego pliku wideo.",
-	"site.home.hostingWhat": "czasowanie, wagi i tekst napisów",
 	"site.ai.progress": "AI będzie się nadal rozwijać. Rynki mogą się załamać, ale technologia pozostanie i będzie dalej rosnąć{note}. Trudniej ją wymazać, niż skierować na inny tor. Aby skierować ją na inny tor, musimy się w nią angażować.",
 	"site.ai.progressNote": "Twórcy otwartych modeli wciąż pokazują, że wyniki bliskie czołówki da się osiągnąć bez bezpośredniego motywu zysku.",
 	"site.ai.boycott": "Rozumiemy apele o moratorium na systemy AI, które zastępują ludzi, zamiast im pomagać ({examples}), i sami w przeszłości wystosowaliśmy niektóre z takich apeli, ale bez międzynarodowego moratorium nie wierzymy, by komercyjny bojkot mógł je choćby w przybliżeniu zastąpić: stało się jasne, że mocarstwa atomowe uznały AI za technologię istotną militarnie, z czego wynika, że gdyby komercyjne projekty badawcze nad AGI ustały, na ich miejsce pojawiłyby się duże wojskowe projekty badawcze nad AGI, przez co sytuacja byłaby znacznie groźniejsza niż obecnie{note}. Dlatego Dream Shrine bojkotuje {selectively}. Stawiamy na tego, kto w danym momencie działa najodpowiedzialniej (obecnie Anthropic). {index} na ogół ściśle pokrywa się z naszym własnym rankingiem.",

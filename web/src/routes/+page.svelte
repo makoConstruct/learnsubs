@@ -66,7 +66,7 @@
 		<p>{t('site.home.cost2')}</p>
 	</div>
 	<h2 class="later">{t('site.home.hostingTitle')}</h2>
-	<p>{tAround('site.home.hosting', 'what')[0]}<strong>{t('site.home.hostingWhat')}</strong>{tAround('site.home.hosting', 'what')[1]}</p>
+	<p>{t('site.home.hosting')}</p>
 	<h2 class="later">{t('site.home.producersTitle')}</h2>
 	<p class="last">{tAround('site.home.producers', 'contact')[0]}<a href="mailto:dreamshrinemedia@gmail.com">{t('site.home.producersContact')}</a>{tAround('site.home.producers', 'contact')[1]}</p>
 </div>

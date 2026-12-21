@@ -339,8 +339,6 @@
 	"site.home.producers": "我哋想支持你哋，等你哋嘅作品有最好嘅字幕。想知我哋點樣幫你哋將 learnsub 整合到製作流程，請{contact}。",
 	"site.home.producersContact": "聯絡我哋",
 	"site.home.hostingTitle": "我哋唔寄存影片或者字幕",
-	"site.home.hosting": "檔案庫只係保存{what}，並用整佢哋嗰套戲嚟加密。你要自己帶一份原本嘅影片檔案，先可以打開 learnsub。",
-	"site.home.hostingWhat": "時間軸、權重同字幕文字",
 	"site.ai.progress": "AI 會隨住時間不斷進步。市場可能會崩潰，但呢項技術會留低，並且繼續發展{note}。要消滅佢，比改變佢嘅方向更難。而要改變佢嘅方向，我哋就一定要參與其中。",
 	"site.ai.progressNote": "開放模型嘅開發者不斷證明，就算冇直接嘅盈利動機，都可以做出接近前沿水平嘅成果。",
 	"site.ai.boycott": "有人呼籲暫停嗰啲取代而唔係輔助人類嘅 AI 系統（{examples}），我哋對呢啲呼籲抱有同情，以前我哋自己都發出過其中一啲；但喺冇國際暫停令嘅情況下，我哋唔認為商業杯葛可以起到近似嘅作用：而家已經好清楚，各個核大國都已經認定 AI 係一項有軍事意義嘅技術，即係話如果商業 AGI 研究項目停止，就會有大規模嘅軍事 AGI 研究項目取而代之，令局勢比而家危險得多{note}。所以，Dream Shrine 係{selectively}杯葛。我哋喺任何時候都支持當時最負責任嘅一方（目前係 Anthropic）。{index}嘅排名一般都同我哋自己嘅排名好接近。",

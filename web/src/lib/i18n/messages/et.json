@@ -339,8 +339,6 @@
 	"site.home.producers": "Tahame teid toetada, et teie toodangul oleksid parimad võimalikud subtiitrid. {contact}, et teada saada, kuidas saame aidata learnsube teie töövoogu lõimida.",
 	"site.home.producersContact": "Võtke meiega ühendust",
 	"site.home.hostingTitle": "Me ei majuta videoid ega subtiitreid",
-	"site.home.hosting": "Arhiiv hoiab {what} krüpteeritult selle filmi jaoks, millest need tehti. Learnsubi avamiseks pead tooma oma koopia originaalvideofailist.",
-	"site.home.hostingWhat": "ajastused, kaalud ja subtiitrite tekst",
 	"site.ai.progress": "Tehisaru areneb aja jooksul edasi. Turud võivad kokku kukkuda, kuid tehnoloogia jääb alles ja kasvab edasi{note}. Seda on raskem olematuks teha kui ümber suunata. Et seda ümber suunata, peame sellega tegelema.",
 	"site.ai.progressNote": "Avatud mudelite tegijad on jätkuvalt näidanud, et tipptasemele lähedasi tulemusi on võimalik saavutada ilma otsese kasumimotiivita.",
 	"site.ai.boycott": "Suhtume mõistvalt üleskutsetesse kehtestada moratoorium tehisarusüsteemidele, mis inimesi abistamise asemel asendavad ({examples}), oleme ka ise varem selliseid üleskutseid teinud, kuid rahvusvahelise moratooriumi puudumisel ei usu me, et kaubanduslik boikott sellele lähedale jõuaks: on selgeks saanud, et tuumariigid on tunnistanud tehisaru sõjaliselt oluliseks tehnoloogiaks, mis tähendab, et kui kaubanduslikud AGI-uurimisprojektid lõpetataks, tekiksid nende asemele märkimisväärsed sõjalised AGI-uurimisprojektid, mis teeks olukorra palju ohtlikumaks, kui see praegu on{note}. Seega boikoteerib Dream Shrine {selectively}. Eelistame seda, kes on parajasti kõige vastutustundlikum tegija (praegu Anthropic). {index} ühtib üldjuhul tihedalt meie enda pingereaga.",

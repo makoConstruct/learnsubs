@@ -339,8 +339,6 @@
 	"site.home.producers": "Vēlamies jūs atbalstīt, lai jūsu darbiem būtu vislabākie iespējamie subtitri. {contact}, lai uzzinātu, kā varam palīdzēt integrēt learnsubus jūsu ražošanas procesā.",
 	"site.home.producersContact": "Sazinieties ar mums",
 	"site.home.hostingTitle": "Mēs nemitinām video un subtitrus",
-	"site.home.hosting": "Arhīvs glabā {what}, kas šifrēti filmai, no kuras tie izveidoti. Lai atvērtu learnsubu, jums jāatnes sava oriģinālā video faila kopija.",
-	"site.home.hostingWhat": "laika kodus, svarus un subtitru tekstu",
 	"site.ai.progress": "MI laika gaitā turpinās attīstīties. Tirgi var sabrukt, bet tehnoloģija paliks un turpinās augt{note}. To ir grūtāk izskaust nekā pārvirzīt. Lai to pārvirzītu, mums tajā jāiesaistās.",
 	"site.ai.progressNote": "Atvērto modeļu veidotāji joprojām pierāda, ka vadošajam līmenim tuvus rezultātus var sasniegt bez tieša peļņas motīva.",
 	"site.ai.boycott": "Mums ir simpātijas pret aicinājumiem noteikt moratoriju MI sistēmām, kas cilvēkus aizstāj, nevis viņiem palīdz ({examples}), paši pagātnē esam izteikuši dažus šādus aicinājumus, taču bez starptautiska moratorija mēs neticam, ka komerciāls boikots tam kaut aptuveni līdzinātos: ir kļuvis skaidrs, ka kodolvalstis MI ir atzinušas par militāri nozīmīgu tehnoloģiju, kas nozīmē, ka, ja komerciālie AGI pētniecības projekti tiktu pārtraukti, to vietā rastos nozīmīgi militāri AGI pētniecības projekti, un tas padarītu situāciju daudz bīstamāku, nekā tā ir pašlaik{note}. Tāpēc Dream Shrine boikotē {selectively}. Mēs dodam priekšroku tam, kurš konkrētajā brīdī ir atbildīgākais spēlētājs (pašlaik Anthropic). {index} parasti cieši sakrīt ar mūsu pašu vērtējumu.",

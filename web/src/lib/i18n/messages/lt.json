@@ -339,8 +339,6 @@
 	"site.home.producers": "Norime jus palaikyti, kad jūsų kūriniai turėtų geriausius įmanomus subtitrus. {contact} ir sužinokite, kaip galime padėti integruoti learnsubus į jūsų gamybos procesą.",
 	"site.home.producersContact": "Susisiekite su mumis",
 	"site.home.hostingTitle": "Netalpiname vaizdo įrašų ir subtitrų",
-	"site.home.hosting": "Archyvas saugo {what}, užšifruotus filmui, iš kurio jie sukurti. Norėdami atidaryti learnsubą, turite atsinešti savo originalaus vaizdo failo kopiją.",
-	"site.home.hostingWhat": "laiko žymes, svorius ir subtitrų tekstą",
 	"site.ai.progress": "DI laikui bėgant toliau tobulės. Rinkos gali žlugti, bet technologija išliks ir toliau augs{note}. Ją sunkiau panaikinti nei nukreipti kita linkme. Kad ją nukreiptume, turime joje dalyvauti.",
 	"site.ai.progressNote": "Atvirųjų modelių kūrėjai ir toliau įrodo, kad beveik pažangiausius rezultatus galima pasiekti neturint tiesioginio pelno motyvo.",
 	"site.ai.boycott": "Mums simpatiški raginimai paskelbti moratoriumą DI sistemoms, kurios žmones pakeičia, o ne jiems padeda ({examples}), patys praeityje esame išsakę kai kuriuos tokius raginimus, bet nesant tarptautinio moratoriumo netikime, kad komercinis boikotas jam bent priartėtų: tapo aišku, kad branduolinės valstybės DI laiko kariniu požiūriu svarbia technologija, o tai reiškia, kad jei komerciniai AGI tyrimų projektai nutrūktų, jų vietoje atsirastų reikšmingi kariniai AGI tyrimų projektai, ir dėl to padėtis taptų kur kas pavojingesnė, nei yra dabar{note}. Todėl Dream Shrine boikotuoja {selectively}. Pirmenybę teikiame tam, kas tuo metu yra atsakingiausias žaidėjas (šiuo metu Anthropic). {index} paprastai glaudžiai sutampa su mūsų pačių reitingu.",

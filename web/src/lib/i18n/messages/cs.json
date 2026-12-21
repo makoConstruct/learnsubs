@@ -339,8 +339,6 @@
 	"site.home.producers": "Chceme vás podpořit, aby vaše produkce měly ty nejlepší možné titulky. {contact} a zjistěte, jak vám můžeme pomoci se začleněním learnsubů do vašeho výrobního procesu.",
 	"site.home.producersContact": "Kontaktujte nás",
 	"site.home.hostingTitle": "Nehostujeme videa ani titulky",
-	"site.home.hosting": "Archiv uchovává {what} zašifrované pro film, ze kterého vznikly. Abyste learnsub otevřeli, potřebujete vlastní kopii původního videosouboru.",
-	"site.home.hostingWhat": "načasování, váhy a text titulků",
 	"site.ai.progress": "AI se bude postupem času dál vyvíjet. Trhy se mohou zhroutit, ale technologie zůstane a bude dál růst{note}. Je těžší ji odstranit než ji přesměrovat. Abychom ji přesměrovali, musíme se jí aktivně věnovat.",
 	"site.ai.progressNote": "Tvůrci otevřených modelů dál ukazují, že výsledků blízkých špičce lze dosáhnout i bez přímé motivace ziskem.",
 	"site.ai.boycott": "Sympatizujeme s výzvami k moratoriu na systémy AI, které lidi nahrazují, místo aby jim pomáhaly ({examples}), a sami jsme v minulosti některé takové výzvy vznesli. Bez mezinárodního moratoria však nevěříme, že by se mu komerční bojkot alespoň přiblížil: ukázalo se, že jaderné mocnosti považují AI za vojensky významnou technologii, z čehož plyne, že kdyby komerční výzkumné projekty AGI skončily, na jejich místě by vznikly významné vojenské výzkumné projekty AGI, a situace by tak byla mnohem nebezpečnější, než je teď{note}. Dream Shrine proto bojkotuje {selectively}. Dáváme přednost tomu, kdo je v danou chvíli nejodpovědnějším hráčem (v současnosti Anthropic). {index} obecně úzce odpovídá našemu vlastnímu hodnocení.",
