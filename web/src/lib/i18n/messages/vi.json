@@ -326,7 +326,6 @@
 	"site.unverified": "Danh tính chưa xác minh",
 	"site.notFound": "Không tìm thấy",
 	"site.home.intro1": "“Learnsub” là một loại phụ đề hoạt hình: các từ trong phụ đề sẽ sáng lên đúng lúc những từ tương ứng với chúng được nói trong phần âm thanh bằng ngôn ngữ gốc. Điều này giúp khán giả nước ngoài hiểu sâu hơn về phần diễn xuất, và learnsub nhiều khả năng sẽ là một tài liệu học ngôn ngữ rất hiệu quả cho người mới bắt đầu. Learnsub mới chỉ được phát minh vào cuối năm 2026, nên hiện vẫn chưa có nghiên cứu nào về chúng.",
-	"site.home.machine": "Chúng tôi đã tạo ra một cỗ máy có thể tự động làm learnsub cho bất kỳ tệp video nào, hỗ trợ âm thanh ở {audio} ngôn ngữ và tạo phụ đề ở {subtitles} ngôn ngữ. Nếu video đã có sẵn phụ đề thì càng tốt, nhưng khi cần, cỗ máy có thể tự tạo phụ đề chỉ từ âm thanh. Bạn cứ tự nhiên sử dụng cỗ máy này và cùng hưởng thành quả của nó, được tập hợp tại đây.",
 	"site.home.intro3": "Chúng tôi cung cấp một trình phát video đặc biệt. Nó tự động nhập learnsub của video. Nó giúp bạn dễ dàng phát lại nhiều lần một câu thoại bạn còn chưa hiểu, cho đến khi hiểu hẳn. Khi bạn tạm dừng, nó hiển thị bản dịch sát nghĩa của từng từ trong câu thoại tiếng nước ngoài hiện tại. Nó còn cho phép bạn và bạn bè xem cùng nhau bất kỳ video nào (chuyện này chẳng liên quan gì đến việc học ngôn ngữ cả, chỉ là chúng tôi thấy như vậy cũng hay).",
 	"site.home.browse": "Duyệt kho lưu trữ",
 	"site.home.recent": "Mới thêm gần đây",

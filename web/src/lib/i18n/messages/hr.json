@@ -326,7 +326,6 @@
 	"site.unverified": "Nepotvrđeni identitet",
 	"site.notFound": "Nije pronađeno",
 	"site.home.intro1": "„Learnsub” je animirani titl u kojem riječi u titlu zasvijetle kada se u zvuku na izvornom jeziku izgovore riječi koje im odgovaraju. To stranoj publici pomaže da dublje razumije izvedbu, a learnsubovi će vjerojatno biti moćno sredstvo za učenje jezika na početnoj razini. Izmišljeni su tek krajem 2026. godine, pa još nisu provedena nikakva istraživanja.",
-	"site.home.machine": "Napravili smo stroj koji automatski izrađuje learnsub za bilo koju videodatoteku. Broj podržanih govornih jezika iznosi {audio}, a jezika titlova {subtitles}. Pomaže ako videozapis već ima titlove, ali ako je potrebno, stroj može sam izraditi titlove isključivo iz zvuka. Možete koristiti ovaj stroj i uživati u njegovim plodovima, koji su ovdje prikupljeni.",
 	"site.home.intro3": "Nudimo poseban video player. Sam učitava learnsub videozapisa. Omogućuje vam da lako iznova puštate repliku na kojoj ste zapeli dok je potpuno ne razumijete. Kada pauzirate, prikazuje doslovan prijevod svake riječi iz trenutačne replike na stranom jeziku. Uz njega možete i gledati bilo koji videozapis zajedno s prijateljima (što nema veze s učenjem jezika, samo smo mislili da bi to bilo lijepo).",
 	"site.home.browse": "Pregledaj arhiv",
 	"site.home.recent": "Nedavno dodano",

@@ -326,7 +326,6 @@
 	"site.unverified": "Nem ellenőrzött identitás",
 	"site.notFound": "Nem található",
 	"site.home.intro1": "A „learnsub” egy animált felirat, amelyben a felirat szavai felvillannak, amikor a nekik megfelelő szavak elhangzanak az eredeti nyelvű hangsávban. Így a külföldi nézők mélyebben megértik a színészi játékot, és a learnsubok valószínűleg hatékony segédeszközt jelentenek a kezdő nyelvtanulóknak. Csak 2026 végén találták fel őket, ezért még nem készültek róluk tanulmányok.",
-	"site.home.machine": "Építettünk egy gépet, amely képes automatikusan learnsubot készíteni bármilyen videofájlhoz: {audio} beszélt nyelvet támogat, a feliratot pedig {subtitles} nyelven készíti el. Segít, ha a videóhoz már van felirat, de szükség esetén a gép pusztán a hangból is el tudja készíteni a saját feliratát. Használhatod ezt a gépet, és részesülhetsz a gyümölcseiből, amelyeket itt gyűjtünk össze.",
 	"site.home.intro3": "Egy különleges videolejátszót kínálunk. Automatikusan importálja a videó learnsubját. Könnyen újra lejátszhatod vele a párbeszéd azon sorát, amelyiknél elakadtál, amíg teljesen meg nem érted. Szüneteltetéskor megmutatja az aktuális idegen nyelvű sor minden szavának szó szerinti fordítását. Bármilyen videót megnézhetsz vele közösen a barátaiddal is (aminek semmi köze a nyelvtanuláshoz, csak gondoltuk, hogy jó lenne).",
 	"site.home.browse": "Archívum böngészése",
 	"site.home.recent": "Nemrég hozzáadva",

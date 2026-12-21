@@ -326,7 +326,6 @@
 	"site.unverified": "Óstaðfest auðkenni",
 	"site.notFound": "Fannst ekki",
 	"site.home.intro1": "„Learnsub“ er hreyfanlegur skjátexti þar sem orðin í textanum lýsast upp þegar samsvarandi orð eru sögð í hljóðinu á frummálinu. Þetta dýpkar skilning erlendra áhorfenda á flutningnum, og learnsubs eru líklega öflugt námsgagn fyrir byrjendur í tungumálum. Fyrirbærið var ekki fundið upp fyrr en seint á árinu 2026, svo engar rannsóknir hafa enn verið gerðar.",
-	"site.home.machine": "Við höfum smíðað vél sem getur sjálfkrafa búið til learnsub fyrir hvaða myndbandsskrá sem er, með stuðningi við {audio} tungumál í tali og {subtitles} tungumál í skjátextum. Það hjálpar ef myndbandinu fylgja skjátextar, en ef þörf krefur getur vélin búið til sína eigin skjátexta úr hljóðinu einu saman. Þér er frjálst að nota þessa vél og njóta ávaxta hennar, sem safnað er saman hér.",
 	"site.home.intro3": "Við bjóðum upp á sérstakan myndbandsspilara. Hann sækir learnsub myndbandsins sjálfkrafa. Hann auðveldar þér að spila aftur setningu úr samtalinu sem þú strandar á, þar til þú skilur hana til fulls. Þegar þú gerir hlé sýnir hann bókstaflega þýðingu á hverju orði í núverandi línu á erlenda málinu. Með honum geturðu líka horft saman á hvaða myndband sem er með vinum þínum (sem kemur tungumálanámi ekkert við, okkur fannst það bara skemmtilegt).",
 	"site.home.browse": "Skoða safnið",
 	"site.home.recent": "Nýlega bætt við",

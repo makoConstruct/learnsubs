@@ -326,7 +326,6 @@
 	"site.unverified": "Neoverená identita",
 	"site.notFound": "Nenájdené",
 	"site.home.intro1": "„Learnsub“ je animovaný titulok, v ktorom sa slová titulku rozsvietia vo chvíli, keď vo zvukovej stope v pôvodnom jazyku zaznejú slová, ktoré im zodpovedajú. Zahraničnému publiku to prehlbuje porozumenie hereckému výkonu a learnsuby budú pravdepodobne účinnou pomôckou pre začiatočníkov pri učení sa jazykov. Vynašli ich až koncom roka 2026, takže zatiaľ neprebehli žiadne štúdie.",
-	"site.home.machine": "Zostrojili sme stroj, ktorý dokáže automaticky vytvoriť learnsub k akémukoľvek videosúboru. Počet podporovaných hovorených jazykov je {audio}, jazykov titulkov {subtitles}. Pomôže, ak video už má titulky, ale v prípade potreby si stroj vie vytvoriť vlastné titulky len zo zvuku. Tento stroj môžete používať a ťažiť z jeho plodov, ktoré tu zhromažďujeme.",
 	"site.home.intro3": "Ponúkame špeciálny prehrávač videa. Sám načíta learnsub daného videa. Ľahko si v ňom môžete znova a znova prehrávať repliku, pri ktorej ste sa zasekli, kým jej úplne neporozumiete. Keď video pozastavíte, zobrazí doslovný preklad každého slova aktuálnej cudzojazyčnej repliky. Môžete v ňom tiež s priateľmi pozerať akékoľvek video spolu (čo s učením jazykov vôbec nesúvisí, len sme si mysleli, že by to bolo pekné).",
 	"site.home.browse": "Prehliadať archív",
 	"site.home.recent": "Nedávno pridané",

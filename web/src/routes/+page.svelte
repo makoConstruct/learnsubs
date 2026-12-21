@@ -16,7 +16,7 @@
 	// The preview for the viewer (or, from the dev tweak panel, the English one).
 	const clip = $derived(devFlags.englishDemo ? CHARADE : demoClip(nativeLanguage.code, learningLanguage.code));
 	const counts: Record<string, number> = { audio: SPOKEN.length, subtitles: LANGUAGES.length };
-	const machine = $derived(tSlots('site.home.machine', ['audio', 'subtitles']));
+	const machine = $derived(tSlots('site.home.machine', ['audio', 'subtitles', 'use', 'archive']));
 </script>
 
 <!-- The language list (SpokenLanguages.svelte) is off: it can't show every language, so it misled. -->
@@ -27,7 +27,7 @@
 
 <div class="mast row">
 	<p class="intro">{t('site.home.intro1')}</p>
-	<p class="intro">{#each machine as part, i (i)}{#if 'slot' in part}<strong>{new Intl.NumberFormat((i18n.tag, displayLocales())).format(counts[part.slot])}</strong>{:else}{part.text}{/if}{/each}</p>
+	<p class="intro">{#each machine as part, i (i)}{#if 'slot' in part && part.slot === 'use'}<a href="/get">{t('site.home.useMachine')}</a>{:else if 'slot' in part && part.slot === 'archive'}<a href="/listings">{t('site.home.thisArchive')}</a>{:else if 'slot' in part}<strong>{new Intl.NumberFormat((i18n.tag, displayLocales())).format(counts[part.slot])}</strong>{:else}{part.text}{/if}{/each}</p>
 	<p class="intro">{t('site.home.intro3')}</p>
 </div>
 

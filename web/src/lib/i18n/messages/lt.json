@@ -326,7 +326,6 @@
 	"site.unverified": "Nepatvirtinta tapatybė",
 	"site.notFound": "Nerasta",
 	"site.home.intro1": "„Learnsubas“ – tai animuoti subtitrai, kuriuose žodžiai sužiba tuo metu, kai originalo kalbos garso įraše ištariami juos atitinkantys žodžiai. Tai leidžia užsienio žiūrovams giliau suprasti vaidybą, be to, tikėtina, kad learnsubai bus veiksminga kalbų mokymosi priemonė pradedantiesiems. Jie sugalvoti tik 2026 metų pabaigoje, todėl jokių tyrimų kol kas neatlikta.",
-	"site.home.machine": "Sukūrėme mašiną, kuri gali automatiškai pagaminti learnsubą bet kokiam vaizdo failui (palaikomų garso kalbų – {audio}, subtitrų kalbų – {subtitles}). Pravartu, jei vaizdo įraše jau yra subtitrų, bet prireikus mašina gali sukurti savo subtitrus vien iš garso. Galite naudotis šia mašina ir džiaugtis jos vaisiais, kurie surinkti čia.",
 	"site.home.intro3": "Siūlome specialų vaizdo įrašų grotuvą. Jis automatiškai įkelia vaizdo įrašo learnsubą. Juo lengva kartoti dialogo eilutę, ties kuria užstrigote, kol ją visiškai suprasite. Pristabdžius jis rodo pažodinį kiekvieno žodžio vertimą dabartinėje užsienio kalbos eilutėje. Su juo taip pat galite žiūrėti bet kokį vaizdo įrašą kartu su draugais (tai neturi nieko bendra su kalbų mokymusi – tiesiog pagalvojome, kad būtų smagu).",
 	"site.home.browse": "Naršyti archyvą",
 	"site.home.recent": "Neseniai pridėti",

@@ -326,7 +326,6 @@
 	"site.unverified": "Tasdiqlanmagan identifikatsiya",
 	"site.notFound": "Topilmadi",
 	"site.home.intro1": "«Learnsub» — asl tildagi audioda tegishli soʻzlar aytilganda subtitrdagi soʻzlar yonib-oʻchadigan animatsiyali subtitr. Bu xorijiy tomoshabinlarga aktyorlik ijrosini chuqurroq tushunishga yordam beradi, shuningdek, learnsublar, katta ehtimol bilan, boshlangʻich darajada til oʻrganish uchun kuchli manba boʻladi. Ular faqat 2026-yil oxirida ixtiro qilingan, shu sababli hali hech qanday tadqiqot oʻtkazilmagan.",
-	"site.home.machine": "Biz har qanday video fayl uchun avtomatik tarzda learnsub yarata oladigan mashina qurdik: u {audio} tildagi nutqni qoʻllab-quvvatlaydi va {subtitles} tilda subtitr yarata oladi. Videoda tayyor subtitrlar boʻlishi foydali, lekin kerak boʻlsa, mashina faqat audiodan oʻz subtitrlarini yarata oladi. Bu mashinadan siz ham foydalanishingiz va uning shu yerda toʻplangan mevalaridan bahramand boʻlishingiz mumkin.",
 	"site.home.intro3": "Biz maxsus video pleyer taqdim etamiz. U videoning learnsubini avtomatik import qiladi. U yordamida siz tushunolmay qolgan dialog satrini toʻliq tushunguningizcha osongina qayta ijro etishingiz mumkin. Pauza qilganingizda u chet tilidagi joriy satrning har bir soʻzi uchun soʻzma-soʻz tarjimani koʻrsatadi. Shuningdek, u istalgan videoni doʻstlaringiz bilan birgalikda tomosha qilish imkonini beradi (buning til oʻrganishga hech qanday aloqasi yoʻq, shunchaki yaxshi boʻladi deb oʻyladik).",
 	"site.home.browse": "Arxivni koʻrib chiqish",
 	"site.home.recent": "Soʻnggi qoʻshilganlar",

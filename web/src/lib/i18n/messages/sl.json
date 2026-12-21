@@ -326,7 +326,6 @@
 	"site.unverified": "Nepreverjena identiteta",
 	"site.notFound": "Ni najdeno",
 	"site.home.intro1": "»Learnsub« je animiran podnapis, v katerem besede v podnapisu zasvetijo, ko so v zvoku v izvirnem jeziku izgovorjene besede, ki jim ustrezajo. Tujemu občinstvu to poglobi razumevanje igralske izvedbe, learnsubi pa bodo verjetno učinkovit pripomoček za začetnike pri učenju jezikov. Izumljeni so bili šele konec leta 2026, zato raziskav še ni bilo.",
-	"site.home.machine": "Izdelali smo stroj, ki lahko samodejno ustvari learnsub za katero koli video datoteko. Število podprtih govorjenih jezikov je {audio}, jezikov podnapisov pa {subtitles}. Pomaga, če ima video že podnapise, vendar lahko stroj po potrebi sam ustvari podnapise zgolj iz zvoka. Ta stroj lahko uporabljate in uživate njegove sadove, ki so zbrani tukaj.",
 	"site.home.intro3": "Ponujamo poseben predvajalnik videa. Sam uvozi learnsub videa. Z njim zlahka znova in znova predvajate repliko, pri kateri ste se zataknili, dokler je povsem ne razumete. Ko predvajanje začasno ustavite, prikaže dobesedni prevod vsake besede v trenutni repliki v tujem jeziku. Z njim lahko s prijatelji tudi skupaj gledate kateri koli video (kar nima nobene zveze z učenjem jezikov, samo zdelo se nam je, da bi bilo lepo).",
 	"site.home.browse": "Prebrskaj arhiv",
 	"site.home.recent": "Nedavno dodano",

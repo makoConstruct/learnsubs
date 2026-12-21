@@ -326,7 +326,6 @@
 	"site.unverified": "Identità non verificata",
 	"site.notFound": "Non trovato",
 	"site.home.intro1": "Un “learnsub” è un sottotitolo animato in cui le parole del sottotitolo lampeggiano quando le parole corrispondenti vengono pronunciate nell'audio in lingua originale. Questo permette al pubblico straniero di comprendere più a fondo l'interpretazione, e i learnsub sono probabilmente una risorsa molto efficace per chi inizia a imparare una lingua. Sono stati inventati solo alla fine del 2026, quindi non sono ancora stati condotti studi.",
-	"site.home.machine": "Abbiamo costruito una macchina in grado di produrre automaticamente un learnsub per qualsiasi file video, che supporta {audio} lingue parlate e sottotitoli in {subtitles} lingue. Aiuta se il video ha già dei sottotitoli, ma all'occorrenza la macchina può produrre i propri sottotitoli partendo solo dall'audio. Puoi usare questa macchina e godere dei suoi frutti, che sono raccolti qui.",
 	"site.home.intro3": "Offriamo un lettore video speciale. Importa automaticamente il learnsub di un video. Rende facile ripetere una battuta che ti mette in difficoltà finché non la capisci del tutto. Quando metti in pausa, mostra una traduzione letterale di ogni parola della battuta corrente in lingua straniera. Ti permette anche di guardare insieme qualsiasi video con i tuoi amici (il che non c'entra niente con l'apprendimento delle lingue: ci sembrava solo una cosa carina).",
 	"site.home.browse": "Sfoglia l'archivio",
 	"site.home.recent": "Aggiunte recenti",

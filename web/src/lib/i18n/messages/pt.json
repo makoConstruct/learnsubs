@@ -326,7 +326,6 @@
 	"site.unverified": "Identidade não verificada",
 	"site.notFound": "Não encontrado",
 	"site.home.intro1": "Um “learnsub” é uma legenda animada em que as palavras da legenda piscam quando as palavras correspondentes são faladas no áudio no idioma original. Isso aprofunda a compreensão que o público estrangeiro tem da atuação, e os learnsubs provavelmente são um recurso poderoso para quem está começando a aprender um idioma. Eles só foram inventados no fim de 2026, então ainda não foi feito nenhum estudo.",
-	"site.home.machine": "Construímos uma máquina capaz de produzir automaticamente um learnsub para qualquer arquivo de vídeo, com suporte a {audio} idiomas falados e legendas em {subtitles} idiomas. Ajuda se o vídeo já vier com legendas, mas, se necessário, a máquina consegue produzir suas próprias legendas só a partir do áudio. Você é livre para usar esta máquina e desfrutar dos seus frutos, que estão reunidos aqui.",
 	"site.home.intro3": "Oferecemos um player de vídeo especial. Ele importa automaticamente o learnsub de um vídeo. Ele facilita repetir uma fala em que você empacou até entendê-la por completo. Quando você pausa, ele mostra uma tradução literal de cada palavra da fala atual em idioma estrangeiro. Ele também permite assistir a qualquer vídeo junto com seus amigos (o que não tem nada a ver com aprender idiomas; só achamos que seria legal).",
 	"site.home.browse": "Explorar o acervo",
 	"site.home.recent": "Adicionados recentemente",

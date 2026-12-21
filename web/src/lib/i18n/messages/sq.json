@@ -326,7 +326,6 @@
 	"site.unverified": "Identitet i paverifikuar",
 	"site.notFound": "Nuk u gjet",
 	"site.home.intro1": "Një «learnsub» është një titër i animuar, ku fjalët e titrit ndriçojnë kur thuhen fjalët përkatëse në audion në gjuhën origjinale. Kjo e thellon kuptimin e publikut të huaj për interpretimin, dhe learnsub-et ka të ngjarë të jenë një burim i fuqishëm për fillestarët që mësojnë gjuhë. Ato u shpikën vetëm në fund të vitit 2026, ndaj ende nuk është bërë asnjë studim.",
-	"site.home.machine": "Kemi ndërtuar një makineri që mund të prodhojë automatikisht një learnsub për çdo skedar video, me mbështetje për {audio} gjuhë të folura dhe me titra në {subtitles} gjuhë. Ndihmon nëse videoja ka tashmë titra, por, nëse duhet, makineria mund t’i krijojë vetë titrat, vetëm nga audioja. Mund ta përdorni këtë makineri dhe të shijoni frytet e saj, të cilat janë mbledhur këtu.",
 	"site.home.intro3": "Ofrojmë një luajtës të veçantë videoje. E importon automatikisht learnsub-in e videos. E bën të lehtë të luani përsëri një replikë dialogu ku keni ngecur, derisa ta kuptoni plotësisht. Kur bëni pauzë, tregon përkthimin literal të çdo fjale të replikës aktuale në gjuhën e huaj. Ju lejon gjithashtu të shikoni çdo video së bashku me miqtë tuaj (gjë që nuk ka të bëjë fare me mësimin e gjuhëve, thjesht menduam se do të ishte bukur).",
 	"site.home.browse": "Shfletoni arkivin",
 	"site.home.recent": "Të shtuara së fundi",

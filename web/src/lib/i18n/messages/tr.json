@@ -326,7 +326,6 @@
 	"site.unverified": "Doğrulanmamış kimlik",
 	"site.notFound": "Bulunamadı",
 	"site.home.intro1": "“Learnsub”, özgün dildeki ses kaydında karşılık geldikleri kelimeler söylendiğinde altyazıdaki kelimelerin yanıp söndüğü animasyonlu bir altyazıdır. Bu, yabancı izleyicilerin performansı daha derinden anlamasını sağlar; ayrıca learnsub'ların başlangıç düzeyinde dil öğrenmek için güçlü bir kaynak olması muhtemel. Daha 2026'nın sonlarında icat edildiler, bu yüzden henüz hiçbir araştırma yapılmadı.",
-	"site.home.machine": "Herhangi bir video dosyası için, {audio} konuşulan dil desteğiyle ve {subtitles} altyazı dilinde, otomatik olarak learnsub üretebilen bir makine yaptık. Videoda hazır altyazı olması yardımcı olur, ama gerekirse makine yalnızca sesten kendi altyazılarını da oluşturabilir. Bu makineyi siz de kullanabilir ve burada toplanan meyvelerinden pay alabilirsiniz.",
 	"site.home.intro3": "Özel bir video oynatıcı sunuyoruz. Bir videonun learnsub'ını otomatik olarak içe aktarır. Takıldığınız bir diyalog satırını tam olarak anlayana kadar yeniden oynatmayı kolaylaştırır. Duraklattığınızda o anki yabancı dil satırındaki her kelimenin birebir çevirisini gösterir. Ayrıca herhangi bir videoyu arkadaşlarınızla birlikte izlemenizi sağlar (bunun dil öğrenmeyle hiçbir ilgisi yok, sadece hoş olur diye düşündük).",
 	"site.home.browse": "Arşive göz at",
 	"site.home.recent": "Son eklenenler",

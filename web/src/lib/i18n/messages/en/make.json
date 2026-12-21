@@ -94,7 +94,7 @@
 	"make.get.intro.track": "This file has a learnsub for another of its audio tracks. We can make one for this one now, and it will be kept for everyone after you.",
 	"make.get.intro.separate": "We can make a separate learnsub for your copy now, and it will be kept for everyone after you.",
 	"make.get.intro.making": "The audio and subtitles are being read from your file here, then extracted for processing. Keep this page open until that's done.",
-	"make.get.intro.choose": "We don’t host the movies (except for {examples_link}) or the subtitles here, you need to bring your own copy of your movie to unlock the learnsub. If it’s not already present in the archive, you’ll be able to generate it from the video.",
+	"make.get.intro.choose": "We don’t host the movies (except for {examples_link}) or the subtitles here, you need to bring your own copy of your movie to unlock the learnsub. If a learnsub for your video isn't already present in the archive, the machine will be able to create it, using the video.",
 	"make.get.examplesLink": "three public-domain classics that you can view here",
 	"make.get.insert": "Insert video",
 	"make.get.why.summary": "Why do you need original movie to unlock the subtitle?",

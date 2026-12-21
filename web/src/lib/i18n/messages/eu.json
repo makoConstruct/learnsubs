@@ -326,7 +326,6 @@
 	"site.unverified": "Egiaztatu gabeko identitatea",
 	"site.notFound": "Ez da aurkitu",
 	"site.home.intro1": "«Learnsub» bat azpititulu animatu bat da, non azpitituluko hitzak keinuka agertzen diren haiei dagozkien hitzak jatorrizko hizkuntzako audioan esaten direnean. Horri esker, atzerriko ikusleek sakonago ulertzen dute antzezpena, eta learnsubak, ziurrenik, hizkuntza ikasten hasteko baliabide indartsua dira. 2026ko amaieran baino ez ziren asmatu; beraz, oraindik ez da ikerketarik egin.",
-	"site.home.machine": "Edozein bideo-fitxategitarako learnsub bat automatikoki sor dezakeen makina bat eraiki dugu: {audio} hizkuntzatako audioa ulertzen du, eta {subtitles} hizkuntzatan sor ditzake azpitituluak. Lagungarria da bideoak lehendik azpitituluak baditu, baina, behar izanez gero, makinak bere azpitituluak sor ditzake, audiotik bakarrik. Makina hau erabil dezakezu, eta haren fruituez goza zaitezke: hemen bildu ditugu.",
 	"site.home.intro3": "Bideo-erreproduzitzaile berezi bat eskaintzen dugu. Bideoaren learnsuba automatikoki inportatzen du. Erraz egiten du kosta egiten zaizun elkarrizketako esaldi bat berriz entzutea, guztiz ulertu arte. Pausatzen duzunean, atzerriko hizkuntzako uneko esaldiko hitz bakoitzaren itzulpen literala erakusten du. Edozein bideo lagunekin elkarrekin ikusteko aukera ere ematen dizu (horrek ez du zerikusirik hizkuntza-ikaskuntzarekin; polita izango zela pentsatu genuen, besterik ez).",
 	"site.home.browse": "Arakatu artxiboa",
 	"site.home.recent": "Azken gehitutakoak",

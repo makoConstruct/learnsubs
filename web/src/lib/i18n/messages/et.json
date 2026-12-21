@@ -326,7 +326,6 @@
 	"site.unverified": "Kinnitamata identiteet",
 	"site.notFound": "Ei leitud",
 	"site.home.intro1": "„Learnsub“ on animeeritud subtiiter, kus subtiitri sõnad süttivad siis, kui originaalkeelses heliribas öeldakse neile vastavad sõnad. See süvendab välismaiste vaatajate arusaamist näitlejatööst ning learnsubid on tõenäoliselt tõhus keeleõppevahend algajatele. Need leiutati alles 2026. aasta lõpus, nii et uuringuid pole veel tehtud.",
-	"site.home.machine": "Oleme ehitanud masina, mis suudab automaatselt teha learnsubi mis tahes videofailile, toetades {audio} kõneldavat keelt ja {subtitles} subtiitrikeelt. Kasuks tuleb, kui videoga on juba subtiitrid kaasas, kuid vajadusel oskab masin ainuüksi helist ka ise subtiitrid luua. Võid seda masinat kasutada ja osa saada selle viljadest, mis on siia kogutud.",
 	"site.home.intro3": "Pakume spetsiaalset videomängijat. See impordib video learnsubi automaatselt. Sellega on lihtne dialoogirida, mille taha sa toppama jäid, uuesti mängida, kuni sa sellest täielikult aru saad. Kui peatad, näitab see praeguse võõrkeelse rea iga sõna sõnasõnalist tõlget. Sellega saad ka sõpradega koos mis tahes videot vaadata (millel pole keeleõppega mingit pistmist, me lihtsalt arvasime, et see oleks tore).",
 	"site.home.browse": "Sirvi arhiivi",
 	"site.home.recent": "Hiljuti lisatud",
