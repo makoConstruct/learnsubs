@@ -444,6 +444,9 @@ words whose brightest JA source is correct:
 What the renderer applies on top (competition + floor + ease): Pearson 0.87 / 0.84, and false highlights
 are halved compared with the ease curve alone.
 
+Cheap chat models were measured again on the current sets on 2026-12-22, with three answer formats compared:
+see [Cheap chat models as word aligners](docs/cheap-aligners.md).
+
 ## Web site
 
 `web/`: the Learnsubs Archive, a SvelteKit app on Convex and Cloudflare. It opens a learnsub in the browser with the
