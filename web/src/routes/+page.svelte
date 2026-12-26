@@ -46,12 +46,12 @@
 </div>
 
 {#if recent.data?.length}
-	<section class="recent">
+	<section class="recent"><div class="flow">
 		<h3><a href="/recent">{t('site.home.recent')}</a></h3>
-		<div class="band"><ul>{#each recent.data as entry (entry._id)}
-			<li><span class="when"><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span></span><a href="/entry/{entry.no}" dir="auto">{#if entry.localized}<span class="when"><bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span></span>{/if}{entry.title}</a></li>{' '}
-		{/each}</ul></div>
-	</section>
+		<ul>{#each recent.data as entry (entry._id)}
+			<li><a href="/entry/{entry.no}"><span class="when"><span class="dim">{day(entry.addedAt)}</span><span class="sep">{' | '}</span></span><span dir="auto">{#if entry.localized}<span class="when"><bdi class="dim">{entry.localized}</bdi><span class="sep">{' | '}</span></span>{/if}{entry.title}</span></a></li>{' '}
+		{/each}</ul>
+	</div></section>
 {/if}
 
 <!-- As wide as the paragraphs above the clip: 700 px, the site's measure. -->
@@ -79,21 +79,25 @@
 	h2.later{margin-top:40px}
 	/* The same distance above the footer's line, which brings 10px of its own; padding, since the page's last margin is zeroed. */
 	p.last{padding-bottom:44px}
-	/* Three lines at most, justified: an entry may break across lines, and what runs past the third is cut off. */
-	.recent{margin-bottom:40px;font-size:13px;line-height:20px}
-	/* The list edge to edge in the header's colour: out of the column by half of what the page (body, a container) has beyond it. */
-	.recent .band{margin-inline:calc(50% - 50cqw);padding:14px 16px;background:var(--head-bg)}
-	.recent h3{justify-content:flex-end;color:var(--dim);font:500 13px/20px var(--sans);letter-spacing:normal;margin-bottom:4px}
-	.recent h3 a{color:inherit}
-	.recent ul{text-align:justify;text-justify:inter-word;max-height:60px;overflow:hidden;margin:0;padding:0;list-style:none}
-	/* Too narrow for justifying, where a line holds one entry and its spaces would gape: flush with the heading instead. */
-	@media (max-width:640px){.recent ul{text-align:end}}
-	.recent li{display:inline;margin-inline-end:18px}
+	/* Four lines at most, justified: an entry may break across lines, and what runs past the fourth is cut off. */
+	/* Edge to edge: out of the column by half of what the page (body, a container) has beyond it. */
+	.recent{margin:0 calc(50% - 50cqw) var(--recent-margin-bottom);font-size:13px;font-weight:500;line-height:20px;color:var(--recent-color)}
+	.recent .dim{color:inherit}
+	.recent .flow{max-height:82px;overflow:hidden;padding:0 16px 2px;text-align:justify;text-justify:inter-word}
+	/* Too narrow for justifying, where a line holds one entry and its spaces would gape. */
+	@media (max-width:640px){.recent .flow{text-align:start}}
+	/* The heading runs in with the entries, as the first of them. */
+	.recent h3{display:inline;margin:0;margin-inline-end:24px;font:inherit;font-weight:700;letter-spacing:normal}
+	.recent ul{display:inline;margin:0;padding:0;list-style:none}
+	.recent li{display:inline;margin-inline-end:24px}
 	/* The date and the translated title each stay with their disc, so no line starts with one. */
 	.recent .when{white-space:nowrap}
-	.recent a{color:var(--ink);text-decoration:none}
-	.recent a:hover{text-decoration:underline}
-	.recent li > .when > .dim{font-size:12px}
+	/* Only the underline's line is switched, so it keeps the site's thickness (the shorthand would reset it); nearer the
+	   text than elsewhere, clear of the line below, and the list's 2px at the bottom are for the fourth line's. */
+	.recent li a{text-underline-offset:2px}
+	.recent a{text-decoration-line:none}
+	.recent a:hover{text-decoration-line:underline;text-decoration-color:currentColor}
+	.recent a > .when > .dim{font-size:12px}
 	/* A disc as wide as the site's lines; its text is for copying and screen readers. */
 	.recent .sep{display:inline-block;width:var(--line);height:var(--line);border-radius:50%;vertical-align:middle;background:var(--sep);margin-inline:6px;font-size:0;overflow:hidden}
 </style>

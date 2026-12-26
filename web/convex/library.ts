@@ -222,9 +222,9 @@ async function item(db: DatabaseReader, work: Doc<'works'>, entries: Doc<'entrie
 }
 
 /** The newest entries, for the home page, in the language being learned if any, each with its title in `display` if it
- * has one: as many as might fill two lines, old ones too, and none at all once the newest is more than three months old. */
+ * has one: as many as might fill four lines on a wide screen, old ones too, and none at all once the newest is more than three months old. */
 export const recent = query({ args: { lang: v.optional(v.string()), display }, handler: async (ctx, a) => {
-	const rows = (await ctx.db.query('entries').order('desc').take(SCAN)).filter((e) => !a.lang || e.lang === a.lang).slice(0, 16);
+	const rows = (await ctx.db.query('entries').order('desc').take(SCAN)).filter((e) => !a.lang || e.lang === a.lang).slice(0, 32);
 	if (!rows.length || rows[0]._creationTime < Date.now() - RECENT_MS) return [];
 	return rows.map((e) => {
 		const localized = e.media && displayTitles(e.media, a.display ?? 'en').localized;
